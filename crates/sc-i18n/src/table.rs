@@ -34,10 +34,25 @@ const RAW: &[(Lang, &str, &str)] = &[
     ),
     (Lang::Pt, "chat", include_str!("../locales/pt/chat.json")),
     (Lang::Pt, "tray", include_str!("../locales/pt/tray.json")),
+    (
+        Lang::Pt,
+        "dialog",
+        include_str!("../locales/pt/dialog.json"),
+    ),
     (Lang::Es, "chat", include_str!("../locales/es/chat.json")),
     (Lang::Es, "tray", include_str!("../locales/es/tray.json")),
+    (
+        Lang::Es,
+        "dialog",
+        include_str!("../locales/es/dialog.json"),
+    ),
     (Lang::Fr, "chat", include_str!("../locales/fr/chat.json")),
     (Lang::Fr, "tray", include_str!("../locales/fr/tray.json")),
+    (
+        Lang::Fr,
+        "dialog",
+        include_str!("../locales/fr/dialog.json"),
+    ),
 ];
 
 pub(crate) type LangMap = HashMap<Lang, HashMap<String, String>>;
@@ -63,7 +78,10 @@ fn load_all() -> LangMap {
 }
 
 pub(crate) fn lookup(lang: Lang, key: &str) -> Option<&'static str> {
-    let all = tables();
+    lookup_in(tables(), lang, key)
+}
+
+pub(crate) fn lookup_in<'a>(all: &'a LangMap, lang: Lang, key: &str) -> Option<&'a str> {
     if let Some(value) = all.get(&lang).and_then(|m| m.get(key)) {
         return Some(value.as_str());
     }
