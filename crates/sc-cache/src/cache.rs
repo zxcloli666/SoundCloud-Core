@@ -1,0 +1,152 @@
+use std::collections::{HashMap, HashSet};
+use std::ops::Deref;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
+
+use sc_api::Api;
+use sc_app::{Family, Slice};
+use sc_net::Net;
+use tokio::sync::{Mutex as AsyncMutex, Notify, OnceCell, Semaphore, watch};
+
+use crate::background::BackgroundQueue;
+use crate::bases::Bases;
+use crate::fsops;
+use crate::offline::Offline;
+use crate::ports::{Decryptor, Transcoder};
+use crate::prefs::Prefs;
+use crate::refusal::Refusal;
+use crate::roots::Roots;
+use crate::sources::anon::Anon;
+use crate::storage::StorageCooldown;
+use crate::types::{BulkStatus, BulkView, DownloadProgress, Saved};
+
+const MAX_PARALLEL_PRELOADS: usize = 20;
+const MAX_PARALLEL_BULK: usize = 4;
+const MAX_PARALLEL_BACKGROUND_HQ: usize = 1;
+const MAX_PARALLEL_TRANSCODES: usize = 2;
+
+pub(crate) struct ActiveDownload {
+    pub notify: Arc<Notify>,
+    pub result: Arc<AsyncMutex<Option<Result<PathBuf, String>>>>,
+    pub playback_joined: Arc<Notify>,
+}
+
+pub(crate) struct Parts {
+    pub roots: Roots,
+    pub net: Net,
+    pub api: Api,
+    pub bases: Bases,
+    pub transcoder: Option<Arc<dyn Transcoder>>,
+    pub decryptor: Option<Arc<dyn Decryptor>>,
+    pub prefs: watch::Receiver<Prefs>,
+    pub playing: watch::Receiver<Option<String>>,
+    pub saved: Slice<Saved>,
+    pub downloads: Family<DownloadProgress>,
+    pub bulk_view: Slice<BulkView>,
+    pub offline: Offline,
+}
+
+pub struct Inner {
+    pub(crate) roots: Roots,
+    pub(crate) net: Net,
+    pub(crate) api: Api,
+    pub(crate) bases: Bases,
+    pub(crate) transcoder: Option<Arc<dyn Transcoder>>,
+    pub(crate) decryptor: Option<Arc<dyn Decryptor>>,
+    pub(crate) prefs: watch::Receiver<Prefs>,
+    pub(crate) playing: watch::Receiver<Option<String>>,
+    pub(crate) visible: watch::Sender<bool>,
+    pub(crate) saved: Slice<Saved>,
+    pub(crate) downloads: Family<DownloadProgress>,
+    pub(crate) bulk_view: Slice<BulkView>,
+    pub(crate) offline: Offline,
+    pub(crate) anon: Anon,
+    pub(crate) active: AsyncMutex<HashMap<String, ActiveDownload>>,
+    pub(crate) preload_slots: Arc<Semaphore>,
+    pub(crate) bulk_slots: Arc<Semaphore>,
+    pub(crate) background_hq: Arc<Semaphore>,
+    pub(crate) background_queue: BackgroundQueue,
+    pub(crate) transcode_slots: Semaphore,
+    pub(crate) transcoding: Mutex<HashSet<String>>,
+    pub(crate) probing: Mutex<HashSet<PathBuf>>,
+    pub(crate) exporting: Mutex<HashMap<String, u32>>,
+    pub(crate) truncated: Mutex<HashMap<String, u8>>,
+    pub(crate) bulk_status: Mutex<Option<BulkStatus>>,
+    pub(crate) bulk_cancel: AtomicBool,
+    pub(crate) mp3_encoder: OnceCell<bool>,
+    pub(crate) storage_cooldowns: Mutex<HashMap<String, StorageCooldown>>,
+    pub(crate) upgrades: Mutex<HashSet<String>>,
+    pub(crate) refusal: Mutex<Option<Refusal>>,
+}
+
+#[derive(Clone)]
+pub struct Cache(Arc<Inner>);
+
+impl Deref for Cache {
+    type Target = Inner;
+
+    fn deref(&self) -> &Inner {
+        &self.0
+    }
+}
+
+impl Cache {
+    pub(crate) fn new(parts: Parts) -> Self {
+        for dir in [
+            &parts.roots.incoming,
+            &parts.roots.audio,
+            &parts.roots.liked,
+        ] {
+            fsops::sweep_temp_files(dir);
+            fsops::rename_legacy_files(dir);
+        }
+        let anon = Anon::new(parts.net.clone());
+        Self(Arc::new(Inner {
+            roots: parts.roots,
+            net: parts.net,
+            api: parts.api,
+            bases: parts.bases,
+            transcoder: parts.transcoder,
+            decryptor: parts.decryptor,
+            prefs: parts.prefs,
+            playing: parts.playing,
+            visible: watch::Sender::new(true),
+            saved: parts.saved,
+            downloads: parts.downloads,
+            bulk_view: parts.bulk_view,
+            offline: parts.offline,
+            anon,
+            active: AsyncMutex::default(),
+            preload_slots: Arc::new(Semaphore::new(MAX_PARALLEL_PRELOADS)),
+            bulk_slots: Arc::new(Semaphore::new(MAX_PARALLEL_BULK)),
+            background_hq: Arc::new(Semaphore::new(MAX_PARALLEL_BACKGROUND_HQ)),
+            background_queue: BackgroundQueue::default(),
+            transcode_slots: Semaphore::new(MAX_PARALLEL_TRANSCODES),
+            transcoding: Mutex::default(),
+            probing: Mutex::default(),
+            exporting: Mutex::default(),
+            truncated: Mutex::default(),
+            bulk_status: Mutex::default(),
+            bulk_cancel: AtomicBool::new(false),
+            mp3_encoder: OnceCell::new(),
+            storage_cooldowns: Mutex::default(),
+            upgrades: Mutex::default(),
+            refusal: Mutex::default(),
+        }))
+    }
+
+    pub(crate) fn session_token(&self) -> Option<String> {
+        self.api.session().map(|session| session.token)
+    }
+
+    pub(crate) fn premium(&self) -> bool {
+        self.api.session().is_some_and(|session| session.premium)
+    }
+}
+
+impl Cache {
+    pub(crate) fn try_acquire_preload_slot(&self) -> Option<tokio::sync::OwnedSemaphorePermit> {
+        self.preload_slots.clone().try_acquire_owned().ok()
+    }
+}

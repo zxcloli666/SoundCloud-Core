@@ -23,6 +23,7 @@ A crate lives here only if it is platform neutral: it builds for Windows, Linux,
 | [`sc-api`](crates/sc-api) | catalog API client on `sc-net`: typed calls, main and star routing with failover, host verdicts and probes in the `api.hosts` slice, 401 and 429 burst events |
 | [`sc-auth`](crates/sc-auth) | session on `sc-api`: the token in the `auth` doc with the legacy `sc-auth.json` import, the `/me` user, premium with its cooldown, silent renew and the relogin modal in the `auth.session` slice |
 | [`sc-scrobble`](crates/sc-scrobble) | Last.fm and ListenBrainz scrobbling over `sc-net`: accounts, offline queue, Last.fm auth flow, the play-count tracker rules, `scrobble.*` slices and methods |
+| [`sc-cache`](crates/sc-cache) | track cache on `sc-net`, `sc-api` and `sc-auth`: quality ladder over storage, api, direct and anon sources, pins, bulk saves, eviction, export with tags (transcoding via the `Transcoder` port), the offline index doc with the legacy `offline-index.json` import, and the `cache.saved`, `cache.offline`, `cache.bulk` slices with the `download:` progress family |
 
 Apps pin a crate by its tag, `<crate>-v<version>`:
 
