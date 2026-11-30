@@ -223,3 +223,49 @@ async fn a_failed_load_keeps_the_error_without_retrying_a_plain_refusal() {
         "forbidden"
     );
 }
+
+#[tokio::test]
+async fn a_list_stuck_in_a_sync_error_rechecks_when_the_app_comes_back() {
+    let refused = json!({ "status": "ready", "errorCode": "private_profile" });
+    let healthy = json!({ "status": "ready", "lastCompletedAt": "2026-11-01T00:00:00Z" });
+    let rig = rig(Script::default()
+        .on(
+            &user_tracks(2),
+            [paged(vec![track_json(1)], false, refused.clone())],
+        )
+        .on(
+            &user_tracks(3),
+            [paged(vec![track_json(2)], false, healthy)],
+        )
+        .on(
+            &user_tracks(4),
+            [paged(vec![track_json(3)], false, refused)],
+        ))
+    .await;
+    rig.sign_in().await;
+    for user in [2, 3, 4] {
+        rig.library.open(user_key(user));
+    }
+    let server = &rig.server;
+    settle("all loaded", || {
+        [2, 3, 4]
+            .iter()
+            .all(|user| server.count(&user_tracks(*user)) == 1)
+    })
+    .await;
+    rig.library.close(&user_key(4));
+    let visible = |on: bool| rig.call("cache.set_visible", json!({ "visible": on }));
+    visible(true).await;
+    quiet(50).await;
+    assert_eq!(rig.hits(&user_tracks(2)), 1);
+    visible(false).await;
+    visible(true).await;
+    settle("the stuck list rechecked", || {
+        server.count(&user_tracks(2)) == 2
+    })
+    .await;
+    quiet(50).await;
+    assert_eq!(rig.hits(&user_tracks(2)), 2);
+    assert_eq!(rig.hits(&user_tracks(3)), 1);
+    assert_eq!(rig.hits(&user_tracks(4)), 1);
+}

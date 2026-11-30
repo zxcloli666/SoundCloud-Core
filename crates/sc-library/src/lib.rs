@@ -130,6 +130,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
     let library = Library(Arc::new(inner));
     library.refilter();
     library.hold_player_tracks();
+    library.feed_all_likes();
     library.me_changed();
     listen::start(&library, app.store(), &api, &auth);
     app.provide(library.clone());

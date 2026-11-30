@@ -430,7 +430,9 @@ async fn mp3_supported(app: App, _: ()) -> Result<bool, RpcError> {
 }
 
 async fn set_visible(app: App, args: VisibleArgs) -> Result<(), RpcError> {
-    app.state::<Cache>().visible.send_replace(args.visible);
+    app.state::<Cache>()
+        .visible
+        .send_if_modified(|visible| std::mem::replace(visible, args.visible) != args.visible);
     Ok(())
 }
 

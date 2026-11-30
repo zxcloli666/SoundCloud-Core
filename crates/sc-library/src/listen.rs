@@ -6,8 +6,8 @@ use sc_api::{Api, ApiEvent, pacing};
 use sc_app::{Change, Store as AppStore};
 use sc_auth::{Auth, AuthChange};
 use sc_player::QUEUE_KEY;
-use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::{broadcast, watch};
 
 use crate::keys::ListKey;
 use crate::library::{Inner, Library, lock};
@@ -22,6 +22,7 @@ pub(crate) fn start(library: &Library, store: &AppStore, api: &Api, auth: &Auth)
     runtime.spawn(auth_loop(library.weak(), auth.subscribe()));
     runtime.spawn(api_loop(library.weak(), api.subscribe()));
     runtime.spawn(sweep_loop(library.weak(), timing.sweep));
+    runtime.spawn(visible_loop(library.weak(), library.0.cache.visible()));
     runtime.spawn(status::poll_loop(
         library.weak(),
         library.0.wake_sync.clone(),
@@ -134,6 +135,18 @@ async fn bus_loop(weak: Weak<Inner>, mut bus: broadcast::Receiver<Change>) {
             }
             Err(RecvError::Closed) => return,
         }
+    }
+}
+
+async fn visible_loop(weak: Weak<Inner>, mut visible: watch::Receiver<bool>) {
+    while visible.changed().await.is_ok() {
+        if !*visible.borrow_and_update() {
+            continue;
+        }
+        let Some(inner) = weak.upgrade() else {
+            return;
+        };
+        Library(inner).recover();
     }
 }
 

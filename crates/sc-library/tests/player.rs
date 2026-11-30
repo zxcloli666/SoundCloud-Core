@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
 
 const RESOLVED: &str = r#"{"kind":"track","full_duration":200000,"duration":30000}"#;
+const ALL_LIKES: &str = "/me/likes/tracks?limit=200&page=0";
 
 fn family(ids: &[i64]) -> Vec<String> {
     let mut keys: Vec<String> = ids.iter().map(|id| format!("track:{}", urn(*id))).collect();
@@ -196,6 +197,29 @@ async fn a_newer_copy_that_lands_while_the_deck_asks_is_kept() {
         assert_eq!(copy["genre"], "fresh genre");
         assert_eq!(copy["description"], "fresh words");
     }
+}
+
+#[tokio::test]
+async fn a_shuffle_from_likes_takes_the_librarys_liked_snapshot() {
+    let synced = json!({ "status": "ready", "lastCompletedAt": "2026-11-01T00:00:00Z" });
+    let all: Vec<Value> = (1..=3).map(track_json).collect();
+    let rig = rig(Script::default()
+        .on(ALL_LIKES, [paged(all, false, synced)])
+        .on(LIKES_FIRST, [page([1, 2], true)]))
+    .await;
+    rig.sign_in().await;
+    assert!(rig.library.all_liked().await.unwrap().complete);
+    rig.library.open(ListKey::Likes);
+    settle("likes", || rig.items("likes") == [urn(1), urn(2)]).await;
+    assert!(rig.library.play(&ListKey::Likes, None, true).await);
+    settle("the rest queued", || rig.player.tracks().len() == 3).await;
+    let sweeps = rig
+        .server
+        .hits()
+        .iter()
+        .filter(|hit| hit.path == ALL_LIKES)
+        .count();
+    assert_eq!(sweeps, 1);
 }
 
 const SLOW: Duration = Duration::from_millis(400);

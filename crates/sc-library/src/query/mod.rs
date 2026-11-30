@@ -11,7 +11,7 @@ use tokio::time::Instant;
 
 use crate::collection::CollectionSync;
 use crate::fetch::Next;
-use crate::keys::{ItemKind, ListKey, Plan};
+use crate::keys::{ItemKind, ListKey, Paging, Plan};
 use crate::view::ListError;
 
 #[derive(Default)]
@@ -84,6 +84,16 @@ impl Query {
 
     pub fn head(&self) -> Option<&CollectionSync> {
         self.syncs.first().and_then(Option::as_ref)
+    }
+
+    pub fn stuck(&self) -> bool {
+        let head = self.head();
+        let refused = head.is_some_and(|sync| sync.error_code.is_some());
+        match self.plan.paging {
+            Paging::Pages(_) if self.plan.popular => refused || self.partial,
+            Paging::Pages(_) => refused || head.is_some_and(CollectionSync::waiting),
+            _ => false,
+        }
     }
 
     pub fn wants(&self) -> Option<Load> {

@@ -127,7 +127,13 @@ impl Source {
 pub(crate) async fn everything(player: &Player, all: &All) -> Result<Vec<Track>, ApiError> {
     let api = &player.0.api;
     match all {
-        All::Likes => fetch::all_pages(api, fetch::LIKES_PATH).await,
+        All::Likes => {
+            let feed = player.inputs().all_likes.clone();
+            match feed {
+                Some(feed) => feed().await,
+                None => fetch::all_pages(api, fetch::LIKES_PATH).await,
+            }
+        }
         All::Playlist(urn) => fetch::all_pages(api, &fetch::playlist_path(urn)).await,
         All::Superlikes => fetch::all_superlikes(api, LIKES_PAGE).await,
     }

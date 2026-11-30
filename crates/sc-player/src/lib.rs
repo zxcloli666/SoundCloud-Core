@@ -53,7 +53,7 @@ pub use event::{
     ENDED_EVENT, EndReason, PlayerEvent, QueueEnded, SKIPPED_EVENT, SkipReason, TrackSkipped,
     TrackStart,
 };
-pub use inputs::{Director, TrackFilter};
+pub use inputs::{Director, LikesFeed, TrackFilter};
 pub use player::{Player, Timing};
 pub use sound::{
     PITCH_MAX, PITCH_MIN, RATE_DEFAULT, RATE_MAX, RATE_MIN, VOLUME_DEFAULT, VOLUME_MAX,

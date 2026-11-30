@@ -2,10 +2,26 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use sc_model::Track;
+use sc_player::LikesFeed;
 
 use crate::library::Library;
 
 impl Library {
+    pub(crate) fn feed_all_likes(&self) {
+        let weak = self.weak();
+        let feed: LikesFeed = Arc::new(move || {
+            let weak = weak.clone();
+            Box::pin(async move {
+                let Some(inner) = weak.upgrade() else {
+                    return Ok(Vec::new());
+                };
+                let liked = Library(inner).all_liked().await?;
+                Ok(liked.tracks.to_vec())
+            })
+        });
+        self.0.player.set_all_likes(Some(feed));
+    }
+
     pub(crate) fn hold_player_tracks(&self) {
         let player = &self.0.player;
         let mut live: HashMap<String, Arc<Track>> = HashMap::new();

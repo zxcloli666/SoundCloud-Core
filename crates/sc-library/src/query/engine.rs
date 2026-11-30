@@ -73,6 +73,19 @@ impl Library {
         }
     }
 
+    pub(crate) fn recover(&self) {
+        let stuck: Vec<ListKey> = self
+            .queries()
+            .map
+            .values()
+            .filter(|query| query.watchers > 0 && query.loaded_at.is_some() && query.stuck())
+            .map(|query| query.key.clone())
+            .collect();
+        for key in stuck {
+            self.start(&key, Load::Refresh);
+        }
+    }
+
     pub(crate) fn invalidate(&self, matches: impl Fn(&ListKey) -> bool) {
         let watched: Vec<ListKey> = {
             let mut queries = self.queries();
