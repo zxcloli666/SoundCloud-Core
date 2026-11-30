@@ -2974,6 +2974,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-cache"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "bytes",
+ "futures-util",
+ "regex",
+ "sc-api",
+ "sc-app",
+ "sc-auth",
+ "sc-model",
+ "sc-net",
+ "sc-rpc",
+ "sc-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "url",
+]
+
+[[package]]
 name = "sc-chat"
 version = "0.2.12"
 dependencies = [
