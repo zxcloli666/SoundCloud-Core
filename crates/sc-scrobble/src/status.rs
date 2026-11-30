@@ -75,6 +75,8 @@ pub struct LastError {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
 pub struct ScrobbleStatus {
     pub lastfm: ServiceStatus,
     pub listenbrainz: ServiceStatus,
