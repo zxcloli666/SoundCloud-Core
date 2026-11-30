@@ -1,0 +1,108 @@
+mod eq;
+pub mod legacy;
+mod limits;
+mod normalize;
+mod patch;
+mod rpc;
+mod types;
+
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use sc_app::{Builder, Slice};
+use sc_store::{Doc, Error as StoreError, Migrations, Store};
+
+pub use eq::{
+    EQ_BAND_COUNT, EQ_CUSTOM_PRESET_LIMIT, EQ_FREQUENCIES, EQ_MAX_GAIN, EQ_MIN_GAIN, EQ_PREAMP_MAX,
+    EQ_PREAMP_MIN, EQ_PRESET_NAME_MAX, EQ_PRESETS, EqBuiltinPreset,
+};
+pub use limits::{AUDIO_CACHE_OFF, AUDIO_CACHE_STEPS, CACHE_UNLIMITED, IMAGE_CACHE_STEPS};
+pub use types::{
+    CROSSFADE_MAX_SEC, CrossfadeCurve, EqCustomPreset, Language, LyricsHighlight, PlaylistPlace,
+    RoomAccess, RoomCrossfade, SearchPlayback, Settings, SkipStuckAfterSec, StreamQuality,
+    TrackSort, VideoKind, VideoPlace, YmImportOrder,
+};
+
+pub const SLICE_KEY: &str = "settings.core";
+
+const DOC_NAME: &str = "settings";
+const DOC_VERSION: u32 = 1;
+const LEGACY_FILE: &str = "sc-settings.json";
+
+pub fn open(store: &Store, legacy_path: Option<&Path>) -> Result<Doc<Settings>, StoreError> {
+    let doc_path = store.root().join(format!("{DOC_NAME}.json"));
+    let existed = doc_path.exists();
+    let doc = store.doc_with::<Settings>(DOC_NAME, Migrations::new(DOC_VERSION))?;
+    if !existed
+        && let Some(path) = legacy_path
+        && let Some(imported) = legacy::import_core(path)
+    {
+        doc.set(imported);
+    }
+    Ok(doc)
+}
+
+#[derive(Clone)]
+pub struct SettingsHandle {
+    doc: Doc<Settings>,
+    slice: Slice<Settings>,
+    write_lock: Arc<Mutex<()>>,
+}
+
+impl SettingsHandle {
+    fn new(doc: Doc<Settings>, slice: Slice<Settings>) -> Self {
+        Self {
+            doc,
+            slice,
+            write_lock: Arc::new(Mutex::new(())),
+        }
+    }
+
+    pub fn get(&self) -> Settings {
+        self.doc.get()
+    }
+
+    pub fn read<R>(&self, f: impl FnOnce(&Settings) -> R) -> R {
+        self.doc.read(f)
+    }
+
+    pub fn doc(&self) -> &Doc<Settings> {
+        &self.doc
+    }
+
+    pub fn slice(&self) -> &Slice<Settings> {
+        &self.slice
+    }
+
+    pub async fn flush(&self) -> Result<(), StoreError> {
+        self.doc.flush().await
+    }
+
+    pub(crate) fn mutate<R, E>(
+        &self,
+        f: impl FnOnce(&mut Settings) -> Result<R, E>,
+    ) -> Result<(R, Settings), E> {
+        let _guard = self
+            .write_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let current = self.doc.get();
+        let mut next = current.clone();
+        let out = f(&mut next)?;
+        if next != current {
+            self.doc.set(next.clone());
+            self.slice.set(next.clone());
+        }
+        Ok((out, next))
+    }
+}
+
+pub fn register(app: &mut Builder, store: &Store) -> Result<SettingsHandle, StoreError> {
+    let legacy_path = app.config().data_dir.join(LEGACY_FILE);
+    let doc = open(store, Some(&legacy_path))?;
+    let slice = app.slice(SLICE_KEY, doc.get());
+    let handle = SettingsHandle::new(doc, slice);
+    app.provide(handle.clone());
+    rpc::register_methods(app);
+    Ok(handle)
+}
