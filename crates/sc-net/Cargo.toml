@@ -4,12 +4,13 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "HTTP transport on wreq: browser fingerprint, edge tiers, DoH fallback, health probes, relay speed, tracing and image cache"
+description = "HTTP transport on wreq: browser fingerprint, edge tiers, DoH fallback, health probes, relay speed, image cache and asset proxy served as app routes"
 
 [features]
 test-support = ["dep:rustls", "dep:tokio-rustls"]
 
 [dependencies]
+sc-app = { version = "0.1.0", path = "../sc-app" }
 sc-diag = { version = "0.1.0", path = "../sc-diag" }
 sc-fingerprint = { version = "0.1.0", path = "../sc-fingerprint" }
 base64 = "0.22.1"
@@ -35,6 +36,7 @@ wreq = { version = "0.16.4", features = ["json", "query", "stream", "gzip", "bro
 [dev-dependencies]
 if-addrs = "0.15.0"
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "test-util"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
 

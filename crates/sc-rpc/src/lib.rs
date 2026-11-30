@@ -6,6 +6,6 @@ mod typescript;
 mod wire;
 
 pub use error::RpcError;
-pub use names::{family_of, is_family, is_name};
+pub use names::{family_of, is_family, is_name, is_segment};
 pub use router::Router;
 pub use wire::{ClientMsg, EventMsg, ServerMsg, SliceMsg, SnapshotMsg};

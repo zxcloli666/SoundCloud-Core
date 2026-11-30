@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::path::PathBuf;
 
-use sc_rpc::{Router, RpcError};
+use sc_rpc::{Router, RpcError, is_segment};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::runtime::Handle;
@@ -14,6 +14,7 @@ use crate::builtin;
 use crate::event::Event;
 use crate::family::Family;
 use crate::ports::Ports;
+use crate::route::{Handler, Request, Response};
 use crate::slice::Slice;
 use crate::store::Store;
 
@@ -32,6 +33,7 @@ pub struct Builder {
     pub(crate) ports: Ports,
     pub(crate) store: Store,
     pub(crate) router: Router<App>,
+    pub(crate) routes: HashMap<String, Handler>,
     pub(crate) states: HashMap<TypeId, Box<dyn Any + Send + Sync>>,
 }
 
@@ -43,6 +45,7 @@ impl Builder {
             ports,
             store: Store::new(BUS_CAPACITY),
             router: Router::new(),
+            routes: HashMap::new(),
             states: HashMap::new(),
         };
         builder.module(builtin::register)
@@ -61,6 +64,21 @@ impl Builder {
         Fut: Future<Output = Result<O, RpcError>> + Send + 'static,
     {
         self.router.method(name, handler);
+        self
+    }
+
+    pub fn route<F, Fut>(&mut self, prefix: &str, handler: F) -> &mut Self
+    where
+        F: Fn(App, Request) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Response> + Send + 'static,
+    {
+        assert!(is_segment(prefix), "bad route prefix {prefix}");
+        assert!(
+            !self.routes.contains_key(prefix),
+            "route {prefix} registered twice"
+        );
+        let handler: Handler = Box::new(move |app, request| Box::pin(handler(app, request)));
+        self.routes.insert(prefix.to_owned(), handler);
         self
     }
 

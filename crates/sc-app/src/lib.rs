@@ -6,6 +6,7 @@ mod event;
 mod family;
 mod feed;
 mod ports;
+mod route;
 mod slice;
 mod store;
 
@@ -17,5 +18,6 @@ pub use event::Event;
 pub use family::Family;
 pub use feed::Feed;
 pub use ports::{Opener, PortError, Ports, Window};
+pub use route::{Body, Chunks, Request, Response, Span};
 pub use slice::Slice;
 pub use store::{Snapshot, Store};

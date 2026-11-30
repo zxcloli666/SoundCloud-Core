@@ -2928,9 +2928,12 @@ dependencies = [
 name = "sc-app"
 version = "0.1.0"
 dependencies = [
+ "bytes",
+ "futures-util",
  "sc-rpc",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "ts-rs",
 ]
@@ -3120,11 +3123,13 @@ dependencies = [
  "libc",
  "percent-encoding",
  "rustls",
+ "sc-app",
  "sc-diag",
  "sc-fingerprint",
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-rustls",

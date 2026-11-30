@@ -16,9 +16,9 @@ A crate lives here only if it is platform neutral: it builds for Windows, Linux,
 | [`sc-settings`](crates/sc-settings) | shared user settings: typed Core fields, validation and normalization, `sc-store` doc, `sc-app` slice and RPC methods, legacy `sc-settings.json` v27 migration |
 | [`sc-fingerprint`](crates/sc-fingerprint) | browser TLS and HTTP/2 fingerprints for wreq, the only HTTP client of the apps and the Backend |
 | [`sc-rpc`](crates/sc-rpc) | rpc router, push channel messages and the TypeScript schema of the app API, transport-agnostic, see [docs/rpc.md](docs/rpc.md) |
-| [`sc-app`](crates/sc-app) | app kit: versioned slices and families, the change bus, platform ports, modules and the built-in `app` module |
+| [`sc-app`](crates/sc-app) | app kit: versioned slices and families, the change bus, platform ports, modules, GET routes with byte ranges and the built-in `app` module |
 | [`sc-i18n`](crates/sc-i18n) | user-facing string tables for Rust crates in all app languages (chat alerts, tray labels, dialogs) |
-| [`sc-net`](crates/sc-net) | HTTP transport core: fingerprinted fetch, edge tier routing, DoH fallback, relay pro, health probes, audio routes and disk image cache |
+| [`sc-net`](crates/sc-net) | HTTP transport core: fingerprinted fetch, edge tier routing, DoH fallback, relay pro, health probes, audio routes, disk image cache and asset proxy served as the `img` and `asset` routes |
 | [`sc-netcheck`](crates/sc-netcheck) | network diagnostics check, DPI/DNS/volume verdict engine, manual fixes and localized report builder over `sc-net` (OS probes via `NetProbe`) |
 | [`sc-api`](crates/sc-api) | catalog API client on `sc-net`: typed calls, main and star routing with failover, host verdicts and probes in the `api.hosts` slice, 401 and 429 burst events |
 | [`sc-auth`](crates/sc-auth) | session on `sc-api`: the token in the `auth` doc with the legacy `sc-auth.json` import, the `/me` user, premium with its cooldown, silent renew and the relogin modal in the `auth.session` slice |
