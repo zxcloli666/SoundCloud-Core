@@ -7,7 +7,7 @@ use sc_app::{Event, Family, Slice, Store as AppStore};
 use sc_model::Track;
 use sc_store::{Doc, Error as StoreError};
 use tokio::runtime::Handle;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 
 use crate::autopilot::Pilot;
 use crate::clock::now_ms;
@@ -52,6 +52,7 @@ pub(crate) struct Inner {
     pub ended: Event<QueueEnded>,
     pub skipped: Event<TrackSkipped>,
     pub events: broadcast::Sender<PlayerEvent>,
+    pub playing: watch::Sender<Option<String>>,
     pub doc: Doc<Stored>,
     pub api: Api,
     pub app_store: AppStore,

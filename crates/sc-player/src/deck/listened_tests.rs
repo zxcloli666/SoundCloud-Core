@@ -1,0 +1,97 @@
+use super::listened::Meter;
+
+fn play(meter: &mut Meter, from: f64, seconds: u64, rate: f64, at: u64) {
+    for step in 1..=seconds * 10 {
+        meter.tick(
+            from + step as f64 * rate / 10.0,
+            at + step * 100,
+            rate,
+            true,
+        );
+    }
+}
+
+fn known(meter: &mut Meter, token: u64, id: &str) {
+    assert!(meter.identify(token, Some(id.to_owned())).is_empty());
+}
+
+#[test]
+fn only_playing_time_counts_and_the_total_goes_out_once_on_flush() {
+    let mut meter = Meter::default();
+    meter.begin(1);
+    known(&mut meter, 1, "h1");
+    meter.tick(0.0, 0, 1.0, true);
+    play(&mut meter, 0.0, 5, 1.0, 0);
+    assert_eq!(meter.flush(), Some(("h1".to_owned(), 5000)));
+    assert_eq!(meter.flush(), None);
+}
+
+#[test]
+fn a_seek_jump_and_a_paused_stretch_add_nothing() {
+    let mut meter = Meter::default();
+    meter.begin(1);
+    known(&mut meter, 1, "h1");
+    play(&mut meter, 0.0, 3, 1.0, 0);
+    meter.tick(120.0, 3100, 1.0, true);
+    play(&mut meter, 120.0, 2, 1.0, 3100);
+    meter.tick(122.1, 60_000, 1.0, true);
+    meter.tick(122.2, 60_100, 1.0, false);
+    assert_eq!(meter.flush(), Some(("h1".to_owned(), 5000)));
+}
+
+#[test]
+fn a_faster_rate_does_not_inflate_the_time() {
+    let mut meter = Meter::default();
+    meter.begin(1);
+    known(&mut meter, 1, "h1");
+    play(&mut meter, 0.0, 4, 2.0, 0);
+    assert_eq!(meter.flush(), Some(("h1".to_owned(), 4000)));
+}
+
+#[test]
+fn a_snapshot_then_a_flush_send_growing_totals_and_nothing_twice() {
+    let mut meter = Meter::default();
+    meter.begin(1);
+    known(&mut meter, 1, "h1");
+    play(&mut meter, 0.0, 2, 1.0, 0);
+    assert_eq!(meter.snapshot(), Some(("h1".to_owned(), 2000)));
+    assert_eq!(meter.snapshot(), None);
+    play(&mut meter, 2.0, 2, 1.0, 2000);
+    assert_eq!(meter.flush(), Some(("h1".to_owned(), 4000)));
+}
+
+#[test]
+fn a_reload_that_gets_the_same_history_id_keeps_counting_from_the_old_total() {
+    let mut meter = Meter::default();
+    meter.begin(1);
+    known(&mut meter, 1, "h1");
+    play(&mut meter, 0.0, 3, 1.0, 0);
+    assert_eq!(meter.begin(2), Some(("h1".to_owned(), 3000)));
+    known(&mut meter, 2, "h1");
+    play(&mut meter, 0.0, 2, 1.0, 0);
+    assert_eq!(meter.flush(), Some(("h1".to_owned(), 4900)));
+}
+
+#[test]
+fn an_entry_without_a_history_id_sends_nothing() {
+    let mut meter = Meter::default();
+    meter.begin(1);
+    assert!(meter.identify(1, None).is_empty());
+    play(&mut meter, 0.0, 3, 1.0, 0);
+    assert_eq!(meter.flush(), None);
+}
+
+#[test]
+fn time_counted_before_the_id_lands_goes_out_when_it_lands() {
+    let mut meter = Meter::default();
+    meter.begin(1);
+    play(&mut meter, 0.0, 2, 1.0, 0);
+    assert_eq!(meter.snapshot(), None);
+    assert_eq!(meter.flush(), None);
+    meter.begin(2);
+    assert_eq!(
+        meter.identify(1, Some("h1".to_owned())),
+        vec![("h1".to_owned(), 2000)]
+    );
+    assert!(meter.identify(1, Some("h1".to_owned())).is_empty());
+}

@@ -1,0 +1,69 @@
+use sc_audio::Event;
+use sc_scrobble::Playback;
+
+use super::Deck;
+use crate::clock::now_ms;
+
+impl Deck {
+    pub(crate) fn on_engine(&mut self, event: Event) {
+        match event {
+            Event::Loaded { .. } => self.awaiting_engine = false,
+            Event::Playing | Event::Paused => self.sync_clock(),
+            Event::Seeked { position } => {
+                self.pos = position;
+                self.sync_clock();
+            }
+            Event::LeadSkipped { target } => {
+                self.kit.player.set_audible_from(target);
+                self.pos = target;
+                self.sync_clock();
+            }
+            Event::Ended { silence_skipped } => self.on_ended(silence_skipped),
+            Event::Error { message } => tracing::warn!("[Deck] engine: {message}"),
+            _ => {}
+        }
+    }
+
+    pub(crate) fn on_tick(&mut self) {
+        let live = self
+            .current
+            .as_ref()
+            .is_some_and(|current| !current.ended && self.kit.engine.has_track());
+        if !live || self.awaiting_engine {
+            return;
+        }
+        let engine = &self.kit.engine;
+        let pos = engine.position();
+        let audible = engine.is_playing();
+        self.pos = pos;
+        if audible {
+            self.kit.player.tick(pos);
+        }
+        let playing = audible && self.kit.player.read(|state| state.playing);
+        self.meter
+            .tick(pos, now_ms(), engine.playback_rate(), playing);
+        self.scrobble_playback();
+        self.check_crossfade();
+    }
+
+    pub(crate) fn scrobble_playback(&self) {
+        let (Some(scrobbler), Some(current)) = (&self.scrobbler, &self.current) else {
+            return;
+        };
+        scrobbler.playback(Playback {
+            position: self.pos,
+            playing: self.kit.engine.is_playing(),
+            duration: current.duration,
+        });
+    }
+
+    fn sync_clock(&self) {
+        let live = self.current.as_ref().is_some_and(|current| !current.ended);
+        if live && !self.awaiting_engine {
+            let engine = &self.kit.engine;
+            self.kit
+                .player
+                .set_clock(engine.position(), engine.is_playing());
+        }
+    }
+}

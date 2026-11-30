@@ -4,17 +4,22 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Player queue and state: shuffle, repeat, origins, contexts, play next, autopilot, continuation, persistence and the player slices"
+description = "Player queue, state and playback: shuffle, repeat, origins, contexts, autopilot, persistence, the deck that loads and plays through sc-cache and sc-audio, crossfade, preload, history, taste events and scrobbling"
 
 [dependencies]
 sc-api = { version = "0.1.0", path = "../sc-api" }
 sc-app = { version = "0.1.0", path = "../sc-app" }
+sc-audio = { version = "0.1.0", path = "../sc-audio" }
+sc-auth = { version = "0.1.0", path = "../sc-auth" }
+sc-cache = { version = "0.1.0", path = "../sc-cache" }
 sc-model = { version = "0.1.0", path = "../sc-model" }
 sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
+sc-scrobble = { version = "0.1.0", path = "../sc-scrobble" }
 sc-settings = { version = "0.1.0", path = "../sc-settings" }
 sc-store = { version = "0.1.0", path = "../sc-store" }
 fastrand = "2.5.0"
 percent-encoding = "2.3.2"
+regex = { version = "1.13.2", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
 serde = { version = "1.0.229", features = ["derive", "rc"] }
 serde_json = "1.0.154"
 tokio = { version = "1.54.1", features = ["rt", "sync", "time", "macros"] }
@@ -24,4 +29,4 @@ ts-rs = { version = "12.0.1", features = ["no-serde-warnings"] }
 [dev-dependencies]
 sc-api = { version = "0.1.0", path = "../sc-api", features = ["testing"] }
 tempfile = "3.27.0"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "net", "io-util"] }

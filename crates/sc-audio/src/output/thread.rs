@@ -38,10 +38,14 @@ struct OutputThread {
 
 impl OutputThread {
     fn start(handles: Handles) -> Self {
-        let output = open_default(&handles);
+        let output = match handles.silent {
+            true => Output::silent(),
+            false => open_default(&handles),
+        };
         let shared_mixer = Arc::new(Mutex::new(output.mixer().clone()));
         handles.master.set_voice(output.voice().clone());
-        let reconnect_at = output.is_silent().then(|| Instant::now() + RECONNECT_DELAY);
+        let reconnect_at =
+            (output.is_silent() && !handles.silent).then(|| Instant::now() + RECONNECT_DELAY);
         Self {
             handles,
             output,
@@ -72,6 +76,9 @@ impl OutputThread {
     }
 
     fn switch_device(&mut self, name: Option<String>) -> Result<(), String> {
+        if self.handles.silent {
+            return Err("the engine plays silently and opens no device".into());
+        }
         self.output = Output::silent();
         let opened = match open_device_sink(name.as_deref(), &self.handles) {
             Ok(sink) => {
@@ -95,7 +102,7 @@ impl OutputThread {
     }
 
     fn schedule_reconnect(&mut self) {
-        if self.reconnect_at.is_some() {
+        if self.reconnect_at.is_some() || self.handles.silent {
             return;
         }
         let failing_again = self

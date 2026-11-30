@@ -1,0 +1,143 @@
+use crate::event::{PlayerEvent, TrackStart};
+use crate::types::{AbLoop, PitchMode};
+
+use super::Deck;
+use super::load::Plan;
+
+impl Deck {
+    pub(crate) fn on_player(&mut self, event: PlayerEvent) {
+        match event {
+            PlayerEvent::Track(start) => self.on_track(start),
+            PlayerEvent::Playing(playing) => self.on_playing(playing),
+            PlayerEvent::Seek(pos) => self.on_seek(pos),
+            PlayerEvent::Volume(volume) => self.kit.engine.set_volume(gain(volume)),
+            PlayerEvent::Speed { .. } => self.push_speed(),
+            PlayerEvent::AbLoop(ab) => self.push_ab(ab),
+            PlayerEvent::Ended(_) => {}
+        }
+    }
+
+    pub(crate) fn resync(&mut self) {
+        let (track, seq, start, playing) = self.kit.player.read(|state| {
+            (
+                state.current.clone(),
+                state.play_seq,
+                state.start,
+                state.playing,
+            )
+        });
+        let known = match (&self.loading, &self.current) {
+            (Some(loading), _) => Some(loading.plan.seq),
+            (None, Some(current)) => Some(current.seq),
+            (None, None) => None,
+        };
+        if let Some(track) = track
+            && known.is_some_and(|known| known != seq)
+        {
+            self.on_track(TrackStart {
+                track,
+                play_seq: seq,
+                start,
+                playing,
+            });
+            return;
+        }
+        self.push_knobs();
+        if self.current.is_some() && self.kit.engine.is_playing() != playing {
+            self.on_playing(playing);
+        }
+    }
+
+    pub(crate) fn push_knobs(&self) {
+        let (volume, ab) = self.kit.player.read(|state| (state.volume, state.ab_loop));
+        self.kit.engine.set_volume(gain(volume));
+        self.push_speed();
+        self.push_ab(ab);
+    }
+
+    fn on_playing(&mut self, playing: bool) {
+        if !playing {
+            self.kit.engine.pause();
+            if let Some(report) = self.meter.snapshot() {
+                self.send_listened(report);
+            }
+            self.scrobble_playback();
+            return;
+        }
+        let live = self
+            .current
+            .as_ref()
+            .is_some_and(|current| !current.ended && self.kit.engine.has_track());
+        if live {
+            self.kit.engine.play();
+            self.scrobble_playback();
+        } else if self.loading.is_none() {
+            self.restart();
+        }
+    }
+
+    fn restart(&mut self) {
+        let player = &self.kit.player;
+        let (track, seq) = player.read(|state| (state.current.clone(), state.play_seq));
+        let Some(track) = track else {
+            return;
+        };
+        let ended = self.current.as_ref().is_some_and(|current| current.ended);
+        let start = if ended { 0.0 } else { player.position() };
+        self.begin_load(
+            Plan {
+                track,
+                file: None,
+                start,
+                seq,
+                fresh: true,
+            },
+            None,
+        );
+    }
+
+    fn on_seek(&mut self, pos: f64) {
+        if let Some(loading) = &mut self.loading {
+            loading.sought = Some(pos);
+            return;
+        }
+        let Some(current) = &self.current else {
+            return;
+        };
+        if current.ended || !self.kit.engine.has_track() {
+            self.reload(pos);
+            return;
+        }
+        let urn = current.track.urn.clone();
+        self.note_seek(&urn, self.pos, pos);
+        if let Err(error) = self.kit.engine.seek(pos) {
+            tracing::warn!("[Deck] {error}");
+        }
+        self.pos = pos;
+    }
+
+    fn push_speed(&self) {
+        let (rate, mode, pitch) = self
+            .kit
+            .player
+            .read(|state| (state.rate, state.pitch_mode, state.pitch));
+        let ratio = match mode {
+            PitchMode::Manual => 2f64.powf(pitch / 12.0) / rate,
+            PitchMode::Auto => 1.0,
+        };
+        self.kit.engine.set_pitch(ratio);
+        self.kit.engine.set_rate(rate);
+    }
+
+    fn push_ab(&self, ab: Option<AbLoop>) {
+        match ab.and_then(|ab| ab.b.map(|b| (ab.a, b))) {
+            Some((a, b)) => self.kit.engine.set_ab_loop(Some(a), Some(b)),
+            None => self.kit.engine.set_ab_loop(None, None),
+        }
+    }
+}
+
+pub(crate) fn gain(volume: u32) -> f64 {
+    let level = f64::from(volume) / 100.0;
+    if level < 1.0 { level * level } else { level }
+}

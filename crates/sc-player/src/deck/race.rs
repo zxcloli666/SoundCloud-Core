@@ -1,0 +1,164 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use sc_cache::TrackCacheEntry;
+use sc_model::{StorageState, Track};
+use tokio::sync::Notify;
+use tokio::task::{JoinError, JoinHandle};
+
+use super::job::{Fetched, Job, Kit};
+use super::run::Msg;
+use super::text::no_stream;
+
+#[derive(Clone)]
+pub(crate) struct Race {
+    pub after: Duration,
+    pub now: Arc<Notify>,
+    pub storage: Arc<AtomicBool>,
+    pub allowed: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Stage {
+    Idle,
+    Searching,
+    Copy(String),
+    Lost,
+}
+
+struct Copied {
+    fetched: Fetched,
+    existed: bool,
+}
+
+type CopyTask = JoinHandle<Result<Copied, String>>;
+
+impl Race {
+    pub(crate) fn may_start(&self, kit: &Kit, track: &Track) -> bool {
+        !self.storage.load(Ordering::Relaxed)
+            && !stored(track)
+            && kit.copies.may_use(track, self.allowed)
+    }
+}
+
+impl Kit {
+    pub(crate) async fn race(&self, job: &Job, race: &Race) -> Result<Fetched, String> {
+        let track = &job.track;
+        let mut original = self.spawn_ensure(track);
+        let mut copy: Option<CopyTask> = None;
+        let mut started = false;
+        let mut failure: Option<String> = None;
+        let timer = tokio::time::sleep(race.after);
+        tokio::pin!(timer);
+        loop {
+            tokio::select! {
+                done = &mut original, if failure.is_none() => match flatten(done) {
+                    Ok(entry) => {
+                        if let Some(task) = copy {
+                            self.drop_loser(task);
+                        }
+                        return Ok(Fetched { file: track.clone(), entry, hit: false });
+                    }
+                    Err(error) => {
+                        if no_stream(&error) {
+                            self.copies.mark_no_stream(&track.urn);
+                        }
+                        if copy.is_none() {
+                            return Err(error);
+                        }
+                        failure = Some(error);
+                    }
+                },
+                () = &mut timer, if !started => {
+                    started = true;
+                    copy = self.start_copy(job, race);
+                }
+                () = race.now.notified(), if !started => {
+                    started = true;
+                    copy = self.start_copy(job, race);
+                }
+                done = finish(&mut copy), if copy.is_some() => match done {
+                    Ok(copied) => return Ok(copied.fetched),
+                    Err(error) => {
+                        tracing::info!(urn = %track.urn, "[Deck] copy race lost: {error}");
+                        copy = None;
+                        self.copies.drop_copy(&track.urn);
+                        self.send(Msg::Race { epoch: job.epoch, stage: Stage::Lost });
+                        if let Some(error) = failure.take() {
+                            return Err(error);
+                        }
+                    }
+                },
+            }
+        }
+    }
+
+    fn start_copy(&self, job: &Job, race: &Race) -> Option<CopyTask> {
+        if !self.current(job.epoch) || !race.may_start(self, &job.track) {
+            self.send(Msg::Race {
+                epoch: job.epoch,
+                stage: Stage::Lost,
+            });
+            return None;
+        }
+        self.send(Msg::Race {
+            epoch: job.epoch,
+            stage: Stage::Searching,
+        });
+        let kit = self.clone();
+        let track = job.track.clone();
+        let epoch = job.epoch;
+        Some(tokio::spawn(async move {
+            let copy = kit
+                .copies
+                .find(&kit.player, &track)
+                .await
+                .ok_or_else(|| "no other upload of this song".to_string())?;
+            tracing::info!(urn = %track.urn, copy = %copy.urn, "[Deck] racing a copy");
+            kit.send(Msg::Race {
+                epoch,
+                stage: Stage::Copy(copy.urn.clone()),
+            });
+            let existed = kit.cache.get_cache_entry(&copy.urn).is_some();
+            let entry: TrackCacheEntry = kit.ensure(&copy).await?;
+            Ok(Copied {
+                fetched: Fetched {
+                    file: copy,
+                    entry,
+                    hit: false,
+                },
+                existed,
+            })
+        }))
+    }
+
+    fn drop_loser(&self, task: CopyTask) {
+        let cache = self.cache.clone();
+        tokio::spawn(async move {
+            if let Ok(Ok(copied)) = task.await
+                && !copied.existed
+            {
+                cache.remove_cached(&copied.fetched.file.urn);
+            }
+        });
+    }
+}
+
+async fn finish(copy: &mut Option<CopyTask>) -> Result<Copied, String> {
+    match copy {
+        Some(task) => flatten(task.await),
+        None => std::future::pending().await,
+    }
+}
+
+fn flatten<T>(done: Result<Result<T, String>, JoinError>) -> Result<T, String> {
+    done.map_err(|error| error.to_string())?
+}
+
+fn stored(track: &Track) -> bool {
+    track
+        .scd_meta
+        .as_ref()
+        .is_some_and(|meta| meta.storage_state == StorageState::Ok)
+}

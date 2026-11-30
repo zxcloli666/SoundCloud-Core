@@ -1,0 +1,158 @@
+mod clock;
+mod copy;
+mod crossfade;
+mod done;
+mod ended;
+mod history;
+mod job;
+mod listened;
+mod load;
+mod notice;
+mod preload;
+mod race;
+mod run;
+mod sound;
+mod taste;
+mod text;
+mod transport;
+mod watchdog;
+
+#[cfg(test)]
+mod copy_tests;
+#[cfg(test)]
+mod listened_tests;
+
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
+use std::time::Duration;
+
+use sc_app::{Builder, Event, Slice};
+use sc_audio::{Crossfade, Engine};
+use sc_auth::Auth;
+use sc_cache::Cache;
+use sc_scrobble::Scrobbler;
+use sc_settings::Settings;
+use serde::Deserialize;
+use tokio::sync::{mpsc, watch};
+use tokio::time::Instant;
+
+use crate::player::Player;
+
+pub use notice::{DECK_KEY, NOTICE_EVENT, NoticeKind, PlayerDeck, PlayerNotice};
+
+use copy::Copies;
+use job::Kit;
+use listened::Meter;
+use load::{Current, Loading};
+use run::Inbox;
+use taste::PendingSeek;
+use watchdog::Watchdog;
+
+pub struct Parts {
+    pub engine: Engine,
+    pub cache: Cache,
+    pub auth: Auth,
+    pub scrobbler: Option<Scrobbler>,
+    pub pace: Pace,
+}
+
+#[derive(Clone, Debug)]
+pub struct Pace {
+    pub tick: Duration,
+    pub preload_delay: Duration,
+    pub copy_race: Duration,
+    pub slow_load: Duration,
+    pub seek_report: Duration,
+    pub stuck: Option<Duration>,
+}
+
+impl Default for Pace {
+    fn default() -> Self {
+        Self {
+            tick: Duration::from_millis(250),
+            preload_delay: Duration::from_millis(800),
+            copy_race: Duration::from_secs(10),
+            slow_load: Duration::from_secs(60),
+            seek_report: Duration::from_millis(700),
+            stuck: None,
+        }
+    }
+}
+
+pub(crate) struct Deck {
+    pub kit: Kit,
+    pub auth: Auth,
+    pub scrobbler: Option<Scrobbler>,
+    pub pace: Pace,
+    pub view: Slice<PlayerDeck>,
+    pub notices: Event<PlayerNotice>,
+    pub settings: Settings,
+    pub loading: Option<Loading>,
+    pub current: Option<Current>,
+    pub awaiting_engine: bool,
+    pub pos: f64,
+    pub ended: Option<String>,
+    pub crossfade: Option<(u64, Crossfade)>,
+    pub crossfade_checked: u64,
+    pub watchdog: Watchdog,
+    pub healed: HashSet<String>,
+    pub meter: Meter,
+    pub history_token: u64,
+    pub seek: Option<PendingSeek>,
+    pub preload_at: Option<Instant>,
+}
+
+impl Player {
+    pub fn playing(&self) -> watch::Receiver<Option<String>> {
+        self.0.playing.subscribe()
+    }
+}
+
+pub fn bind(app: &mut Builder, player: &Player, parts: Parts) {
+    let (tx, jobs) = mpsc::unbounded_channel();
+    let inbox = Inbox {
+        player: player.subscribe(),
+        engine: parts.engine.subscribe(),
+        bus: app.store().bus().subscribe(),
+        auth: parts.auth.subscribe(),
+        jobs,
+    };
+    let deck = Deck {
+        kit: Kit {
+            player: player.clone(),
+            engine: parts.engine,
+            cache: parts.cache,
+            copies: Copies::default(),
+            epoch: Arc::new(AtomicU64::new(0)),
+            tx,
+        },
+        auth: parts.auth,
+        scrobbler: parts.scrobbler,
+        pace: parts.pace,
+        view: app.slice(DECK_KEY, PlayerDeck::default()),
+        notices: app.event(NOTICE_EVENT),
+        settings: settings_of(app.store()),
+        loading: None,
+        current: None,
+        awaiting_engine: false,
+        pos: 0.0,
+        ended: None,
+        crossfade: None,
+        crossfade_checked: 0,
+        watchdog: Watchdog::default(),
+        healed: HashSet::new(),
+        meter: Meter::default(),
+        history_token: 0,
+        seek: None,
+        preload_at: None,
+    };
+    app.runtime().spawn(run::run(deck, inbox));
+}
+
+pub(crate) fn settings_of(store: &sc_app::Store) -> Settings {
+    store
+        .get(sc_settings::SLICE_KEY)
+        .and_then(|slice| Settings::deserialize(&*slice.value).ok())
+        .unwrap_or_default()
+}

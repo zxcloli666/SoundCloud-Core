@@ -9,7 +9,7 @@ A crate lives here only if it is platform neutral: it builds for Windows, Linux,
 | [`sc-chat-wire`](crates/sc-chat-wire) | chat wire format and crypto, the protocol spec and the test vectors |
 | [`sc-chat`](crates/sc-chat) | chat client core: sealed channel, store, sync, outbox, search |
 | [`sc-chat-ffi`](crates/sc-chat-ffi) | UniFFI wrapper of `sc-chat`: an AAR for Android and an XCFramework for iOS, see [docs/chat-mobile.md](docs/chat-mobile.md) |
-| [`sc-audio`](crates/sc-audio) | playback engine: decode, EQ, effects, crossfade, silence skip, spectrum, preview player, cpal output |
+| [`sc-audio`](crates/sc-audio) | playback engine: decode, EQ, effects, crossfade, silence skip, spectrum, preview player, cpal output, silent wall-clock output for tests and headless runs |
 | [`sc-diag`](crates/sc-diag) | diagnostics bundle contract of the apps and the Backend; `cargo run -p sc-diag --bin export-diag-contract` writes `contract/diag-contract.json` |
 | [`sc-model`](crates/sc-model) | domain types (Track, User, Playlist, Comment), Urn, track title and artist display parsing, TS types through ts-rs |
 | [`sc-store`](crates/sc-store) | disk persistence of app state: typed JSON docs, versions and migrations, throttled atomic writes, legacy zustand import and KV |
@@ -24,7 +24,7 @@ A crate lives here only if it is platform neutral: it builds for Windows, Linux,
 | [`sc-auth`](crates/sc-auth) | session on `sc-api`: the token in the `auth` doc with the legacy `sc-auth.json` import, the `/me` user, premium with its cooldown, silent renew and the relogin modal in the `auth.session` slice |
 | [`sc-scrobble`](crates/sc-scrobble) | Last.fm and ListenBrainz scrobbling over `sc-net`: accounts, offline queue, Last.fm auth flow, the play-count tracker rules, `scrobble.*` slices and methods |
 | [`sc-cache`](crates/sc-cache) | track cache on `sc-net`, `sc-api` and `sc-auth`: quality ladder over storage, api, direct and anon sources, pins, bulk saves, eviction, export with tags (transcoding via the `Transcoder` port), the offline index doc with the legacy `offline-index.json` import, and the `cache.saved`, `cache.offline`, `cache.bulk` slices with the `download:` progress family |
-| [`sc-player`](crates/sc-player) | player queue and state on `sc-api`, no audio: shuffle, repeat, play next, origins and contexts, autopilot with the context, wave and related continuation, the `player` doc with the legacy `sc-player.json` import, `player.*` slices, the `track:` family, methods and events |
+| [`sc-player`](crates/sc-player) | player queue, state and the deck on `sc-api`, `sc-cache`, `sc-audio`, `sc-auth` and `sc-scrobble`: shuffle, repeat, play next, origins and contexts, autopilot with the context, wave and related continuation, the `player` doc with the legacy `sc-player.json` import; the deck loads through the cache (copy race, stuck watchdog, early-end refetch), drives the engine from player state and settings, crossfades, preloads, writes history, listened time and taste events, feeds the scrobbler and the cache `playing` watch; `player.*` slices with `player.deck`, the `track:` family, methods and events with `player.notice` |
 
 Apps pin a crate by its tag, `<crate>-v<version>`:
 

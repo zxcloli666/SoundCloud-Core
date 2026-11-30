@@ -1,0 +1,65 @@
+use serde_json::json;
+
+use crate::rig::{rig, shelf, track, until, urn};
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stuck_load_is_skipped_after_the_set_time() {
+    let mut stock = shelf(&[(1, 2.0), (2, 2.0)]);
+    stock.stalled.insert(1);
+    let rig = rig(stock).await;
+    rig.settings(json!({ "skipStuckAfterSec": 10 })).await;
+    let mut notices = rig.notices();
+    rig.play(&[track(1, 2.0), track(2, 2.0)]);
+
+    until("track 1 downloads", || rig.deck()["loading"] == true).await;
+    let notice = notices.next().await;
+    assert_eq!(notice["kind"], "skippedStuck");
+    assert_eq!(notice["urn"], urn(1));
+    assert_eq!(notice["title"], "track 1");
+    until("track 2 plays", || rig.playing_file(2)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stuck_load_with_the_setting_off_keeps_waiting() {
+    let mut stock = shelf(&[(1, 2.0), (2, 2.0)]);
+    stock.stalled.insert(1);
+    let rig = rig(stock).await;
+    rig.play(&[track(1, 2.0), track(2, 2.0)]);
+
+    until("track 1 downloads", || rig.deck()["loading"] == true).await;
+    tokio::time::sleep(std::time::Duration::from_millis(900)).await;
+    assert_eq!(rig.current(), Some(1));
+    assert_eq!(rig.deck()["loading"], true);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_file_that_ends_early_is_fetched_again_once_then_called_damaged() {
+    let rig = rig(shelf(&[(1, 1.0), (2, 2.0)])).await;
+    let mut notices = rig.notices();
+    let mut long = track(1, 1.0);
+    long.duration = 60_000;
+    rig.play(&[long, track(2, 2.0)]);
+
+    until("track 1 plays", || rig.playing_file(1)).await;
+    let notice = notices.next().await;
+    assert_eq!(notice["kind"], "fileDamaged");
+    assert_eq!(rig.server.hits("GET", "/audio/1").len(), 2);
+    until("track 2 plays", || rig.playing_file(2)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_unplayable_track_is_reported_and_the_player_pauses() {
+    let mut stock = shelf(&[(1, 2.0)]);
+    stock.broken.insert(1);
+    let rig = rig(stock).await;
+    let mut notices = rig.notices();
+    rig.play(&[track(1, 2.0)]);
+
+    let notice = notices.next().await;
+    assert_eq!(notice["kind"], "loadError");
+    assert_eq!(notice["urn"], urn(1));
+    assert!(notice["detail"].as_str().unwrap().contains("decode"));
+    until("the player pauses", || !rig.player.now().playing).await;
+    assert_eq!(rig.deck()["file"], serde_json::Value::Null);
+    assert!(!rig.cache.is_cached(&urn(1)));
+}

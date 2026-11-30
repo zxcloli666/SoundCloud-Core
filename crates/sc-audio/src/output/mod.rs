@@ -32,4 +32,5 @@ pub struct Handles {
     pub follow_default_output: Arc<AtomicBool>,
     pub active_output: Arc<Mutex<Option<String>>>,
     pub master: Arc<Master>,
+    pub silent: bool,
 }

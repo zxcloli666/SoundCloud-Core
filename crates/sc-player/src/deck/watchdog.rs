@@ -1,0 +1,112 @@
+use std::time::Duration;
+
+use sc_model::Track;
+use tokio::time::Instant;
+
+use super::Deck;
+use super::notice::NoticeKind;
+use super::race::Stage;
+use crate::types::Action;
+
+const MAX_SKIP_STREAK: u32 = 3;
+
+#[derive(Default)]
+pub(crate) struct Watchdog {
+    pub deadline: Option<Instant>,
+    after: Option<Duration>,
+    streak: u32,
+}
+
+impl Watchdog {
+    pub fn arm(&mut self, after: Option<Duration>) {
+        self.after = after;
+        self.bump();
+    }
+
+    pub fn bump(&mut self) {
+        self.deadline = self.after.map(|after| Instant::now() + after);
+    }
+
+    pub fn disarm(&mut self) {
+        self.after = None;
+        self.deadline = None;
+    }
+
+    pub fn take_attempt(&mut self) -> bool {
+        if self.streak >= MAX_SKIP_STREAK {
+            self.streak = 0;
+            return false;
+        }
+        self.streak += 1;
+        true
+    }
+
+    pub fn reset_streak(&mut self) {
+        self.streak = 0;
+    }
+}
+
+impl Deck {
+    pub(crate) fn stuck_after(&self) -> Option<Duration> {
+        let secs = self.settings.skip_stuck_after_sec.as_u16();
+        (secs > 0).then(|| {
+            self.pace
+                .stuck
+                .unwrap_or(Duration::from_secs(u64::from(secs)))
+        })
+    }
+
+    pub(crate) fn on_stuck(&mut self) {
+        let Some(loading) = &mut self.loading else {
+            return;
+        };
+        let track = loading.plan.track.clone();
+        let original = loading.file.urn == track.urn;
+        let racing = match &loading.stage {
+            Stage::Searching | Stage::Copy(_) => true,
+            Stage::Lost => false,
+            Stage::Idle => match &loading.race {
+                Some(race) if original && race.may_start(&self.kit, &track) => {
+                    race.now.notify_one();
+                    loading.stage = Stage::Searching;
+                    true
+                }
+                _ => false,
+            },
+        };
+        if racing {
+            tracing::info!(urn = %track.urn, "[Deck] load is slow, racing a copy");
+            self.watchdog.bump();
+            return;
+        }
+        self.watchdog.disarm();
+        if !original {
+            self.kit.copies.drop_copy(&track.urn);
+        }
+        self.skip_unloadable(&track, true);
+    }
+
+    pub(crate) fn skip_unloadable(&mut self, track: &Track, stuck: bool) -> bool {
+        let player = self.kit.player.clone();
+        let (playing, same) = player.read(|state| {
+            (
+                state.playing,
+                state.current_urn() == Some(track.urn.as_str()),
+            )
+        });
+        if !playing || !same || self.stuck_after().is_none() || !player.allowed(Action::Skip) {
+            return false;
+        }
+        if !self.watchdog.take_attempt() {
+            self.notice(NoticeKind::SkipHalted, track, None);
+            player.pause();
+            return true;
+        }
+        if stuck {
+            tracing::warn!(urn = %track.urn, "[Deck] load stalled, skipping");
+            self.notice(NoticeKind::SkippedStuck, track, None);
+        }
+        player.next();
+        player.read(|state| state.current_urn() != Some(track.urn.as_str()))
+    }
+}
