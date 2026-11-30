@@ -107,6 +107,8 @@ jobs:
           - target: aarch64-apple-ios-sim
             runner: macos-latest
     runs-on: ${{ matrix.runner }}
+    env:
+      BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim: --target=arm64-apple-ios-simulator
     steps:
       - uses: actions/checkout@v7
 

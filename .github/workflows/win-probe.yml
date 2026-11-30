@@ -1,0 +1,32 @@
+name: Win probe
+
+on:
+  pull_request:
+    branches: [rewrite]
+    paths:
+      - ".github/workflows/win-probe.yml"
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        run: rustup toolchain install
+      - uses: swatinem/rust-cache@v2
+        with:
+          key: probe
+      - name: Build
+        shell: bash
+        run: cargo test -p sc-audio --no-run
+      - name: Each test alone
+        shell: bash
+        run: |
+          names=$(cargo test -p sc-audio -- --list --format terse 2>/dev/null | grep ': test$' | sed 's/: test$//')
+          for t in $names; do
+            if ! cargo test -p sc-audio -q -- --exact "$t" >/tmp/out.txt 2>&1; then
+              echo "FAIL $t"
+              tail -5 /tmp/out.txt
+            fi
+          done
+          echo done

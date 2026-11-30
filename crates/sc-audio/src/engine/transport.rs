@@ -13,9 +13,7 @@ impl Engine {
         if core.device_error.load(Ordering::Relaxed) {
             core.commands.send(Command::Reconnect).ok();
         }
-        if let Ok(slot) = core.player.try_lock()
-            && let Some(player) = slot.as_ref()
-        {
+        if let Some(player) = core.player.lock().unwrap().as_ref() {
             player.play();
         }
         crossfade::set_paused(core, false);
@@ -26,9 +24,7 @@ impl Engine {
 
     pub fn pause(&self) {
         let core = &self.core;
-        if let Ok(slot) = core.player.try_lock()
-            && let Some(player) = slot.as_ref()
-        {
+        if let Some(player) = core.player.lock().unwrap().as_ref() {
             player.pause();
         }
         crossfade::set_paused(core, true);
@@ -42,14 +38,10 @@ impl Engine {
         core.has_track.store(false, Ordering::Relaxed);
         core.load_gen.fetch_add(1, Ordering::Relaxed);
         crossfade::finish(core);
-        if let Ok(mut slot) = core.player.try_lock()
-            && let Some(old) = slot.take()
-        {
+        if let Some(old) = core.player.lock().unwrap().take() {
             old.stop();
         }
-        if let Ok(mut bytes) = core.source_bytes.try_lock() {
-            *bytes = None;
-        }
+        *core.source_bytes.lock().unwrap() = None;
         core.emit(Event::Stopped);
     }
 
