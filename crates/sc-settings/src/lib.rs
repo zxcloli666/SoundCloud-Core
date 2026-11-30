@@ -17,6 +17,7 @@ pub use eq::{
     EQ_PREAMP_MIN, EQ_PRESET_NAME_MAX, EQ_PRESETS, EqBuiltinPreset,
 };
 pub use limits::{AUDIO_CACHE_OFF, AUDIO_CACHE_STEPS, CACHE_UNLIMITED, IMAGE_CACHE_STEPS};
+pub use patch::{merge_patch, reset_keys, to_map};
 pub use types::{
     CROSSFADE_MAX_SEC, CrossfadeCurve, EqCustomPreset, Language, LyricsHighlight, PlaylistPlace,
     RoomAccess, RoomCrossfade, SearchPlayback, Settings, SkipStuckAfterSec, StreamQuality,
