@@ -3,9 +3,8 @@ use std::time::Duration;
 use rodio::Source;
 
 use super::cache::AnalysisCache;
-use super::mpeg::{self, is_mpeg_audio};
 use super::opus::{OpusSource, is_ogg_opus};
-use super::{Bytes, open_decoder};
+use super::{Bytes, open_decoder, scanned_duration};
 use crate::error::Error;
 
 const CACHE_VERSION: u8 = 3;
@@ -44,8 +43,10 @@ fn measure(bytes: &Bytes) -> Result<f32, Error> {
     if !is_ogg_opus(bytes)
         && let Ok(source) = open_decoder(bytes)
     {
-        let scanned = (source.total_duration().is_none() && is_mpeg_audio(bytes))
-            .then(|| mpeg::duration(bytes))
+        let scanned = source
+            .total_duration()
+            .is_none()
+            .then(|| scanned_duration(bytes))
             .flatten();
         return Ok(gain_from_samples(source, scanned));
     }

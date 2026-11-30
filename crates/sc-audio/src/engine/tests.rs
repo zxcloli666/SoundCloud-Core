@@ -476,3 +476,17 @@ async fn the_handles_move_between_tasks() {
     .unwrap();
     assert!(loaded.is_ok());
 }
+
+#[tokio::test]
+async fn a_fragmented_mp4_reports_its_duration() {
+    let engine = engine();
+    let bytes = include_bytes!("../decode/fixtures/fragmented.m4a");
+    let loaded = engine
+        .load(
+            Input::Bytes(bytes.as_slice().into()),
+            LoadOptions::default(),
+        )
+        .await
+        .unwrap();
+    assert!((loaded.duration.unwrap() - 3.0).abs() < 0.1);
+}
