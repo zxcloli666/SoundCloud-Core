@@ -4,6 +4,7 @@ use common::{
     Rig, Script, encoded, failing, get, hit_body, loaded, notices, ok, open, page, paged,
     playlist_json, playlist_urn, quiet, rig, settle, status, track_json, urn,
 };
+use sc_api::testing::Gate;
 use serde_json::{Value, json};
 
 fn tracks_path(id: i64) -> String {
@@ -66,6 +67,7 @@ async fn a_queued_create_refreshes_my_playlists_three_times() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn adding_is_shown_at_once_and_rolled_back_on_a_conflict() {
     let with = format!("/me/playlists/with/{}", encoded(&urn(3)));
+    let conflict = Gate::closed();
     let rig = with_tracks(
         Script::default()
             .on(
@@ -76,8 +78,7 @@ async fn adding_is_shown_at_once_and_rolled_back_on_a_conflict() {
             .on(
                 &format!("POST {}", tracks_path(1)),
                 [
-                    status(409, "playlist_revision_conflict")
-                        .after(std::time::Duration::from_millis(300)),
+                    status(409, "playlist_revision_conflict").until(&conflict),
                     ok("{}"),
                 ],
             ),
@@ -95,12 +96,10 @@ async fn adding_is_shown_at_once_and_rolled_back_on_a_conflict() {
     let adding = tokio::spawn(async move { app.dispatch("library.playlist_add", add).await });
     settle("shown at once", || {
         rig.items(&tracks_list(1)) == urns(&[1, 2, 3])
+            && rig.items(&format!("playlists_with:{}", urn(3))) == [playlist_urn(1)]
     })
     .await;
-    assert_eq!(
-        rig.items(&format!("playlists_with:{}", urn(3))),
-        [playlist_urn(1)]
-    );
+    conflict.open();
     let error = adding.await.unwrap().unwrap_err();
     assert_eq!(error.code, "playlist_revision_conflict");
     assert_eq!(rig.items(&tracks_list(1)), urns(&[1, 2]));

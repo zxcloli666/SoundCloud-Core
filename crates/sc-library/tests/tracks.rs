@@ -1,11 +1,10 @@
 mod common;
 
-use std::time::Duration;
-
 use common::{
     LIKES_FIRST, Script, comment_json, encoded, failing, get, hit_body, loaded, ok, open, page,
     paged, rig, settle, status, track_json, urn,
 };
+use sc_api::testing::Gate;
 use serde_json::{Value, json};
 
 fn track_path(id: i64) -> String {
@@ -109,6 +108,7 @@ async fn sharing_and_delete_change_the_track_everywhere() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn comments_page_on_and_a_post_shows_at_once_then_rolls_back_on_error() {
     let posted = comment_json(10, Some(4000), "mine");
+    let saving = Gate::closed();
     let rig = rig(Script::default()
         .on(
             &comments_page(1, 0, 20),
@@ -136,7 +136,7 @@ async fn comments_page_on_and_a_post_shows_at_once_then_rolls_back_on_error() {
         .on(
             &format!("POST {}/comments", track_path(1)),
             [
-                ok(&posted.to_string()).after(Duration::from_millis(300)),
+                ok(&posted.to_string()).until(&saving),
                 status(422, "comment_rejected"),
             ],
         ))
@@ -159,17 +159,15 @@ async fn comments_page_on_and_a_post_shows_at_once_then_rolls_back_on_error() {
     let post = json!({ "track": urn(1), "body": "  mine ", "timestamp": 4000 });
     let posting = tokio::spawn(async move { app.dispatch("library.comment_post", post).await });
     settle("pending row", || {
-        rig.items(&list)
-            .first()
-            .is_some_and(|top| top.starts_with("pending:comment:"))
+        rig.items(&list).first().is_some_and(|top| {
+            top.starts_with("pending:comment:")
+                && get(&rig.app, &format!("comment:{top}"))
+                    .is_some_and(|comment| comment["body"] == "mine")
+        }) && rig.track(&urn(1))["comment_count"] == 1
     })
     .await;
     let pending = rig.items(&list)[0].clone();
-    assert_eq!(
-        get(&rig.app, &format!("comment:{pending}")).unwrap()["body"],
-        "mine"
-    );
-    assert_eq!(rig.track(&urn(1))["comment_count"], 1);
+    saving.open();
     let saved = posting.await.unwrap().unwrap();
     assert_eq!(saved, "soundcloud:comments:10");
     assert_eq!(rig.items(&list)[0], "soundcloud:comments:10");

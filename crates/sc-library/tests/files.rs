@@ -6,7 +6,7 @@ use std::time::Duration;
 use common::{
     Rig, Script, encoded, failing, get, ok, open, page, paged, rig, settle, track_json, urn,
 };
-use sc_api::testing::Reply;
+use sc_api::testing::{Gate, Reply};
 use serde_json::{Value, json};
 
 const UPLOAD: &str = "POST /tracks/upload";
@@ -45,9 +45,10 @@ fn export_job(rig: &Rig) -> Value {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_upload_reports_its_bytes_then_waits_for_processing() {
+    let processed = Gate::closed();
     let rig = rig(Script::default().on(
         UPLOAD,
-        [ok(r#"{"urn":"soundcloud:tracks:77"}"#).after(Duration::from_millis(400))],
+        [ok(r#"{"urn":"soundcloud:tracks:77"}"#).until(&processed)],
     ))
     .await;
     rig.sign_in().await;
@@ -59,6 +60,7 @@ async fn an_upload_reports_its_bytes_then_waits_for_processing() {
     assert_eq!(upload(&rig, &id)["sent"], total);
     assert_eq!(upload(&rig, &id)["total"], total);
     assert_eq!(upload(&rig, &id)["title"], "Night Drive");
+    processed.open();
     phase(&rig, &id, "done").await;
     assert_eq!(upload(&rig, &id)["trackUrn"], "soundcloud:tracks:77");
     let hit = rig

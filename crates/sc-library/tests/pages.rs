@@ -1,11 +1,10 @@
 mod common;
 
-use std::time::Duration;
-
 use common::{
     ME, Rig, Script, current, encoded, failing, get, hit_body, loaded, ok, open, page, paged,
     playlist_urn, rig, settle, status, track_json, urn,
 };
+use sc_api::testing::Gate;
 use serde_json::{Value, json};
 
 fn view(rig: &Rig, list: &str) -> Value {
@@ -134,12 +133,13 @@ async fn the_album_page_keeps_its_tracks_as_entities() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_aura_shows_at_once_keeps_the_last_pick_and_comes_back_on_error() {
     let path = format!("/users/{}/aura", encoded(ME));
+    let refusal = Gate::closed();
     let rig = rig(Script::default()
         .on(&path, [ok(r#"{"aura_id":"sunset","custom_hex":null}"#)])
         .on(
             "PUT /me/aura",
             [
-                status(422, "bad_aura").after(Duration::from_millis(200)),
+                status(422, "bad_aura").until(&refusal),
                 ok(r##"{"aura_id":"custom","custom_hex":"#112233"}"##),
             ],
         ))
@@ -164,6 +164,7 @@ async fn the_aura_shows_at_once_keeps_the_last_pick_and_comes_back_on_error() {
     })
     .await;
     assert_eq!(view(&rig, &list)["page"]["aura"]["customHex"], Value::Null);
+    refusal.open();
     assert_eq!(failing_pick.await.unwrap().unwrap_err().code, "failed");
     assert_eq!(view(&rig, &list)["page"]["aura"]["auraId"], "sunset");
     let (first, last) = tokio::join!(
