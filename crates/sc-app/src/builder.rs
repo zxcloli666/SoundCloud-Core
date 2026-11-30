@@ -1,0 +1,111 @@
+use std::any::{Any, TypeId};
+use std::collections::HashMap;
+use std::future::Future;
+use std::path::PathBuf;
+
+use sc_rpc::{Router, RpcError};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use tokio::runtime::Handle;
+use ts_rs::TS;
+
+use crate::app::App;
+use crate::builtin;
+use crate::event::Event;
+use crate::family::Family;
+use crate::ports::Ports;
+use crate::slice::Slice;
+use crate::store::Store;
+
+const BUS_CAPACITY: usize = 4096;
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub version: String,
+    pub data_dir: PathBuf,
+    pub cache_dir: PathBuf,
+}
+
+pub struct Builder {
+    pub(crate) config: Config,
+    pub(crate) runtime: Handle,
+    pub(crate) ports: Ports,
+    pub(crate) store: Store,
+    pub(crate) router: Router<App>,
+    pub(crate) states: HashMap<TypeId, Box<dyn Any + Send + Sync>>,
+}
+
+impl Builder {
+    pub(crate) fn new(config: Config, runtime: Handle, ports: Ports) -> Self {
+        let builder = Self {
+            config,
+            runtime,
+            ports,
+            store: Store::new(BUS_CAPACITY),
+            router: Router::new(),
+            states: HashMap::new(),
+        };
+        builder.module(builtin::register)
+    }
+
+    pub fn module(mut self, register: impl FnOnce(&mut Builder)) -> Self {
+        register(&mut self);
+        self
+    }
+
+    pub fn method<A, O, F, Fut>(&mut self, name: &str, handler: F) -> &mut Self
+    where
+        A: DeserializeOwned + TS + 'static,
+        O: Serialize + TS + 'static,
+        F: Fn(App, A) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<O, RpcError>> + Send + 'static,
+    {
+        self.router.method(name, handler);
+        self
+    }
+
+    pub fn slice<T: Serialize + TS + 'static>(&mut self, key: &str, initial: T) -> Slice<T> {
+        self.router.slice::<T>(key);
+        Slice::new(key, initial, self.store.clone())
+    }
+
+    pub fn family<T: Serialize + TS + 'static>(&mut self, prefix: &str) -> Family<T> {
+        self.router.family::<T>(prefix);
+        Family::new(prefix, self.store.clone())
+    }
+
+    pub fn event<T: Serialize + TS + 'static>(&mut self, name: &str) -> Event<T> {
+        self.router.event::<T>(name);
+        Event::new(name, self.store.bus().clone())
+    }
+
+    pub fn provide<T: Send + Sync + 'static>(&mut self, state: T) -> &mut Self {
+        let old = self.states.insert(TypeId::of::<T>(), Box::new(state));
+        assert!(
+            old.is_none(),
+            "{} provided twice",
+            std::any::type_name::<T>()
+        );
+        self
+    }
+
+    pub fn config(&self) -> &Config {
+        &self.config
+    }
+
+    pub fn runtime(&self) -> &Handle {
+        &self.runtime
+    }
+
+    pub fn ports(&self) -> &Ports {
+        &self.ports
+    }
+
+    pub fn store(&self) -> &Store {
+        &self.store
+    }
+
+    pub fn build(self) -> App {
+        App::new(self)
+    }
+}
