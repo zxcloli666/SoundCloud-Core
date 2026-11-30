@@ -46,6 +46,11 @@ impl Deck {
         self.check_crossfade();
     }
 
+    pub(crate) fn mark_listened(&mut self, playing: bool) {
+        let rate = self.kit.engine.playback_rate();
+        self.meter.tick(self.pos, now_ms(), rate, playing);
+    }
+
     pub(crate) fn scrobble_playback(&self) {
         let (Some(scrobbler), Some(current)) = (&self.scrobbler, &self.current) else {
             return;

@@ -53,6 +53,7 @@ impl Deck {
             tracing::warn!("[Deck] seek to {at:.1}s after the load failed: {error}");
         }
         self.pos = self.kit.engine.position();
+        self.mark_listened(false);
         self.current = Some(Current {
             epoch: loading.epoch,
             seq: plan.seq,

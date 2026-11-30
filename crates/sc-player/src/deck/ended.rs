@@ -20,6 +20,8 @@ impl Deck {
             return;
         };
         self.pos = self.pos.max(self.kit.engine.position());
+        let playing = self.kit.player.read(|state| state.playing);
+        self.mark_listened(playing);
         self.flush_listened();
         if !silence_skipped && self.heal_early_end(&current) {
             return;
