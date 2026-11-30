@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, rewrite]
     paths: &code
       - "crates/**"
       - "Cargo.toml"
@@ -11,7 +11,7 @@ on:
       - "rust-toolchain.toml"
       - ".github/workflows/ci.yml"
   pull_request:
-    branches: [main]
+    branches: [main, rewrite]
     paths: *code
 
 permissions:
