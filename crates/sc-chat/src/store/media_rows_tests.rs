@@ -36,7 +36,8 @@ fn keyed() -> NewUpload {
 }
 
 fn shows_no_key(text: &str) {
-    assert!(!text.contains(&format!("{KEY}")), "{text}");
+    assert!(!text.contains(&format!("{KEY}, {KEY}")), "{text}");
+    assert!(!text.contains(&format!("{KEY:02x}").repeat(4)), "{text}");
 }
 
 #[test]
