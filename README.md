@@ -18,6 +18,7 @@ A crate lives here only if it is platform neutral: it builds for Windows, Linux,
 | [`sc-app`](crates/sc-app) | app kit: versioned slices and families, the change bus, platform ports, modules and the built-in `app` module |
 | [`sc-i18n`](crates/sc-i18n) | user-facing string tables for Rust crates in all app languages (chat alerts, tray labels, dialogs) |
 | [`sc-net`](crates/sc-net) | HTTP transport core: fingerprinted fetch, edge tier routing, DoH fallback, relay pro, health probes, audio routes and disk image cache |
+| [`sc-netcheck`](crates/sc-netcheck) | network diagnostics check, DPI/DNS/volume verdict engine, manual fixes and localized report builder over `sc-net` (OS probes via `NetProbe`) |
 
 Apps pin a crate by its tag, `<crate>-v<version>`:
 

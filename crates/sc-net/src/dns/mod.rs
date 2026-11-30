@@ -73,6 +73,15 @@ pub fn build(
     not_found_texts: Vec<String>,
 ) -> Fallback {
     let doh = DohClient::new(fingerprint);
+    build_with_doh(edge, runtime, doh, not_found_texts)
+}
+
+pub fn build_with_doh(
+    edge: Edge,
+    runtime: Option<Handle>,
+    doh: DohClient,
+    not_found_texts: Vec<String>,
+) -> Fallback {
     let localized = Arc::new(not_found_texts);
     let edge_known = edge.clone();
     let edge_zone = edge;

@@ -19,8 +19,8 @@ pub mod system_proxy;
 pub mod trace;
 pub mod traced;
 
-#[cfg(test)]
-pub(crate) mod test_server;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_server;
 
 pub use attempt::{Attempt, AttemptRing, PathEvent, Role};
 pub use dns::Fallback as DnsResolver;

@@ -13,7 +13,7 @@ use wreq::header::HeaderMap;
 
 use crate::attempt::AttemptRing;
 use crate::audio_route;
-use crate::dns::{self, Fallback};
+use crate::dns::{self, Fallback, doh::DohClient};
 use crate::edge::{self, Edge, EdgeConfig, Hop, Key, Tier};
 use crate::events::NetEvent;
 use crate::fetch::{self, FetchRequest, FetchResponse, IDLE_PER_HOST, NetKind};
@@ -102,8 +102,10 @@ struct NetInner {
     client_prefix: String,
     app_version: String,
     user_agent: String,
+    fingerprint: Option<String>,
     edge: Edge,
     dns: Fallback,
+    doh: DohClient,
     pace: PaceTracker,
     attempts: AttemptRing,
     trace: TraceState,
@@ -145,10 +147,11 @@ impl Net {
             edge.set_gateway(port);
         }
 
-        let dns = dns::build(
+        let doh = DohClient::new(config.fingerprint.clone());
+        let dns = dns::build_with_doh(
             edge.clone(),
             Handle::try_current().ok(),
-            config.fingerprint.clone(),
+            doh.clone(),
             config.dns_not_found_texts,
         );
         edge.attach_direct_fail_hook(dns.suspect_hook());
@@ -191,8 +194,10 @@ impl Net {
             client_prefix: config.client_prefix,
             app_version: config.app_version,
             user_agent: config.user_agent,
+            fingerprint: config.fingerprint,
             edge,
             dns,
+            doh,
             pace,
             attempts,
             trace,
@@ -481,6 +486,33 @@ impl Net {
 
     pub fn media_client(&self) -> &wreq::Client {
         &self.0.media
+    }
+
+    pub fn doh(&self) -> &DohClient {
+        &self.0.doh
+    }
+
+    pub fn system_proxy(&self) -> Option<&Arc<dyn SystemProxy>> {
+        self.0.system_proxy.as_ref()
+    }
+
+    pub fn is_proxied(&self, url: &str) -> bool {
+        self.0
+            .system_proxy
+            .as_ref()
+            .is_some_and(|proxy| proxy.is_proxied(url))
+    }
+
+    pub fn data_dir(&self) -> &std::path::Path {
+        &self.0.data_dir
+    }
+
+    pub fn app_version(&self) -> &str {
+        &self.0.app_version
+    }
+
+    pub fn fingerprint(&self) -> Option<&str> {
+        self.0.fingerprint.as_deref()
     }
 }
 
