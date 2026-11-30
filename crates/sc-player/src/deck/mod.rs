@@ -105,6 +105,7 @@ pub(crate) struct Deck {
     pub history_token: u64,
     pub seek: Option<PendingSeek>,
     pub preload_at: Option<Instant>,
+    pub born: Instant,
 }
 
 impl Player {
@@ -151,6 +152,7 @@ pub fn bind(app: &mut Builder, player: &Player, parts: Parts) {
         history_token: 0,
         seek: None,
         preload_at: None,
+        born: Instant::now(),
     };
     app.runtime().spawn(run::run(deck, inbox));
 }

@@ -3,12 +3,15 @@ use std::time::Duration;
 use serde_json::json;
 use tokio::time::Instant;
 
-use crate::rig::{rig, shelf, track, until, urn};
+use std::sync::{Arc, Mutex};
+
+use crate::rig::{Rig, rig, shelf, track, until, urn};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_track_loads_plays_and_moves_on_at_its_natural_end() {
     let rig = rig(shelf(&[(1, 1.5), (2, 3.0)])).await;
     rig.sign_in().await;
+    let trace = trace(&rig);
     rig.play(&[track(1, 1.5), track(2, 3.0)]);
 
     until("track 1 plays", || rig.playing_file(1)).await;
@@ -49,7 +52,11 @@ async fn a_track_loads_plays_and_moves_on_at_its_natural_end() {
     .await;
     let listened = rig.server.bodies("POST", "/history/h1/listened");
     let ms = listened[0]["listenedMs"].as_u64().unwrap();
-    assert!((900..=1700).contains(&ms), "listened {ms} ms of 1500");
+    assert!(
+        (900..=1700).contains(&ms),
+        "listened {ms} ms of 1500, trace {:?}",
+        trace.lock().unwrap()
+    );
 
     until("a full play of track 1", || {
         !rig.events("full_play").is_empty()
@@ -143,4 +150,32 @@ async fn a_started_track_is_announced_to_listenbrainz() {
     })
     .await;
     assert_eq!(rig.slice("scrobble.live")["phase"], "listening");
+}
+
+type Trace = Arc<Mutex<Vec<(u64, f64, bool, f64)>>>;
+
+fn trace(rig: &Rig) -> Trace {
+    let trace = Trace::default();
+    let engine = rig.engine.clone();
+    let app = rig.app.clone();
+    let samples = trace.clone();
+    tokio::spawn(async move {
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(4) {
+            let clock = app.snapshot(&["player.clock".to_string()]);
+            let pos = clock
+                .slices
+                .first()
+                .and_then(|slice| slice.value["pos"].as_f64())
+                .unwrap_or(-1.0);
+            samples.lock().unwrap().push((
+                started.elapsed().as_millis() as u64,
+                engine.position(),
+                engine.is_playing(),
+                pos,
+            ));
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    });
+    trace
 }

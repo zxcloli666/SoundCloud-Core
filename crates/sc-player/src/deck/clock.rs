@@ -2,7 +2,6 @@ use sc_audio::Event;
 use sc_scrobble::Playback;
 
 use super::Deck;
-use crate::clock::now_ms;
 
 impl Deck {
     pub(crate) fn on_engine(&mut self, event: Event) {
@@ -41,16 +40,25 @@ impl Deck {
         }
         let wanted = self.kit.player.read(|state| state.playing);
         if audible || !wanted {
-            self.meter
-                .tick(pos, now_ms(), engine.playback_rate(), audible && wanted);
+            self.meter.tick(
+                pos,
+                self.mono_ms(),
+                engine.playback_rate(),
+                audible && wanted,
+            );
         }
         self.scrobble_playback();
         self.check_crossfade();
     }
 
+    pub(crate) fn mono_ms(&self) -> u64 {
+        self.born.elapsed().as_millis() as u64
+    }
+
     pub(crate) fn mark_listened(&mut self, playing: bool) {
         let rate = self.kit.engine.playback_rate();
-        self.meter.tick(self.pos, now_ms(), rate, playing);
+        let at = self.mono_ms();
+        self.meter.tick(self.pos, at, rate, playing);
     }
 
     pub(crate) fn scrobble_playback(&self) {
