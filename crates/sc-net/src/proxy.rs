@@ -10,7 +10,7 @@ use wreq::Method;
 use crate::attempt::Role;
 use crate::constants::{is_domain_whitelisted, is_image_upstream};
 use crate::edge::{Edge, Hop};
-use crate::image_cache::{self, ImageCache};
+use crate::image_cache;
 use crate::traced::Tracer;
 
 const SOURCE: &str = "proxy";
@@ -189,35 +189,6 @@ pub fn cache_control_for(status: u16) -> &'static str {
     } else {
         "no-store"
     }
-}
-
-pub async fn handle_uri(
-    request: http::Request<Vec<u8>>,
-    proxy: &AssetProxy,
-    images: &ImageCache,
-) -> http::Response<Vec<u8>> {
-    let path = request.uri().path();
-
-    if let Some(encoded) = path.strip_prefix("/img/") {
-        let result = images.handle(encoded).await;
-        return http::Response::builder()
-            .status(result.status)
-            .header("content-type", &result.content_type)
-            .header("cache-control", cache_control_for(result.status))
-            .header("access-control-allow-origin", "*")
-            .body(result.data)
-            .unwrap();
-    }
-
-    let encoded = path.trim_start_matches('/');
-    let result = proxy.fetch_encoded(encoded).await;
-    http::Response::builder()
-        .status(result.status)
-        .header("content-type", &result.content_type)
-        .header("cache-control", cache_control_for(result.status))
-        .header("access-control-allow-origin", "*")
-        .body(result.data)
-        .unwrap()
 }
 
 pub(crate) fn extract_host(url: &str) -> &str {

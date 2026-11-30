@@ -58,6 +58,35 @@ Server to client:
 - `event` is fire and forget. It is not stored and not replayed.
 - A client that falls behind the bus gets a fresh `snapshot` of all its keys instead of the changes it missed. Events missed while behind are lost.
 
+## Routes
+
+Plain GET URLs for media elements (`<img src>`, `<video src>`) and files. A module registers a route under its own prefix and serves everything below it:
+
+```rust
+app.route("video", serve_video);
+
+async fn serve_video(app: App, request: Request) -> Response {
+    let path = app.state::<Videos>().path_of(&request.path);
+    Response::file(&path, "video/mp4", request.header("range")).await
+}
+```
+
+```
+GET /m/<prefix>/<path>?<query>
+```
+
+- `<prefix>` is one name segment (`a-z0-9_`, starts with a letter), registered once.
+- `Request.path` is the rest after `/m/<prefix>/`, percent-decoded; `Request.query` is the raw query string; `Request.headers` are the request headers without `cookie`.
+- `Response` has a status, headers and a body: whole bytes or a stream of chunks. `Response::file` serves a file with `Range`; `Span::of` plus `Response::span` do the same for a module's own source (a video that is still downloading).
+- Range: one `bytes=a-b`, `bytes=a-` or `bytes=-n` gives `206` with `Content-Range`; a start past the end gives `416` with `Content-Range: bytes */<len>`; several ranges or a broken header give the whole body with `200`. Every ranged answer has `Accept-Ranges: bytes` and `Content-Length`.
+- An unknown prefix is `404`; a path with a `..` segment is `400` and never reaches the module.
+- Auth is the transport's job, as for `/rpc`: the desktop server wants the session cookie and the Host/Origin guard, and adds `X-Content-Type-Options: nosniff` and a sandbox CSP to every route answer.
+
+| Prefix | Module | Serves |
+|---|---|---|
+| `img` | `sc-net` | images fetched through the edge and kept in `<data_dir>/images`; path is `base64(json [url, upstream...])` |
+| `asset` | `sc-net` | the asset proxy, cached in `<cache_dir>/assets`; same path format |
+
 ## Binary frames (reserved)
 
 Not built yet. Binary frames will carry hot streams (FFT, meters) only while a client subscribes to them. Layout: one byte stream id, then the stream's own payload; ids are given in the subscribe answer. Text frames stay JSON.

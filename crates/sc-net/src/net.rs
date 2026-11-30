@@ -21,7 +21,7 @@ use crate::health::{self, HealthHandle, HealthParams};
 use crate::image_cache::{ImageCache, ImageResult, maintenance};
 use crate::pace::{Pace, PaceTracker};
 use crate::pro::ProClient;
-use crate::proxy::{self, AssetProxy, ProxyResult};
+use crate::proxy::{AssetProxy, ProxyResult};
 use crate::relay_speed::RelaySpeed;
 use crate::system_proxy::{self, SystemProxy};
 use crate::trace::TraceState;
@@ -328,13 +328,6 @@ impl Net {
 
     pub async fn relayed_image(&self, target_url: &str, headers: &HeaderMap) -> (u16, Vec<u8>) {
         self.0.images.relayed(target_url, headers).await
-    }
-
-    pub async fn handle_proxy_uri(
-        &self,
-        request: http::Request<Vec<u8>>,
-    ) -> http::Response<Vec<u8>> {
-        proxy::handle_uri(request, &self.0.proxy, &self.0.images).await
     }
 
     pub async fn cache_size(&self) -> u64 {

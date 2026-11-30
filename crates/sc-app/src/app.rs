@@ -11,6 +11,7 @@ use tokio::runtime::Handle;
 use crate::builder::{Builder, Config};
 use crate::feed::Feed;
 use crate::ports::Ports;
+use crate::route::{Handler, Request, Response};
 use crate::store::{Snapshot, Store};
 
 #[derive(Clone)]
@@ -24,6 +25,7 @@ struct Inner {
     ports: Ports,
     store: Store,
     router: Router<App>,
+    routes: HashMap<String, Handler>,
     states: HashMap<TypeId, Box<dyn Any + Send + Sync>>,
 }
 
@@ -39,6 +41,7 @@ impl App {
             ports: builder.ports,
             store: builder.store,
             router: builder.router,
+            routes: builder.routes,
             states: builder.states,
         };
         Self {
@@ -52,6 +55,20 @@ impl App {
 
     pub fn has_method(&self, method: &str) -> bool {
         self.inner.router.has_method(method)
+    }
+
+    pub async fn serve(&self, route: &str, request: Request) -> Response {
+        if request
+            .path
+            .split(['/', '\\'])
+            .any(|segment| segment == "..")
+        {
+            return Response::new(400);
+        }
+        match self.inner.routes.get(route) {
+            Some(handler) => handler(self.clone(), request).await,
+            None => Response::new(404),
+        }
     }
 
     pub fn feed(&self) -> Feed {

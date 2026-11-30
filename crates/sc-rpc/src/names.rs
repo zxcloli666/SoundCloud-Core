@@ -10,7 +10,7 @@ pub fn family_of(key: &str) -> Option<&str> {
     key.find(':').map(|end| &key[..=end])
 }
 
-fn is_segment(segment: &str) -> bool {
+pub fn is_segment(segment: &str) -> bool {
     let mut chars = segment.chars();
     chars.next().is_some_and(|first| first.is_ascii_lowercase())
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
