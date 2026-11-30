@@ -23,6 +23,7 @@ mod race;
 mod refusal;
 mod register;
 mod request;
+mod resolve;
 mod roots;
 mod rpc;
 mod saved;

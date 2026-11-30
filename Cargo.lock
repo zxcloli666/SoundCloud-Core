@@ -3173,10 +3173,15 @@ version = "0.1.0"
 dependencies = [
  "fastrand",
  "percent-encoding",
+ "regex",
  "sc-api",
  "sc-app",
+ "sc-audio",
+ "sc-auth",
+ "sc-cache",
  "sc-model",
  "sc-rpc",
+ "sc-scrobble",
  "sc-settings",
  "sc-store",
  "serde",
@@ -3185,6 +3190,7 @@ dependencies = [
  "tokio",
  "tracing",
  "ts-rs",
+ "url",
 ]
 
 [[package]]

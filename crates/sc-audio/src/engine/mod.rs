@@ -28,6 +28,7 @@ pub(crate) use supervisor::TICK;
 #[derive(Clone, Debug, Default)]
 pub struct EngineConfig {
     pub cache_dir: Option<PathBuf>,
+    pub silent: bool,
 }
 
 #[derive(Clone)]
@@ -54,6 +55,7 @@ impl Engine {
                 follow_default_output: follow_default_output.clone(),
                 active_output: active_output.clone(),
                 master: master.clone(),
+                silent: config.silent,
             },
             command_rx,
         );
@@ -70,7 +72,9 @@ impl Engine {
             cache_dir: config.cache_dir,
         }));
         supervisor::spawn(Arc::downgrade(&core));
-        devices::watch_default_output(Arc::downgrade(&core));
+        if !config.silent {
+            devices::watch_default_output(Arc::downgrade(&core));
+        }
         Self { core }
     }
 

@@ -3,6 +3,7 @@ use ts_rs::TS;
 
 use crate::cache::Cache;
 use crate::meta::PlaybackQuality;
+use crate::types::TrackCacheEntry;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Priority {
@@ -82,6 +83,47 @@ impl Cache {
             liked,
             expected_duration_ms: ask.duration_ms,
             priority,
+        }
+    }
+
+    pub async fn ensure(
+        &self,
+        urn: &str,
+        ask: &Ask,
+        priority: Priority,
+    ) -> Result<TrackCacheEntry, String> {
+        self.ensure_cached(self.request_for(urn, ask, priority, false))
+            .await
+    }
+
+    pub async fn upgrade(&self, urn: &str, ask: &Ask) -> bool {
+        self.upgrade_cached(&self.request_for(urn, ask, Priority::Background, false))
+            .await
+    }
+
+    pub fn preload(&self, entries: Vec<Entry>) {
+        let mut queued = 0u32;
+        for entry in entries {
+            if self.is_cached(&entry.urn) {
+                continue;
+            }
+            let Some(permit) = self.try_acquire_preload_slot() else {
+                continue;
+            };
+            queued += 1;
+            let request = self.request_for(&entry.urn, &entry.ask, Priority::Background, false);
+            let cache = self.clone();
+            tokio::spawn(async move {
+                let _permit = permit;
+                tracing::info!("[TrackCache] preloading {}", request.urn);
+                let urn = request.urn.clone();
+                if let Err(error) = cache.ensure_cached(request).await {
+                    tracing::warn!("[TrackCache] preload {urn}: {error}");
+                }
+            });
+        }
+        if queued > 0 {
+            tracing::info!("[TrackCache] queued {queued} preloads");
         }
     }
 }

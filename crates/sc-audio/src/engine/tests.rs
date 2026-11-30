@@ -490,3 +490,20 @@ async fn a_fragmented_mp4_reports_its_duration() {
         .unwrap();
     assert!((loaded.duration.unwrap() - 3.0).abs() < 0.1);
 }
+
+#[tokio::test]
+async fn a_silent_engine_keeps_the_wall_clock_and_opens_no_device() {
+    let engine = Engine::start(EngineConfig {
+        silent: true,
+        ..EngineConfig::default()
+    });
+    let mut events = engine.subscribe();
+    let started = Instant::now();
+    engine
+        .load(bytes(0.6), LoadOptions::default())
+        .await
+        .unwrap();
+    event(&mut events, |event| matches!(event, Event::Ended { .. })).await;
+    assert!(started.elapsed() >= Duration::from_millis(500));
+    assert!(engine.set_output_device(None).await.is_err());
+}

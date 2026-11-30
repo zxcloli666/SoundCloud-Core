@@ -4,6 +4,7 @@ use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
 use super::degraded::Degraded;
+use super::remote::Status;
 use super::{Gates, HostVerdict, Hosts, NetVerdict, failover};
 use crate::api::Session;
 use crate::route::{Facts, Host};
@@ -35,7 +36,7 @@ pub(crate) struct Book {
     pub recheck: Option<AbortHandle>,
     pub offline_check: bool,
     pub auto_check_at: Option<Instant>,
-    pub remote_cache: Option<(Instant, HostVerdict)>,
+    pub remote_cache: Option<(Instant, Status)>,
 }
 
 impl Default for Book {

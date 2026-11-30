@@ -1,0 +1,202 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use sc_audio::Crossfade;
+use sc_model::Track;
+use serde_json::Value;
+use tokio::sync::Notify;
+use tokio::time::Instant;
+
+use super::Deck;
+use super::copy::length;
+use super::job::Job;
+use super::notice::{NoticeKind, PlayerDeck};
+use super::race::{Race, Stage};
+use crate::event::TrackStart;
+
+const STORAGE_SOURCE: &str = "storage";
+
+#[derive(Clone)]
+pub(crate) struct Plan {
+    pub track: Arc<Track>,
+    pub file: Option<Arc<Track>>,
+    pub start: f64,
+    pub seq: u64,
+    pub fresh: bool,
+}
+
+pub(crate) struct Loading {
+    pub epoch: u64,
+    pub plan: Plan,
+    pub file: Arc<Track>,
+    pub race: Option<Race>,
+    pub stage: Stage,
+    pub downloading: bool,
+    pub progress: f64,
+    pub slow_at: Option<Instant>,
+    pub sought: Option<f64>,
+}
+
+#[derive(Clone)]
+pub(crate) struct Current {
+    pub epoch: u64,
+    pub seq: u64,
+    pub track: Arc<Track>,
+    pub file: Arc<Track>,
+    pub duration: f64,
+    pub accepted_short: bool,
+    pub ended: bool,
+}
+
+impl Deck {
+    pub(crate) fn on_track(&mut self, start: TrackStart) {
+        self.account_previous();
+        self.ended = None;
+        self.flush_seek();
+        self.flush_listened();
+        if let Some(scrobbler) = &self.scrobbler {
+            scrobbler.track_ended();
+        }
+        let crossfade = self
+            .crossfade
+            .take()
+            .filter(|(seq, _)| *seq == start.play_seq)
+            .map(|(_, crossfade)| crossfade);
+        let plan = Plan {
+            track: start.track,
+            file: None,
+            start: start.start,
+            seq: start.play_seq,
+            fresh: true,
+        };
+        self.refresh(&plan.track);
+        self.begin_load(plan, crossfade);
+    }
+
+    pub(crate) fn reload(&mut self, start: f64) {
+        let Some(current) = self.current.clone() else {
+            return;
+        };
+        let plan = Plan {
+            track: current.track,
+            file: Some(current.file),
+            start,
+            seq: current.seq,
+            fresh: false,
+        };
+        self.begin_load(plan, None);
+    }
+
+    pub(crate) fn begin_load(&mut self, plan: Plan, crossfade: Option<Crossfade>) {
+        let epoch = self.kit.epoch.fetch_add(1, Ordering::SeqCst) + 1;
+        if crossfade.is_none() {
+            self.kit.engine.stop();
+        }
+        self.current = None;
+        self.awaiting_engine = true;
+        self.watchdog.disarm();
+        let file = plan
+            .file
+            .clone()
+            .unwrap_or_else(|| self.file_for(&plan.track));
+        let copy = file.urn != plan.track.urn;
+        let race = (!copy).then(|| Race {
+            after: self.pace.copy_race,
+            now: Arc::new(Notify::new()),
+            storage: Arc::new(AtomicBool::new(false)),
+            allowed: self.settings.play_alt_uploads,
+        });
+        let player = &self.kit.player;
+        player.set_transport(None, None);
+        player.set_clock(plan.start, false);
+        self.pos = plan.start;
+        let paused = plan.start > 0.0 || !player.read(|state| state.playing);
+        self.show(PlayerDeck {
+            file: Some(file.urn.clone()),
+            copy,
+            loading: true,
+            duration: Some(f64::from(length(&file)) / 1000.0),
+        });
+        tracing::info!(urn = %plan.track.urn, file = %file.urn, start = plan.start, "[Deck] loading");
+        let job = Job {
+            epoch,
+            track: plan.track.clone(),
+            file: file.clone(),
+            start: plan.start,
+            paused,
+            crossfade,
+            race: race.clone(),
+        };
+        self.loading = Some(Loading {
+            epoch,
+            plan,
+            file,
+            race,
+            stage: Stage::Idle,
+            downloading: false,
+            progress: 0.0,
+            slow_at: None,
+            sought: None,
+        });
+        tokio::spawn(self.kit.clone().run(job));
+    }
+
+    pub(crate) fn on_downloading(&mut self, epoch: u64) {
+        let slow_at = Instant::now() + self.pace.slow_load;
+        let stuck_after = self.stuck_after();
+        let Some(loading) = self
+            .loading
+            .as_mut()
+            .filter(|loading| loading.epoch == epoch)
+        else {
+            return;
+        };
+        loading.downloading = true;
+        loading.slow_at = Some(slow_at);
+        self.kit.engine.stop();
+        self.watchdog.arm(stuck_after);
+    }
+
+    pub(crate) fn on_race(&mut self, epoch: u64, stage: Stage) {
+        if let Some(loading) = self
+            .loading
+            .as_mut()
+            .filter(|loading| loading.epoch == epoch)
+        {
+            tracing::info!(urn = %loading.plan.track.urn, ?stage, "[Deck] copy race");
+            loading.stage = stage;
+        }
+    }
+
+    pub(crate) fn on_progress(&mut self, urn: &str, value: &Value) {
+        let Some(loading) = self.loading.as_mut().filter(|loading| loading.downloading) else {
+            return;
+        };
+        let racing = matches!(&loading.stage, Stage::Copy(copy) if copy == urn);
+        let own = urn == loading.file.urn;
+        if !own && !racing {
+            return;
+        }
+        if own
+            && value.get("source").and_then(Value::as_str) == Some(STORAGE_SOURCE)
+            && let Some(race) = &loading.race
+        {
+            race.storage.store(true, Ordering::Relaxed);
+        }
+        let progress = value.get("progress").and_then(Value::as_f64).unwrap_or(0.0);
+        let grew = progress > loading.progress;
+        loading.progress = loading.progress.max(progress);
+        if grew || racing {
+            self.watchdog.bump();
+        }
+    }
+
+    pub(crate) fn on_slow(&mut self) {
+        let Some(loading) = &self.loading else {
+            return;
+        };
+        if loading.downloading && loading.progress <= 0.0 {
+            self.notice(NoticeKind::SlowLoad, &loading.plan.track, None);
+        }
+    }
+}

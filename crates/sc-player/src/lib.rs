@@ -3,6 +3,7 @@ mod args;
 mod autopilot;
 mod clock;
 mod controls;
+mod deck;
 mod edit;
 mod event;
 mod inputs;
@@ -35,7 +36,7 @@ use sc_api::Api;
 use sc_app::Builder;
 use sc_model::Track;
 use sc_store::{Error as StoreError, Store};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 
 use crate::autopilot::Pilot;
 use crate::inputs::Inputs;
@@ -46,6 +47,9 @@ pub use args::{
     PlayerAbCycle, PlayerAbNudge, PlayerAccess, PlayerAdd, PlayerContext, PlayerIndex, PlayerMove,
     PlayerOrigin, PlayerPitch, PlayerPitchMode, PlayerPlay, PlayerPlayAt, PlayerRate, PlayerRepeat,
     PlayerSeek, PlayerShuffle, PlayerTrack, PlayerTracks, PlayerVolume,
+};
+pub use deck::{
+    DECK_KEY, LocalFiles, NOTICE_EVENT, NoticeKind, Pace, Parts, PlayerDeck, PlayerNotice, bind,
 };
 pub use event::{
     ENDED_EVENT, EndReason, PlayerEvent, QueueEnded, SKIPPED_EVENT, SkipReason, TrackSkipped,
@@ -84,6 +88,7 @@ pub fn register(
         pilot: Mutex::new(Pilot::default()),
         published: Mutex::new(HashMap::new()),
         events: broadcast::Sender::new(EVENTS),
+        playing: watch::Sender::new(None),
         doc,
         api: api.clone(),
         app_store: app.store().clone(),

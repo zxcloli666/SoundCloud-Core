@@ -350,32 +350,15 @@ async fn path(app: App, args: UrnArgs) -> Result<Option<String>, RpcError> {
 }
 
 async fn preload(app: App, args: PreloadArgs) -> Result<(), RpcError> {
-    let cache = app.state::<Cache>();
-    let mut queued = 0u32;
-    for entry in args.entries {
-        let Some(urn) = canonical_track_urn(&entry.urn) else {
-            continue;
-        };
-        if cache.is_cached(&urn) {
-            continue;
-        }
-        let Some(permit) = cache.try_acquire_preload_slot() else {
-            continue;
-        };
-        queued += 1;
-        let request = cache.request_for(&urn, &entry.ask, Priority::Background, false);
-        let cache = cache.clone();
-        tokio::spawn(async move {
-            let _permit = permit;
-            tracing::info!("[TrackCache] preloading {urn}");
-            if let Err(error) = cache.ensure_cached(request).await {
-                tracing::warn!("[TrackCache] preload {urn}: {error}");
-            }
-        });
-    }
-    if queued > 0 {
-        tracing::info!("[TrackCache] queued {queued} preloads");
-    }
+    let entries = args
+        .entries
+        .into_iter()
+        .filter_map(|mut entry| {
+            entry.urn = canonical_track_urn(&entry.urn)?;
+            Some(entry)
+        })
+        .collect();
+    app.state::<Cache>().preload(entries);
     Ok(())
 }
 

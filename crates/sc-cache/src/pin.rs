@@ -128,7 +128,7 @@ impl Cache {
         self.refresh_saved();
     }
 
-    pub(crate) fn remove_cached(&self, urn: &str) -> bool {
+    pub fn remove_cached(&self, urn: &str) -> bool {
         let mut removed = false;
         for path in [
             self.liked_file_path(urn),
