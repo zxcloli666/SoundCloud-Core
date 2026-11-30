@@ -9,8 +9,9 @@ use tokio::time::Instant;
 
 use crate::fetch::{self, Next, Page};
 use crate::items::Item;
-use crate::keys::{ListKey, Plan};
+use crate::keys::ListKey;
 use crate::library::{Library, now_ms};
+use crate::plans::Plan;
 use crate::query::{Load, Query};
 use crate::reactions::likes::snapshot_of;
 use crate::view::ListError;
@@ -36,10 +37,8 @@ impl Library {
     async fn pull(&self, job: &Job) -> Result<Vec<Page>, ApiError> {
         let (mut at, count) = match job.load {
             Load::More => (job.next.clone(), 1),
-            Load::First if job.plan.all => (None, usize::MAX),
-            Load::First => (None, 1),
-            Load::Refresh if job.plan.all => (None, usize::MAX),
-            Load::Refresh => (None, job.pages.max(1)),
+            Load::First => (None, job.plan.all.unwrap_or(1)),
+            Load::Refresh => (None, job.plan.all.unwrap_or(job.pages.max(1))),
         };
         let mut pages = Vec::new();
         while pages.len() < count {
@@ -176,27 +175,38 @@ fn apply(query: &mut Query, load: Load, pages: Vec<Page>) {
         query.syncs.clear();
     }
     let mut seen: HashSet<String> = query.items.iter().cloned().collect();
-    let mut fresh: Vec<(String, u32)> = Vec::new();
+    let mut fresh: Vec<(String, u64)> = Vec::new();
     for page in pages {
         query.next = page.next;
         query.total = page.total.or(query.total);
         query.syncs.push(page.sync);
+        if page.doc.is_some() {
+            query.page = page.doc;
+        }
         for item in page.items {
+            if query.plan.timed && !timed(&item) {
+                continue;
+            }
             if fresh.is_empty() && query.items.is_empty() {
                 query.kind = item.kind();
             }
-            let plays = match &item {
-                Item::Track(track) => track.playback_count.unwrap_or_default(),
+            let rank = match &item {
+                Item::Track(track) => u64::from(track.playback_count.unwrap_or_default()),
+                Item::Comment(comment) => u64::from(comment.timestamp.unwrap_or_default()),
                 _ => 0,
             };
             let id = item.id().to_string();
-            if seen.insert(id.clone()) {
-                fresh.push((id, plays));
+            if seen.insert(id.clone()) || query.plan.copies {
+                fresh.push((id, rank));
             }
         }
     }
     if query.plan.popular {
-        fresh.sort_by_key(|(_, plays)| Reverse(*plays));
+        fresh.sort_by_key(|(_, rank)| Reverse(*rank));
+    }
+    if query.plan.timed {
+        fresh.sort_by_key(|(_, rank)| *rank);
+        query.next = None;
     }
     query.items.extend(fresh.into_iter().map(|(id, _)| id));
     query.partial = query
@@ -209,6 +219,13 @@ fn apply(query: &mut Query, load: Load, pages: Vec<Page>) {
     query.error = None;
     query.stalled = false;
     query.loads += 1;
+}
+
+fn timed(item: &Item) -> bool {
+    match item {
+        Item::Comment(comment) => comment.timestamp.is_some() && !comment.body.trim().is_empty(),
+        _ => false,
+    }
 }
 
 fn retry_wait(failures: u32, error: &ApiError) -> Option<Duration> {

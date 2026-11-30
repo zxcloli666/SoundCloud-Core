@@ -62,13 +62,7 @@ pub struct Ask {
 }
 
 impl Cache {
-    pub(crate) fn request_for(
-        &self,
-        urn: &str,
-        ask: &Ask,
-        priority: Priority,
-        liked: bool,
-    ) -> Request {
+    pub fn request_for(&self, urn: &str, ask: &Ask, priority: Priority, liked: bool) -> Request {
         let premium = self.premium();
         let quality = ask
             .quality

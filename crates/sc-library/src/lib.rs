@@ -1,6 +1,9 @@
 mod args;
 mod collection;
+mod comments;
+mod edits;
 mod entities;
+mod export;
 mod fetch;
 mod filters;
 mod items;
@@ -9,16 +12,19 @@ mod legacy;
 mod library;
 mod listen;
 mod merge;
+mod pages;
+mod plans;
 mod play;
 mod player;
 mod query;
 mod reactions;
 mod rpc;
 mod status;
+mod upload;
 mod view;
 mod wait;
 
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
 
 use sc_api::Api;
@@ -28,7 +34,7 @@ use sc_cache::Cache;
 use sc_player::Player;
 use sc_settings::SettingsHandle;
 use sc_store::{Error as StoreError, Store};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 use ts_rs::TS;
 
@@ -41,11 +47,27 @@ pub use args::{
     LibraryMoveSuperlike, LibraryOrder, LibraryOrderReset, LibraryPlay, LibraryReact,
     LibrarySyncRetry, LibraryToggle, LibraryUnblock, LibraryUndoDislike, LibraryUrn,
 };
-pub use entities::{HISTORY_FAMILY, PLAYLIST_FAMILY, TRACK_FAMILY, USER_EXTRA_FAMILY, USER_FAMILY};
+pub use edits::cover::{COVER_FAMILY, CoverChange, CoverPhase, CoverProblem};
+pub use edits::duplicates::{DuplicateCopy, DuplicateGroup, find_duplicates};
+pub use edits::pick::{pick_by_title, search_key};
+pub use edits::rating::{RatingQuality, RatingTier, TrackRating, rating_of};
+pub use edits::tags::{format_tags, parse_tags, split_tags};
+pub use edits::{Created, PlaylistPlace, TrackDetails, Visibility};
+pub use entities::{
+    COMMENT_FAMILY, HISTORY_FAMILY, PLAYLIST_FAMILY, RATING_FAMILY, TRACK_FAMILY,
+    USER_EXTRA_FAMILY, USER_FAMILY,
+};
+pub use export::names::{numbered_file_names, sanitize_filename};
+pub use export::{CollectionExport, EXPORT_KEY, ExportStatus, SaveNames};
 pub use filters::blocked::{BLOCKED_KEY, BlockKind, BlockedArtist};
 pub use items::{HistoryEntry, UserExtra};
-pub use keys::{ItemKind, LIST_FAMILY, ListKey};
+pub use keys::{ArtistRole, ItemKind, LIST_FAMILY, ListKey, StatsPeriod, TracksSort};
 pub use library::{Library, Timing};
+pub use pages::{
+    Album, AlbumArtist, Artist, ArtistAlbum, ArtistScAccount, ArtistSocial, ArtistStar, Aura,
+    ListenerKind, PageData, RelatedArtist, Rhythm, Stats, StatsDelta, StatsTotals, StatsUnit,
+    TimelineBar, TopArtist, TopTrack,
+};
 pub use reactions::comments::{COMMENT_LIKE_FAMILY, CommentLike};
 pub use reactions::moments::{
     MOMENTS_FAMILY, Moment, Moments, ReactionValue, ValueCount, emoji_of,
@@ -57,19 +79,25 @@ pub use reactions::{
 pub use status::{
     CreateState, PlaylistCreate, SYNC_KEY, SyncPhase, SyncStatus, SyncView, phase_of,
 };
+pub use upload::{
+    ARTWORK_EXTENSIONS, AUDIO_EXTENSIONS, UPLOAD_FAMILY, UPLOADS_KEY, Upload, UploadAction,
+    UploadFields, UploadPhase, UploadProblem, UploadRequest, title_from_file,
+};
 pub use view::{
-    CollectionInfo, CollectionState, ListError, ListView, SyncWait, WaitKind, WaitLane,
+    CollectionInfo, CollectionState, Delivery, ListError, ListView, SyncWait, WaitKind, WaitLane,
 };
 
 pub const NOTICE_EVENT: &str = "library.notice";
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum LibraryNotice {
     SuperlikeLimit { urn: String },
     LinkNeeded { relink: bool },
     OrderFailed { list: OrderList, changed: bool },
     SyncRetryFailed,
+    PlaylistRenamed { urn: String, title: String },
+    PlaylistDeleted { urn: String },
 }
 
 pub struct Deps {
@@ -108,6 +136,11 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         reactions: app.family(REACTION_FAMILY),
         comment_likes: app.family(COMMENT_LIKE_FAMILY),
         moments: app.family(MOMENTS_FAMILY),
+        covers: app.family(COVER_FAMILY),
+        uploads: app.family(UPLOAD_FAMILY),
+        upload_ids: app.slice(UPLOADS_KEY, Vec::new()),
+        export: app.slice(EXPORT_KEY, None),
+        export_cancel: AtomicBool::new(false),
         counts: app.slice(COUNTS_KEY, ReactionCounts::default()),
         blocked: app.slice(BLOCKED_KEY, entries),
         sync: app.slice(SYNC_KEY, SyncView::default()),
@@ -121,6 +154,8 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         marks: Mutex::default(),
         talk: Mutex::default(),
         orders: Mutex::default(),
+        edits: Mutex::default(),
+        upload_state: Mutex::default(),
         status: Mutex::default(),
         matcher: Mutex::new(Arc::new(Matcher::default())),
         held: Mutex::default(),

@@ -1,0 +1,83 @@
+mod album;
+mod artist;
+pub(crate) mod aura;
+pub(crate) mod stats;
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use ts_rs::TS;
+
+use crate::items::{Item, parse_all};
+use crate::keys::{ItemKind, ListKey};
+
+pub use album::{Album, AlbumArtist};
+pub use artist::{Artist, ArtistAlbum, ArtistScAccount, ArtistSocial, ArtistStar, RelatedArtist};
+pub use aura::Aura;
+pub use stats::{
+    ListenerKind, Rhythm, Stats, StatsDelta, StatsTotals, StatsUnit, TimelineBar, TopArtist,
+    TopTrack,
+};
+
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[serde(tag = "page", rename_all = "camelCase")]
+pub enum PageData {
+    Artist { artist: Artist },
+    Album { album: Album },
+    ArtistAlbums { albums: Vec<ArtistAlbum> },
+    Star { star: ArtistStar },
+    Aura { aura: Aura },
+    Stats { stats: Box<Stats> },
+}
+
+pub(crate) fn single(key: &ListKey, mut value: Value) -> Option<(Vec<Item>, PageData)> {
+    let page = match key {
+        ListKey::Artist { .. } => {
+            let tracks = take(&mut value, "popular_tracks");
+            let artist = decode(value)?;
+            return Some((
+                parse_all(ItemKind::Track, tracks),
+                PageData::Artist { artist },
+            ));
+        }
+        ListKey::Album { .. } => {
+            let tracks = take(&mut value, "tracks");
+            let album = decode(value)?;
+            return Some((
+                parse_all(ItemKind::Track, tracks),
+                PageData::Album { album },
+            ));
+        }
+        ListKey::ArtistAlbums { .. } => PageData::ArtistAlbums {
+            albums: decode(value)?,
+        },
+        ListKey::ArtistStar { .. } => PageData::Star {
+            star: decode(value)?,
+        },
+        ListKey::UserAura { .. } => PageData::Aura {
+            aura: decode(value).unwrap_or_default(),
+        },
+        ListKey::Stats { .. } => PageData::Stats {
+            stats: Box::new(decode::<stats::RawStats>(value)?.build()),
+        },
+        _ => return None,
+    };
+    Some((Vec::new(), page))
+}
+
+fn take(value: &mut Value, field: &str) -> Vec<Value> {
+    match value.get_mut(field).map(Value::take) {
+        Some(Value::Array(items)) => items,
+        _ => Vec::new(),
+    }
+}
+
+fn decode<T: DeserializeOwned>(value: Value) -> Option<T> {
+    match serde_json::from_value(value) {
+        Ok(page) => Some(page),
+        Err(error) => {
+            tracing::warn!("[Library] page data does not parse: {error}");
+            None
+        }
+    }
+}

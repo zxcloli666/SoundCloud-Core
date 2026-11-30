@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -15,7 +15,10 @@ use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 
+use crate::edits::Edits;
+use crate::edits::cover::CoverChange;
 use crate::entities::Entities;
+use crate::export::CollectionExport;
 use crate::filters::Matcher;
 use crate::filters::blocked::{BlockedArtist, Blocklist};
 use crate::query::Queries;
@@ -26,6 +29,7 @@ use crate::reactions::order::Orders;
 use crate::reactions::talk::Talk;
 use crate::reactions::{Marks, Reaction, ReactionCounts};
 use crate::status::{StatusState, SyncView};
+use crate::upload::{Upload, Uploads};
 use crate::view::ListView;
 
 #[derive(Clone, Debug)]
@@ -43,6 +47,14 @@ pub struct Timing {
     pub partial_refetch: Duration,
     pub stalled_refetch: Duration,
     pub talk_ttl: Duration,
+    pub create_refresh: Vec<Duration>,
+    pub order_debounce: Duration,
+    pub aura_debounce: Duration,
+    pub cover_look: Duration,
+    pub cover_look_max: Duration,
+    pub cover_budget: Duration,
+    pub delivery_probe: Duration,
+    pub delivery_budget: Duration,
 }
 
 impl Default for Timing {
@@ -61,6 +73,18 @@ impl Default for Timing {
             partial_refetch: Duration::from_secs(30),
             stalled_refetch: Duration::from_secs(5 * 60),
             talk_ttl: Duration::from_secs(10 * 60),
+            create_refresh: vec![
+                Duration::from_secs(3),
+                Duration::from_secs(10),
+                Duration::from_secs(30),
+            ],
+            order_debounce: Duration::from_millis(600),
+            aura_debounce: Duration::from_millis(500),
+            cover_look: Duration::from_secs(4),
+            cover_look_max: Duration::from_secs(60),
+            cover_budget: Duration::from_secs(10 * 60),
+            delivery_probe: Duration::from_secs(15),
+            delivery_budget: Duration::from_secs(10 * 60),
         }
     }
 }
@@ -78,6 +102,11 @@ pub(crate) struct Inner {
     pub reactions: Family<Reaction>,
     pub comment_likes: Family<CommentLike>,
     pub moments: Family<Moments>,
+    pub covers: Family<CoverChange>,
+    pub uploads: Family<Upload>,
+    pub upload_ids: Slice<Vec<String>>,
+    pub export: Slice<Option<CollectionExport>>,
+    pub export_cancel: AtomicBool,
     pub counts: Slice<ReactionCounts>,
     pub blocked: Slice<Vec<BlockedArtist>>,
     pub sync: Slice<SyncView>,
@@ -91,6 +120,8 @@ pub(crate) struct Inner {
     pub marks: Mutex<Marks>,
     pub talk: Mutex<Talk>,
     pub orders: Mutex<Orders>,
+    pub edits: Mutex<Edits>,
+    pub upload_state: Mutex<Uploads>,
     pub status: Mutex<StatusState>,
     pub matcher: Mutex<Arc<Matcher>>,
     pub held: Mutex<HashMap<String, Arc<Track>>>,
@@ -128,6 +159,14 @@ impl Library {
 
     pub(crate) fn orders(&self) -> MutexGuard<'_, Orders> {
         lock(&self.0.orders)
+    }
+
+    pub(crate) fn edits(&self) -> MutexGuard<'_, Edits> {
+        lock(&self.0.edits)
+    }
+
+    pub(crate) fn uploads(&self) -> MutexGuard<'_, Uploads> {
+        lock(&self.0.upload_state)
     }
 
     pub(crate) fn status(&self) -> MutexGuard<'_, StatusState> {

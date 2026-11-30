@@ -3,8 +3,8 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    Rig, Script, encoded, get, keys, page, paged, quiet, rig, rig_with, settle, timing, track_json,
-    urn,
+    Script, encoded, get, keys, loaded, open, page, paged, quiet, rig, rig_with, settle, timing,
+    track_json, urn,
 };
 use sc_library::{ListKey, Timing};
 use serde_json::{Value, json};
@@ -26,22 +26,6 @@ fn user_key(user: i64) -> ListKey {
     ListKey::UserTracks {
         urn: format!("soundcloud:users:{user}"),
     }
-}
-
-async fn open(rig: &Rig, key: Value) -> String {
-    let opened = rig.call("library.open", json!({ "key": key })).await;
-    opened.as_str().unwrap().to_string()
-}
-
-async fn loaded(rig: &Rig, list: &str, count: usize) {
-    let app = rig.app.clone();
-    let key = format!("list:{list}");
-    settle(&key.clone(), move || {
-        get(&app, &key).is_some_and(|view| {
-            view["fetching"] == false && view["items"].as_array().map(Vec::len) == Some(count)
-        })
-    })
-    .await;
 }
 
 #[tokio::test]

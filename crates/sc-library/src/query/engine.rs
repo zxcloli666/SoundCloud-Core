@@ -58,7 +58,7 @@ impl Library {
             tracing::warn!("[Library] history clear failed: {error}");
             return false;
         }
-        self.invalidate(|key| *key == ListKey::History);
+        self.invalidate(|key| matches!(key, ListKey::History | ListKey::Stats { .. }));
         true
     }
 

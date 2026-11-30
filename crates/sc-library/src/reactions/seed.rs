@@ -32,7 +32,7 @@ impl Library {
             Item::Track(track) => &track.urn,
             Item::Playlist(playlist) => &playlist.urn,
             Item::User(user) => &user.user.urn,
-            Item::History(_) | Item::Extra(..) => return,
+            Item::History(_) | Item::Extra(..) | Item::Comment(_) | Item::Urn(_) => return,
         };
         if marks.touched.contains(urn) {
             return;
@@ -105,6 +105,6 @@ fn seed_flags(flags: &mut Reaction, key: &ListKey, item: &Item) {
                 flags.followed = true;
             }
         }
-        Item::History(_) | Item::Extra(..) => {}
+        Item::History(_) | Item::Extra(..) | Item::Comment(_) | Item::Urn(_) => {}
     }
 }

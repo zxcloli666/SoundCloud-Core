@@ -1,10 +1,11 @@
 use std::collections::HashSet;
 
 use sc_app::{Builder, Family};
-use sc_model::{Playlist, Track, UserProfile};
+use sc_model::{Comment, Playlist, Track, UserProfile};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::edits::rating::{TrackRating, rating_of};
 use crate::items::{HistoryEntry, Item, UserExtra};
 use crate::merge::{merged, merged_track};
 
@@ -13,6 +14,8 @@ pub const USER_FAMILY: &str = "user:";
 pub const PLAYLIST_FAMILY: &str = "playlist:";
 pub const HISTORY_FAMILY: &str = "history:";
 pub const USER_EXTRA_FAMILY: &str = "user_extra:";
+pub const COMMENT_FAMILY: &str = "comment:";
+pub const RATING_FAMILY: &str = "rating:";
 
 #[derive(Clone)]
 pub(crate) struct Entities {
@@ -21,6 +24,8 @@ pub(crate) struct Entities {
     pub playlists: Family<Playlist>,
     pub history: Family<HistoryEntry>,
     pub extras: Family<UserExtra>,
+    pub comments: Family<Comment>,
+    pub ratings: Family<TrackRating>,
 }
 
 impl Entities {
@@ -31,6 +36,8 @@ impl Entities {
             playlists: app.family(PLAYLIST_FAMILY),
             history: app.family(HISTORY_FAMILY),
             extras: app.family(USER_EXTRA_FAMILY),
+            comments: app.family(COMMENT_FAMILY),
+            ratings: app.family(RATING_FAMILY),
         }
     }
 
@@ -47,11 +54,20 @@ impl Entities {
             }
             Item::History(entry) => replace(&self.history, &entry.id, entry),
             Item::Extra(urn, extra) => replace(&self.extras, urn, extra),
+            Item::Comment(comment) => replace(&self.comments, &comment.urn, comment),
+            Item::Urn(_) => {}
         }
     }
 
     pub fn put_track(&self, track: &Track) -> Track {
-        upsert(&self.tracks, &track.urn, track, merged_track)
+        let merged = upsert(&self.tracks, &track.urn, track, merged_track);
+        match &merged.scd_meta {
+            Some(meta) => replace(&self.ratings, &merged.urn, &rating_of(meta)),
+            None => {
+                self.ratings.remove(&merged.urn);
+            }
+        }
+        merged
     }
 
     pub fn track(&self, urn: &str) -> Option<Track> {
@@ -80,11 +96,14 @@ impl Entities {
             + drop_dead(&self.playlists, live)
             + drop_dead(&self.history, live)
             + drop_dead(&self.extras, live)
+            + drop_dead(&self.comments, live)
+            + drop_dead(&self.ratings, live)
     }
 
     pub fn release(&self, urns: &[String], live: &HashSet<String>) {
         for urn in urns.iter().filter(|urn| !live.contains(*urn)) {
             self.tracks.remove(urn);
+            self.ratings.remove(urn);
         }
     }
 }

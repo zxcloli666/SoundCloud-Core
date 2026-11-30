@@ -92,6 +92,7 @@ impl Library {
         self.forget_sync();
         self.drop_all_likes();
         *self.orders() = Orders::default();
+        self.forget_edits();
         self.start_watched();
     }
 

@@ -5,7 +5,9 @@ use serde_json::Value;
 
 use crate::collection::CollectionSync;
 use crate::items::{Item, UserExtra, parse, parse_all};
-use crate::keys::{ItemKind, ListKey, Paging, Plan};
+use crate::keys::{ItemKind, ListKey};
+use crate::pages::{self, PageData};
+use crate::plans::{Paging, Plan};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Next {
@@ -19,6 +21,7 @@ pub(crate) struct Page {
     pub next: Option<Next>,
     pub sync: Option<CollectionSync>,
     pub total: Option<u64>,
+    pub doc: Option<PageData>,
 }
 
 #[derive(Deserialize, Default)]
@@ -36,6 +39,12 @@ struct Featured {
     #[serde(rename = "type")]
     kind: String,
     data: Value,
+}
+
+#[derive(Deserialize)]
+struct Holders {
+    #[serde(default)]
+    playlists: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -67,6 +76,7 @@ pub(crate) async fn page(
                 next: more.then_some(Next::Page(number + 1)),
                 sync: body.sync,
                 total: None,
+                doc: None,
             })
         }
         Paging::Cursor(size) => {
@@ -83,6 +93,7 @@ pub(crate) async fn page(
                     .map(Next::Href),
                 sync: body.sync,
                 total: None,
+                doc: None,
             })
         }
         Paging::Offset(size) => {
@@ -101,6 +112,17 @@ pub(crate) async fn page(
                 next: ((next as u64) < total).then_some(Next::Offset(next)),
                 sync: body.sync,
                 total: Some(total),
+                doc: None,
+            })
+        }
+        Paging::Collection => {
+            let body: Paged = api.call(Call::get(&plan.path)).await?;
+            Ok(Page {
+                items: parse_all(plan.kind, body.collection),
+                next: None,
+                sync: body.sync,
+                total: None,
+                doc: None,
             })
         }
         Paging::Single => single(api, key, plan).await,
@@ -114,9 +136,26 @@ pub(crate) async fn probe(api: &Api, plan: &Plan) -> Result<(CollectionSync, boo
 }
 
 async fn single(api: &Api, key: &ListKey, plan: &Plan) -> Result<Page, ApiError> {
+    let mut doc = None;
     let items = match key {
         ListKey::Featured => featured(api).await?,
         ListKey::UserExtra { urn } => vec![extra(api, &plan.path, urn).await?],
+        ListKey::PlaylistsWith { .. } => {
+            let holders: Holders = api.call(Call::get(&plan.path)).await?;
+            holders.playlists.into_iter().map(Item::Urn).collect()
+        }
+        ListKey::Artist { .. }
+        | ListKey::Album { .. }
+        | ListKey::ArtistAlbums { .. }
+        | ListKey::ArtistStar { .. }
+        | ListKey::UserAura { .. }
+        | ListKey::Stats { .. } => {
+            let value: Value = api.call(Call::get(&plan.path)).await?;
+            let (items, page) = pages::single(key, value)
+                .ok_or_else(|| ApiError::Decode(format!("{} page does not parse", key.name())))?;
+            doc = Some(page);
+            items
+        }
         _ => {
             let value: Value = api.call(Call::get(&plan.path)).await?;
             parse(plan.kind, value).into_iter().collect()
@@ -127,6 +166,7 @@ async fn single(api: &Api, key: &ListKey, plan: &Plan) -> Result<Page, ApiError>
         next: None,
         sync: None,
         total: None,
+        doc,
     })
 }
 

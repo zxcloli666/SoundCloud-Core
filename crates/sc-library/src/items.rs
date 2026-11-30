@@ -1,4 +1,4 @@
-use sc_model::{Playlist, Track, UserProfile, WebProfile};
+use sc_model::{Comment, Playlist, Track, UserProfile, WebProfile};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -40,6 +40,8 @@ pub(crate) enum Item {
     Playlist(Box<Playlist>),
     History(HistoryEntry),
     Extra(String, UserExtra),
+    Comment(Box<Comment>),
+    Urn(String),
 }
 
 impl Item {
@@ -50,6 +52,8 @@ impl Item {
             Self::Playlist(playlist) => &playlist.urn,
             Self::History(entry) => &entry.id,
             Self::Extra(urn, _) => urn,
+            Self::Comment(comment) => &comment.urn,
+            Self::Urn(urn) => urn,
         }
     }
 
@@ -60,6 +64,8 @@ impl Item {
             Self::Playlist(_) => ItemKind::Playlist,
             Self::History(_) => ItemKind::History,
             Self::Extra(..) => ItemKind::UserExtra,
+            Self::Comment(_) => ItemKind::Comment,
+            Self::Urn(_) => ItemKind::Urn,
         }
     }
 }
@@ -72,7 +78,9 @@ pub(crate) fn parse(kind: ItemKind, value: Value) -> Option<Item> {
         ItemKind::History => decode::<HistoryEntry>(value)
             .filter(|entry| !entry.track_urn.is_empty())
             .map(Item::History),
-        ItemKind::UserExtra => None,
+        ItemKind::Comment => decode(value).map(|comment| Item::Comment(Box::new(comment))),
+        ItemKind::Urn => value.as_str().map(|urn| Item::Urn(urn.to_string())),
+        ItemKind::UserExtra | ItemKind::Page => None,
     }
 }
 
