@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use super::Tier;
+use super::carried::pro_route;
 use super::name::{self, SERVICES};
 
 pub const REVALIDATE: Duration = Duration::from_secs(600);
@@ -180,7 +181,6 @@ pub struct Inner {
     pub pool: Pool,
     pub slow_relays: HashMap<String, Instant>,
     pub dir: Option<PathBuf>,
-    pub gateway_port: Option<u16>,
 }
 
 impl Inner {
@@ -296,13 +296,10 @@ impl Inner {
             .collect()
     }
 
-    pub fn gateways(&self) -> Vec<String> {
-        let Some(port) = self.gateway_port else {
-            return vec![];
-        };
+    pub fn pro_routes(&self) -> Vec<String> {
         self.pro_hosts()
             .iter()
-            .map(|host| format!("http://127.0.0.1:{port}/pro/{host}/"))
+            .map(|host| pro_route(&format!("https://{host}")))
             .collect()
     }
 }

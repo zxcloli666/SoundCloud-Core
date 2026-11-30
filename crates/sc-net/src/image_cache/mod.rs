@@ -17,10 +17,12 @@ use crate::attempt::Role;
 use crate::constants::{is_domain_whitelisted, is_image_upstream};
 use crate::edge::{Edge, Hop};
 use crate::file_lru::{last_used, mark_used};
+use crate::pro::ProClient;
 use crate::proxy::{extract_host, sniff_content_type};
 use crate::traced::Tracer;
 
 const SOURCE: &str = "image";
+const FOLLOW: bool = false;
 pub const DEFAULT_UPSTREAM: &str = "https://images.scnative.dev";
 const HEDGE_DELAY: Duration = Duration::from_millis(300);
 const MARK_USED_INTERVAL: Duration = Duration::from_secs(60 * 60);
@@ -37,15 +39,23 @@ pub struct ImageResult {
 pub struct ImageCache {
     dir: PathBuf,
     client: wreq::Client,
+    pro: ProClient,
     edge: Edge,
     tracer: Tracer,
 }
 
 impl ImageCache {
-    pub fn new(dir: PathBuf, client: wreq::Client, edge: Edge, tracer: Tracer) -> Self {
+    pub fn new(
+        dir: PathBuf,
+        client: wreq::Client,
+        pro: ProClient,
+        edge: Edge,
+        tracer: Tracer,
+    ) -> Self {
         Self {
             dir,
             client,
+            pro,
             edge,
             tracer,
         }
@@ -179,7 +189,7 @@ impl ImageCache {
             .tracer
             .begin(&self.client, Method::GET, hop, role, SOURCE);
         let request = request.headers(headers.clone()).header("X-Target", target);
-        let response = match request.send().await {
+        let response = match self.pro.send(request, FOLLOW).await {
             Ok(response) => response,
             Err(error) => {
                 flight.broke(&error);

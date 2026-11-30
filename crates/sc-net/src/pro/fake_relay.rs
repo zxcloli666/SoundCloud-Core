@@ -1,7 +1,8 @@
 mod answers;
 mod stage;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -13,7 +14,11 @@ use tokio::net::{TcpListener, TcpStream};
 use answers::{Opening, opened, piece};
 use stage::Stage;
 
+use super::ProClient;
+use crate::edge::{self, Edge};
+
 const FORGOTTEN: usize = 1024;
+const NODE: &str = "p1.pro.scnative.dev";
 
 type Shared = Arc<Mutex<Relay>>;
 
@@ -39,11 +44,29 @@ pub struct Reply {
     pub body: Vec<u8>,
 }
 
+#[derive(Clone)]
+pub struct Seen {
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+}
+
+impl Seen {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(seen, _)| seen.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+}
+
 #[derive(Default)]
 struct Relay {
     stages: HashMap<String, Stage>,
     answers: HashMap<String, Vec<u8>>,
     delivered: Vec<Vec<u8>>,
+    seen: Vec<Seen>,
+    replies: VecDeque<Reply>,
     stages_opened: usize,
     opens: usize,
     parts: usize,
@@ -96,6 +119,32 @@ impl FakeRelay {
 
     pub fn delivered(&self) -> Vec<Vec<u8>> {
         self.read(|relay| relay.delivered.clone())
+    }
+
+    pub fn seen(&self) -> Vec<Seen> {
+        self.read(|relay| relay.seen.clone())
+    }
+
+    pub fn reply(&self, reply: Reply) {
+        self.relay.lock().unwrap().replies.push_back(reply);
+    }
+
+    pub fn route(&self) -> String {
+        edge::pro_route(&format!("http://{NODE}:{}", self.addr().port()))
+    }
+
+    pub fn pro(&self, edge: Edge) -> ProClient {
+        let client = wreq::Client::builder()
+            .no_proxy()
+            .resolve(NODE, self.addr())
+            .pool_max_idle_per_host(0)
+            .build()
+            .unwrap();
+        ProClient::from_client(client, edge)
+    }
+
+    fn addr(&self) -> SocketAddr {
+        self.url.trim_start_matches("http://").parse().unwrap()
     }
 
     pub fn stages_opened(&self) -> usize {

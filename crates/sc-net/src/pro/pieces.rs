@@ -43,7 +43,7 @@ pub fn stream(
     answer: String,
     known_total: Option<u64>,
 ) -> BoxStream<'static, Result<Bytes, String>> {
-    let (out, pieces) = mpsc::channel(PARALLEL);
+    let (out, mut pieces) = mpsc::channel(PARALLEL);
     let taker = Taker {
         client,
         piece_size,
@@ -55,10 +55,7 @@ pub fn stream(
         }
         taker.close().await;
     });
-    stream::unfold(pieces, |mut pieces| async move {
-        pieces.recv().await.map(|piece| (piece, pieces))
-    })
-    .boxed()
+    stream::poll_fn(move |cx| pieces.poll_recv(cx)).boxed()
 }
 
 impl Taker {

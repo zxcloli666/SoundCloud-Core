@@ -8,6 +8,7 @@ use crate::attempt::AttemptRing;
 use crate::dns;
 use crate::edge::{Edge, Tier};
 use crate::pace::{Pace, PaceTracker};
+use crate::pro::ProClient;
 use crate::test_server::{Mode, h2_server, h2_server_then};
 use crate::trace::TraceState;
 use crate::traced::Tracer;
@@ -44,7 +45,8 @@ async fn fetched(client: &wreq::Client, request: FetchRequest) -> (Head, Vec<u8>
     );
     let dns = dns::build(edge, None, None, Vec::new());
     let pace = PaceTracker::new();
-    perform(client, &one_shot(), &tracer, &dns, &pace, request).await
+    let pro = ProClient::from_client(one_shot(), Edge::default());
+    perform(client, &one_shot(), &pro, &tracer, &dns, &pace, request).await
 }
 
 fn get(url: &str) -> FetchRequest {

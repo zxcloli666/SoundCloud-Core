@@ -111,7 +111,7 @@ pub async fn check(
     let routed = async {
         match (target.id, &target.node) {
             (TargetId::Relay, Some(node)) => route::of(node, client).await,
-            (TargetId::Pro, _) => route::through_pro(net.edge(), &target.host, client).await,
+            (TargetId::Pro, _) => Some(route::through_pro(net, &target.host).await),
             _ => None,
         }
     };
@@ -337,7 +337,11 @@ async fn retried(
 
 pub(crate) async fn app_probe(client: &wreq::Client, url: &str, timeout: Duration) -> AppProbe {
     let started = Instant::now();
-    match client.get(url).timeout(timeout).send().await {
+    probed(started, client.get(url).timeout(timeout).send().await)
+}
+
+pub(crate) fn probed(started: Instant, sent: wreq::Result<wreq::Response>) -> AppProbe {
+    match sent {
         Ok(response) => {
             let status = response.status().as_u16();
             AppProbe {

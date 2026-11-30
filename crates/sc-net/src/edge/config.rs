@@ -9,6 +9,8 @@ use super::name::{self, SERVICES};
 use super::state::{Inner, REVALIDATE};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
 pub struct EdgeConfig {
     pub keys: HashMap<String, String>,
     pub relays: HashMap<String, Vec<String>>,
@@ -47,7 +49,7 @@ pub fn of(inner: &Inner, now: Instant) -> EdgeConfig {
             .map(str::to_string)
             .collect(),
         zones: name::OUR_ZONES.map(str::to_string).to_vec(),
-        pro: inner.gateways(),
+        pro: inner.pro_routes(),
         hints: SERVICES
             .into_iter()
             .map(|label| (label.to_string(), inner.level(label, now)))

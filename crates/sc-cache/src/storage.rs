@@ -19,6 +19,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_millis(3_000);
 const HEADERS_TIMEOUT: Duration = Duration::from_millis(5_000);
 const RELAY_HEADERS_TIMEOUT: Duration = Duration::from_secs(15);
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(10);
+const FOLLOW: bool = false;
 
 #[derive(Default)]
 pub(crate) struct StorageCooldown {
@@ -202,7 +203,8 @@ impl Cache {
                 return Err(fail);
             }
         }
-        match tokio::time::timeout(headers, request.send()).await {
+        let sent = self.net.pro().send(request, FOLLOW);
+        match tokio::time::timeout(headers, sent).await {
             Ok(Ok(response)) => {
                 flight.answered(response.status().as_u16(), 0);
                 Ok(response)

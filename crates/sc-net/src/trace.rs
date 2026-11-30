@@ -2,8 +2,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as BASE64_URL};
-
 use crate::edge::{self, Edge};
 
 const DEBUG_WINDOW_MS: u64 = 10 * 60 * 1000;
@@ -70,17 +68,13 @@ pub struct Resolved {
 }
 
 pub fn resolve(url: &str) -> Option<Resolved> {
-    let parsed = url::Url::parse(url).ok()?;
-    let host = parsed.host_str()?.to_ascii_lowercase();
-    if host == "127.0.0.1"
-        && let Some(rest) = parsed.path().strip_prefix("/pro/")
-    {
-        let (pro, encoded) = rest.split_once('/')?;
-        let inner = BASE64_URL.decode(encoded.as_bytes()).ok()?;
-        let mut resolved = resolve(&String::from_utf8(inner).ok()?)?;
-        resolved.pro = Some(pro.to_ascii_lowercase());
+    if let Some(carried) = edge::carried(url) {
+        let mut resolved = resolve(&carried.target)?;
+        resolved.pro = Some(carried.host);
         return Some(resolved);
     }
+    let parsed = url::Url::parse(url).ok()?;
+    let host = parsed.host_str()?.to_ascii_lowercase();
     let mut path = parsed.path().to_string();
     if let Some(query) = parsed.query() {
         path.push('?');
@@ -154,19 +148,20 @@ mod tests {
     }
 
     #[test]
-    fn the_pro_gateway_resolves_to_the_inner_target() {
+    fn a_carried_url_resolves_to_the_inner_target() {
         let edge = Edge::default();
-        let inner = BASE64_URL.encode("https://api.scnative.dev/me?x=1");
-        let found = resolve(&format!(
-            "http://127.0.0.1:5000/pro/p1.pro.scnative.dev/{inner}"
+        let route = edge::pro_route("https://p1.pro.scnative.dev");
+        let found = resolve(&edge::through_pro(
+            &route,
+            "https://api.scnative.dev/me?x=1",
         ))
         .unwrap();
         assert_eq!(found.host, "api.scnative.dev");
         assert_eq!(found.path, "/me?x=1");
         assert_eq!(found.pro.as_deref(), Some("p1.pro.scnative.dev"));
-        let other = BASE64_URL.encode("https://api-v2.soundcloud.com/x");
-        let found = resolve(&format!(
-            "http://127.0.0.1:5000/pro/p1.pro.scnative.dev/{other}"
+        let found = resolve(&edge::through_pro(
+            &route,
+            "https://api-v2.soundcloud.com/x",
         ))
         .unwrap();
         assert!(!allowed_host(&edge, &found.host));

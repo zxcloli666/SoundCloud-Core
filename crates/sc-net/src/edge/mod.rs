@@ -1,3 +1,4 @@
+mod carried;
 mod config;
 mod name;
 mod persist;
@@ -17,7 +18,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as BASE64_URL};
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 use ts_rs::TS;
@@ -27,6 +27,7 @@ use self::state::{Change, Event, Inner, REVALIDATE};
 use crate::events::NetEvent;
 use crate::pro::MOST_BODY;
 
+pub use self::carried::{Carried, carried, pro_route, through_pro};
 pub use self::config::EdgeConfig;
 pub use self::name::{
     IMAGES, Key, call_host, has_direct, key_of, key_of_host, label_of, plain_host, relay_host,
@@ -159,20 +160,6 @@ impl Edge {
 
     pub fn pro_hosts(&self) -> Vec<String> {
         self.lock().pro_hosts()
-    }
-
-    pub fn set_gateway(&self, port: u16) {
-        self.lock().gateway_port = Some(port);
-    }
-
-    pub fn gateway_of(&self, pro_host: &str) -> Option<String> {
-        let inner = self.lock();
-        let port = inner.gateway_port?;
-        inner
-            .pro_hosts()
-            .iter()
-            .any(|host| host == pro_host)
-            .then(|| format!("http://127.0.0.1:{port}/pro/{pro_host}/"))
     }
 
     pub fn plan(&self, url: &str) -> Vec<Hop> {
@@ -447,10 +434,6 @@ pub fn pro_zone() -> &'static str {
 
 pub fn is_routed(url: &str) -> bool {
     label_of(url).is_some()
-}
-
-pub fn through_gateway(gateway: &str, url: &str) -> String {
-    format!("{gateway}{}", BASE64_URL.encode(url))
 }
 
 pub fn transport_failure(tier: Tier, status: u16, content_type: &str) -> bool {

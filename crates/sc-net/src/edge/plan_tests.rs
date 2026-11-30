@@ -6,14 +6,13 @@ use super::config;
 use super::name::SERVICES;
 use super::plan::{Pro, plan_in};
 use super::state::Inner;
-use super::{Hop, Tier, transport_failure};
+use super::{Carried, Hop, Tier, through_pro, transport_failure};
 
-const GATEWAY: &str = "http://127.0.0.1:4321/pro/p1.pro.scnative.dev/";
+const PRO_ROUTE: &str = "https://p1.pro.scnative.dev/carry/";
 
 fn inner() -> Inner {
     let mut inner = Inner::default();
     inner.pool.relays = vec!["r2".to_string(), "r3".to_string()];
-    inner.gateway_port = Some(4321);
     inner
 }
 
@@ -30,7 +29,7 @@ fn urls(hops: &[Hop]) -> Vec<&str> {
 }
 
 fn carried(hop: &Hop) -> String {
-    let encoded = hop.url.strip_prefix(GATEWAY).unwrap();
+    let encoded = hop.url.strip_prefix(PRO_ROUTE).unwrap();
     String::from_utf8(BASE64_URL.decode(encoded).unwrap()).unwrap()
 }
 
@@ -109,7 +108,8 @@ fn no_hop_of_a_relay_only_service_targets_its_plain_name() {
                     for hop in &hops {
                         let host = host(hop);
                         assert!(
-                            host.ends_with(".relay.scnative.dev") || host == "127.0.0.1",
+                            host.ends_with(".relay.scnative.dev")
+                                || host.ends_with(".pro.scnative.dev"),
                             "{url} -> {}",
                             hop.url
                         );
@@ -203,9 +203,52 @@ fn images_still_plans_direct_first() {
 }
 
 #[test]
-fn without_a_published_pool_the_bootstrap_relay_is_used() {
+fn without_a_published_pool_the_bootstrap_relay_and_pro_node_are_used() {
     let hops = plan(&Inner::default(), "https://api.scnative.dev/me", Pro::Last);
-    assert_eq!(urls(&hops), ["https://api.r1.relay.scnative.dev/me"]);
+    assert_eq!(urls(&hops[..1]), ["https://api.r1.relay.scnative.dev/me"]);
+    assert_eq!(tiers(&hops), [Tier::Relay, Tier::Pro]);
+    assert_eq!(carried(&hops[1]), "https://api.scnative.dev/me");
+}
+
+#[test]
+fn a_pro_hop_names_its_node_and_the_plain_target() {
+    let mut state = inner();
+    state.pool.pros = vec!["p1".to_string(), "p2".to_string()];
+    let hops = plan(
+        &state,
+        "https://stream.r2.relay.scnative.dev/x?a=1",
+        Pro::Last,
+    );
+    let pros: Vec<Carried> = hops
+        .iter()
+        .filter(|hop| hop.tier == Tier::Pro)
+        .map(|hop| super::carried(&hop.url).unwrap())
+        .collect();
+    let nodes: Vec<&str> = pros.iter().map(|pro| pro.node.as_str()).collect();
+    assert_eq!(
+        nodes,
+        ["https://p1.pro.scnative.dev", "https://p2.pro.scnative.dev"]
+    );
+    assert!(
+        pros.iter()
+            .all(|pro| pro.target == "https://stream.scnative.dev/x?a=1")
+    );
+}
+
+#[test]
+fn only_a_carry_path_on_a_pro_node_is_carried() {
+    let target = "https://api.scnative.dev/me";
+    let carried = |route: &str| super::carried(&through_pro(route, target));
+    let local = carried("http://p1.pro.scnative.dev:8080/carry/").unwrap();
+    assert_eq!(local.node, "http://p1.pro.scnative.dev:8080");
+    assert_eq!(local.host, "p1.pro.scnative.dev");
+    assert_eq!(local.target, target);
+    assert_eq!(carried("https://api.scnative.dev/carry/"), None);
+    assert_eq!(carried("https://p1.pro.scnative.dev/take/"), None);
+    assert_eq!(
+        super::carried("https://p1.pro.scnative.dev/carry/%%%"),
+        None
+    );
 }
 
 #[test]
@@ -224,7 +267,8 @@ fn the_frontend_mirror_gets_keys_relays_and_only_images_direct() {
     assert_eq!(config["direct"], serde_json::json!(["images"]));
     assert_eq!(config["hints"]["api"], "relay");
     assert_eq!(config["hints"]["images"], "direct");
-    assert_eq!(config["pro"], serde_json::json!([GATEWAY]));
+    assert_eq!(config["pro"], serde_json::json!([PRO_ROUTE]));
+    assert_eq!(config["revalidateMs"], 600_000);
 }
 
 #[test]
