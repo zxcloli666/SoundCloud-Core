@@ -14,7 +14,7 @@ use sc_store::{Doc, Error as StoreError, Migrations, Store};
 
 pub use eq::{
     EQ_BAND_COUNT, EQ_CUSTOM_PRESET_LIMIT, EQ_FREQUENCIES, EQ_MAX_GAIN, EQ_MIN_GAIN, EQ_PREAMP_MAX,
-    EQ_PREAMP_MIN, EQ_PRESET_NAME_MAX, EQ_PRESETS, EqBuiltinPreset,
+    EQ_PREAMP_MIN, EQ_PRESET_NAME_MAX, EQ_PRESETS, EqBuiltinPreset, keep_custom_preset,
 };
 pub use limits::{AUDIO_CACHE_OFF, AUDIO_CACHE_STEPS, CACHE_UNLIMITED, IMAGE_CACHE_STEPS};
 pub use patch::{merge_patch, reset_keys, to_map};
@@ -77,6 +77,17 @@ impl SettingsHandle {
 
     pub async fn flush(&self) -> Result<(), StoreError> {
         self.doc.flush().await
+    }
+
+    pub fn update<R>(
+        &self,
+        change: impl FnOnce(&mut Settings) -> Result<R, String>,
+    ) -> Result<(R, Settings), String> {
+        self.mutate(|settings| {
+            let out = change(settings)?;
+            normalize::normalize(settings);
+            Ok(out)
+        })
     }
 
     pub(crate) fn mutate<R, E>(

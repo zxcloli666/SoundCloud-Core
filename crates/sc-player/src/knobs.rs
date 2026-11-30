@@ -55,6 +55,14 @@ impl Player {
         self.change(|state| state.pitch_mode = mode);
     }
 
+    pub fn set_speed(&self, rate: f64, pitch: f64, mode: PitchMode) {
+        self.change(|state| {
+            state.rate = clamp_rate(rate);
+            state.pitch = clamp_pitch(pitch);
+            state.pitch_mode = mode;
+        });
+    }
+
     pub fn ab_cycle(&self, pos: f64) {
         self.change(|state| state.ab_loop = ab::cycle(state.ab_loop, pos));
     }

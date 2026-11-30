@@ -16,6 +16,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "netcheck",
         include_str!("../locales/en/netcheck.json"),
     ),
+    (Lang::En, "eq", include_str!("../locales/en/eq.json")),
     (Lang::Ru, "chat", include_str!("../locales/ru/chat.json")),
     (Lang::Ru, "tray", include_str!("../locales/ru/tray.json")),
     (
@@ -28,6 +29,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "netcheck",
         include_str!("../locales/ru/netcheck.json"),
     ),
+    (Lang::Ru, "eq", include_str!("../locales/ru/eq.json")),
     (Lang::Tr, "chat", include_str!("../locales/tr/chat.json")),
     (Lang::Tr, "tray", include_str!("../locales/tr/tray.json")),
     (
@@ -40,6 +42,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "netcheck",
         include_str!("../locales/tr/netcheck.json"),
     ),
+    (Lang::Tr, "eq", include_str!("../locales/tr/eq.json")),
     (Lang::Ko, "chat", include_str!("../locales/ko/chat.json")),
     (Lang::Ko, "tray", include_str!("../locales/ko/tray.json")),
     (
@@ -52,6 +55,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "netcheck",
         include_str!("../locales/ko/netcheck.json"),
     ),
+    (Lang::Ko, "eq", include_str!("../locales/ko/eq.json")),
     (Lang::Pt, "chat", include_str!("../locales/pt/chat.json")),
     (Lang::Pt, "tray", include_str!("../locales/pt/tray.json")),
     (
@@ -64,6 +68,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "netcheck",
         include_str!("../locales/pt/netcheck.json"),
     ),
+    (Lang::Pt, "eq", include_str!("../locales/pt/eq.json")),
     (Lang::Es, "chat", include_str!("../locales/es/chat.json")),
     (Lang::Es, "tray", include_str!("../locales/es/tray.json")),
     (
@@ -76,6 +81,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "netcheck",
         include_str!("../locales/es/netcheck.json"),
     ),
+    (Lang::Es, "eq", include_str!("../locales/es/eq.json")),
     (Lang::Fr, "chat", include_str!("../locales/fr/chat.json")),
     (Lang::Fr, "tray", include_str!("../locales/fr/tray.json")),
     (
@@ -88,6 +94,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "netcheck",
         include_str!("../locales/fr/netcheck.json"),
     ),
+    (Lang::Fr, "eq", include_str!("../locales/fr/eq.json")),
 ];
 
 pub(crate) type LangMap = HashMap<Lang, HashMap<String, String>>;

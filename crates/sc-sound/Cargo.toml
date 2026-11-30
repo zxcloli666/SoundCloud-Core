@@ -1,0 +1,28 @@
+[package]
+name = "sc-sound"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Sound shaping of the SoundCloud apps: effects presets, the EQ panel, per-track sound overrides, the one place that pushes EQ and effects to sc-audio"
+
+[dependencies]
+sc-app = { version = "0.1.0", path = "../sc-app" }
+sc-audio = { version = "0.1.0", path = "../sc-audio" }
+sc-auth = { version = "0.1.0", path = "../sc-auth" }
+sc-i18n = { version = "0.1.0", path = "../sc-i18n" }
+sc-player = { version = "0.1.0", path = "../sc-player" }
+sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
+sc-settings = { version = "0.1.0", path = "../sc-settings" }
+sc-store = { version = "0.1.0", path = "../sc-store" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["rt", "sync", "macros"] }
+tracing = "0.1.44"
+ts-rs = { version = "12.0.1", features = ["no-serde-warnings"] }
+
+[dev-dependencies]
+sc-api = { version = "0.1.0", path = "../sc-api", features = ["testing"] }
+sc-model = { version = "0.1.0", path = "../sc-model" }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time"] }

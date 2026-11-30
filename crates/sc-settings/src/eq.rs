@@ -1,7 +1,6 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::normalize::normalize;
-use crate::types::{EqCustomPreset, Settings};
+use crate::types::EqCustomPreset;
 
 pub const EQ_FREQUENCIES: [u32; 10] = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 pub const EQ_BAND_COUNT: usize = EQ_FREQUENCIES.len();
@@ -78,85 +77,39 @@ pub(crate) fn is_valid_preset_id(id: &str, custom: &[EqCustomPreset]) -> bool {
     id == "custom" || builtin_preset(id).is_some() || custom.iter().any(|p| p.id == id)
 }
 
-pub(crate) fn set_band(settings: &mut Settings, index: usize, gain: f64) -> Result<(), String> {
-    if index >= EQ_BAND_COUNT {
-        return Err(format!(
-            "eq band index {index} out of range 0..{EQ_BAND_COUNT}"
-        ));
-    }
-    if !gain.is_finite() {
-        return Err("eq gain must be finite".to_owned());
-    }
-    settings.eq_gains[index] = gain;
-    settings.eq_preset = "custom".to_owned();
-    normalize(settings);
-    Ok(())
-}
-
-pub(crate) fn apply_preset(settings: &mut Settings, id: &str) -> Result<(), String> {
-    if let Some(preset) = builtin_preset(id) {
-        settings.eq_gains = preset.gains;
-        settings.eq_preamp = None;
-        settings.eq_preset = preset.id.to_owned();
-    } else if let Some(custom) = settings.eq_custom_presets.iter().find(|p| p.id == id) {
-        settings.eq_gains = custom.gains;
-        settings.eq_preamp = custom.preamp;
-        settings.eq_preset = custom.id.clone();
-    } else {
-        return Err(format!("unknown eq preset {id}"));
-    }
-    normalize(settings);
-    Ok(())
-}
-
-pub(crate) fn save_custom_preset(
-    settings: &mut Settings,
+pub fn keep_custom_preset(
+    presets: &mut Vec<EqCustomPreset>,
     raw_name: &str,
+    gains: [f64; EQ_BAND_COUNT],
+    preamp: Option<f64>,
 ) -> Result<EqCustomPreset, String> {
     let name = clean_preset_name(raw_name);
     if name.is_empty() {
         return Err("custom preset name must not be empty".to_owned());
     }
     let lowered = name.to_lowercase();
-    let gains = settings.eq_gains;
-    let preamp = settings.eq_preamp;
-    let id = if let Some(existing) = settings
-        .eq_custom_presets
+    if let Some(existing) = presets
         .iter_mut()
         .find(|p| p.name.to_lowercase() == lowered)
     {
         existing.name = name;
         existing.gains = gains;
         existing.preamp = preamp;
-        existing.id.clone()
-    } else {
-        if settings.eq_custom_presets.len() >= EQ_CUSTOM_PRESET_LIMIT {
-            return Err(format!(
-                "custom preset limit of {EQ_CUSTOM_PRESET_LIMIT} reached"
-            ));
-        }
-        let id = next_preset_id(&settings.eq_custom_presets);
-        settings.eq_custom_presets.push(EqCustomPreset {
-            id: id.clone(),
-            name,
-            gains,
-            preamp,
-        });
-        id
+        return Ok(existing.clone());
+    }
+    if presets.len() >= EQ_CUSTOM_PRESET_LIMIT {
+        return Err(format!(
+            "custom preset limit of {EQ_CUSTOM_PRESET_LIMIT} reached"
+        ));
+    }
+    let saved = EqCustomPreset {
+        id: next_preset_id(presets),
+        name,
+        gains,
+        preamp,
     };
-    settings.eq_preset = id.clone();
-    normalize(settings);
-    Ok(settings
-        .eq_custom_presets
-        .iter()
-        .find(|p| p.id == id)
-        .cloned()
-        .expect("saved preset exists"))
-}
-
-pub(crate) fn delete_custom_preset(settings: &mut Settings, id: &str) {
-    settings.eq_custom_presets.retain(|p| p.id != id);
-    normalize(settings);
+    presets.push(saved.clone());
+    Ok(saved)
 }
 
 fn next_preset_id(existing: &[EqCustomPreset]) -> String {

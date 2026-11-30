@@ -1,0 +1,13 @@
+{
+  "flat": "Düz",
+  "bassBoost": "Bas+",
+  "bassDestroyer": "Subwoofer",
+  "trebleBoost": "Tiz+",
+  "vocal": "Vokal",
+  "rock": "Rock",
+  "electronic": "Elektronik",
+  "classical": "Klasik",
+  "loudness": "Yüksek Ses",
+  "vShape": "V-Şekli",
+  "nightMode": "Gece"
+}

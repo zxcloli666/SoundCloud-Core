@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use sc_app::Change;
-use sc_auth::AuthChange;
 use sc_cache::DOWNLOAD_PREFIX;
 use sc_settings::Settings;
 use serde::Deserialize;
@@ -23,7 +22,6 @@ pub(crate) struct Inbox {
     pub player: broadcast::Receiver<PlayerEvent>,
     pub engine: broadcast::Receiver<sc_audio::Event>,
     pub bus: broadcast::Receiver<Change>,
-    pub auth: broadcast::Receiver<AuthChange>,
     pub jobs: mpsc::UnboundedReceiver<Msg>,
 }
 
@@ -83,11 +81,6 @@ pub(crate) async fn run(mut deck: Deck, mut inbox: Inbox) {
                     let settings = settings_of(&deck.kit.player.0.app_store);
                     deck.on_settings(settings);
                 }
-                Err(RecvError::Closed) => return,
-            },
-            change = inbox.auth.recv() => match change {
-                Ok(AuthChange::Premium(premium)) => deck.kit.engine.set_premium(premium),
-                Ok(_) | Err(RecvError::Lagged(_)) => deck.kit.engine.set_premium(deck.auth.premium()),
                 Err(RecvError::Closed) => return,
             },
             _ = tick.tick() => deck.on_tick(),

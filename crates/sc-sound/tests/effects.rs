@@ -1,0 +1,161 @@
+mod common;
+
+use serde_json::json;
+
+use common::{rig, settle};
+
+#[tokio::test]
+async fn a_preset_changes_the_speed_and_off_brings_it_back() {
+    let (rig, _dir) = rig(true).await;
+    rig.player.set_rate(1.1);
+
+    rig.call("sound.select_effect", json!({ "preset": "slowedReverb" }))
+        .await;
+    assert_eq!(rig.rate(), 0.85);
+    let effects = rig.slice("sound.effects");
+    assert_eq!(effects["active"], "slowedReverb");
+    assert_eq!(effects["reverb"], 0.45);
+    assert_eq!(effects["room"], 0.75);
+
+    rig.call("sound.select_effect", json!({ "preset": "bass" }))
+        .await;
+    assert_eq!(rig.rate(), 1.1);
+    assert_eq!(rig.slice("sound.effects")["bassDb"], 8.0);
+
+    rig.call("sound.select_effect", json!({ "preset": "off" }))
+        .await;
+    assert_eq!(rig.rate(), 1.1);
+    let effects = rig.slice("sound.effects");
+    assert_eq!(effects["enabled"], false);
+    assert_eq!(effects["active"], "off");
+}
+
+#[tokio::test]
+async fn toggle_turns_effects_on_and_gives_the_speed_back() {
+    let (rig, _dir) = rig(true).await;
+    rig.call("sound.toggle_effects", json!(null)).await;
+    assert_eq!(rig.slice("sound.effects")["active"], "slowedReverb");
+    assert_eq!(rig.rate(), 0.85);
+
+    rig.call("sound.toggle_effects", json!(null)).await;
+    let effects = rig.slice("sound.effects");
+    assert_eq!(effects["enabled"], false);
+    assert_eq!(effects["preset"], "slowedReverb");
+    assert_eq!(rig.rate(), 1.0);
+}
+
+#[tokio::test]
+async fn a_slider_makes_the_effect_custom() {
+    let (rig, _dir) = rig(true).await;
+    rig.call("sound.select_effect", json!({ "preset": "eightD" }))
+        .await;
+    rig.call("sound.set_fx", json!({ "reverb": 0.3, "bassDb": 40 }))
+        .await;
+    let effects = rig.slice("sound.effects");
+    assert_eq!(effects["preset"], "custom");
+    assert_eq!(effects["active"], "custom");
+    assert_eq!(effects["reverb"], 0.3);
+    assert_eq!(effects["bassDb"], 12.0);
+    assert_eq!(effects["eightD"], true);
+    assert_eq!(
+        rig.fail("sound.set_fx", json!({ "echo": 1 })).await,
+        "bad_args"
+    );
+}
+
+#[tokio::test]
+async fn without_star_only_off_goes_through() {
+    let (rig, _dir) = rig(false).await;
+    assert_eq!(
+        rig.fail("sound.select_effect", json!({ "preset": "bass" }))
+            .await,
+        "premium"
+    );
+    assert_eq!(
+        rig.fail("sound.toggle_effects", json!(null)).await,
+        "premium"
+    );
+    assert_eq!(
+        rig.fail("sound.set_fx", json!({ "reverb": 0.5 })).await,
+        "premium"
+    );
+    assert_eq!(rig.rate(), 1.0);
+    rig.call("sound.select_effect", json!({ "preset": "off" }))
+        .await;
+    let effects = rig.slice("sound.effects");
+    assert_eq!(effects["locked"], true);
+    assert_eq!(effects["active"], "off");
+}
+
+#[tokio::test]
+async fn effects_lock_again_when_star_ends() {
+    let (rig, _dir) = rig(true).await;
+    rig.call("sound.select_effect", json!({ "preset": "bass" }))
+        .await;
+    assert_eq!(rig.slice("sound.tokens")["tokens"][0]["id"], "fx");
+
+    rig.auth.logout().await;
+    settle("effects lock", || {
+        rig.slice("sound.effects")["locked"] == true
+    })
+    .await;
+    let effects = rig.slice("sound.effects");
+    assert_eq!(effects["active"], "off");
+    assert_eq!(effects["preset"], "bass");
+    assert_eq!(rig.slice("sound.tokens")["tokens"], json!([]));
+}
+
+#[tokio::test]
+async fn reset_turns_everything_back() {
+    let (rig, _dir) = rig(true).await;
+    rig.player.set_rate(1.2);
+    rig.call("sound.select_effect", json!({ "preset": "spedUp" }))
+        .await;
+    rig.call("sound.set_eq_band", json!({ "band": 2, "gain": 4 }))
+        .await;
+    rig.player.set_pitch_mode(sc_player::PitchMode::Manual);
+    rig.player.set_pitch(3.0);
+    settle("tokens show the change", || {
+        rig.slice("sound.tokens")["changed"] == true
+    })
+    .await;
+
+    rig.call("sound.reset", json!(null)).await;
+    let now = rig.player.now();
+    assert_eq!((now.rate, now.pitch), (1.0, 0.0));
+    assert_eq!(rig.slice("sound.effects")["enabled"], false);
+    assert_eq!(rig.slice("sound.eq")["enabled"], false);
+    assert!(!rig.settings.get().eq_enabled);
+    settle("tokens go quiet", || {
+        rig.slice("sound.tokens")["tokens"] == json!([])
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn tokens_follow_the_effect_rate_and_loop() {
+    let (rig, _dir) = rig(true).await;
+    rig.play(&[1]);
+    rig.call("sound.select_effect", json!({ "preset": "slowedReverb" }))
+        .await;
+    settle("the effect token", || {
+        rig.slice("sound.tokens")["tokens"] == json!([{ "id": "fx", "preset": "slowedReverb" }])
+    })
+    .await;
+    rig.player.set_rate(0.9);
+    rig.player.ab_cycle(1.0);
+    rig.sound.set_sleep(true);
+    settle("rate, sleep and loop tokens", || {
+        let tokens = rig.slice("sound.tokens");
+        tokens["tokens"]
+            == json!([
+                { "id": "fx", "preset": "slowedReverb" },
+                { "id": "sleep" },
+                { "id": "rate", "rate": 0.9, "text": "0.9x" },
+                { "id": "loop" },
+            ])
+            && tokens["speaks"] == true
+            && tokens["changed"] == true
+    })
+    .await;
+}

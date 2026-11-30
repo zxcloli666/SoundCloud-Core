@@ -9,8 +9,8 @@ use common::{
     track_json, tracks, ui_events, urn,
 };
 use sc_player::{
-    Action, EndReason, PlaybackQuality, PlaybackSource, PlayerEvent, QUEUE_KEY, QueueContext,
-    QueueContextKind, QueueOrigin, RepeatMode, Timing, TrackStart,
+    Action, EndReason, PitchMode, PlaybackQuality, PlaybackSource, PlayerEvent, QUEUE_KEY,
+    QueueContext, QueueContextKind, QueueOrigin, RepeatMode, Timing, TrackStart,
 };
 use serde_json::{Value, json};
 
@@ -309,6 +309,32 @@ async fn sound_knobs_publish_the_slice_and_events() {
     rig.player.set_volume(0.0);
     rig.player.toggle_mute();
     assert_eq!(slice(&rig.app, "player.now")["volume"], 50);
+}
+
+#[tokio::test]
+async fn speed_changes_in_one_step_and_is_clamped() {
+    let rig = rig(Script::default()).await;
+    let mut events = rig.player.subscribe();
+    rig.player.set_speed(3.0, -20.0, PitchMode::Manual);
+    assert_eq!(
+        drain(&mut events),
+        vec![PlayerEvent::Speed {
+            rate: 2.0,
+            pitch: -12.0
+        }]
+    );
+    let now = slice(&rig.app, "player.now");
+    assert_eq!(now["rate"], 2.0);
+    assert_eq!(now["pitch"], -12.0);
+    assert_eq!(now["pitchMode"], "manual");
+    rig.player.set_speed(f64::NAN, f64::NAN, PitchMode::Auto);
+    assert_eq!(
+        drain(&mut events),
+        vec![PlayerEvent::Speed {
+            rate: 1.0,
+            pitch: 0.0
+        }]
+    );
 }
 
 #[tokio::test]

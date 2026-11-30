@@ -5,10 +5,9 @@ use std::time::Duration;
 use sc_app::{App, Config, Opener, PortError, Ports, Window};
 use sc_rpc::RpcError;
 use sc_settings::{
-    AUDIO_CACHE_OFF, CACHE_UNLIMITED, CrossfadeCurve, EQ_CUSTOM_PRESET_LIMIT, Language,
-    LyricsHighlight, PlaylistPlace, RoomAccess, RoomCrossfade, SLICE_KEY, SearchPlayback, Settings,
-    SettingsHandle, SkipStuckAfterSec, StreamQuality, TrackSort, VideoKind, VideoPlace,
-    YmImportOrder, register,
+    AUDIO_CACHE_OFF, CACHE_UNLIMITED, CrossfadeCurve, EqCustomPreset, Language, LyricsHighlight,
+    PlaylistPlace, RoomAccess, RoomCrossfade, SLICE_KEY, SearchPlayback, Settings, SettingsHandle,
+    SkipStuckAfterSec, StreamQuality, TrackSort, VideoKind, VideoPlace, YmImportOrder, register,
 };
 use sc_store::Store;
 use serde_json::{Value, json};
@@ -86,9 +85,6 @@ async fn patch_validates_clamps_and_normalizes_all_field_kinds() {
             "hoverPreload": false,
             "hoverPreviewDuringPlayback": true,
             "language": "ko",
-            "eqEnabled": true,
-            "eqGains": [20, -20, 1.5, 0, 0, 0, 0, 0, 0, 6],
-            "eqPreamp": -40,
             "normalizeVolume": false,
             "skipSilence": true,
             "streamQuality": "hq",
@@ -135,12 +131,6 @@ async fn patch_validates_clamps_and_normalizes_all_field_kinds() {
     assert_eq!(patched.image_cache_limit_mb, 1024);
     assert_eq!(patched.video_cache_limit_mb, CACHE_UNLIMITED);
     assert_eq!(patched.language, Language::Ko);
-    assert_eq!(
-        patched.eq_gains,
-        [12.0, -12.0, 1.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 6.0]
-    );
-    assert_eq!(patched.eq_preset, "custom");
-    assert_eq!(patched.eq_preamp, Some(-24.0));
     assert_eq!(patched.stream_quality, StreamQuality::Hq);
     assert_eq!(patched.skip_stuck_after_sec, SkipStuckAfterSec::Sec20);
     assert_eq!(patched.crossfade_sec, 12);
@@ -177,7 +167,6 @@ async fn patch_validates_clamps_and_normalizes_all_field_kinds() {
             json!({
                 "audioCacheLimitMB": -100,
                 "crossfadeSec": -4,
-                "eqPreamp": null,
                 "videoCoverOpacity": 1.8
             }),
         )
@@ -186,7 +175,6 @@ async fn patch_validates_clamps_and_normalizes_all_field_kinds() {
     let cleared: Settings = serde_json::from_value(cleared_preamp).unwrap();
     assert_eq!(cleared.audio_cache_limit_mb, AUDIO_CACHE_OFF);
     assert_eq!(cleared.crossfade_sec, 0);
-    assert_eq!(cleared.eq_preamp, None);
     assert_eq!(cleared.video_cover_opacity, 1.0);
 }
 
@@ -204,8 +192,6 @@ async fn patch_rejects_invalid_values_and_unknown_fields_atomically() {
         json!({ "skipStuckAfterSec": 15 }),
         json!({ "crossfadeCurve": "exponential" }),
         json!({ "crossfadeSec": null }),
-        json!({ "eqGains": [0, 0, 0] }),
-        json!({ "eqPreset": "doesNotExist" }),
         json!({ "videoOrder": ["invalid"] }),
         json!({ "playlistSorts": { "   ": "plays" } }),
         json!({ "autoplay": false, "skipStuckAfterSec": 45 }),
@@ -263,185 +249,117 @@ async fn reset_all_and_reset_keys() {
 }
 
 #[tokio::test]
-async fn eq_actions_enforce_bounds_names_and_preset_limit() {
+async fn video_user_set_stays_as_sent_with_video_enabled() {
     let (_dir, app, handle) = test_app();
-
-    app.dispatch("settings.apply_eq_preset", json!({ "id": "rock" }))
-        .await
-        .unwrap();
-    assert_eq!(handle.get().eq_preset, "rock");
-    assert_eq!(
-        handle.get().eq_gains,
-        [4.0, 3.0, 1.0, 0.0, -1.0, 0.0, 2.0, 3.0, 4.0, 4.0]
-    );
-    assert_eq!(handle.get().eq_preamp, None);
-
-    let bad_preset = app
-        .dispatch("settings.apply_eq_preset", json!({ "id": "nope" }))
-        .await
-        .unwrap_err();
-    assert_eq!(bad_preset.code, RpcError::BAD_ARGS);
-
-    app.dispatch("settings.set_eq_band", json!({ "index": 0, "gain": 99.0 }))
-        .await
-        .unwrap();
-    assert_eq!(handle.get().eq_gains[0], 12.0);
-    assert_eq!(handle.get().eq_preset, "custom");
-
-    let bad_band = app
-        .dispatch("settings.set_eq_band", json!({ "index": 10, "gain": 1.0 }))
-        .await
-        .unwrap_err();
-    assert_eq!(bad_band.code, RpcError::BAD_ARGS);
-
-    let empty_name = app
-        .dispatch("settings.save_eq_custom_preset", json!({ "name": "   " }))
-        .await
-        .unwrap_err();
-    assert_eq!(empty_name.code, RpcError::BAD_ARGS);
-
-    app.dispatch("settings.patch", json!({ "eqPreamp": -3.5 }))
-        .await
-        .unwrap();
-    let saved = app
-        .dispatch(
-            "settings.save_eq_custom_preset",
-            json!({ "name": "  My Custom Preset 1234567890  " }),
-        )
-        .await
-        .unwrap();
-    let saved_id = saved["id"].as_str().unwrap().to_owned();
-    assert_eq!(saved["name"], "My Custom Preset 1234567");
-    assert_eq!(saved["preamp"], -3.5);
-    assert_eq!(handle.get().eq_preset, saved_id);
-
-    app.dispatch("settings.set_eq_band", json!({ "index": 1, "gain": -5.0 }))
-        .await
-        .unwrap();
-    let updated = app
-        .dispatch(
-            "settings.save_eq_custom_preset",
-            json!({ "name": "my custom preset 1234567" }),
-        )
-        .await
-        .unwrap();
-    assert_eq!(updated["id"], saved_id);
-    assert_eq!(handle.get().eq_custom_presets.len(), 1);
-    assert_eq!(handle.get().eq_custom_presets[0].gains[1], -5.0);
-
-    app.dispatch("settings.apply_eq_preset", json!({ "id": "flat" }))
-        .await
-        .unwrap();
-    assert_eq!(handle.get().eq_preamp, None);
-    app.dispatch("settings.apply_eq_preset", json!({ "id": saved_id }))
-        .await
-        .unwrap();
-    assert_eq!(handle.get().eq_preamp, Some(-3.5));
-    assert_eq!(handle.get().eq_gains[1], -5.0);
-
-    for i in 1..EQ_CUSTOM_PRESET_LIMIT {
-        app.dispatch(
-            "settings.save_eq_custom_preset",
-            json!({ "name": format!("Preset {i}") }),
-        )
-        .await
-        .unwrap();
-    }
-    assert_eq!(handle.get().eq_custom_presets.len(), EQ_CUSTOM_PRESET_LIMIT);
-
-    let over_limit = app
-        .dispatch(
-            "settings.save_eq_custom_preset",
-            json!({ "name": "Overflow" }),
-        )
-        .await
-        .unwrap_err();
-    assert_eq!(over_limit.code, RpcError::BAD_ARGS);
-
-    let updated_at_cap = app
-        .dispatch(
-            "settings.save_eq_custom_preset",
-            json!({ "name": "preset 1" }),
-        )
-        .await
-        .unwrap();
-    assert_eq!(updated_at_cap["name"], "preset 1");
-    assert_eq!(handle.get().eq_custom_presets.len(), EQ_CUSTOM_PRESET_LIMIT);
-
-    let active_id = handle.get().eq_preset;
-    app.dispatch(
-        "settings.delete_eq_custom_preset",
-        json!({ "id": active_id }),
-    )
-    .await
-    .unwrap();
-    assert_eq!(handle.get().eq_preset, "custom");
-    assert_eq!(
-        handle.get().eq_custom_presets.len(),
-        EQ_CUSTOM_PRESET_LIMIT - 1
-    );
-}
-
-#[tokio::test]
-async fn patch_custom_presets_validation_and_paired_fields() {
-    let (_dir, app, handle) = test_app();
-
     app.dispatch(
         "settings.patch",
-        json!({
-            "videoEnabled": false,
-            "videoUserSet": false,
-            "eqGains": [4, 3, 1, 0, -1, 0, 2, 3, 4, 4],
-            "eqPreset": "rock"
-        }),
+        json!({ "videoEnabled": false, "videoUserSet": false }),
     )
     .await
     .unwrap();
     assert!(!handle.get().video_enabled);
     assert!(!handle.get().video_user_set);
-    assert_eq!(handle.get().eq_preset, "rock");
+}
 
-    app.dispatch(
-        "settings.patch",
-        json!({
-            "eqCustomPresets": [
-                {
-                    "id": "user-1",
-                    "name": "  Warm  ",
-                    "gains": [20, 0, 0, 0, 0, 0, 0, 0, 0, -20],
-                    "preamp": 12
-                }
-            ],
-            "eqPreset": "user-1"
-        }),
-    )
-    .await
-    .unwrap();
-    assert_eq!(handle.get().eq_preset, "user-1");
-    assert_eq!(handle.get().eq_custom_presets[0].name, "Warm");
-    assert_eq!(handle.get().eq_custom_presets[0].gains[0], 12.0);
-    assert_eq!(handle.get().eq_custom_presets[0].gains[9], -12.0);
-    assert_eq!(handle.get().eq_custom_presets[0].preamp, Some(6.0));
-
-    let dup_err = app
+#[tokio::test]
+async fn sound_fields_are_refused_with_a_hint_to_sound_methods() {
+    let (_dir, app, handle) = test_app();
+    let before = handle.get();
+    let cases = [
+        json!({ "eqEnabled": true }),
+        json!({ "eqGains": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0] }),
+        json!({ "eqPreset": "rock" }),
+        json!({ "eqPreamp": -3 }),
+        json!({ "eqCustomPresets": [] }),
+        json!({ "autoplay": false, "eqPreset": "rock" }),
+    ];
+    for patch in cases {
+        let err = app.dispatch("settings.patch", patch).await.unwrap_err();
+        assert_eq!(err.code, RpcError::BAD_ARGS);
+        assert!(err.message.contains("sound.*"), "{}", err.message);
+        assert_eq!(handle.get(), before);
+    }
+    let err = app
         .dispatch(
-            "settings.patch",
-            json!({
-                "eqCustomPresets": [
-                    { "id": "user-1", "name": "A", "gains": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
-                    { "id": "user-1", "name": "B", "gains": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
-                ]
-            }),
+            "settings.reset",
+            json!({ "keys": ["autoplay", "eqCustomPresets"] }),
         )
         .await
         .unwrap_err();
-    assert_eq!(dup_err.code, RpcError::BAD_ARGS);
+    assert_eq!(err.code, RpcError::BAD_ARGS);
+    assert!(err.message.contains("eqCustomPresets"), "{}", err.message);
+    assert_eq!(handle.get(), before);
+}
 
-    app.dispatch("settings.reset", json!({ "keys": ["eqCustomPresets"] }))
-        .await
+#[tokio::test]
+async fn a_full_reset_leaves_the_sound_alone() {
+    let (_dir, app, handle) = test_app();
+    handle
+        .update(|settings| {
+            settings.eq_enabled = true;
+            settings.eq_gains[0] = 6.0;
+            settings.eq_preamp = Some(-2.0);
+            settings.eq_custom_presets = vec![EqCustomPreset {
+                id: "user-1".to_owned(),
+                name: "Warm".to_owned(),
+                gains: [0.0; 10],
+                preamp: None,
+            }];
+            settings.eq_preset = "user-1".to_owned();
+            settings.autoplay = false;
+            Ok(())
+        })
         .unwrap();
-    assert!(handle.get().eq_custom_presets.is_empty());
-    assert_eq!(handle.get().eq_preset, "custom");
+    let sound = handle.get();
+    app.dispatch("settings.reset", Value::Null).await.unwrap();
+    let reset = handle.get();
+    assert!(reset.autoplay);
+    assert_eq!(
+        Settings {
+            autoplay: false,
+            ..reset
+        },
+        sound
+    );
+}
+
+#[tokio::test]
+async fn internal_writes_still_clamp_and_clean_the_sound() {
+    let (_dir, _app, handle) = test_app();
+    let (_, next) = handle
+        .update(|settings| {
+            settings.eq_gains = [20.0, -20.0, 1.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, f64::NAN];
+            settings.eq_preamp = Some(-40.0);
+            settings.eq_custom_presets = vec![
+                EqCustomPreset {
+                    id: "user-1".to_owned(),
+                    name: "  Warm  ".to_owned(),
+                    gains: [20.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -20.0],
+                    preamp: Some(12.0),
+                },
+                EqCustomPreset {
+                    id: "user-1".to_owned(),
+                    name: "Twin".to_owned(),
+                    gains: [0.0; 10],
+                    preamp: None,
+                },
+            ];
+            settings.eq_preset = "doesNotExist".to_owned();
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(
+        next.eq_gains,
+        [12.0, -12.0, 1.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    );
+    assert_eq!(next.eq_preamp, Some(-24.0));
+    assert_eq!(next.eq_preset, "custom");
+    assert_eq!(next.eq_custom_presets.len(), 1);
+    assert_eq!(next.eq_custom_presets[0].name, "Warm");
+    assert_eq!(next.eq_custom_presets[0].gains[0], 12.0);
+    assert_eq!(next.eq_custom_presets[0].gains[9], -12.0);
+    assert_eq!(next.eq_custom_presets[0].preamp, Some(6.0));
+    assert_eq!(handle.get(), next);
 }
 
 #[tokio::test]
@@ -576,7 +494,7 @@ async fn slice_updates_after_patch_and_doc_persists_after_flush() {
     let ts = app.typescript();
     assert!(ts.contains("\"settings.core\": Settings;"), "{ts}");
     assert!(
-        ts.contains("export type SettingsPatch = Partial<Settings>;"),
+        ts.contains("export type SettingsPatch = Partial<Omit<Settings, \"eqEnabled\" | \"eqGains\" | \"eqPreset\" | \"eqPreamp\" | \"eqCustomPresets\">>;"),
         "{ts}"
     );
     assert!(
@@ -584,11 +502,12 @@ async fn slice_updates_after_patch_and_doc_persists_after_flush() {
         "{ts}"
     );
     assert!(
-        ts.contains("export type ResetArgs = { keys?: Array<keyof Settings>, };"),
+        ts.contains("export type ResetArgs = { keys?: Array<Exclude<keyof Settings, \"eqEnabled\" | \"eqGains\" | \"eqPreset\" | \"eqPreamp\" | \"eqCustomPresets\">>, };"),
         "{ts}"
     );
     assert!(ts.contains("\"settings.reset\":"), "{ts}");
-    assert!(ts.contains("\"settings.save_eq_custom_preset\":"), "{ts}");
+    assert!(!ts.contains("settings.set_eq_band"), "{ts}");
+    assert!(!ts.contains("settings.save_eq_custom_preset"), "{ts}");
     assert!(ts.contains("audioCacheLimitMB: number"), "{ts}");
     assert!(ts.contains("0 | 10 | 20 | 30 | 60"), "{ts}");
     assert!(!ts.contains("type SettingKey"), "{ts}");
