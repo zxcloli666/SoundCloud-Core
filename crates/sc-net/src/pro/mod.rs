@@ -1,3 +1,4 @@
+mod carry;
 mod open;
 mod part_size;
 mod pieces;
@@ -19,7 +20,7 @@ use wreq::redirect::Policy;
 pub use put::{Filled, StagedFailure, Staging};
 
 use crate::dns::Fallback;
-use crate::edge::{self, Edge};
+use crate::edge::Edge;
 use crate::fetch;
 use crate::pace::Pace;
 use crate::system_proxy::{self, SystemProxy};
@@ -215,18 +216,6 @@ impl ProClient {
     }
 }
 
-pub fn relocate_location(location: &str, target: &str, gateway: &str) -> String {
-    let absolute = url::Url::parse(target)
-        .and_then(|base| base.join(location))
-        .map(String::from)
-        .unwrap_or_else(|_| location.to_string());
-    if edge::is_routed(&absolute) {
-        edge::through_gateway(gateway, &absolute)
-    } else {
-        absolute
-    }
-}
-
 fn content_length(headers: &[(String, String)]) -> Option<u64> {
     headers
         .iter()
@@ -235,11 +224,15 @@ fn content_length(headers: &[(String, String)]) -> Option<u64> {
 }
 
 #[cfg(test)]
+mod carry_tests;
+#[cfg(test)]
 pub(crate) mod fake_relay;
 #[cfg(test)]
 pub(crate) mod faulty_link;
 #[cfg(test)]
 mod put_tests;
+#[cfg(test)]
+mod routed_tests;
 #[cfg(test)]
 mod stage_tests;
 #[cfg(test)]

@@ -347,3 +347,11 @@ async fn an_answer_still_being_written_comes_as_it_is_written() {
     assert_eq!(next(&mut answer).await.as_deref(), Some(DONE));
     assert_eq!(next(&mut answer).await, None);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_that_ended_stays_ended() {
+    let pro = pro_client();
+    let mut answer = pro.fetch(&serving(HEALTHY).await, asked()).await.unwrap();
+    while answer.body.next().await.is_some() {}
+    assert!(answer.body.next().await.is_none());
+}

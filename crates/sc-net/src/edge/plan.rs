@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use super::name::{self, Key};
 use super::state::Inner;
-use super::{Hop, Tier, through_gateway};
+use super::{Hop, Tier, through_pro};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Pro {
@@ -83,10 +83,10 @@ fn pro_hops(inner: &Inner, url: &str, label: &str) -> Vec<Hop> {
         return Vec::new();
     };
     inner
-        .gateways()
+        .pro_routes()
         .iter()
-        .map(|gateway| Hop {
-            url: through_gateway(gateway, &carried),
+        .map(|route| Hop {
+            url: through_pro(route, &carried),
             tier: Tier::Pro,
             origin: label.to_string(),
         })

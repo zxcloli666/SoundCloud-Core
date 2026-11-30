@@ -11,9 +11,11 @@ use crate::attempt::Role;
 use crate::constants::{is_domain_whitelisted, is_image_upstream};
 use crate::edge::{Edge, Hop};
 use crate::image_cache;
+use crate::pro::ProClient;
 use crate::traced::Tracer;
 
 const SOURCE: &str = "proxy";
+const FOLLOW: bool = false;
 
 static NEXT_TMP: AtomicU64 = AtomicU64::new(1);
 
@@ -27,15 +29,23 @@ pub struct ProxyResult {
 pub struct AssetProxy {
     assets_dir: PathBuf,
     client: wreq::Client,
+    pro: ProClient,
     edge: Edge,
     tracer: Tracer,
 }
 
 impl AssetProxy {
-    pub fn new(assets_dir: PathBuf, client: wreq::Client, edge: Edge, tracer: Tracer) -> Self {
+    pub fn new(
+        assets_dir: PathBuf,
+        client: wreq::Client,
+        pro: ProClient,
+        edge: Edge,
+        tracer: Tracer,
+    ) -> Self {
         Self {
             assets_dir,
             client,
+            pro,
             edge,
             tracer,
         }
@@ -107,7 +117,7 @@ impl AssetProxy {
                 self.tracer
                     .begin(&self.client, Method::GET, &hop, role, SOURCE);
             let builder = builder.header("X-Target", &encoded_for_header);
-            let resp = match builder.send().await {
+            let resp = match self.pro.send(builder, FOLLOW).await {
                 Ok(r) => r,
                 Err(error) => {
                     flight.broke(&error);

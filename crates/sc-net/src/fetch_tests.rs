@@ -16,6 +16,7 @@ use crate::dns::{self, Fallback};
 use crate::edge::{Edge, Tier};
 use crate::fail::FailKind;
 use crate::pace::{Pace, PaceTracker};
+use crate::pro::ProClient;
 use crate::trace::TraceState;
 use crate::traced::Tracer;
 
@@ -90,7 +91,8 @@ async fn fetched_with(
     request: FetchRequest,
 ) -> (Head, Vec<u8>) {
     let client = client();
-    perform(&client, &client, tracer, dns, pace, request).await
+    let pro = ProClient::from_client(client.clone(), Edge::default());
+    perform(&client, &client, &pro, tracer, dns, pace, request).await
 }
 
 async fn fetched(request: FetchRequest) -> (Head, Vec<u8>) {
@@ -294,7 +296,8 @@ async fn a_long_poll_answer_feeds_neither_the_pace_nor_the_paths() {
 
     let (url, _heard) = server(reply, hold).await;
     let held = routed(url, "fetch-long-poll.scnative.dev", true);
-    let (head, body, answered_in) = exchange(&client, &client, &tracer, &dns, &held).await;
+    let pro = ProClient::from_client(client.clone(), Edge::default());
+    let (head, body, answered_in) = exchange(&client, &client, &pro, &tracer, &dns, &held).await;
     assert!(matches!(head, Head::Answer { status: 200, .. }), "{head:?}");
     assert_eq!(body, b"ok");
     assert_eq!(answered_in, None);
@@ -302,7 +305,7 @@ async fn a_long_poll_answer_feeds_neither_the_pace_nor_the_paths() {
 
     let (url, _heard) = server(reply, hold).await;
     let plain = routed(url, "fetch-short-poll.scnative.dev", false);
-    let (_, _, answered_in) = exchange(&client, &client, &tracer, &dns, &plain).await;
+    let (_, _, answered_in) = exchange(&client, &client, &pro, &tracer, &dns, &plain).await;
     assert!(answered_in.is_some_and(|took| took >= hold));
     assert_eq!(recorded(&attempts, "fetch-short-poll.scnative.dev"), 1);
 }

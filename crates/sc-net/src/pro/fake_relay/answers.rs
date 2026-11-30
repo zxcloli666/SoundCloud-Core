@@ -4,7 +4,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use serde::Deserialize;
 use serde_json::json;
 
-use super::{Kind, Relay, Reply, Shared, empty, json_reply};
+use super::{Kind, Relay, Reply, Seen, Shared, empty, json_reply};
 
 const NOT_FORWARDED: [&str; 5] = [
     "host",
@@ -73,6 +73,11 @@ fn open(relay: &Shared, kind: Kind, asked: Opening) -> Reply {
     if kind == Kind::RefusesOpen && asked.body_stage.is_some() {
         return empty(429);
     }
+    let seen = Seen {
+        method: asked.method.clone(),
+        url: asked.url.clone(),
+        headers: asked.headers.clone(),
+    };
     let body = match carried(&mut relay, kind, asked) {
         Ok(body) => body,
         Err(status) => return empty(status),
@@ -82,7 +87,11 @@ fn open(relay: &Shared, kind: Kind, asked: Opening) -> Reply {
         return empty(502);
     }
     relay.delivered.push(body.clone());
-    answered(&mut relay, 200, body)
+    relay.seen.push(seen);
+    match relay.replies.pop_front() {
+        Some(reply) => replied(&mut relay, reply),
+        None => answered(&mut relay, 200, body),
+    }
 }
 
 fn carried(relay: &mut Relay, kind: Kind, asked: Opening) -> Result<Vec<u8>, u16> {
@@ -96,10 +105,20 @@ fn carried(relay: &mut Relay, kind: Kind, asked: Opening) -> Result<Vec<u8>, u16
 }
 
 fn answered(relay: &mut Relay, status: u16, body: Vec<u8>) -> Reply {
+    let reply = Reply {
+        status,
+        headers: Vec::new(),
+        body,
+    };
+    replied(relay, reply)
+}
+
+fn replied(relay: &mut Relay, reply: Reply) -> Reply {
     let id = format!("answer-{}", relay.opens);
-    let headers = json!([["content-length", body.len().to_string()]]);
-    relay.answers.insert(id.clone(), body);
-    json_reply(json!({ "id": id, "status": status, "headers": headers }))
+    let mut headers = reply.headers;
+    headers.push(("content-length".to_string(), reply.body.len().to_string()));
+    relay.answers.insert(id.clone(), reply.body);
+    json_reply(json!({ "id": id, "status": reply.status, "headers": headers }))
 }
 
 pub fn piece(relay: &Shared, id: &str, asked: &HashMap<String, String>) -> Reply {

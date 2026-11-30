@@ -6,15 +6,18 @@ use wreq::{Client, Method, Response, StatusCode};
 
 use crate::attempt::Role;
 use crate::edge::{Edge, Hop};
+use crate::pro::ProClient;
 use crate::relay_speed::RelaySpeed;
 use crate::traced::{Flight, Tracer};
 
 const HEDGE_DELAY: Duration = Duration::from_millis(300);
 const ROUTE_SILENCE: Duration = Duration::from_secs(15);
 const SOURCE: &str = "audio";
+const FOLLOW: bool = false;
 
 pub async fn get_without_redirects(
     client: &Client,
+    pro: &ProClient,
     edge: &Edge,
     tracer: &Tracer,
     speed: &RelaySpeed,
@@ -24,6 +27,7 @@ pub async fn get_without_redirects(
     let mut hops = edge.audio_plan(url);
     let (response, at) = get_from_hops(
         client,
+        pro,
         edge,
         tracer,
         speed,
@@ -38,6 +42,7 @@ pub async fn get_without_redirects(
 
 pub async fn get_in_order(
     client: &Client,
+    pro: &ProClient,
     edge: &Edge,
     tracer: &Tracer,
     speed: &RelaySpeed,
@@ -45,12 +50,13 @@ pub async fn get_in_order(
     session_id: Option<&str>,
 ) -> Result<(Response, Hop), String> {
     let mut hops = edge.audio_plan(url);
-    let (response, at) = first_answer(client, edge, tracer, speed, &hops, session_id).await?;
+    let (response, at) = first_answer(client, pro, edge, tracer, speed, &hops, session_id).await?;
     Ok((response, hops.swap_remove(at)))
 }
 
 pub async fn first_answer(
     client: &Client,
+    pro: &ProClient,
     edge: &Edge,
     tracer: &Tracer,
     speed: &RelaySpeed,
@@ -59,6 +65,7 @@ pub async fn first_answer(
 ) -> Result<(Response, usize), String> {
     get_from_hops(
         client,
+        pro,
         edge,
         tracer,
         speed,
@@ -73,6 +80,7 @@ pub async fn first_answer(
 #[allow(clippy::too_many_arguments)]
 async fn get_from_hops(
     client: &Client,
+    pro: &ProClient,
     edge: &Edge,
     tracer: &Tracer,
     speed: &RelaySpeed,
@@ -90,7 +98,7 @@ async fn get_from_hops(
             request = request.redirect(policy);
         }
         async move {
-            let result = request.send().await;
+            let result = pro.send(request, FOLLOW).await;
             (at, flight, result)
         }
     };
@@ -187,11 +195,12 @@ mod tests {
     use super::{ROUTE_SILENCE, first_answer, get_from_hops};
     use crate::attempt::{AttemptRing, Role};
     use crate::edge::{Edge, Hop, Tier};
+    use crate::pro::ProClient;
     use crate::relay_speed::RelaySpeed;
     use crate::trace::TraceState;
     use crate::traced::Tracer;
 
-    fn deps() -> (Edge, AttemptRing, Tracer, RelaySpeed) {
+    fn deps() -> (Edge, AttemptRing, Tracer, RelaySpeed, ProClient) {
         let edge = Edge::default();
         let attempts = AttemptRing::new();
         let tracer = Tracer::new(
@@ -201,7 +210,8 @@ mod tests {
             "test".to_string(),
         );
         let speed = RelaySpeed::new(edge.clone(), None);
-        (edge, attempts, tracer, speed)
+        let pro = ProClient::from_client(test_client(), edge.clone());
+        (edge, attempts, tracer, speed, pro)
     }
 
     fn hop(url: String, tier: Tier) -> Hop {
@@ -284,7 +294,7 @@ mod tests {
 
     #[tokio::test]
     async fn hedge_uses_fast_alternate_without_waiting_for_slow_headers() {
-        let (edge, _, tracer, speed) = deps();
+        let (edge, _, tracer, speed, pro) = deps();
         let slow = slow_answering(Duration::from_secs(2), "slow").await;
         let hops = vec![
             hop(slow, Tier::Direct),
@@ -293,6 +303,7 @@ mod tests {
         let started = Instant::now();
         let (response, at) = get_from_hops(
             &test_client(),
+            &pro,
             &edge,
             &tracer,
             &speed,
@@ -311,7 +322,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_ticket_redirect_is_handed_back_instead_of_followed() {
-        let (edge, _, tracer, speed) = deps();
+        let (edge, _, tracer, speed, pro) = deps();
         let ticket = "http://127.0.0.1:9/stream/urn?ticket=signed";
         let response = format!(
             "HTTP/1.1 307 Temporary Redirect\r\nlocation: {ticket}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
@@ -321,6 +332,7 @@ mod tests {
         let hops = vec![hop(api, Tier::Direct)];
         let (response, _) = get_from_hops(
             &test_client(),
+            &pro,
             &edge,
             &tracer,
             &speed,
@@ -338,7 +350,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_slow_stream_is_waited_for_instead_of_asked_twice() {
-        let (edge, _, tracer, speed) = deps();
+        let (edge, _, tracer, speed, pro) = deps();
         let slow = slow_answering(Duration::from_millis(600), "slow").await;
 
         let relay_calls = Arc::new(AtomicUsize::new(0));
@@ -350,9 +362,10 @@ mod tests {
         .await;
 
         let hops = vec![hop(slow, Tier::Direct), hop(relay, Tier::Relay)];
-        let (response, at) = first_answer(&test_client(), &edge, &tracer, &speed, &hops, None)
-            .await
-            .unwrap();
+        let (response, at) =
+            first_answer(&test_client(), &pro, &edge, &tracer, &speed, &hops, None)
+                .await
+                .unwrap();
 
         assert_eq!(hops[at].tier, Tier::Direct);
         assert_eq!(response.text().await.unwrap(), "slow");
@@ -361,15 +374,16 @@ mod tests {
 
     #[tokio::test]
     async fn the_relay_is_asked_at_once_when_the_direct_route_cannot_connect() {
-        let (edge, _, tracer, speed) = deps();
+        let (edge, _, tracer, speed, pro) = deps();
         let hops = vec![
             hop("http://127.0.0.1:9".to_string(), Tier::Direct),
             hop(answering("relay").await, Tier::Relay),
         ];
         let started = Instant::now();
-        let (response, at) = first_answer(&test_client(), &edge, &tracer, &speed, &hops, None)
-            .await
-            .unwrap();
+        let (response, at) =
+            first_answer(&test_client(), &pro, &edge, &tracer, &speed, &hops, None)
+                .await
+                .unwrap();
 
         assert_eq!(hops[at].tier, Tier::Relay);
         assert_eq!(response.text().await.unwrap(), "relay");
@@ -378,7 +392,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_route_that_connects_and_stays_silent_is_hedged_by_the_next() {
-        let (edge, _, tracer, speed) = deps();
+        let (edge, _, tracer, speed, pro) = deps();
         let silence = Duration::from_millis(300);
         let hops = vec![
             hop(silent().await, Tier::Direct),
@@ -387,6 +401,7 @@ mod tests {
         let started = Instant::now();
         let (response, at) = get_from_hops(
             &test_client(),
+            &pro,
             &edge,
             &tracer,
             &speed,
@@ -406,7 +421,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_hedge_winner_is_recorded_as_hedge() {
-        let (edge, attempts, tracer, speed) = deps();
+        let (edge, attempts, tracer, speed, pro) = deps();
         let origin = "hedge-recorded.scnative.dev";
         let slow = slow_answering(Duration::from_secs(2), "slow").await;
         let routed = |url: String, tier: Tier| Hop {
@@ -420,6 +435,7 @@ mod tests {
         ];
         get_from_hops(
             &test_client(),
+            &pro,
             &edge,
             &tracer,
             &speed,

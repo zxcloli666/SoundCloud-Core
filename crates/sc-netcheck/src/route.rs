@@ -1,15 +1,18 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures_util::future::join_all;
-use sc_net::edge::{self, Edge};
-use sc_net::wreq;
+use sc_net::attempt::millis;
+use sc_net::edge;
+use sc_net::fail::Fail;
+use sc_net::{Net, wreq};
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::model::{AppProbe, RelayRoute, ServiceRoute, Upstream, UpstreamState};
-use crate::targets::app_probe;
+use crate::targets::{app_probe, probed};
 
 const ROUTE_TIMEOUT: Duration = Duration::from_secs(10);
+const FOLLOW: bool = true;
 const ORIGINS: [&str; 4] = ["main", "star", "s3", "images"];
 const MAIN: &str = "main";
 
@@ -57,17 +60,30 @@ pub async fn of(node: &str, client: &wreq::Client) -> Option<RelayRoute> {
     Some(route(answers, seen.as_ref()))
 }
 
-pub async fn through_pro(edge: &Edge, host: &str, client: &wreq::Client) -> Option<RelayRoute> {
-    let gateway = edge.gateway_of(host)?;
-    let urls = SERVICES.iter().map(|service| {
+pub async fn through_pro(net: &Net, host: &str) -> RelayRoute {
+    let node = edge::pro_route(&format!("https://{host}"));
+    let probes = SERVICES.iter().map(|service| {
         let carried = format!(
             "https://{}{}",
             edge::plain_host(service.label),
             service.path
         );
-        edge::through_gateway(&gateway, &carried)
+        carried_probe(net, edge::through_pro(&node, &carried))
     });
-    Some(route(probe_all(client, urls).await, None))
+    route(join_all(probes).await, None)
+}
+
+async fn carried_probe(net: &Net, url: String) -> AppProbe {
+    let started = Instant::now();
+    let sent = net.pro().send(net.client().get(&url), FOLLOW);
+    match tokio::time::timeout(ROUTE_TIMEOUT, sent).await {
+        Ok(sent) => probed(started, sent),
+        Err(_) => AppProbe {
+            ms: Some(millis(started.elapsed())),
+            fail: Some(Fail::timeout_after(millis(ROUTE_TIMEOUT))),
+            ..AppProbe::default()
+        },
+    }
 }
 
 async fn probe_all(client: &wreq::Client, urls: impl Iterator<Item = String>) -> Vec<AppProbe> {
@@ -144,9 +160,11 @@ fn state_of(seen: &Seen) -> UpstreamState {
 
 #[cfg(test)]
 mod tests {
+    use sc_net::edge;
+    use sc_net::{Net, NetConfig};
     use serde_json::json;
 
-    use super::{SERVICES, lost_main, route};
+    use super::{SERVICES, lost_main, route, through_pro};
     use crate::model::{AppProbe, RelayRoute, UpstreamState};
 
     fn answered(ok: bool) -> AppProbe {
@@ -213,6 +231,34 @@ mod tests {
         assert!(route.upstreams.is_empty());
         assert!(route.carries_all());
         assert_eq!(route.services.len(), SERVICES.len());
+    }
+
+    #[tokio::test]
+    async fn a_pro_node_outside_the_pool_is_refused_in_process() {
+        let dir = std::env::temp_dir().join(format!("sc-netcheck-pro-{}", uuid::Uuid::new_v4()));
+        let net = Net::new(NetConfig::new(&dir, dir.join("cache"))).unwrap();
+
+        let route = through_pro(&net, "p9.pro.scnative.dev").await;
+
+        let statuses: Vec<Option<u16>> = route
+            .services
+            .iter()
+            .map(|service| service.probe.status)
+            .collect();
+        assert_eq!(statuses, vec![Some(403); SERVICES.len()]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn every_service_the_pro_check_asks_is_ours_to_carry() {
+        for service in SERVICES {
+            let url = format!(
+                "https://{}{}",
+                edge::plain_host(service.label),
+                service.path
+            );
+            assert!(edge::is_routed(&url), "{url}");
+        }
     }
 
     #[test]

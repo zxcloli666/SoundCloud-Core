@@ -42,7 +42,6 @@ pub struct EdgeInit {
     pub relays: Vec<String>,
     pub calls: Vec<(String, f64)>,
     pub pros: Vec<String>,
-    pub gateway_port: Option<u16>,
 }
 
 #[derive(Clone)]
@@ -143,9 +142,6 @@ impl Net {
         if !config.edge.pros.is_empty() {
             edge.set_pros(config.edge.pros);
         }
-        if let Some(port) = config.edge.gateway_port {
-            edge.set_gateway(port);
-        }
 
         let doh = DohClient::new(config.fingerprint.clone());
         let dns = dns::build_with_doh(
@@ -179,12 +175,14 @@ impl Net {
         let asset_proxy = AssetProxy::new(
             config.assets_dir,
             media.clone(),
+            pro.clone(),
             edge.clone(),
             tracer.clone(),
         );
         let images = ImageCache::new(
             config.images_dir,
             media.clone(),
+            pro.clone(),
             edge.clone(),
             tracer.clone(),
         );
@@ -220,7 +218,7 @@ impl Net {
     }
 
     pub async fn fetch(&self, request: FetchRequest) -> FetchResponse {
-        if request.route.is_some() {
+        if request.route.is_some() || edge::carried(&request.url).is_some() {
             return self.fetch_hop(request).await;
         }
         match edge::key_of(&request.url) {
@@ -240,11 +238,13 @@ impl Net {
         let id = request.id;
         let pooled = self.client().clone();
         let fresh = self.0.one_shot.clone();
+        let pro = self.0.pro.clone();
         let tracer = self.0.tracer.clone();
         let dns = self.0.dns.clone();
         let pace = self.0.pace.clone();
         self.run_cancellable(id, async move {
-            let (head, body) = fetch::perform(&pooled, &fresh, &tracer, &dns, &pace, request).await;
+            let (head, body) =
+                fetch::perform(&pooled, &fresh, &pro, &tracer, &dns, &pace, request).await;
             FetchResponse { head, body }
         })
         .await
@@ -255,13 +255,14 @@ impl Net {
         let quick = self.0.quick.clone();
         let patient = self.0.patient.clone();
         let fresh = self.0.one_shot.clone();
+        let pro = self.0.pro.clone();
         let edge = self.0.edge.clone();
         let tracer = self.0.tracer.clone();
         let dns = self.0.dns.clone();
         let pace = self.0.pace.clone();
         self.run_cancellable(id, async move {
             fetch::perform_routed(
-                &quick, &patient, &fresh, &edge, &tracer, &dns, &pace, hops, request,
+                &quick, &patient, &fresh, &pro, &edge, &tracer, &dns, &pace, hops, request,
             )
             .await
         })
@@ -358,6 +359,7 @@ impl Net {
     ) -> Result<(Response, Hop), String> {
         audio_route::get_without_redirects(
             &self.0.media,
+            &self.0.pro,
             &self.0.edge,
             &self.0.tracer,
             &self.0.relay_speed,
@@ -374,6 +376,7 @@ impl Net {
     ) -> Result<(Response, Hop), String> {
         audio_route::get_in_order(
             &self.0.media,
+            &self.0.pro,
             &self.0.edge,
             &self.0.tracer,
             &self.0.relay_speed,
@@ -390,6 +393,7 @@ impl Net {
     ) -> Result<(Response, usize), String> {
         audio_route::first_answer(
             &self.0.media,
+            &self.0.pro,
             &self.0.edge,
             &self.0.tracer,
             &self.0.relay_speed,

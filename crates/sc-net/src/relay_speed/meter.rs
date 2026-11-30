@@ -171,7 +171,7 @@ mod tests {
     fn only_relay_hops_are_measured() {
         let pro = Meter::of(
             &Hop {
-                url: "http://127.0.0.1:4321/pro/p1.pro.scnative.dev/aHR0cHM".to_string(),
+                url: "https://p1.pro.scnative.dev/carry/aHR0cHM".to_string(),
                 tier: Tier::Pro,
                 origin: "storage".to_string(),
             },

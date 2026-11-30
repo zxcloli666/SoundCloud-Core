@@ -13,6 +13,7 @@ use crate::dns::Fallback;
 use crate::edge::{self, Edge, Hop, Tier};
 use crate::fail::{self, FailKind};
 use crate::pace::{Pace, PaceTracker};
+use crate::pro::ProClient;
 use crate::trace;
 use crate::traced::Tracer;
 
@@ -26,6 +27,7 @@ const DROPPED: [&str; 3] = ["host", "content-length", "connection"];
 const PINGS_GAVE_UP: &str = "keep-alive timed out";
 const WEAK_BUDGET_MS: u64 = 5_000;
 const FALLBACK_RESERVE_MS: u64 = 10_000;
+const FOLLOW: bool = true;
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -154,6 +156,7 @@ pub(crate) fn ping(http2: &mut Http2Options, pace: Pace) {
 pub(crate) async fn perform(
     pooled: &wreq::Client,
     fresh: &wreq::Client,
+    pro: &ProClient,
     tracer: &Tracer,
     dns: &Fallback,
     pace: &PaceTracker,
@@ -165,7 +168,7 @@ pub(crate) async fn perform(
         .filter(|id| trace::valid_trace(id))
         .unwrap_or_else(trace::new_trace);
     let (head, body, answered_in) =
-        trace::within(id, exchange(pooled, fresh, tracer, dns, &request)).await;
+        trace::within(id, exchange(pooled, fresh, pro, tracer, dns, &request)).await;
     if let Some(took) = answered_in {
         pace.note(took);
     }
@@ -177,6 +180,7 @@ pub(crate) async fn perform_routed(
     quick: &wreq::Client,
     patient: &wreq::Client,
     fresh: &wreq::Client,
+    pro: &ProClient,
     edge: &Edge,
     tracer: &Tracer,
     dns: &Fallback,
@@ -236,7 +240,7 @@ pub(crate) async fn perform_routed(
             Pace::Quick => quick,
             Pace::Patient => patient,
         };
-        let (head, body) = perform(pooled, fresh, tracer, dns, pace, hop_request).await;
+        let (head, body) = perform(pooled, fresh, pro, tracer, dns, pace, hop_request).await;
         match &head {
             Head::Answer {
                 status,
@@ -303,6 +307,7 @@ fn hop_budget_ms(remaining: u64, hops_left: usize) -> u64 {
 async fn exchange(
     pooled: &wreq::Client,
     fresh: &wreq::Client,
+    pro: &ProClient,
     tracer: &Tracer,
     dns: &Fallback,
     request: &FetchRequest,
@@ -347,7 +352,7 @@ async fn exchange(
         if let Some(body) = request.body.clone() {
             builder = builder.body(body);
         }
-        match within(deadline, builder.send()).await {
+        match within(deadline, pro.send(builder, FOLLOW)).await {
             None => {
                 suspect(dns, request);
                 flight.failed(FailKind::Timeout, "no answer in time");
