@@ -9,6 +9,7 @@ A crate lives here only if it is platform neutral: it builds for Windows, Linux,
 | [`sc-chat-wire`](crates/sc-chat-wire) | chat wire format and crypto, the protocol spec and the test vectors |
 | [`sc-chat`](crates/sc-chat) | chat client core: sealed channel, store, sync, outbox, search |
 | [`sc-chat-ffi`](crates/sc-chat-ffi) | UniFFI wrapper of `sc-chat`: an AAR for Android and an XCFramework for iOS, see [docs/chat-mobile.md](docs/chat-mobile.md) |
+| [`sc-audio`](crates/sc-audio) | playback engine: decode, EQ, effects, crossfade, silence skip, spectrum, preview player, cpal output |
 | [`sc-diag`](crates/sc-diag) | diagnostics bundle contract of the apps and the Backend; `cargo run -p sc-diag --bin export-diag-contract` writes `contract/diag-contract.json` |
 | [`sc-model`](crates/sc-model) | domain types (Track, User, Playlist, Comment), Urn, track title and artist display parsing, TS types through ts-rs |
 | [`sc-store`](crates/sc-store) | disk persistence of app state: typed JSON docs, versions and migrations, throttled atomic writes, legacy zustand import and KV |

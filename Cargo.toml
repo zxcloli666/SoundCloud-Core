@@ -36,3 +36,6 @@ opt-level = 3
 
 [profile.dev.package.color_quant]
 opt-level = 3
+
+[profile.dev.package.signalsmith-stretch]
+opt-level = 3

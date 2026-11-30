@@ -33,6 +33,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libopus-dev
+
       - name: Toolchain
         run: rustup toolchain install
 
@@ -63,6 +66,14 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: System libraries
+        if: matrix.os == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libopus-dev
+
+      - name: System libraries
+        if: matrix.os == 'macos'
+        run: brew install opus
 
       - name: Toolchain
         run: rustup toolchain install
@@ -96,6 +107,8 @@ jobs:
           - target: aarch64-apple-ios-sim
             runner: macos-latest
     runs-on: ${{ matrix.runner }}
+    env:
+      BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim: --target=arm64-apple-ios-simulator
     steps:
       - uses: actions/checkout@v7
 
@@ -120,7 +133,10 @@ jobs:
           test -x "$bin/$CLANG"
           name="${TARGET//-/_}"
           echo "CC_$name=$bin/$CLANG" >> "$GITHUB_ENV"
+          echo "CXX_$name=$bin/$CLANG++" >> "$GITHUB_ENV"
           echo "AR_$name=$bin/llvm-ar" >> "$GITHUB_ENV"
 
       - name: Check
+        env:
+          OPUS_LIB_DIR: ${{ runner.temp }}
         run: cargo check --workspace --all-features --locked --target ${{ matrix.target }}
