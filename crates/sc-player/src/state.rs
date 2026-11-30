@@ -1,0 +1,100 @@
+use std::sync::Arc;
+
+use sc_model::Track;
+
+use crate::clock::{Clock, now_ms};
+use crate::queue::{Cleared, Queue};
+use crate::sound::{RATE_DEFAULT, VOLUME_START, effective_pitch};
+use crate::types::{AbLoop, PitchMode, PlaybackQuality, PlaybackSource};
+
+pub(crate) struct State {
+    pub queue: Queue,
+    pub current: Option<Arc<Track>>,
+    pub play_seq: u64,
+    pub start: f64,
+    pub playing: bool,
+    pub volume: u32,
+    pub volume_before_mute: u32,
+    pub rate: f64,
+    pub pitch: f64,
+    pub pitch_mode: PitchMode,
+    pub ab_loop: Option<AbLoop>,
+    pub quality: Option<PlaybackQuality>,
+    pub source: Option<PlaybackSource>,
+    pub clock: Clock,
+    pub audible_from: f64,
+    pub cleared: Option<Cleared>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            queue: Queue::default(),
+            current: None,
+            play_seq: 0,
+            start: 0.0,
+            playing: false,
+            volume: VOLUME_START,
+            volume_before_mute: VOLUME_START,
+            rate: RATE_DEFAULT,
+            pitch: 0.0,
+            pitch_mode: PitchMode::Auto,
+            ab_loop: None,
+            quality: None,
+            source: None,
+            clock: Clock::default(),
+            audible_from: 0.0,
+            cleared: None,
+        }
+    }
+}
+
+impl State {
+    pub fn begin(&mut self, track: Arc<Track>, start: f64) {
+        if self.current_urn() != Some(track.urn.as_str()) {
+            self.ab_loop = None;
+        }
+        self.current = Some(track);
+        self.play_seq += 1;
+        self.start = start;
+        self.playing = true;
+        self.audible_from = 0.0;
+        self.clock = Clock::starting(start);
+    }
+
+    pub fn current_urn(&self) -> Option<&str> {
+        self.current.as_ref().map(|track| track.urn.as_str())
+    }
+
+    pub fn position(&self) -> f64 {
+        self.clock.position(self.playing, self.rate, now_ms())
+    }
+
+    pub fn pitch_effective(&self) -> f64 {
+        effective_pitch(self.rate, self.pitch_mode, self.pitch)
+    }
+
+    pub fn marks(&self) -> Marks {
+        Marks {
+            play_seq: self.play_seq,
+            playing: self.playing,
+            volume: self.volume,
+            rate: self.rate,
+            pitch: self.pitch_effective(),
+            ab_loop: self.ab_loop,
+            rev: self.queue.rev,
+            current: self.current.clone(),
+        }
+    }
+}
+
+pub(crate) struct Marks {
+    pub play_seq: u64,
+    pub playing: bool,
+    pub volume: u32,
+    pub rate: f64,
+    pub pitch: f64,
+    pub ab_loop: Option<AbLoop>,
+    pub rev: u64,
+    pub current: Option<Arc<Track>>,
+}
