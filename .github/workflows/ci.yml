@@ -90,9 +90,16 @@ jobs:
         continue-on-error: true
         run: |
           set +e
-          echo "== skip engine"; cargo test -p sc-audio --locked -- --skip engine:: 2>&1 | tail -4
-          echo "== engine sequence"; cargo test -p sc-audio --locked -- engine:: --test-threads=1 --nocapture 2>&1 | tail -40
-          echo "== engine two threads"; cargo test -p sc-audio --locked -- engine:: --test-threads=2 2>&1 | tail -8
+          cargo test -p sc-audio --locked --no-run 2>/dev/null
+          names=$(cargo test -p sc-audio --locked -- --list --format terse 2>/dev/null | grep '^engine::.*: test$' | sed 's/: test$//')
+          first=engine::tests::a_file_path_loads_like_bytes
+          for t in $names; do
+            [ "$t" = "$first" ] && continue
+            cargo test -p sc-audio --locked -q -- --exact "$first" "$t" --test-threads=1 >/dev/null 2>&1 && echo "pair ok   $t" || echo "pair FAIL $t"
+          done
+          for t in $names; do
+            cargo test -p sc-audio --locked -q -- --exact "$t" "$t" --test-threads=1 >/dev/null 2>&1 && echo "self ok   $t" || echo "self FAIL $t"
+          done
 
       - name: Tests
         run: cargo test --workspace --all-features --locked
