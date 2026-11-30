@@ -1,4 +1,6 @@
+use std::ops::Deref;
 use std::sync::atomic::Ordering;
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use tokio::sync::broadcast::Receiver;
@@ -12,10 +14,29 @@ use crate::{Crossfade, Curve, PreviewEvent, PreviewRequest};
 
 const WAIT: Duration = Duration::from_secs(8);
 
-fn engine() -> Engine {
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+struct Rig {
+    engine: Engine,
+    _turn: MutexGuard<'static, ()>,
+}
+
+impl Deref for Rig {
+    type Target = Engine;
+
+    fn deref(&self) -> &Engine {
+        &self.engine
+    }
+}
+
+fn engine() -> Rig {
+    let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let engine = Engine::start(EngineConfig::default());
     engine.set_volume(0.0);
-    engine
+    Rig {
+        engine,
+        _turn: turn,
+    }
 }
 
 fn bytes(seconds: f32) -> Input {
