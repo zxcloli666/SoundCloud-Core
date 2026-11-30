@@ -1,4 +1,3 @@
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
@@ -24,6 +23,7 @@ pub fn load_or_create(keys: &dyn KeyStore) -> ChatResult<(Zeroizing<[u8; 32]>, b
 
 #[cfg(unix)]
 pub fn owner_only(path: &Path) -> ChatResult<()> {
+    use std::io::ErrorKind;
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     std::fs::OpenOptions::new()
         .create(true)
