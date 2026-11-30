@@ -1,5 +1,6 @@
 const SEEK_SLACK_SEC: f64 = 0.3;
 const MAX_SPARE_MS: f64 = 1000.0;
+const STILL_SEC: f64 = 1e-9;
 
 #[derive(Debug, Clone, PartialEq)]
 struct Entry {
@@ -68,15 +69,18 @@ impl Meter {
     pub fn tick(&mut self, pos: f64, at_ms: u64, rate: f64, playing: bool) {
         let gap = at_ms.saturating_sub(self.last_at);
         let advance = pos - self.last_pos;
-        let fresh = at_ms > self.last_at;
         self.last_pos = pos;
         self.last_at = at_ms;
         let Some(entry) = self.entry.as_mut() else {
             return;
         };
         let budget = gap as f64 + self.spare;
+        if playing && advance.abs() < STILL_SEC {
+            self.spare = budget.min(MAX_SPARE_MS);
+            return;
+        }
         let jumped = advance > budget / 1000.0 * rate.max(1.0) + SEEK_SLACK_SEC;
-        if !playing || !fresh || advance <= 0.0 || jumped {
+        if !playing || advance < 0.0 || jumped {
             self.spare = 0.0;
             return;
         }

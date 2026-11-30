@@ -64,6 +64,19 @@ fn a_position_that_moves_in_jerks_still_counts_all_of_it() {
 }
 
 #[test]
+fn ticks_faster_than_the_position_moves_still_count_all_of_it() {
+    let mut meter = Meter::default();
+    meter.begin(1);
+    known(&mut meter, 1, "h1");
+    meter.tick(0.0, 0, 1.0, true);
+    for step in 1..=30u64 {
+        let pos = (step / 4) as f64 * 0.2;
+        meter.tick(pos, step * 50, 1.0, true);
+    }
+    assert_eq!(meter.flush(), Some(("h1".to_owned(), 1400)));
+}
+
+#[test]
 fn a_burst_after_a_starved_stretch_counts_but_a_rebased_seek_does_not() {
     let mut meter = Meter::default();
     meter.begin(1);
