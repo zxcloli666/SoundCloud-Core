@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -78,9 +78,27 @@ async fn serve(reply: Vec<u8>, delay: Duration) -> (String, Arc<AtomicUsize>) {
     (format!("http://{addr}/item"), hits)
 }
 
-async fn wait_cached(net: &Net, len: usize) {
+fn settled_file(dir: &Path, len: u64) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let path = entry.path();
+        if path.is_dir() {
+            return settled_file(&path, len);
+        }
+        !entry.file_name().to_string_lossy().contains(".tmp-")
+            && entry.metadata().is_ok_and(|meta| meta.len() >= len)
+    })
+}
+
+async fn wait_cached(root: &Path, len: usize) {
+    let dirs = [
+        root.join("data").join("images"),
+        root.join("cache").join("assets"),
+    ];
     for _ in 0..400 {
-        if net.cache_size().await >= len as u64 {
+        if dirs.iter().any(|dir| settled_file(dir, len as u64)) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
@@ -234,7 +252,7 @@ async fn image_cache_enforces_whitelist_caches_hits_and_clears() {
     assert_eq!(first.data, png);
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 
-    wait_cached(&env.net, png.len()).await;
+    wait_cached(&env.root, png.len()).await;
 
     let second = env.net.images().fetch_from_hops(target, &hops).await;
     assert_eq!(second.status, 200);
@@ -282,7 +300,7 @@ async fn asset_proxy_handles_encoded_and_cached_images() {
     assert_eq!(first.data, jpeg);
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 
-    wait_cached(&env.net, jpeg.len()).await;
+    wait_cached(&env.root, jpeg.len()).await;
 
     let second = env.net.asset_proxy().fetch_from_hops(target, hops).await;
     assert_eq!(second.status, 200);
