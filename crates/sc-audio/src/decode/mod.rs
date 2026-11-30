@@ -1,5 +1,6 @@
 mod cache;
 mod input;
+mod mp4;
 mod mpeg;
 mod normalization;
 mod opus;
@@ -7,6 +8,7 @@ mod player;
 
 use std::io::Cursor;
 use std::sync::Arc;
+use std::time::Duration;
 
 use rodio::decoder::DecoderError;
 use rodio::{Decoder, Source};
@@ -43,4 +45,11 @@ pub fn open_source(bytes: &Bytes) -> Result<Box<dyn Source + Send>, Error> {
     }
     let source = OpusSource::new(bytes.clone()).map_err(Error::Decode)?;
     Ok(Box::new(source))
+}
+
+pub fn scanned_duration(bytes: &[u8]) -> Option<Duration> {
+    match is_mpeg_audio(bytes) {
+        true => mpeg::duration(bytes),
+        false => mp4::fragmented_duration(bytes),
+    }
 }

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use rodio::mixer::Mixer;
 use rodio::{Player, Source};
 
-use super::{Bytes, open_source};
+use super::{Bytes, open_source, scanned_duration};
 use crate::analyser::{AnalyserBuffer, AnalyserSource};
 use crate::declick::DeclickSource;
 use crate::effects::EffectsSource;
@@ -28,7 +28,10 @@ pub fn create_player(
     }
 
     let source = open_source(bytes)?;
-    let duration = source.total_duration().map(|d| d.as_secs_f64());
+    let duration = source
+        .total_duration()
+        .or_else(|| scanned_duration(bytes))
+        .map(|d| d.as_secs_f64());
     player.append(DeclickSource::new(AnalyserSource::new(
         EffectsSource::new(
             EqSource::new(
