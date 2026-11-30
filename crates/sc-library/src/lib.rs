@@ -34,7 +34,7 @@ use sc_cache::Cache;
 use sc_player::Player;
 use sc_settings::SettingsHandle;
 use sc_store::{Error as StoreError, Store};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 use ts_rs::TS;
 
@@ -89,7 +89,7 @@ pub use view::{
 
 pub const NOTICE_EVENT: &str = "library.notice";
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum LibraryNotice {
     SuperlikeLimit { urn: String },
