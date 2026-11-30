@@ -4,6 +4,7 @@ use tokio::time::Instant;
 
 use super::Deck;
 use crate::autopilot::is_local;
+use crate::taste::{TasteKind, TasteNote};
 
 const SKIP_UNDER_SEC: f64 = 30.0;
 const FULL_PLAY_SHARE: f64 = 0.5;
@@ -28,7 +29,7 @@ impl Deck {
         }
         let share = (current.duration > 0.0).then(|| self.pos / current.duration);
         if self.pos < SKIP_UNDER_SEC || share.unwrap_or(0.0) < LATE_SKIP_SHARE {
-            self.record("skip", &current.track.urn, share);
+            self.record(TasteKind::Skip, &current.track.urn, share);
         } else {
             self.record_full_play(false);
         }
@@ -50,7 +51,7 @@ impl Deck {
         } else {
             (duration > 0.0).then(|| (pos / duration).min(1.0))
         };
-        self.record("full_play", &current.track.urn, share);
+        self.record(TasteKind::FullPlay, &current.track.urn, share);
     }
 
     pub(crate) fn note_seek(&mut self, urn: &str, from: f64, to: f64) {
@@ -92,7 +93,7 @@ impl Deck {
             "fromMs": seek.from_ms,
             "source": "player",
         });
-        self.post(
+        self.kit.player.send_taste(
             Call::post("/events")
                 .json(&body)
                 .quiet()
@@ -100,22 +101,35 @@ impl Deck {
         );
     }
 
-    fn record(&self, event: &str, urn: &str, share: Option<f64>) {
+    fn record(&self, kind: TasteKind, urn: &str, share: Option<f64>) {
         if is_local(urn) {
             return;
         }
         let Some(user) = self.auth.session().user else {
             return;
         };
+        let event = match kind {
+            TasteKind::Skip => "skip",
+            _ => "full_play",
+        };
+        let share = share
+            .filter(|share| share.is_finite())
+            .map(|share| share.clamp(0.0, 1.0));
         let mut body = json!({
             "scUserId": user.user.urn,
             "scTrackId": urn,
             "eventType": event,
         });
-        if let Some(share) = share.filter(|share| share.is_finite()) {
-            body["positionPct"] = json!(share.clamp(0.0, 1.0));
+        if let Some(share) = share {
+            body["positionPct"] = json!(share);
         }
-        self.post(Call::post("/events").json(&body));
+        let player = &self.kit.player;
+        player.note_taste(TasteNote {
+            kind,
+            urn: urn.to_owned(),
+            share,
+        });
+        player.send_taste(Call::post("/events").json(&body));
     }
 }
 

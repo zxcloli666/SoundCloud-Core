@@ -15,6 +15,11 @@ use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 
+use crate::discovery::home::{HomeDoc, HomeState, Stations};
+use crate::discovery::releases::{Announcement, Seen};
+use crate::discovery::search::{SearchDoc, SearchState};
+use crate::discovery::session::Waves;
+use crate::discovery::typing::Typing;
 use crate::edits::Edits;
 use crate::edits::cover::CoverChange;
 use crate::entities::Entities;
@@ -55,6 +60,11 @@ pub struct Timing {
     pub cover_budget: Duration,
     pub delivery_probe: Duration,
     pub delivery_budget: Duration,
+    pub vibe_poll: Duration,
+    pub release_first: Duration,
+    pub release_every: Duration,
+    pub search_debounce: Duration,
+    pub discover_debounce: Duration,
 }
 
 impl Default for Timing {
@@ -85,6 +95,11 @@ impl Default for Timing {
             cover_budget: Duration::from_secs(10 * 60),
             delivery_probe: Duration::from_secs(15),
             delivery_budget: Duration::from_secs(10 * 60),
+            vibe_poll: Duration::from_millis(2500),
+            release_first: Duration::from_secs(60),
+            release_every: Duration::from_secs(30 * 60),
+            search_debounce: Duration::from_millis(350),
+            discover_debounce: Duration::from_millis(220),
         }
     }
 }
@@ -127,6 +142,27 @@ pub(crate) struct Inner {
     pub held: Mutex<HashMap<String, Arc<Track>>>,
     pub me: Mutex<Option<String>>,
     pub keywords: Mutex<Vec<String>>,
+    pub search: Doc<SearchDoc>,
+    pub search_state: Slice<SearchState>,
+    pub search_from: Mutex<Option<String>>,
+    pub resolved: Mutex<HashMap<String, String>>,
+    pub releases_seen: Doc<Seen>,
+    pub releases: Event<Announcement>,
+    pub release_watch: Mutex<Option<AbortHandle>>,
+    pub waves: Mutex<Waves>,
+    pub taste_prefs: Mutex<Option<TastePrefs>>,
+    pub typing: Mutex<Typing>,
+    pub home: Doc<HomeDoc>,
+    pub home_state: Slice<HomeState>,
+    pub stations: Mutex<Stations>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TastePrefs {
+    pub languages: Vec<String>,
+    pub genres: Vec<String>,
+    pub hide_listened: bool,
+    pub hide_liked: bool,
 }
 
 #[derive(Clone)]

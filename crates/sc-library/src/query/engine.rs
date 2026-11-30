@@ -8,6 +8,7 @@ use crate::query::{Load, Query, Run};
 
 impl Library {
     pub fn open(&self, key: ListKey) -> String {
+        let key = key.normal();
         let load = {
             let mut queries = self.queries();
             let query = queries

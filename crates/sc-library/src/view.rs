@@ -14,6 +14,7 @@ pub struct ListView {
     pub fetching: bool,
     pub loading_more: bool,
     pub more: bool,
+    pub capped: bool,
     pub error: Option<ListError>,
     pub updated_at: u64,
     pub total: Option<u64>,
@@ -28,6 +29,19 @@ pub struct ListError {
     pub status: Option<u16>,
     pub code: Option<String>,
     pub message: String,
+    pub trouble: Option<Trouble>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum Trouble {
+    Timeout,
+    Busy,
+    Soundcloud,
+    ScBusy,
+    Vibe,
+    Offline,
+    Failed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]

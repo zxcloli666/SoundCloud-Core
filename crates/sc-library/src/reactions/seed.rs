@@ -32,7 +32,12 @@ impl Library {
             Item::Track(track) => &track.urn,
             Item::Playlist(playlist) => &playlist.urn,
             Item::User(user) => &user.user.urn,
-            Item::History(_) | Item::Extra(..) | Item::Comment(_) | Item::Urn(_) => return,
+            Item::History(_)
+            | Item::Extra(..)
+            | Item::Comment(_)
+            | Item::Urn(_)
+            | Item::CatalogArtist(_)
+            | Item::CatalogAlbum(_) => return,
         };
         if marks.touched.contains(urn) {
             return;
@@ -105,6 +110,11 @@ fn seed_flags(flags: &mut Reaction, key: &ListKey, item: &Item) {
                 flags.followed = true;
             }
         }
-        Item::History(_) | Item::Extra(..) | Item::Comment(_) | Item::Urn(_) => {}
+        Item::History(_)
+        | Item::Extra(..)
+        | Item::Comment(_)
+        | Item::Urn(_)
+        | Item::CatalogArtist(_)
+        | Item::CatalogAlbum(_) => {}
     }
 }

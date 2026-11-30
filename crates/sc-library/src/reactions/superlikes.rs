@@ -16,6 +16,9 @@ impl Library {
         if !remote(urn) {
             return false;
         }
+        if on {
+            self.taste(urn, sc_player::TasteKind::Superlike);
+        }
         if !on {
             return self.remove_superlike(urn).await;
         }

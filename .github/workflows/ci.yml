@@ -43,7 +43,7 @@ jobs:
         with:
           key: lint
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/rewrite' }}
 
       - name: Format
         run: cargo fmt --all --check
@@ -82,7 +82,11 @@ jobs:
         with:
           key: test-${{ matrix.os }}
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/rewrite' }}
+
+      - name: Clippy
+        if: matrix.os != 'linux'
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
       - name: Tests
         run: cargo test --workspace --all-features --locked
@@ -121,7 +125,7 @@ jobs:
         with:
           key: check-${{ matrix.target }}
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/rewrite' }}
 
       - name: Android NDK
         if: matrix.clang

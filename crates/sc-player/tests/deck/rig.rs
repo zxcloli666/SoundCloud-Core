@@ -211,6 +211,7 @@ fn timing() -> Timing {
         source_retries: vec![Duration::from_millis(10)],
         top_up_delay: Duration::from_secs(3600),
         resync: Duration::from_millis(200),
+        taste_wait: Duration::from_secs(2),
     }
 }
 

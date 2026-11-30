@@ -18,6 +18,7 @@ impl Library {
                 self.0.lists.remove(&key.id());
                 anchors.remove(&key.id());
             }
+            self.drop_sessions(|key| !dead.contains(key));
             dead.len()
         };
         let entities = self.0.entities.sweep(&self.referenced());

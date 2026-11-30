@@ -13,6 +13,7 @@ use crate::event::{PlayerEvent, QueueEnded, TrackSkipped, TrackStart};
 use crate::inputs::Inputs;
 use crate::state::{Marks, State};
 use crate::stored::Stored;
+use crate::taste::TasteNote;
 use crate::view::{PlayerClock, PlayerNow, PlayerQueue};
 
 pub(crate) const EVENTS: usize = 256;
@@ -22,6 +23,7 @@ pub struct Timing {
     pub source_retries: Vec<Duration>,
     pub top_up_delay: Duration,
     pub resync: Duration,
+    pub taste_wait: Duration,
 }
 
 impl Default for Timing {
@@ -34,6 +36,7 @@ impl Default for Timing {
             ],
             top_up_delay: Duration::from_millis(180),
             resync: Duration::from_secs(1),
+            taste_wait: Duration::from_secs(2),
         }
     }
 }
@@ -48,6 +51,8 @@ pub(crate) struct Inner {
     pub ended: Event<QueueEnded>,
     pub skipped: Event<TrackSkipped>,
     pub events: broadcast::Sender<PlayerEvent>,
+    pub notes: broadcast::Sender<TasteNote>,
+    pub taste: watch::Sender<usize>,
     pub playing: watch::Sender<Option<String>>,
     pub doc: Doc<Stored>,
     pub api: Api,

@@ -1,5 +1,5 @@
 mod arm;
-mod fetch;
+pub(crate) mod fetch;
 mod source;
 mod top_up;
 
@@ -13,7 +13,8 @@ use tokio::task::AbortHandle;
 
 use crate::event::EndReason;
 use crate::player::Player;
-use crate::prefs::{Prefs, prefs};
+use crate::prefs::prefs;
+use crate::recommend::{WaveAsk, WaveSeed};
 use crate::types::QueueOrigin;
 
 pub(crate) use fetch::segment;
@@ -79,7 +80,7 @@ impl Player {
             return Some(EndReason::Local);
         }
         tracing::debug!(urn = %seed.urn, "[Player] autopilot continues with the wave");
-        let fresh = self.continuation(seed, &prefs).await;
+        let fresh = self.continuation(seed).await;
         if self.stale(seed, session) {
             return None;
         }
@@ -154,14 +155,19 @@ impl Player {
         source.lock().await.next(self).await
     }
 
-    pub(crate) async fn continuation(&self, seed: &Track, prefs: &Prefs) -> Vec<Track> {
-        let wave = fetch::wave(&self.0.api, &seed.urn, None, WAVE_LIMIT, prefs).await;
-        let fresh = self.unqueued(self.shown(wave.tracks));
+    pub(crate) async fn continuation(&self, seed: &Track) -> Vec<Track> {
+        let ask = WaveAsk {
+            seed: WaveSeed::Track(seed.urn.clone()),
+            cursor: None,
+            limit: WAVE_LIMIT,
+            moments: false,
+        };
+        let fresh = self.unqueued(self.wave(ask).await.tracks);
         if !fresh.is_empty() {
             return fresh;
         }
         tracing::debug!("[Player] wave is empty, related next");
-        let related = match fetch::related(&self.0.api, &seed.urn, RELATED_LIMIT).await {
+        let related = match self.related(&seed.urn, RELATED_LIMIT).await {
             Ok(related) => related,
             Err(error) => {
                 tracing::debug!(%error, "[Player] related failed");

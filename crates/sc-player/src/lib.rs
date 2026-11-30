@@ -13,10 +13,12 @@ mod player;
 mod prefs;
 mod queue;
 mod reads;
+mod recommend;
 mod rpc;
 mod sound;
 mod state;
 mod stored;
+mod taste;
 mod types;
 mod view;
 
@@ -55,11 +57,13 @@ pub use event::{
 };
 pub use inputs::{Director, LikesFeed, TrackFilter};
 pub use player::{Player, Timing};
+pub use recommend::{WaveAsk, WaveBatch, WaveSeed};
 pub use sound::{
     PITCH_MAX, PITCH_MIN, RATE_DEFAULT, RATE_MAX, RATE_MIN, VOLUME_DEFAULT, VOLUME_MAX,
     VOLUME_START, clamp_pitch, clamp_rate, effective_pitch, restarts_on_prev,
 };
 pub use stored::{QUEUE_BEHIND, QUEUE_WINDOW};
+pub use taste::{TasteKind, TasteNote};
 pub use types::{
     AbBound, AbLoop, Action, PitchMode, PlaybackQuality, PlaybackSource, QueueContext,
     QueueContextKind, QueueOrigin, RepeatMode,
@@ -84,6 +88,8 @@ pub fn register(
         inputs: Mutex::new(Inputs::default()),
         pilot: Mutex::new(Pilot::default()),
         events: broadcast::Sender::new(EVENTS),
+        notes: broadcast::Sender::new(EVENTS),
+        taste: watch::Sender::new(0),
         playing: watch::Sender::new(None),
         doc,
         api: api.clone(),

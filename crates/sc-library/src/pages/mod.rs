@@ -1,7 +1,9 @@
 mod album;
 mod artist;
 pub(crate) mod aura;
+pub(crate) mod catalog;
 pub(crate) mod stats;
+pub(crate) mod wave;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -14,20 +16,84 @@ use crate::keys::{ItemKind, ListKey};
 pub use album::{Album, AlbumArtist};
 pub use artist::{Artist, ArtistAlbum, ArtistScAccount, ArtistSocial, ArtistStar, RelatedArtist};
 pub use aura::Aura;
+pub use catalog::{
+    CatalogAlbum, CatalogAlbumArtist, CatalogArtist, CatalogTag, DiscoverSummary, SpotlightItem,
+    YearBucket,
+};
 pub use stats::{
     ListenerKind, Rhythm, Stats, StatsDelta, StatsTotals, StatsUnit, TimelineBar, TopArtist,
     TopTrack,
 };
+pub use wave::{Cluster, ClusterId, ClusterNeighbor, GenreShelf, WaveTrouble};
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
 #[serde(tag = "page", rename_all = "camelCase")]
 pub enum PageData {
-    Artist { artist: Artist },
-    Album { album: Album },
-    ArtistAlbums { albums: Vec<ArtistAlbum> },
-    Star { star: ArtistStar },
-    Aura { aura: Aura },
-    Stats { stats: Box<Stats> },
+    Artist {
+        artist: Artist,
+    },
+    Album {
+        album: Album,
+    },
+    ArtistAlbums {
+        albums: Vec<ArtistAlbum>,
+    },
+    Star {
+        star: ArtistStar,
+    },
+    Aura {
+        aura: Aura,
+    },
+    Stats {
+        stats: Box<Stats>,
+    },
+    Vibe {
+        genres: Vec<String>,
+        preparing: bool,
+        slow: bool,
+    },
+    Lyrics {
+        lines: wave::Lines,
+    },
+    Years {
+        buckets: Vec<YearBucket>,
+    },
+    Tags {
+        tags: Vec<CatalogTag>,
+    },
+    Spotlight {
+        items: Vec<SpotlightItem>,
+    },
+    Summary {
+        summary: DiscoverSummary,
+    },
+    #[ts(optional_fields = nullable)]
+    Clusters {
+        clusters: Vec<Cluster>,
+        trouble: Option<WaveTrouble>,
+    },
+    Feed {
+        genres: Vec<GenreShelf>,
+    },
+    Releases {
+        heard: Vec<String>,
+    },
+}
+
+impl PageData {
+    pub(crate) fn urns(&self) -> Vec<String> {
+        match self {
+            Self::Clusters { clusters, .. } => clusters
+                .iter()
+                .flat_map(|cluster| cluster.tracks.iter().cloned())
+                .collect(),
+            Self::Feed { genres } => genres
+                .iter()
+                .flat_map(|shelf| shelf.tracks.iter().cloned())
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 pub(crate) fn single(key: &ListKey, mut value: Value) -> Option<(Vec<Item>, PageData)> {
@@ -59,6 +125,18 @@ pub(crate) fn single(key: &ListKey, mut value: Value) -> Option<(Vec<Item>, Page
         },
         ListKey::Stats { .. } => PageData::Stats {
             stats: Box::new(decode::<stats::RawStats>(value)?.build()),
+        },
+        ListKey::DiscoverYears { .. } => PageData::Years {
+            buckets: decode::<catalog::Buckets>(value)?.buckets,
+        },
+        ListKey::DiscoverTags { .. } => PageData::Tags {
+            tags: decode::<catalog::Listed<CatalogTag>>(value)?.items,
+        },
+        ListKey::DiscoverSpotlight { .. } => PageData::Spotlight {
+            items: decode::<catalog::Listed<SpotlightItem>>(value)?.items,
+        },
+        ListKey::DiscoverSummary => PageData::Summary {
+            summary: decode(value)?,
         },
         _ => return None,
     };

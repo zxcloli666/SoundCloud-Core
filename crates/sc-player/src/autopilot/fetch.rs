@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::prefs::Prefs;
+use crate::recommend::{WaveAsk, WaveBatch, WaveSeed};
 
 pub(crate) const LIKES_PATH: &str = "/me/likes/tracks";
 const SUPERLIKES_PATH: &str = "/superlikes";
@@ -52,12 +53,6 @@ struct Recommended {
     id: Value,
     urn: Option<String>,
     track: Option<Value>,
-}
-
-#[derive(Default)]
-pub(crate) struct WaveBatch {
-    pub tracks: Vec<Track>,
-    pub cursor: String,
 }
 
 pub(crate) fn playlist_path(urn: &str) -> String {
@@ -118,22 +113,22 @@ pub(crate) async fn all_superlikes(api: &Api, size: usize) -> Result<Vec<Track>,
     Ok(all)
 }
 
-pub(crate) async fn wave(
-    api: &Api,
-    seed: &str,
-    cursor: Option<&str>,
-    limit: usize,
-    prefs: &Prefs,
-) -> WaveBatch {
-    let Some(seed) = canonical_track_urn(seed) else {
-        return WaveBatch::default();
+pub(crate) async fn wave(api: &Api, ask: &WaveAsk, prefs: &Prefs) -> WaveBatch {
+    let path = match &ask.seed {
+        WaveSeed::User => "/recommendations/wave".to_owned(),
+        WaveSeed::Track(urn) => {
+            let Some(seed) = canonical_track_urn(urn) else {
+                return WaveBatch::default();
+            };
+            format!("/recommendations/wave/from-track/{}", segment(&seed))
+        }
+        WaveSeed::Artist(id) => format!("/recommendations/wave/from-artist/{}", segment(id)),
     };
-    let mut call = Call::get(format!(
-        "/recommendations/wave/from-track/{}",
-        segment(&seed)
-    ))
-    .query("limit", limit);
-    if let Some(cursor) = cursor {
+    let mut call = Call::get(path).query("limit", ask.limit);
+    if ask.moments {
+        call = call.query("mode", "moments");
+    }
+    if let Some(cursor) = ask.cursor.as_deref().filter(|cursor| !cursor.is_empty()) {
         call = call.query("cursor", cursor);
     }
     if let Some(languages) = joined(&prefs.soundwave_languages) {
@@ -151,7 +146,7 @@ pub(crate) async fn wave(
     let wave: Wave = match api.call(call).await {
         Ok(wave) => wave,
         Err(error) => {
-            tracing::debug!(%error, "[Player] wave from track failed");
+            tracing::debug!(%error, "[Player] wave failed");
             return WaveBatch::default();
         }
     };
@@ -205,7 +200,7 @@ async fn resolve(api: &Api, results: Vec<Recommended>) -> Vec<Track> {
         .collect()
 }
 
-async fn by_urns(api: &Api, urns: Vec<String>) -> Vec<Track> {
+pub(crate) async fn by_urns(api: &Api, urns: Vec<String>) -> Vec<Track> {
     let mut seen = HashSet::new();
     let wanted: Vec<String> = urns
         .into_iter()

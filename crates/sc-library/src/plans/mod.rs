@@ -1,3 +1,5 @@
+mod discovery;
+
 use std::time::Duration;
 
 use crate::keys::{ItemKind, ListKey, segment, word};
@@ -18,6 +20,11 @@ pub(crate) enum Paging {
     Offset(usize),
     Collection,
     Single,
+    Idle,
+    Catalog(usize, usize),
+    Wave(usize),
+    Seeds(usize),
+    Own,
 }
 
 #[derive(Clone, Debug)]
@@ -30,6 +37,9 @@ pub(crate) struct Plan {
     pub popular: bool,
     pub timed: bool,
     pub copies: bool,
+    pub query: Vec<(&'static str, String)>,
+    pub search: bool,
+    pub timeout: Option<Duration>,
 }
 
 impl ListKey {
@@ -139,15 +149,16 @@ impl ListKey {
                 let path = format!("/history/stats?period={}&utcOffset={offset}", word(period));
                 of(path, Single, Page, Some(MINUTE))
             }
+            _ => self.discovery(),
         }
     }
 }
 
-fn at(base: &str, urn: &str, rest: &str) -> String {
+pub(crate) fn at(base: &str, urn: &str, rest: &str) -> String {
     format!("{base}/{}{rest}", segment(urn))
 }
 
-fn of(path: String, paging: Paging, kind: ItemKind, stale: Option<Duration>) -> Plan {
+pub(crate) fn of(path: String, paging: Paging, kind: ItemKind, stale: Option<Duration>) -> Plan {
     Plan {
         path,
         paging,
@@ -157,5 +168,8 @@ fn of(path: String, paging: Paging, kind: ItemKind, stale: Option<Duration>) -> 
         popular: false,
         timed: false,
         copies: false,
+        query: Vec::new(),
+        search: false,
+        timeout: None,
     }
 }

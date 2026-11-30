@@ -5,6 +5,7 @@ use sc_model::Track;
 use sc_player::LikesFeed;
 
 use crate::library::Library;
+use crate::pages::PageData;
 
 impl Library {
     pub(crate) fn feed_all_likes(&self) {
@@ -66,7 +67,10 @@ impl Library {
             .queries()
             .map
             .values()
-            .flat_map(|query| query.items.iter().cloned())
+            .flat_map(|query| {
+                let shown = query.page.as_ref().map(PageData::urns).unwrap_or_default();
+                query.items.iter().cloned().chain(shown)
+            })
             .collect();
         live.extend(self.held().keys().cloned());
         live.extend(self.me());

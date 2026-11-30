@@ -8,6 +8,7 @@ use serde::de::DeserializeOwned;
 use crate::edits::rating::{TrackRating, rating_of};
 use crate::items::{HistoryEntry, Item, UserExtra};
 use crate::merge::{merged, merged_track};
+use crate::pages::{CatalogAlbum, CatalogArtist};
 
 pub const TRACK_FAMILY: &str = "track:";
 pub const USER_FAMILY: &str = "user:";
@@ -16,6 +17,8 @@ pub const HISTORY_FAMILY: &str = "history:";
 pub const USER_EXTRA_FAMILY: &str = "user_extra:";
 pub const COMMENT_FAMILY: &str = "comment:";
 pub const RATING_FAMILY: &str = "rating:";
+pub const CATALOG_ARTIST_FAMILY: &str = "catalog_artist:";
+pub const CATALOG_ALBUM_FAMILY: &str = "catalog_album:";
 
 #[derive(Clone)]
 pub(crate) struct Entities {
@@ -26,6 +29,8 @@ pub(crate) struct Entities {
     pub extras: Family<UserExtra>,
     pub comments: Family<Comment>,
     pub ratings: Family<TrackRating>,
+    pub artists: Family<CatalogArtist>,
+    pub albums: Family<CatalogAlbum>,
 }
 
 impl Entities {
@@ -38,6 +43,8 @@ impl Entities {
             extras: app.family(USER_EXTRA_FAMILY),
             comments: app.family(COMMENT_FAMILY),
             ratings: app.family(RATING_FAMILY),
+            artists: app.family(CATALOG_ARTIST_FAMILY),
+            albums: app.family(CATALOG_ALBUM_FAMILY),
         }
     }
 
@@ -56,6 +63,8 @@ impl Entities {
             Item::Extra(urn, extra) => replace(&self.extras, urn, extra),
             Item::Comment(comment) => replace(&self.comments, &comment.urn, comment),
             Item::Urn(_) => {}
+            Item::CatalogArtist(artist) => replace(&self.artists, &artist.id, artist),
+            Item::CatalogAlbum(album) => replace(&self.albums, &album.id, album),
         }
     }
 
@@ -98,6 +107,8 @@ impl Entities {
             + drop_dead(&self.extras, live)
             + drop_dead(&self.comments, live)
             + drop_dead(&self.ratings, live)
+            + drop_dead(&self.artists, live)
+            + drop_dead(&self.albums, live)
     }
 
     pub fn release(&self, urns: &[String], live: &HashSet<String>) {

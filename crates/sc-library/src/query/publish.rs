@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use crate::collection::{CollectionSync, info, state_of};
 use crate::keys::ListKey;
 use crate::library::{Library, now_ms};
+use crate::pages::{ClusterId, PageData};
 use crate::query::{Load, Queries, Query};
 use crate::view::{CollectionInfo, ListView};
 use crate::wait::anchor;
@@ -11,12 +12,17 @@ pub(crate) const PARTIAL_REFETCH_LIMIT: u32 = 20;
 
 impl Library {
     pub(crate) fn publish(&self, key: &ListKey) {
+        let keep = self.feed_filter(key);
         let mut queries = self.queries();
         let Queries { map, anchors } = &mut *queries;
         let Some(query) = map.get(key) else {
             return;
         };
-        let view = view_of(query, anchors, now_ms());
+        let mut view = view_of(query, anchors, now_ms());
+        if let Some(keep) = keep {
+            keep.apply(&mut view, query, &self.0.entities);
+        }
+        let stations = (*key == ListKey::HomeWave).then(|| stations_of(&view));
         let id = key.id();
         if self
             .0
@@ -26,7 +32,21 @@ impl Library {
         {
             self.0.lists.set(&id, view);
         }
+        drop(queries);
+        if let Some((shown, loaded)) = stations {
+            self.home_stations(shown, loaded);
+        }
     }
+}
+
+fn stations_of(view: &ListView) -> (Vec<ClusterId>, bool) {
+    let shown = match &view.page {
+        Some(PageData::Clusters { clusters, .. }) => {
+            clusters.iter().map(|cluster| cluster.id).collect()
+        }
+        _ => Vec::new(),
+    };
+    (shown, !view.loading)
 }
 
 fn view_of(query: &Query, anchors: &mut HashMap<String, u64>, now: u64) -> ListView {
@@ -39,6 +59,7 @@ fn view_of(query: &Query, anchors: &mut HashMap<String, u64>, now: u64) -> ListV
         fetching: running.is_some(),
         loading_more: running == Some(Load::More),
         more: query.next.is_some(),
+        capped: query.capped,
         error: query.error.clone(),
         updated_at: query.updated_at,
         total: query.total,
