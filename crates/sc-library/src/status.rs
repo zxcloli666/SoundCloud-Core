@@ -17,13 +17,7 @@ use crate::library::{Inner, Library};
 pub const SYNC_KEY: &str = "library.sync";
 
 const RETRY_COOLDOWN: Duration = Duration::from_secs(2 * 60);
-const SYNCED_WRITES: [&str; 5] = [
-    "likes/",
-    "me/followings/",
-    "playlists/",
-    "tracks/",
-    "reposts/",
-];
+const SYNCED_WRITES: [&str; 5] = ["likes", "me/followings", "playlists", "tracks", "reposts"];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
@@ -140,9 +134,12 @@ impl Library {
     }
 
     pub(crate) fn note_write(&self, path: &str) {
-        let synced = path
-            .strip_prefix('/')
-            .is_some_and(|rest| SYNCED_WRITES.iter().any(|prefix| rest.starts_with(prefix)));
+        let synced = path.strip_prefix('/').is_some_and(|rest| {
+            SYNCED_WRITES.iter().any(|root| {
+                rest.strip_prefix(root)
+                    .is_some_and(|tail| tail.is_empty() || tail.starts_with('/'))
+            })
+        });
         if synced {
             self.later(self.0.timing.sync_after_write, |library| {
                 library.0.wake_sync.notify_one()

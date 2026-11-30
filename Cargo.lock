@@ -3101,8 +3101,10 @@ dependencies = [
 name = "sc-library"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "chrono",
  "fastrand",
+ "futures-util",
  "percent-encoding",
  "sc-api",
  "sc-app",
@@ -3110,6 +3112,7 @@ dependencies = [
  "sc-auth",
  "sc-cache",
  "sc-model",
+ "sc-net",
  "sc-player",
  "sc-rpc",
  "sc-settings",

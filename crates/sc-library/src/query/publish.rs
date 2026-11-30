@@ -45,6 +45,7 @@ fn view_of(query: &Query, anchors: &mut HashMap<String, u64>, now: u64) -> ListV
         sync: query
             .head()
             .map(|head| collection(query, head, anchors, now, loaded)),
+        page: query.page.clone(),
     }
 }
 

@@ -146,3 +146,14 @@ async fn an_unreachable_main_is_a_net_error() {
     assert!(matches!(error, ApiError::Net { .. }));
     assert!(star.hits().is_empty());
 }
+
+#[tokio::test]
+async fn the_preferred_base_follows_the_session() {
+    let main = Server::start(|_| ok()).await;
+    let star = Server::start(|_| ok()).await;
+    let rig = rig(&main, &star).await;
+    rig.api.set_session(session(false));
+    assert_eq!(rig.api.base_for("/tracks/upload"), main.base);
+    rig.api.set_session(session(true));
+    assert_eq!(rig.api.base_for("/tracks/upload"), star.base);
+}

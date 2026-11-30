@@ -1,14 +1,8 @@
-use std::time::Duration;
-
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 pub const LIST_FAMILY: &str = "list:";
-
-const SHORT: Duration = Duration::from_secs(2 * 60);
-const MEDIUM: Duration = Duration::from_secs(5 * 60);
-const TRACK: Duration = Duration::from_secs(30);
 
 const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
@@ -33,18 +27,104 @@ pub enum ListKey {
     Superlikes,
     History,
     Featured,
-    Track { urn: String },
-    User { urn: String },
-    UserExtra { urn: String },
-    Playlist { urn: String },
-    PlaylistTracks { urn: String },
-    UserTracks { urn: String },
-    UserPopular { urn: String },
-    UserPlaylists { urn: String },
-    UserLikes { urn: String },
-    UserFollowings { urn: String },
-    UserFollowers { urn: String },
-    Favoriters { urn: String },
+    Track {
+        urn: String,
+    },
+    User {
+        urn: String,
+    },
+    UserExtra {
+        urn: String,
+    },
+    Playlist {
+        urn: String,
+    },
+    PlaylistTracks {
+        urn: String,
+    },
+    UserTracks {
+        urn: String,
+    },
+    UserPopular {
+        urn: String,
+    },
+    UserPlaylists {
+        urn: String,
+    },
+    UserLikes {
+        urn: String,
+    },
+    UserFollowings {
+        urn: String,
+    },
+    UserFollowers {
+        urn: String,
+    },
+    Favoriters {
+        urn: String,
+    },
+    Comments {
+        urn: String,
+    },
+    TimedComments {
+        urn: String,
+    },
+    PlaylistsWith {
+        urn: String,
+    },
+    PlaylistHead {
+        urn: String,
+    },
+    UserAura {
+        urn: String,
+    },
+    Artist {
+        id: String,
+    },
+    ArtistTracks {
+        id: String,
+        role: ArtistRole,
+        sort: TracksSort,
+    },
+    ArtistCovers {
+        id: String,
+    },
+    ArtistAlbums {
+        id: String,
+    },
+    ArtistStar {
+        id: String,
+    },
+    Album {
+        id: String,
+    },
+    Stats {
+        period: StatsPeriod,
+        offset: i32,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum ArtistRole {
+    Primary,
+    Featured,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum TracksSort {
+    Popular,
+    Recent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum StatsPeriod {
+    Week,
+    Month,
+    Year,
+    All,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -55,33 +135,16 @@ pub enum ItemKind {
     Playlist,
     History,
     UserExtra,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Paging {
-    Pages(usize),
-    First(usize),
-    Cursor(usize),
-    Offset(usize),
-    Single,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct Plan {
-    pub path: String,
-    pub paging: Paging,
-    pub kind: ItemKind,
-    pub stale: Option<Duration>,
-    pub all: bool,
-    pub popular: bool,
+    Comment,
+    Urn,
+    Page,
 }
 
 impl ListKey {
     pub fn id(&self) -> String {
-        match self.urn() {
-            Some(urn) => format!("{}:{urn}", self.name()),
-            None => self.name().to_string(),
-        }
+        let mut parts = vec![self.name().to_string()];
+        parts.extend(self.args());
+        parts.join(":")
     }
 
     pub fn family_key(&self) -> String {
@@ -101,12 +164,35 @@ impl ListKey {
             | Self::UserLikes { urn }
             | Self::UserFollowings { urn }
             | Self::UserFollowers { urn }
-            | Self::Favoriters { urn } => Some(urn),
+            | Self::Favoriters { urn }
+            | Self::Comments { urn }
+            | Self::TimedComments { urn }
+            | Self::PlaylistsWith { urn }
+            | Self::PlaylistHead { urn }
+            | Self::UserAura { urn } => Some(urn),
             _ => None,
         }
     }
 
-    fn name(&self) -> &'static str {
+    fn args(&self) -> Vec<String> {
+        if let Some(urn) = self.urn() {
+            return vec![urn.to_string()];
+        }
+        match self {
+            Self::Artist { id }
+            | Self::ArtistCovers { id }
+            | Self::ArtistAlbums { id }
+            | Self::ArtistStar { id }
+            | Self::Album { id } => vec![id.clone()],
+            Self::ArtistTracks { id, role, sort } => {
+                vec![id.clone(), word(role), word(sort)]
+            }
+            Self::Stats { period, offset } => vec![word(period), offset.to_string()],
+            _ => Vec::new(),
+        }
+    }
+
+    pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::Likes => "likes",
             Self::LikedPlaylists => "liked_playlists",
@@ -129,145 +215,54 @@ impl ListKey {
             Self::UserFollowings { .. } => "user_followings",
             Self::UserFollowers { .. } => "user_followers",
             Self::Favoriters { .. } => "favoriters",
-        }
-    }
-
-    pub(crate) fn plan(&self) -> Plan {
-        let at = |base: &str, urn: &str, rest: &str| format!("{base}/{}{rest}", segment(urn));
-        let (path, paging, kind, stale) = match self {
-            Self::Likes => (
-                "/me/likes/tracks".into(),
-                Paging::Pages(50),
-                ItemKind::Track,
-                None,
-            ),
-            Self::LikedPlaylists => (
-                "/me/likes/playlists".into(),
-                Paging::Pages(30),
-                ItemKind::Playlist,
-                None,
-            ),
-            Self::MyPlaylists => (
-                "/me/playlists".into(),
-                Paging::Pages(30),
-                ItemKind::Playlist,
-                None,
-            ),
-            Self::Followings => (
-                "/me/followings".into(),
-                Paging::Pages(30),
-                ItemKind::User,
-                None,
-            ),
-            Self::FollowingTracks => (
-                "/me/followings/tracks".into(),
-                Paging::First(20),
-                ItemKind::Track,
-                Some(SHORT),
-            ),
-            Self::Dislikes => (
-                "/dislikes".into(),
-                Paging::Cursor(50),
-                ItemKind::Track,
-                Some(Duration::ZERO),
-            ),
-            Self::Superlikes => (
-                "/superlikes".into(),
-                Paging::Cursor(50),
-                ItemKind::Track,
-                Some(Duration::ZERO),
-            ),
-            Self::History => (
-                "/history".into(),
-                Paging::Offset(50),
-                ItemKind::History,
-                Some(Duration::ZERO),
-            ),
-            Self::Featured => (
-                "/featured".into(),
-                Paging::Single,
-                ItemKind::Track,
-                Some(MEDIUM),
-            ),
-            Self::Track { urn } => (
-                at("/tracks", urn, ""),
-                Paging::Single,
-                ItemKind::Track,
-                Some(TRACK),
-            ),
-            Self::User { urn } => (at("/users", urn, ""), Paging::Single, ItemKind::User, None),
-            Self::UserExtra { urn } => (
-                at("/users", urn, ""),
-                Paging::Single,
-                ItemKind::UserExtra,
-                Some(MEDIUM),
-            ),
-            Self::Playlist { urn } => (
-                at("/playlists", urn, ""),
-                Paging::Single,
-                ItemKind::Playlist,
-                None,
-            ),
-            Self::PlaylistTracks { urn } => (
-                at("/playlists", urn, "/tracks"),
-                Paging::Pages(200),
-                ItemKind::Track,
-                None,
-            ),
-            Self::UserTracks { urn } => (
-                at("/users", urn, "/tracks"),
-                Paging::Pages(30),
-                ItemKind::Track,
-                Some(MEDIUM),
-            ),
-            Self::UserPopular { urn } => (
-                at("/users", urn, "/tracks"),
-                Paging::Pages(100),
-                ItemKind::Track,
-                None,
-            ),
-            Self::UserPlaylists { urn } => (
-                at("/users", urn, "/playlists"),
-                Paging::Pages(30),
-                ItemKind::Playlist,
-                None,
-            ),
-            Self::UserLikes { urn } => (
-                at("/users", urn, "/likes/tracks"),
-                Paging::Pages(30),
-                ItemKind::Track,
-                None,
-            ),
-            Self::UserFollowings { urn } => (
-                at("/users", urn, "/followings"),
-                Paging::Pages(30),
-                ItemKind::User,
-                None,
-            ),
-            Self::UserFollowers { urn } => (
-                at("/users", urn, "/followers"),
-                Paging::Pages(30),
-                ItemKind::User,
-                Some(SHORT),
-            ),
-            Self::Favoriters { urn } => (
-                at("/tracks", urn, "/favoriters"),
-                Paging::First(12),
-                ItemKind::User,
-                Some(SHORT),
-            ),
-        };
-        Plan {
-            path,
-            paging,
-            kind,
-            stale,
-            all: matches!(self, Self::PlaylistTracks { .. } | Self::UserPopular { .. }),
-            popular: matches!(self, Self::UserPopular { .. }),
+            Self::Comments { .. } => "comments",
+            Self::TimedComments { .. } => "timed_comments",
+            Self::PlaylistsWith { .. } => "playlists_with",
+            Self::PlaylistHead { .. } => "playlist_head",
+            Self::UserAura { .. } => "user_aura",
+            Self::Artist { .. } => "artist",
+            Self::ArtistTracks { .. } => "artist_tracks",
+            Self::ArtistCovers { .. } => "artist_covers",
+            Self::ArtistAlbums { .. } => "artist_albums",
+            Self::ArtistStar { .. } => "artist_star",
+            Self::Album { .. } => "album",
+            Self::Stats { .. } => "stats",
         }
     }
 }
 
+pub(crate) fn word(value: &impl Serialize) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
 pub(crate) fn segment(value: &str) -> String {
     utf8_percent_encode(value, COMPONENT).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_id_names_the_list_and_its_arguments() {
+        let tracks = ListKey::ArtistTracks {
+            id: "a1".into(),
+            role: ArtistRole::Featured,
+            sort: TracksSort::Recent,
+        };
+        assert_eq!(tracks.id(), "artist_tracks:a1:featured:recent");
+        let stats = ListKey::Stats {
+            period: StatsPeriod::Month,
+            offset: -180,
+        };
+        assert_eq!(stats.family_key(), "list:stats:month:-180");
+        let comments = ListKey::Comments {
+            urn: "soundcloud:tracks:1".into(),
+        };
+        assert_eq!(comments.id(), "comments:soundcloud:tracks:1");
+        assert_eq!(ListKey::Likes.id(), "likes");
+    }
 }

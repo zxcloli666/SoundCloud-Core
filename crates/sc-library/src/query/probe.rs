@@ -8,6 +8,7 @@ use crate::fetch;
 use crate::keys::ListKey;
 use crate::library::{Library, now_ms};
 use crate::query::publish::PARTIAL_REFETCH_LIMIT;
+use crate::view::Delivery;
 
 const STALLED_REFETCH_LIMIT: u32 = 12;
 const STALLED_PROBE_LIMIT: u32 = 12;
@@ -48,6 +49,8 @@ impl Library {
                 let wait = Duration::from_millis(from - now);
                 query.timer = Some(self.later(wait, move |library| library.publish(&key)));
             }
+        } else if head.delivery() == Some(Delivery::Sending) {
+            query.probe = Some(self.deliver(key.clone(), head.pending_operations));
         } else if head.error_code.as_deref() == Some("unavailable") && head.retry_after_ms() > 0 {
             let at = query.updated_at + head.retry_after_ms() + UNAVAILABLE_SLACK_MS;
             let wait = Duration::from_millis(at.saturating_sub(now));
@@ -90,6 +93,36 @@ impl Library {
                     continue;
                 };
                 if latest.moved(&head) || items != has_items {
+                    library.refresh_idle(&key);
+                    return;
+                }
+            }
+        });
+        task.abort_handle()
+    }
+
+    fn deliver(&self, key: ListKey, pending: Option<u64>) -> AbortHandle {
+        let weak = self.weak();
+        let generation = self.generation();
+        let timing = self.0.timing.clone();
+        let task = self.0.runtime.spawn(async move {
+            let deadline = Instant::now() + timing.delivery_budget;
+            loop {
+                tokio::time::sleep(timing.delivery_probe).await;
+                if Instant::now() > deadline {
+                    return;
+                }
+                let Some(inner) = weak.upgrade() else {
+                    return;
+                };
+                let library = Library(inner);
+                if library.generation() != generation {
+                    return;
+                }
+                let Ok((latest, _)) = fetch::probe(&library.0.api, &key.plan()).await else {
+                    continue;
+                };
+                if latest.pending_operations != pending {
                     library.refresh_idle(&key);
                     return;
                 }

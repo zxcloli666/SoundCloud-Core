@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use crate::view::{CollectionInfo, CollectionState, SyncWait};
+use crate::view::{CollectionInfo, CollectionState, Delivery, SyncWait};
 use crate::wait::{long_at, parse_ms, wait_kind};
 
 const UNOBSERVED: [&str; 3] = ["unhydrated", "legacy_review", "retry_wait"];
@@ -17,6 +17,9 @@ pub(crate) struct CollectionSync {
     pub error_code: Option<String>,
     pub wait: Option<SyncWait>,
     pub synced_items: Option<u64>,
+    pub pending_operations: Option<u64>,
+    pub last_operation_sequence: Option<u64>,
+    pub projection_track_count: Option<u64>,
 }
 
 impl CollectionSync {
@@ -49,6 +52,19 @@ impl CollectionSync {
     pub fn stalled_from(&self) -> Option<u64> {
         let queued = parse_ms(self.queued_since.as_deref()?)?;
         Some(queued + STALLED_QUEUE_MS)
+    }
+
+    pub fn delivery(&self) -> Option<Delivery> {
+        if self.pending_operations.unwrap_or_default() == 0 {
+            return None;
+        }
+        if self.status == "auth_required" {
+            return Some(Delivery::Blocked);
+        }
+        if matches!(self.error_code.as_deref(), Some("not_found" | "forbidden")) {
+            return None;
+        }
+        Some(Delivery::Sending)
     }
 
     pub fn moved(&self, other: &CollectionSync) -> bool {
@@ -94,6 +110,14 @@ pub(crate) fn info(
         wait: sync.wait.clone(),
         wait_at: updated_at,
         synced_items: sync.synced_items,
+        delivery: sync.delivery(),
+        unreadable: sync.error_code.is_none()
+            && (sync.status == "auth_required"
+                || sync.conflict_code.as_deref() == Some("remote_not_found")),
+        track_count: sync
+            .last_operation_sequence
+            .filter(|sequence| *sequence > 0)
+            .map(|_| sync.projection_track_count.unwrap_or_default()),
     }
 }
 
@@ -129,6 +153,19 @@ mod tests {
         done.last_completed_at = Some("2026-11-11T11:00:00Z".into());
         assert!(!done.partial());
         assert!(sync("retry_wait").partial());
+    }
+
+    #[test]
+    fn only_pending_playlist_edits_are_delivered() {
+        let mut edits = sync("ready");
+        assert_eq!(edits.delivery(), None);
+        edits.pending_operations = Some(2);
+        assert_eq!(edits.delivery(), Some(Delivery::Sending));
+        edits.error_code = Some("forbidden".into());
+        assert_eq!(edits.delivery(), None);
+        let mut blocked = sync("auth_required");
+        blocked.pending_operations = Some(1);
+        assert_eq!(blocked.delivery(), Some(Delivery::Blocked));
     }
 
     #[test]

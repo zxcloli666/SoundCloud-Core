@@ -11,7 +11,9 @@ use tokio::time::Instant;
 
 use crate::collection::CollectionSync;
 use crate::fetch::Next;
-use crate::keys::{ItemKind, ListKey, Paging, Plan};
+use crate::keys::{ItemKind, ListKey};
+use crate::pages::PageData;
+use crate::plans::{Paging, Plan};
 use crate::view::ListError;
 
 #[derive(Default)]
@@ -39,6 +41,7 @@ pub(crate) struct Query {
     pub watchers: u32,
     pub idle_since: Option<Instant>,
     pub items: Vec<String>,
+    pub page: Option<PageData>,
     pub syncs: Vec<Option<CollectionSync>>,
     pub next: Option<Next>,
     pub loaded_at: Option<Instant>,
@@ -65,6 +68,7 @@ impl Query {
             watchers: 0,
             idle_since: Some(Instant::now()),
             items: Vec::new(),
+            page: None,
             syncs: Vec::new(),
             next: None,
             loaded_at: None,
@@ -126,6 +130,7 @@ impl Query {
     pub fn forget(&mut self) {
         self.stop();
         self.items.clear();
+        self.page = None;
         self.syncs.clear();
         self.next = None;
         self.loaded_at = None;

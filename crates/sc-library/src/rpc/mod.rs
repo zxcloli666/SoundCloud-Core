@@ -1,3 +1,6 @@
+mod edits;
+mod files;
+
 use sc_app::{App, Builder};
 use sc_rpc::RpcError;
 
@@ -17,6 +20,9 @@ pub(crate) fn register_methods(app: &mut Builder) {
     register_lists(app);
     register_reactions(app);
     register_talk(app);
+    edits::register_playlists(app);
+    edits::register_tracks(app);
+    files::register_files(app);
 }
 
 fn register_lists(app: &mut Builder) {

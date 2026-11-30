@@ -47,6 +47,7 @@ mod wired_tests;
 pub use bases::Bases;
 pub use cache::Cache;
 pub use meta::{DownloadSource, PlaybackQuality};
+pub use numbering::renumber;
 pub use offline::{CollectionKind, CollectionMeta, OfflineCollection, OfflineView, Place};
 pub use ports::{Decryptor, ExportJob, Transcoder};
 pub use prefs::{AUDIO_CACHE_OFF, CACHE_UNLIMITED, Prefs, StreamMode};

@@ -100,6 +100,13 @@ pub fn timing() -> Timing {
         sync_after_write: Duration::from_millis(20),
         probe: Duration::from_millis(20),
         probe_max: Duration::from_millis(40),
+        create_refresh: vec![Duration::from_millis(60), Duration::from_millis(120)],
+        order_debounce: Duration::from_millis(40),
+        aura_debounce: Duration::from_millis(40),
+        cover_look: Duration::from_millis(20),
+        cover_look_max: Duration::from_millis(40),
+        cover_budget: Duration::from_secs(3),
+        delivery_probe: Duration::from_millis(20),
         ..Timing::default()
     }
 }
@@ -298,6 +305,45 @@ pub fn track_json(id: i64) -> Value {
     })
 }
 
+pub fn playlist_urn(id: i64) -> String {
+    format!("soundcloud:playlists:{id}")
+}
+
+pub fn playlist_json(id: i64) -> Value {
+    json!({
+        "id": id,
+        "urn": playlist_urn(id),
+        "title": format!("playlist {id}"),
+        "track_count": 3,
+        "user": { "id": 7, "urn": ME, "username": "loli" },
+    })
+}
+
+pub fn comment_json(id: i64, timestamp: Option<u32>, body: &str) -> Value {
+    json!({
+        "id": id,
+        "urn": format!("soundcloud:comments:{id}"),
+        "body": body,
+        "created_at": "2026-11-30T10:00:00Z",
+        "timestamp": timestamp,
+        "track_id": 1,
+        "user": { "id": 9, "urn": "soundcloud:users:9", "username": "fan" },
+    })
+}
+
+pub fn hit_body(rig: &Rig, method: &str, path: &str) -> Vec<Value> {
+    rig.server
+        .hits()
+        .iter()
+        .filter(|hit| hit.method == method && hit.path.split('?').next() == Some(path))
+        .map(|hit| serde_json::from_str(&hit.body).unwrap_or(Value::Null))
+        .collect()
+}
+
+pub async fn failing(rig: &Rig, method: &str, args: Value) -> String {
+    rig.app.dispatch(method, args).await.unwrap_err().code
+}
+
 pub fn track(id: i64) -> Track {
     serde_json::from_value(track_json(id)).unwrap()
 }
@@ -368,6 +414,22 @@ pub async fn settle(what: &str, check: impl Fn() -> bool) {
 
 pub async fn quiet(millis: u64) {
     tokio::time::sleep(Duration::from_millis(millis)).await;
+}
+
+pub async fn open(rig: &Rig, key: Value) -> String {
+    let opened = rig.call("library.open", json!({ "key": key })).await;
+    opened.as_str().unwrap().to_string()
+}
+
+pub async fn loaded(rig: &Rig, list: &str, count: usize) {
+    let app = rig.app.clone();
+    let key = format!("list:{list}");
+    settle(&key.clone(), move || {
+        get(&app, &key).is_some_and(|view| {
+            view["fetching"] == false && view["items"].as_array().map(Vec::len) == Some(count)
+        })
+    })
+    .await;
 }
 
 pub fn current(player: &Player) -> Option<i64> {

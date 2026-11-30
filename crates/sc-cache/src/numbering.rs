@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::export::plain_file_name;
 
-pub(crate) fn renumber(dir: &Path, names: &[String]) {
+pub fn renumber(dir: &Path, names: &[String]) {
     let saved = saved_files(dir);
     for name in names.iter().filter_map(|name| plain_file_name(name)) {
         let dest = dir.join(name);

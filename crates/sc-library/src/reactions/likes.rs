@@ -7,8 +7,9 @@ use sc_model::Track;
 
 use crate::collection::CollectionSync;
 use crate::items::Item;
-use crate::keys::{ListKey, Paging, Plan, segment};
+use crate::keys::{ListKey, segment};
 use crate::library::Library;
+use crate::plans::{Paging, Plan};
 use crate::reactions::remote;
 
 const ALL_PAGE: usize = 200;

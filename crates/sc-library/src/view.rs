@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::keys::ItemKind;
+use crate::pages::PageData;
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -17,6 +18,7 @@ pub struct ListView {
     pub updated_at: u64,
     pub total: Option<u64>,
     pub sync: Option<CollectionInfo>,
+    pub page: Option<PageData>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
@@ -77,4 +79,14 @@ pub struct CollectionInfo {
     pub wait: Option<SyncWait>,
     pub wait_at: u64,
     pub synced_items: Option<u64>,
+    pub delivery: Option<Delivery>,
+    pub unreadable: bool,
+    pub track_count: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum Delivery {
+    Sending,
+    Blocked,
 }

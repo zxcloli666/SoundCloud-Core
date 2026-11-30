@@ -109,6 +109,20 @@ impl Api {
         lock(&self.0.session).clone()
     }
 
+    pub fn net(&self) -> &Net {
+        &self.0.net
+    }
+
+    pub fn base_for(&self, path: &str) -> String {
+        let session = self.session();
+        let hosts = self
+            .book()
+            .facts(Instant::now(), session.as_ref())
+            .hosts(path);
+        let host = hosts.first().copied().unwrap_or(Host::Main);
+        self.base(host).to_string()
+    }
+
     pub fn subscribe(&self) -> broadcast::Receiver<ApiEvent> {
         self.0.events.subscribe()
     }

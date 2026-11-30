@@ -1,3 +1,13 @@
+mod edits;
+mod files;
+
+pub use edits::{
+    LibraryAura, LibraryComment, LibraryCover, LibraryDropCopies, LibraryPlaylistCreate,
+    LibraryPlaylistDetails, LibraryPlaylistOrder, LibraryPlaylistTrack, LibrarySharing,
+    LibraryText, LibraryTrackDetails,
+};
+pub use files::{LibraryExport, LibraryId, LibrarySave};
+
 use serde::Deserialize;
 use ts_rs::TS;
 

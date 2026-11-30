@@ -89,7 +89,7 @@ impl Cache {
         usable.then_some(image.data)
     }
 
-    pub(crate) async fn save_cover(&self, urls: &[String], dest: &Path) -> Result<(), String> {
+    pub async fn save_cover(&self, urls: &[String], dest: &Path) -> Result<(), String> {
         for url in urls {
             if let Some(bytes) = self.fetch_cover(url).await {
                 return tokio::fs::write(dest, bytes)
@@ -100,7 +100,7 @@ impl Cache {
         Err("Cover is unavailable".into())
     }
 
-    pub(crate) async fn export_track(
+    pub async fn export_track(
         &self,
         req: Request,
         dest: &Path,
@@ -154,7 +154,7 @@ impl Cache {
         Err("Cannot export to m4a: audio transcoder is still preparing or unavailable".into())
     }
 
-    pub(crate) async fn export_to_dir(
+    pub async fn export_to_dir(
         &self,
         req: Request,
         dir: &Path,
