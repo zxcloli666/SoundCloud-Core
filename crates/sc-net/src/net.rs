@@ -433,6 +433,12 @@ impl Net {
         self.0.events.subscribe()
     }
 
+    pub fn request_auto_check(&self, reason: &str) {
+        let _ = self.0.events.send(NetEvent::AutoCheckRequested {
+            reason: reason.to_string(),
+        });
+    }
+
     pub fn edge_config(&self) -> EdgeConfig {
         self.0.edge.config()
     }

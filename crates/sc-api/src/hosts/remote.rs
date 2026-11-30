@@ -1,0 +1,97 @@
+use std::time::Duration;
+
+use sc_net::{Asked, Head};
+use serde_json::Value;
+use tokio::time::Instant;
+
+use super::HostVerdict;
+use crate::api::Api;
+
+const TIMEOUT: Duration = Duration::from_secs(10);
+const CACHE: Duration = Duration::from_secs(30);
+
+impl Api {
+    pub(crate) async fn remote(&self) -> HostVerdict {
+        let cached = self.book().remote_cache;
+        if let Some((at, verdict)) = cached
+            && at.elapsed() < CACHE
+        {
+            return verdict;
+        }
+        let verdict = verdict_of(self.status_page().await.as_ref());
+        self.book().remote_cache = Some((Instant::now(), verdict));
+        verdict
+    }
+
+    async fn status_page(&self) -> Option<Value> {
+        let url = &self.0.endpoints.status;
+        let response = self.0.net.fetch(self.get(url, TIMEOUT)).await;
+        if let Head::Answer { status, .. } = response.head
+            && let Some(payload) = payload_of(status, &response.body)
+        {
+            return Some(payload);
+        }
+        for host in self.0.net.edge().pro_hosts() {
+            let asked = Asked {
+                method: "GET".to_string(),
+                url: url.clone(),
+                headers: Vec::new(),
+                body: None,
+            };
+            let answer = tokio::time::timeout(TIMEOUT, self.0.net.pro().whole(&host, asked)).await;
+            if let Ok(Ok((status, body))) = answer
+                && let Some(payload) = payload_of(status, &body)
+            {
+                return Some(payload);
+            }
+        }
+        None
+    }
+}
+
+fn payload_of(status: u16, body: &[u8]) -> Option<Value> {
+    if !(200..300).contains(&status) {
+        return None;
+    }
+    serde_json::from_slice(body).ok()
+}
+
+fn verdict_of(payload: Option<&Value>) -> HostVerdict {
+    let main = payload
+        .and_then(|payload| payload.get("roles"))
+        .and_then(|roles| roles.get("main"))
+        .and_then(Value::as_str);
+    match main {
+        Some("operational" | "degraded") => HostVerdict::Up,
+        Some("down") => HostVerdict::Down,
+        _ => HostVerdict::Unknown,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn the_status_page_role_of_main_becomes_the_remote_verdict() {
+        let of = |role: &str| verdict_of(Some(&json!({ "roles": { "main": role } })));
+        assert_eq!(of("operational"), HostVerdict::Up);
+        assert_eq!(of("degraded"), HostVerdict::Up);
+        assert_eq!(of("down"), HostVerdict::Down);
+        assert_eq!(of("maintenance"), HostVerdict::Unknown);
+        assert_eq!(
+            verdict_of(Some(&json!({ "roles": {} }))),
+            HostVerdict::Unknown
+        );
+        assert_eq!(verdict_of(None), HostVerdict::Unknown);
+    }
+
+    #[test]
+    fn only_a_successful_json_answer_counts() {
+        assert!(payload_of(200, br#"{"roles":{}}"#).is_some());
+        assert!(payload_of(503, br#"{"roles":{}}"#).is_none());
+        assert!(payload_of(200, b"<html>").is_none());
+    }
+}

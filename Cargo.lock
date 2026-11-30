@@ -2895,6 +2895,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-api"
+version = "0.1.0"
+dependencies = [
+ "fastrand",
+ "futures-util",
+ "sc-api",
+ "sc-app",
+ "sc-net",
+ "sc-rpc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "url",
+]
+
+[[package]]
 name = "sc-app"
 version = "0.1.0"
 dependencies = [
@@ -2924,6 +2944,23 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "sc-auth"
+version = "0.1.0"
+dependencies = [
+ "sc-api",
+ "sc-app",
+ "sc-model",
+ "sc-rpc",
+ "sc-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
 ]
 
 [[package]]
