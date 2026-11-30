@@ -7,6 +7,7 @@ use sc_net::wreq::{Proxy, Uri};
 use sc_net::{Net, NetConfig, SystemProxy};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Semaphore;
 
 use crate::api::{Beacon, Endpoints};
 
@@ -34,6 +35,26 @@ pub struct Reply {
     pub headers: Vec<(String, String)>,
     pub body: String,
     pub delay: Duration,
+    pub gate: Option<Gate>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Gate(Arc<Semaphore>);
+
+impl Gate {
+    pub fn closed() -> Self {
+        Self(Arc::new(Semaphore::new(0)))
+    }
+
+    pub fn open(&self) {
+        self.0.add_permits(1);
+    }
+
+    async fn pass(&self) {
+        if let Ok(permit) = self.0.acquire().await {
+            permit.forget();
+        }
+    }
 }
 
 impl Reply {
@@ -44,6 +65,7 @@ impl Reply {
             headers: Vec::new(),
             body: body.to_string(),
             delay: Duration::ZERO,
+            gate: None,
         }
     }
 
@@ -61,6 +83,11 @@ impl Reply {
 
     pub fn after(mut self, delay: Duration) -> Self {
         self.delay = delay;
+        self
+    }
+
+    pub fn until(mut self, gate: &Gate) -> Self {
+        self.gate = Some(gate.clone());
         self
     }
 }
@@ -118,6 +145,9 @@ async fn serve(mut socket: TcpStream, answer: Arc<Answer>, hits: Arc<Mutex<Vec<H
         .unwrap_or_else(PoisonError::into_inner)
         .push(hit.clone());
     let reply = answer(&hit);
+    if let Some(gate) = &reply.gate {
+        gate.pass().await;
+    }
     if !reply.delay.is_zero() {
         tokio::time::sleep(reply.delay).await;
     }
