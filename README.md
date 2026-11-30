@@ -11,6 +11,7 @@ A crate lives here only if it is platform neutral: it builds for Windows, Linux,
 | [`sc-chat-ffi`](crates/sc-chat-ffi) | UniFFI wrapper of `sc-chat`: an AAR for Android and an XCFramework for iOS, see [docs/chat-mobile.md](docs/chat-mobile.md) |
 | [`sc-diag`](crates/sc-diag) | diagnostics bundle contract of the apps and the Backend; `cargo run -p sc-diag --bin export-diag-contract` writes `contract/diag-contract.json` |
 | [`sc-model`](crates/sc-model) | domain types (Track, User, Playlist, Comment), Urn, track title and artist display parsing, TS types through ts-rs |
+| [`sc-store`](crates/sc-store) | disk persistence of app state: typed JSON docs, versions and migrations, throttled atomic writes, legacy zustand import and KV |
 | [`sc-fingerprint`](crates/sc-fingerprint) | browser TLS and HTTP/2 fingerprints for wreq, the only HTTP client of the apps and the Backend |
 | [`sc-rpc`](crates/sc-rpc) | rpc router, push channel messages and the TypeScript schema of the app API, transport-agnostic, see [docs/rpc.md](docs/rpc.md) |
 | [`sc-app`](crates/sc-app) | app kit: versioned slices and families, the change bus, platform ports, modules and the built-in `app` module |
