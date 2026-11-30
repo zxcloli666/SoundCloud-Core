@@ -1,3 +1,4 @@
+use crate::clock::now_ms;
 use crate::event::{PlayerEvent, TrackStart};
 use crate::types::{AbLoop, PitchMode};
 
@@ -110,6 +111,7 @@ impl Deck {
         }
         let urn = current.track.urn.clone();
         self.note_seek(&urn, self.pos, pos);
+        self.meter.rebase(pos, now_ms());
         self.kit.player.set_clock(pos, self.kit.engine.is_playing());
         if let Err(error) = self.kit.engine.seek(pos) {
             tracing::warn!("[Deck] {error}");

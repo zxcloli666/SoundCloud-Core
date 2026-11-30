@@ -64,6 +64,20 @@ fn a_position_that_moves_in_jerks_still_counts_all_of_it() {
 }
 
 #[test]
+fn a_burst_after_a_starved_stretch_counts_but_a_rebased_seek_does_not() {
+    let mut meter = Meter::default();
+    meter.begin(1);
+    known(&mut meter, 1, "h1");
+    meter.tick(0.0, 0, 1.0, true);
+    meter.tick(0.05, 250, 1.0, true);
+    meter.tick(0.1, 500, 1.0, true);
+    meter.tick(0.75, 750, 1.0, true);
+    meter.rebase(60.0, 800);
+    meter.tick(60.25, 1050, 1.0, true);
+    assert_eq!(meter.flush(), Some(("h1".to_owned(), 1000)));
+}
+
+#[test]
 fn a_faster_rate_does_not_inflate_the_time() {
     let mut meter = Meter::default();
     meter.begin(1);

@@ -74,16 +74,22 @@ impl Meter {
         let Some(entry) = self.entry.as_mut() else {
             return;
         };
-        let jumped = advance > gap as f64 / 1000.0 * rate.max(1.0) + SEEK_SLACK_SEC;
+        let budget = gap as f64 + self.spare;
+        let jumped = advance > budget / 1000.0 * rate.max(1.0) + SEEK_SLACK_SEC;
         if !playing || !fresh || advance <= 0.0 || jumped {
             self.spare = 0.0;
             return;
         }
         let heard = advance / rate.max(f64::MIN_POSITIVE) * 1000.0;
-        let budget = gap as f64 + self.spare;
         let counted = heard.min(budget);
         self.spare = (budget - counted).min(MAX_SPARE_MS);
         entry.ms += counted;
+    }
+
+    pub fn rebase(&mut self, pos: f64, at_ms: u64) {
+        self.last_pos = pos;
+        self.last_at = at_ms;
+        self.spare = 0.0;
     }
 
     pub fn snapshot(&mut self) -> Option<Report> {
