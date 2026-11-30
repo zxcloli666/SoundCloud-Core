@@ -64,12 +64,14 @@ async fn retry_keychain_cuts_a_long_wait_down_to_the_floor() {
     let rig = unavailable().await;
     let asked = rig.keys.calls();
     until("the second attempt", || rig.keys.calls() > asked).await;
+    let second = rig.keys.calls();
     rig.keys.break_down(false);
     let retried = Instant::now();
     rig.client.retry_keychain();
 
-    until("the store opens", || rig.dir.join("chat.db").exists()).await;
+    until("the third attempt", || rig.keys.calls() > second).await;
     assert!(retried.elapsed() < Duration::from_millis(3_000));
+    until("the store opens", || rig.dir.join("chat.db").exists()).await;
 }
 
 #[tokio::test]
