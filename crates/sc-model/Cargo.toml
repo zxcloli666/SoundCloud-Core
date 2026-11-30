@@ -1,0 +1,18 @@
+[package]
+name = "sc-model"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Domain types of the SoundCloud apps: Track, User, Playlist, Comment, Urn and track display parsing"
+
+[dependencies]
+percent-encoding = "2.3.2"
+regex = "1.13.2"
+serde = { version = "1.0.229", features = ["derive"] }
+ts-rs = { version = "12.0.1", features = ["no-serde-warnings"] }
+unicode-normalization = "0.1.26"
+unicode-properties = "0.1.5"
+
+[dev-dependencies]
+serde_json = "1.0.151"
