@@ -6,6 +6,7 @@ use tokio::time::Instant;
 
 use crate::keys::{ListKey, segment};
 use crate::library::Library;
+use crate::reactions::remote;
 
 const CHECK_FRESH: Duration = Duration::from_secs(5 * 60);
 
@@ -69,7 +70,7 @@ impl Library {
         let Some(me) = self.me() else {
             return;
         };
-        if urn == me || !self.claim_check(urn) {
+        if urn == me || !remote(urn) || !self.claim_check(urn) {
             return;
         }
         let answer = self.ask(urn, &me).await;

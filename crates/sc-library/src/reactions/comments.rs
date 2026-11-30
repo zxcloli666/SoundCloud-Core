@@ -8,6 +8,7 @@ use ts_rs::TS;
 
 use crate::keys::segment;
 use crate::library::{Library, now_ms};
+use crate::reactions::remote;
 
 pub const COMMENT_LIKE_FAMILY: &str = "comment_like:";
 
@@ -44,7 +45,7 @@ struct LikesReply {
 
 impl Library {
     pub async fn comment_likes_read(&self, track: &str, comments: Vec<String>) {
-        if self.talk().reads_off() {
+        if !remote(track) || self.talk().reads_off() {
             return;
         }
         let fresh: Vec<String> = {

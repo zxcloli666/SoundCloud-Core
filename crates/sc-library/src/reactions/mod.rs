@@ -9,17 +9,14 @@ mod superlikes;
 pub(crate) mod talk;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 
 use sc_api::Call;
-use sc_model::Track;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use ts_rs::TS;
 
 use crate::library::Library;
-use crate::reactions::order::OrderTarget;
 
 pub use dislikes::DislikeUndo;
 pub use likes::LikedTracks;
@@ -56,27 +53,6 @@ impl SuperlikeQuota {
 pub struct ReactionCounts {
     pub disliked: u32,
     pub superlikes: Option<SuperlikeQuota>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum LikedChange {
-    Seen(Arc<Vec<Track>>),
-    Snapshot {
-        tracks: Arc<Vec<Track>>,
-        complete: bool,
-        confirmed_empty: bool,
-    },
-    Liked {
-        urn: String,
-        track: Option<Arc<Track>>,
-    },
-    Unliked {
-        urn: String,
-    },
-    Placed {
-        urn: String,
-        target: OrderTarget,
-    },
 }
 
 #[derive(Default)]
@@ -169,7 +145,7 @@ impl Library {
     }
 
     pub(crate) fn taste(&self, urn: &str, event: &str) {
-        if urn.starts_with("local:") {
+        if !remote(urn) {
             return;
         }
         let Some(me) = self.me() else {
@@ -186,4 +162,8 @@ impl Library {
             }
         });
     }
+}
+
+pub(crate) fn remote(urn: &str) -> bool {
+    !urn.starts_with("local:")
 }

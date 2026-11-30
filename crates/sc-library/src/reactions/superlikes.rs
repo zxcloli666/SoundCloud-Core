@@ -6,13 +6,16 @@ use tokio::time::Instant;
 use crate::LibraryNotice;
 use crate::keys::{ListKey, segment};
 use crate::library::Library;
-use crate::reactions::SuperlikeQuota;
+use crate::reactions::{SuperlikeQuota, remote};
 
 const LIMIT_REACHED: &str = "superlike_limit_reached";
 const QUOTA_FRESH: Duration = Duration::from_secs(60);
 
 impl Library {
     pub async fn superlike(&self, urn: &str, on: bool) -> bool {
+        if !remote(urn) {
+            return false;
+        }
         if !on {
             return self.remove_superlike(urn).await;
         }

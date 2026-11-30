@@ -114,8 +114,12 @@ impl Player {
                     .chain(state.queue.tracks.iter())
                     .find(|known| known.urn == track.urn)
                     .cloned();
-                if let Some(known) = known {
-                    replace_everywhere(state, Arc::new(merged(&known, track)));
+                let Some(known) = known else {
+                    continue;
+                };
+                let fresh = merged(&known, track);
+                if fresh != *known {
+                    replace_everywhere(state, Arc::new(fresh));
                 }
             }
         });

@@ -9,7 +9,7 @@ use common::{
     track_json, tracks, ui_events, urn,
 };
 use sc_player::{
-    Action, EndReason, PlaybackQuality, PlaybackSource, PlayerEvent, QueueContext,
+    Action, EndReason, PlaybackQuality, PlaybackSource, PlayerEvent, QUEUE_KEY, QueueContext,
     QueueContextKind, QueueOrigin, RepeatMode, Timing, TrackStart,
 };
 use serde_json::{Value, json};
@@ -379,6 +379,27 @@ async fn rpc_methods_drive_the_player() {
         .dispatch("player.seek", json!({ "pos": 1.0, "extra": true }))
         .await;
     assert!(refused.is_err());
+}
+
+#[tokio::test]
+async fn a_replacement_that_changes_nothing_leaves_the_queue_alone() {
+    let rig = rig(Script::default()).await;
+    rig.player.play(track(1), Some(tracks(1..=2)), None);
+    let before = rig.player.tracks();
+    let version = queue_version(&rig);
+    rig.player.replace_tracks(tracks(1..=2));
+    assert!(Arc::ptr_eq(&before[1], &rig.player.tracks()[1]));
+    assert_eq!(queue_version(&rig), version);
+    let mut renamed = track(2);
+    renamed.title = "renamed".into();
+    rig.player.replace_tracks(vec![track(1), renamed]);
+    assert!(Arc::ptr_eq(&before[0], &rig.player.tracks()[0]));
+    assert_eq!(rig.player.tracks()[1].title, "renamed");
+    assert_ne!(queue_version(&rig), version);
+}
+
+fn queue_version(rig: &Rig) -> u64 {
+    rig.app.store().get(QUEUE_KEY).unwrap().version
 }
 
 #[tokio::test]

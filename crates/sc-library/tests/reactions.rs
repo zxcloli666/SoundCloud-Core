@@ -1,13 +1,11 @@
 mod common;
 
 use common::{
-    ME, Rig, Script, current, encoded, get, notices, ok, page, quiet, rig, settle, status, track,
-    tracks, urn,
+    LIKES_FIRST, ME, Rig, Script, current, encoded, get, notices, ok, page, quiet, rig, settle,
+    status, track, tracks, urn,
 };
-use sc_library::{DislikeUndo, LikedChange, ListKey, OrderList, OrderTarget};
+use sc_library::{DislikeUndo, ListKey, OrderList, OrderTarget};
 use serde_json::{Value, json};
-
-const LIKES_FIRST: &str = "/me/likes/tracks?limit=50&page=0";
 
 fn like_path(id: i64) -> String {
     format!("/likes/tracks/{}", encoded(&urn(id)))
@@ -48,7 +46,6 @@ async fn a_like_shows_at_once_and_lands_in_likes() {
         .on(&user_tracks(2), [page([2], false)]))
     .await;
     rig.sign_in().await;
-    let mut changes = rig.library.subscribe();
     loaded(&rig, ListKey::Likes, 1).await;
     loaded(&rig, user_key(2), 1).await;
     assert!(rig.library.like(&urn(2), true).await);
@@ -58,13 +55,28 @@ async fn a_like_shows_at_once_and_lands_in_likes() {
     assert_eq!(rig.writes("POST", &like_path(2)), 1);
     let server = &rig.server;
     settle("taste event", || server.count("/events") == 1).await;
-    let liked = std::iter::from_fn(|| changes.try_recv().ok())
-        .find(|change| matches!(change, LikedChange::Liked { .. }));
-    let Some(LikedChange::Liked { urn: liked, track }) = liked else {
-        panic!("no liked change");
-    };
-    assert_eq!(liked, urn(2));
-    assert_eq!(track.unwrap().title, "track 2");
+}
+
+#[tokio::test]
+async fn a_like_and_an_unlike_reach_the_offline_index() {
+    let rig = rig(Script::default()
+        .on(LIKES_FIRST, [page([1], false)])
+        .on(&user_tracks(2), [page([2], false)]))
+    .await;
+    rig.sign_in().await;
+    loaded(&rig, ListKey::Likes, 1).await;
+    loaded(&rig, user_key(2), 1).await;
+    assert_eq!(rig.offline_liked(), vec![urn(1)]);
+    assert_eq!(rig.offline_track(&urn(2)).await, None);
+    assert!(rig.library.like(&urn(2), true).await);
+    assert_eq!(rig.offline_liked(), vec![urn(2), urn(1)]);
+    let kept = rig.offline_track(&urn(2)).await.unwrap();
+    assert_eq!(kept["title"], "track 2");
+    assert!(rig.library.like(&urn(2), false).await);
+    assert_eq!(rig.offline_liked(), vec![urn(1)]);
+    assert!(!rig.library.like("local:tracks:9", true).await);
+    assert_eq!(rig.offline_liked(), vec![urn(1)]);
+    assert_eq!(rig.hits("/likes/tracks/local%3Atracks%3A9"), 0);
 }
 
 #[tokio::test]
@@ -262,7 +274,7 @@ async fn a_move_places_the_track_and_a_refused_one_restores_it() {
     .await;
     rig.sign_in().await;
     loaded(&rig, ListKey::Likes, 3).await;
-    let mut changes = rig.library.subscribe();
+    assert_eq!(rig.offline_liked(), vec![urn(1), urn(2), urn(3)]);
     let mut bus = rig.app.store().bus().subscribe();
     assert!(
         rig.library
@@ -270,13 +282,7 @@ async fn a_move_places_the_track_and_a_refused_one_restores_it() {
             .await
     );
     assert_eq!(rig.items("likes"), vec![urn(3), urn(1), urn(2)]);
-    assert!(matches!(
-        changes.try_recv(),
-        Ok(LikedChange::Placed {
-            target: OrderTarget::Top,
-            ..
-        })
-    ));
+    assert_eq!(rig.offline_liked(), vec![urn(3), urn(1), urn(2)]);
     let after = OrderTarget::After { urn: urn(2) };
     assert!(!rig.library.order(OrderList::Likes, &urn(1), after).await);
     assert_eq!(rig.items("likes"), vec![urn(3), urn(1), urn(2)]);

@@ -7,19 +7,25 @@ use std::time::Duration;
 
 use sc_api::Api;
 use sc_api::testing::{Hit, Reply, Server, app_builder, endpoints, net};
-use sc_app::{App, Change};
+use sc_app::{App, Builder, Change};
+use sc_audio::{Engine, EngineConfig};
 use sc_auth::Auth;
-use sc_library::{Library, Timing};
+use sc_cache::{Bases, Cache, Prefs};
+use sc_library::{Deps, Library, Timing};
 use sc_model::Track;
-use sc_player::Player;
+use sc_player::{Pace, Parts, Player};
 use sc_store::Store;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::sync::broadcast::Receiver;
+use tokio::sync::watch;
 
 pub const ME: &str = "soundcloud:users:7";
 pub const ME_JSON: &str =
     r#"{"id":7,"urn":"soundcloud:users:7","username":"loli","likes_count":10}"#;
+pub const LIKES_FIRST: &str = "/me/likes/tracks?limit=50&page=0";
+
+const HANG: Duration = Duration::from_secs(600);
 
 #[derive(Clone, Default)]
 pub struct Script(Arc<Mutex<HashMap<String, VecDeque<Reply>>>>);
@@ -36,6 +42,18 @@ impl Script {
     pub async fn serve(&self) -> Server {
         let script = self.clone();
         Server::start(move |hit| script.answer(hit)).await
+    }
+
+    async fn files(&self) -> Server {
+        let script = self.clone();
+        Server::start(move |hit| {
+            if hit.path.starts_with("/resolve") {
+                script.answer(hit)
+            } else {
+                Reply::json(200, "{}").after(HANG)
+            }
+        })
+        .await
     }
 
     fn answer(&self, hit: &Hit) -> Reply {
@@ -68,8 +86,10 @@ pub struct Rig {
     pub library: Library,
     pub player: Player,
     pub auth: Auth,
+    pub cache: Cache,
     pub server: Server,
     pub dir: TempDir,
+    _prefs: watch::Sender<Prefs>,
 }
 
 pub fn timing() -> Timing {
@@ -85,47 +105,116 @@ pub fn timing() -> Timing {
 }
 
 pub async fn rig(script: Script) -> Rig {
-    rig_with(script, timing(), |_| {}).await
+    build(script, timing(), |_| {}, false).await
 }
 
 pub async fn rig_with(script: Script, timing: Timing, prepare: impl FnOnce(&Path)) -> Rig {
+    build(script, timing, prepare, false).await
+}
+
+pub async fn deck_rig(script: Script) -> Rig {
+    build(script, timing(), |_| {}, true).await
+}
+
+async fn build(script: Script, timing: Timing, prepare: impl FnOnce(&Path), deck: bool) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     prepare(&dir.path().join("data"));
     let script = script
         .on("/me", [ok(ME_JSON)])
         .on("/me/subscription", [ok(r#"{"premium":false}"#)]);
     let server = script.serve().await;
-    let (app, library, player, auth) = open(dir.path(), &server, timing).await;
-    Rig {
-        app,
-        library,
-        player,
-        auth,
-        server,
-        dir,
-    }
-}
-
-async fn open(root: &Path, server: &Server, timing: Timing) -> (App, Library, Player, Auth) {
+    let files = script.files().await;
+    let root = dir.path();
     let status = Server::closed().await;
-    let api = Api::new(net(root), endpoints(&server.base, &server.base, &status));
+    let net = net(root);
+    let api = Api::new(net.clone(), endpoints(&server.base, &server.base, &status));
     let store = Store::new(root.join("state"), tokio::runtime::Handle::current())
         .with_throttle(Duration::from_millis(20));
     let mut builder = app_builder(root);
     let settings = sc_settings::register(&mut builder, &store).unwrap();
     let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
     let player = sc_player::register(&mut builder, &store, &api, player_timing()).unwrap();
-    let library = sc_library::register(
+    let (prefs, prefs_rx) = watch::channel(Prefs::default());
+    let cache = sc_cache::register(
         &mut builder,
-        &store,
-        &api,
-        &auth,
-        &player,
-        &settings,
-        timing,
+        sc_cache::Deps {
+            net,
+            api: api.clone(),
+            auth: auth.clone(),
+            store: store.clone(),
+            bases: bases(&files.base),
+            roots: None,
+            transcoder: None,
+            decryptor: None,
+            prefs: prefs_rx,
+            playing: player.playing(),
+        },
     )
     .unwrap();
-    (builder.build(), library, player, auth)
+    if deck {
+        bind_deck(&mut builder, &player, &cache, &auth);
+    }
+    let library = sc_library::register(
+        &mut builder,
+        Deps {
+            store,
+            api,
+            auth: auth.clone(),
+            player: player.clone(),
+            settings,
+            cache: cache.clone(),
+            timing,
+        },
+    )
+    .unwrap();
+    Rig {
+        app: builder.build(),
+        library,
+        player,
+        auth,
+        cache,
+        server,
+        dir,
+        _prefs: prefs,
+    }
+}
+
+fn bind_deck(builder: &mut Builder, player: &Player, cache: &Cache, auth: &Auth) {
+    let engine = Engine::start(EngineConfig {
+        cache_dir: None,
+        silent: true,
+    });
+    let pace = Pace {
+        tick: Duration::from_millis(50),
+        preload_delay: Duration::from_millis(50),
+        copy_race: HANG,
+        slow_load: HANG,
+        seek_report: Duration::from_millis(150),
+        stuck: None,
+    };
+    sc_player::bind(
+        builder,
+        player,
+        Parts {
+            engine,
+            cache: cache.clone(),
+            auth: auth.clone(),
+            scrobbler: None,
+            local: None,
+            pace,
+        },
+    );
+}
+
+fn bases(base: &str) -> Bases {
+    Bases {
+        api: base.into(),
+        api_star: base.into(),
+        stream: base.into(),
+        stream_star: base.into(),
+        storage: base.into(),
+        storage_star: base.into(),
+    }
 }
 
 fn player_timing() -> sc_player::Timing {
@@ -170,6 +259,23 @@ impl Rig {
 
     pub fn reaction(&self, urn: &str) -> Value {
         get(&self.app, &format!("reaction:{urn}")).unwrap_or(Value::Null)
+    }
+
+    pub fn offline_liked(&self) -> Vec<String> {
+        get(&self.app, sc_cache::OFFLINE_KEY)
+            .map(|view| serde_json::from_value(view["likedUrns"].clone()).unwrap())
+            .unwrap_or_default()
+    }
+
+    pub async fn offline_track(&self, urn: &str) -> Option<Value> {
+        let found = self
+            .call("cache.offline_tracks", json!({ "urns": [urn] }))
+            .await;
+        found.as_array().and_then(|tracks| tracks.first().cloned())
+    }
+
+    pub fn track(&self, urn: &str) -> Value {
+        get(&self.app, &format!("track:{urn}")).unwrap_or(Value::Null)
     }
 }
 

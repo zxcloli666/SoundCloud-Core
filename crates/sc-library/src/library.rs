@@ -6,12 +6,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sc_api::Api;
 use sc_app::{Event, Family, Slice};
 use sc_auth::Auth;
+use sc_cache::Cache;
 use sc_model::Track;
 use sc_player::Player;
 use sc_settings::SettingsHandle;
 use sc_store::Doc;
 use tokio::runtime::Handle;
-use tokio::sync::{Notify, broadcast};
+use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 
 use crate::entities::Entities;
@@ -23,11 +24,9 @@ use crate::reactions::likes::AllLikes;
 use crate::reactions::moments::Moments;
 use crate::reactions::order::Orders;
 use crate::reactions::talk::Talk;
-use crate::reactions::{LikedChange, Marks, Reaction, ReactionCounts};
+use crate::reactions::{Marks, Reaction, ReactionCounts};
 use crate::status::{StatusState, SyncView};
 use crate::view::ListView;
-
-pub(crate) const CHANGES: usize = 256;
 
 #[derive(Clone, Debug)]
 pub struct Timing {
@@ -71,6 +70,7 @@ pub(crate) struct Inner {
     pub auth: Auth,
     pub player: Player,
     pub settings: SettingsHandle,
+    pub cache: Cache,
     pub runtime: Handle,
     pub timing: Timing,
     pub entities: Entities,
@@ -83,7 +83,6 @@ pub(crate) struct Inner {
     pub sync: Slice<SyncView>,
     pub notice: Event<crate::LibraryNotice>,
     pub blocklist: Doc<Blocklist>,
-    pub changes: broadcast::Sender<LikedChange>,
     pub wake_sync: Arc<Notify>,
     pub generation: AtomicU64,
     pub likes_epoch: AtomicU64,
@@ -103,10 +102,6 @@ pub(crate) struct Inner {
 pub struct Library(pub(crate) Arc<Inner>);
 
 impl Library {
-    pub fn subscribe(&self) -> broadcast::Receiver<LikedChange> {
-        self.0.changes.subscribe()
-    }
-
     pub(crate) fn generation(&self) -> u64 {
         self.0.generation.load(Ordering::SeqCst)
     }
@@ -141,10 +136,6 @@ impl Library {
 
     pub(crate) fn held(&self) -> MutexGuard<'_, HashMap<String, Arc<Track>>> {
         lock(&self.0.held)
-    }
-
-    pub(crate) fn tell(&self, change: LikedChange) {
-        let _ = self.0.changes.send(change);
     }
 
     pub(crate) fn weak(&self) -> std::sync::Weak<Inner> {

@@ -476,35 +476,30 @@ async fn set_visible(app: App, args: VisibleArgs) -> Result<(), RpcError> {
 }
 
 async fn offline_remember_tracks(app: App, args: TracksArgs) -> Result<(), RpcError> {
-    app.state::<Cache>().offline.remember_tracks(args.tracks);
+    app.state::<Cache>().offline_remember_tracks(args.tracks);
     Ok(())
 }
 
 async fn offline_remember_liked(app: App, args: LikedTracksArgs) -> Result<(), RpcError> {
-    app.state::<Cache>().offline.remember_liked_tracks(
-        args.tracks,
-        args.complete,
-        args.confirmed_empty,
-    );
+    app.state::<Cache>()
+        .offline_remember_liked(args.tracks, args.complete, args.confirmed_empty);
     Ok(())
 }
 
 async fn offline_remember_liked_urn(app: App, args: LikedUrnArgs) -> Result<(), RpcError> {
     app.state::<Cache>()
-        .offline
-        .remember_liked_urn(&args.urn, args.track);
+        .offline_remember_liked_urn(&args.urn, args.track);
     Ok(())
 }
 
 async fn offline_place_liked(app: App, args: PlaceArgs) -> Result<(), RpcError> {
     app.state::<Cache>()
-        .offline
-        .place_liked_urn(&args.urn, &args.place);
+        .offline_place_liked(&args.urn, &args.place);
     Ok(())
 }
 
 async fn offline_forget_liked(app: App, args: UrnArgs) -> Result<(), RpcError> {
-    app.state::<Cache>().offline.forget_liked_urn(&args.urn);
+    app.state::<Cache>().offline_forget_liked(&args.urn);
     Ok(())
 }
 

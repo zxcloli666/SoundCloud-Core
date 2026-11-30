@@ -9,6 +9,7 @@ use ts_rs::TS;
 
 use crate::keys::segment;
 use crate::library::{Library, now_ms};
+use crate::reactions::remote;
 
 pub const MOMENTS_FAMILY: &str = "moments:";
 
@@ -65,7 +66,7 @@ struct MomentsReply {
 
 impl Library {
     pub async fn moments_read(&self, track: &str, duration_ms: u64, at: u32) {
-        if duration_ms == 0 || self.talk().reads_off() {
+        if duration_ms == 0 || !remote(track) || self.talk().reads_off() {
             return;
         }
         let last = (duration_ms / 1000) as u32;
@@ -108,6 +109,9 @@ impl Library {
     }
 
     pub async fn react(&self, track: &str, second: u32, value: &str) -> bool {
+        if !remote(track) {
+            return false;
+        }
         let before = {
             let mut talk = self.talk();
             talk.use_track(track);

@@ -24,16 +24,17 @@ use std::sync::{Arc, Mutex};
 use sc_api::Api;
 use sc_app::Builder;
 use sc_auth::Auth;
+use sc_cache::Cache;
 use sc_player::Player;
 use sc_settings::SettingsHandle;
 use sc_store::{Error as StoreError, Store};
 use serde::Serialize;
-use tokio::sync::{Notify, broadcast};
+use tokio::sync::Notify;
 use ts_rs::TS;
 
 use crate::entities::Entities;
 use crate::filters::Matcher;
-use crate::library::{CHANGES, Inner};
+use crate::library::Inner;
 
 pub use args::{
     LibraryBlock, LibraryCommentLikes, LibraryLikeComment, LibraryList, LibraryMoments,
@@ -51,8 +52,7 @@ pub use reactions::moments::{
 };
 pub use reactions::order::{OrderList, OrderTarget};
 pub use reactions::{
-    COUNTS_KEY, DislikeUndo, LikedChange, LikedTracks, REACTION_FAMILY, Reaction, ReactionCounts,
-    SuperlikeQuota,
+    COUNTS_KEY, DislikeUndo, LikedTracks, REACTION_FAMILY, Reaction, ReactionCounts, SuperlikeQuota,
 };
 pub use status::{
     CreateState, PlaylistCreate, SYNC_KEY, SyncPhase, SyncStatus, SyncView, phase_of,
@@ -72,22 +72,35 @@ pub enum LibraryNotice {
     SyncRetryFailed,
 }
 
-pub fn register(
-    app: &mut Builder,
-    store: &Store,
-    api: &Api,
-    auth: &Auth,
-    player: &Player,
-    settings: &SettingsHandle,
-    timing: Timing,
-) -> Result<Library, StoreError> {
-    let blocklist = filters::blocked::open(store, &app.config().data_dir)?;
+pub struct Deps {
+    pub store: Store,
+    pub api: Api,
+    pub auth: Auth,
+    pub player: Player,
+    pub settings: SettingsHandle,
+    pub cache: Cache,
+    pub timing: Timing,
+}
+
+pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
+    let Deps {
+        store,
+        api,
+        auth,
+        player,
+        settings,
+        cache,
+        timing,
+    } = deps;
+    let blocklist = filters::blocked::open(&store, &app.config().data_dir)?;
     let entries = blocklist.read(|list| list.entries.clone());
+    let keywords = settings.read(|settings| settings.blocked_keywords.clone());
     let inner = Inner {
         api: api.clone(),
         auth: auth.clone(),
-        player: player.clone(),
-        settings: settings.clone(),
+        player,
+        settings,
+        cache,
         runtime: app.runtime().clone(),
         timing,
         entities: Entities::new(app),
@@ -100,7 +113,6 @@ pub fn register(
         sync: app.slice(SYNC_KEY, SyncView::default()),
         notice: app.event(NOTICE_EVENT),
         blocklist,
-        changes: broadcast::Sender::new(CHANGES),
         wake_sync: Arc::new(Notify::new()),
         generation: AtomicU64::new(0),
         likes_epoch: AtomicU64::new(0),
@@ -113,13 +125,13 @@ pub fn register(
         matcher: Mutex::new(Arc::new(Matcher::default())),
         held: Mutex::default(),
         me: Mutex::new(None),
-        keywords: Mutex::new(settings.read(|settings| settings.blocked_keywords.clone())),
+        keywords: Mutex::new(keywords),
     };
     let library = Library(Arc::new(inner));
     library.refilter();
     library.hold_player_tracks();
     library.me_changed();
-    listen::start(&library, app.store(), api, auth);
+    listen::start(&library, app.store(), &api, &auth);
     app.provide(library.clone());
     rpc::register_methods(app);
     Ok(library)

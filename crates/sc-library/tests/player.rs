@@ -1,13 +1,19 @@
 mod common;
 
 use std::fs;
+use std::time::Duration;
 
 use common::{
-    Script, encoded, get, keys, page, paged, rig, rig_with, settle, timing, track, track_json,
-    tracks, urn,
+    LIKES_FIRST, Rig, Script, deck_rig, encoded, get, keys, ok, page, paged, quiet, rig, rig_with,
+    settle, timing, track, track_json, tracks, urn,
 };
+use sc_app::Change;
 use sc_library::ListKey;
+use sc_player::QUEUE_KEY;
 use serde_json::{Value, json};
+use tokio::sync::broadcast::Receiver;
+
+const RESOLVED: &str = r#"{"kind":"track","full_duration":200000,"duration":30000}"#;
 
 fn family(ids: &[i64]) -> Vec<String> {
     let mut keys: Vec<String> = ids.iter().map(|id| format!("track:{}", urn(*id))).collect();
@@ -100,4 +106,125 @@ async fn the_old_blocklist_is_imported_and_hides_tracks_at_start() {
     rig.player.play(track(1), Some(tracks(1..=3)), None);
     rig.player.next();
     assert_eq!(common::current(&rig.player), Some(3));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_decks_fresh_copy_reaches_the_entity_once_and_does_not_come_back() {
+    let mut relisted = preview_json(1);
+    relisted["title"] = json!("fresh one");
+    let fresh =
+        json!({ "title": "fresh one", "duration": 30_000, "user": { "username": "renamed" } });
+    let rig = deck_rig(
+        Script::default()
+            .on(
+                LIKES_FIRST,
+                [
+                    paged(vec![preview_json(1)], false, Value::Null),
+                    paged(vec![relisted], false, Value::Null),
+                ],
+            )
+            .on(&metadata(1), [ok(&fresh.to_string()).after(SLOW)])
+            .on("/resolve", [ok(RESOLVED)]),
+    )
+    .await;
+    rig.sign_in().await;
+    rig.library.open(ListKey::Likes);
+    settle("likes", || rig.items("likes") == [urn(1)]).await;
+    assert!(rig.library.play(&ListKey::Likes, None, false).await);
+    let mut bus = rig.app.store().bus().subscribe();
+    settle("the fresh copy in the family", || {
+        rig.track(&urn(1))["duration"] == 200_000
+    })
+    .await;
+    quiet(150).await;
+    let changed = published(&mut bus);
+    let entity = format!("track:{}", urn(1));
+    assert_eq!(times(&changed, &entity), 1);
+    assert_eq!(times(&changed, QUEUE_KEY), 1);
+    let now = rig.player.current().unwrap();
+    assert_eq!(now.title, "fresh one");
+    assert_eq!(now.duration, 200_000);
+    assert_eq!(now.genre.as_deref(), Some("house"));
+    assert_eq!(now.user.username, "renamed");
+    assert_eq!(serde_json::to_value(&*now).unwrap(), rig.track(&urn(1)));
+    assert_eq!(rig.items("likes"), vec![urn(1)]);
+    rig.library.refresh(&ListKey::Likes);
+    settle("the preview copy landed", || {
+        rig.track(&urn(1))["user"]["username"] == "artist 1"
+    })
+    .await;
+    settle("the player took it", || {
+        rig.player
+            .current()
+            .is_some_and(|track| track.user.username == "artist 1")
+    })
+    .await;
+    assert_eq!(rig.track(&urn(1))["duration"], 200_000);
+    assert_eq!(rig.player.current().unwrap().duration, 200_000);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_newer_copy_that_lands_while_the_deck_asks_is_kept() {
+    let mut newer = track_json(1);
+    newer["playback_count"] = json!(999);
+    let fresh = json!({ "genre": "fresh genre", "description": "fresh words" });
+    let artist = "soundcloud:users:1";
+    let rig = deck_rig(
+        Script::default()
+            .on(&metadata(1), [ok(&fresh.to_string()).after(SLOW)])
+            .on(
+                &format!("/users/{}/tracks", encoded(artist)),
+                [paged(vec![newer], false, Value::Null)],
+            ),
+    )
+    .await;
+    rig.sign_in().await;
+    rig.player.play(track(1), Some(tracks([1])), None);
+    settle("the library holds it", || rig.track(&urn(1)).is_object()).await;
+    rig.library.open(ListKey::UserTracks { urn: artist.into() });
+    settle("the newer copy reached the player", || {
+        played(&rig)["playback_count"] == 999
+    })
+    .await;
+    settle("the fresh copy landed", || {
+        played(&rig)["genre"] == "fresh genre"
+    })
+    .await;
+    quiet(100).await;
+    for copy in [played(&rig), rig.track(&urn(1))] {
+        assert_eq!(copy["playback_count"], 999);
+        assert_eq!(copy["genre"], "fresh genre");
+        assert_eq!(copy["description"], "fresh words");
+    }
+}
+
+const SLOW: Duration = Duration::from_millis(400);
+
+fn metadata(id: i64) -> String {
+    format!("GET /tracks/{}", encoded(&urn(id)))
+}
+
+fn preview_json(id: i64) -> Value {
+    let mut track = track_json(id);
+    track["duration"] = json!(30_000);
+    track["permalink_url"] = json!(format!("https://soundcloud.com/artist-{id}/one"));
+    track["genre"] = json!("house");
+    track
+}
+
+fn played(rig: &Rig) -> Value {
+    serde_json::to_value(&*rig.player.current().unwrap()).unwrap()
+}
+
+fn published(bus: &mut Receiver<Change>) -> Vec<String> {
+    std::iter::from_fn(|| bus.try_recv().ok())
+        .filter_map(|change| match change {
+            Change::Slice(slice) => Some(slice.key.to_string()),
+            Change::Event(_) => None,
+        })
+        .collect()
+}
+
+fn times(changed: &[String], key: &str) -> usize {
+    changed.iter().filter(|known| *known == key).count()
 }

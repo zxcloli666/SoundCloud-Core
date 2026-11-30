@@ -4,6 +4,7 @@ use ts_rs::TS;
 
 use crate::keys::{ListKey, segment};
 use crate::library::Library;
+use crate::reactions::remote;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -23,6 +24,9 @@ struct DislikedIds {
 
 impl Library {
     pub async fn set_disliked(&self, urn: &str, on: bool) -> bool {
+        if !remote(urn) {
+            return false;
+        }
         self.mark_disliked(urn, on);
         if on {
             self.taste(urn, "dislike");
@@ -31,6 +35,15 @@ impl Library {
     }
 
     pub async fn dislike(&self, urn: &str) -> DislikeUndo {
+        if !remote(urn) {
+            return DislikeUndo {
+                urn: urn.to_string(),
+                liked: false,
+                superliked: false,
+                index: None,
+                done: false,
+            };
+        }
         let reaction = self.reaction(urn);
         let player = &self.0.player;
         let index = player

@@ -9,7 +9,7 @@ use crate::collection::CollectionSync;
 use crate::items::Item;
 use crate::keys::{ListKey, Paging, Plan, segment};
 use crate::library::Library;
-use crate::reactions::LikedChange;
+use crate::reactions::remote;
 
 const ALL_PAGE: usize = 200;
 
@@ -28,6 +28,9 @@ pub(crate) struct AllLikes {
 
 impl Library {
     pub async fn like(&self, urn: &str, liked: bool) -> bool {
+        if !remote(urn) {
+            return false;
+        }
         self.mark_liked(urn, liked);
         if liked {
             self.taste(urn, "like");
@@ -57,16 +60,12 @@ impl Library {
     }
 
     pub(crate) fn liked_written(&self, urn: &str, liked: bool) {
-        self.tell(if liked {
-            LikedChange::Liked {
-                urn: urn.to_string(),
-                track: self.0.entities.track(urn).map(Arc::new),
-            }
+        let cache = &self.0.cache;
+        if liked {
+            cache.offline_remember_liked_urn(urn, self.0.entities.track(urn));
         } else {
-            LikedChange::Unliked {
-                urn: urn.to_string(),
-            }
-        });
+            cache.offline_forget_liked(urn);
+        }
         let favoriters = ListKey::Favoriters {
             urn: urn.to_string(),
         };
@@ -178,7 +177,7 @@ impl Library {
                     _ => None,
                 })
                 .collect();
-            self.tell(LikedChange::Seen(Arc::new(fresh.clone())));
+            self.0.cache.offline_remember_tracks(fresh.clone());
             tracks.extend(fresh);
             syncs.push(page.sync);
             at = page.next;
@@ -192,11 +191,9 @@ impl Library {
             complete,
             confirmed_empty,
         };
-        self.tell(LikedChange::Snapshot {
-            tracks: liked.tracks.clone(),
-            complete,
-            confirmed_empty,
-        });
+        self.0
+            .cache
+            .offline_remember_liked(Vec::clone(&liked.tracks), complete, confirmed_empty);
         *cache = complete.then(|| AllLikes {
             owner,
             epoch,

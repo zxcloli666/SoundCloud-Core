@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use sc_api::Call;
+use sc_cache::Place;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -10,7 +11,6 @@ use ts_rs::TS;
 use crate::LibraryNotice;
 use crate::keys::ListKey;
 use crate::library::Library;
-use crate::reactions::LikedChange;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "to", rename_all = "camelCase")]
@@ -81,10 +81,7 @@ impl Library {
             Ok(_) => {
                 self.order_state(list, |order| order.moved = true);
                 if list == OrderList::Likes {
-                    self.tell(LikedChange::Placed {
-                        urn: urn.to_string(),
-                        target,
-                    });
+                    self.0.cache.offline_place_liked(urn, &place_of(target));
                 }
                 true
             }
@@ -228,6 +225,14 @@ impl Library {
         };
         self.publish(key);
         (undo, out_of_sync)
+    }
+}
+
+fn place_of(target: OrderTarget) -> Place {
+    match target {
+        OrderTarget::Top => Place::Top,
+        OrderTarget::Bottom => Place::Bottom,
+        OrderTarget::After { urn } => Place::After { urn },
     }
 }
 

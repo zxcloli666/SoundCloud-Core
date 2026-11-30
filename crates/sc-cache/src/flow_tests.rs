@@ -134,7 +134,12 @@ async fn a_ready_transcoder_promotes_the_raw_file_to_the_clean_cache() {
     let cache = &rig.cache;
 
     cache.ensure_cached(ask(cache, URN)).await.unwrap();
-    until("the clean file", || cache.resolve_clean_path(URN).is_some()).await;
+    until("the clean file and its meta", || {
+        cache
+            .resolve_clean_path(URN)
+            .is_some_and(|clean| read_meta(&clean).is_some())
+    })
+    .await;
 
     let clean = cache.resolve_clean_path(URN).unwrap();
     assert_eq!(clean, cache.file_path(URN));

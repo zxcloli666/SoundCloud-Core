@@ -12,7 +12,6 @@ use crate::items::Item;
 use crate::keys::{ListKey, Plan};
 use crate::library::{Library, now_ms};
 use crate::query::{Load, Query};
-use crate::reactions::LikedChange;
 use crate::reactions::likes::snapshot_of;
 use crate::view::ListError;
 
@@ -165,11 +164,9 @@ impl Library {
             .iter()
             .filter_map(|urn| self.0.entities.track(urn))
             .collect();
-        self.tell(LikedChange::Snapshot {
-            tracks: Arc::new(tracks),
-            complete,
-            confirmed_empty,
-        });
+        self.0
+            .cache
+            .offline_remember_liked(tracks, complete, confirmed_empty);
     }
 }
 

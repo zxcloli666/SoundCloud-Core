@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::items::{HistoryEntry, Item, UserExtra};
-use crate::merge::merged;
+use crate::merge::{merged, merged_track};
 
 pub const TRACK_FAMILY: &str = "track:";
 pub const USER_FAMILY: &str = "user:";
@@ -40,10 +40,10 @@ impl Entities {
                 self.put_track(track);
             }
             Item::User(user) => {
-                upsert(&self.users, &user.user.urn, user);
+                upsert(&self.users, &user.user.urn, user, merged);
             }
             Item::Playlist(playlist) => {
-                upsert(&self.playlists, &playlist.urn, playlist);
+                upsert(&self.playlists, &playlist.urn, playlist, merged);
             }
             Item::History(entry) => replace(&self.history, &entry.id, entry),
             Item::Extra(urn, extra) => replace(&self.extras, urn, extra),
@@ -51,7 +51,7 @@ impl Entities {
     }
 
     pub fn put_track(&self, track: &Track) -> Track {
-        upsert(&self.tracks, &track.urn, track)
+        upsert(&self.tracks, &track.urn, track, merged_track)
     }
 
     pub fn track(&self, urn: &str) -> Option<Track> {
@@ -71,7 +71,7 @@ impl Entities {
     }
 
     pub fn put_user(&self, user: &UserProfile) {
-        upsert(&self.users, &user.user.urn, user);
+        upsert(&self.users, &user.user.urn, user, merged);
     }
 
     pub fn sweep(&self, live: &HashSet<String>) -> usize {
@@ -89,13 +89,13 @@ impl Entities {
     }
 }
 
-fn upsert<T>(family: &Family<T>, id: &str, fresh: &T) -> T
+fn upsert<T>(family: &Family<T>, id: &str, fresh: &T, merge: impl Fn(&T, &T) -> T) -> T
 where
     T: Serialize + DeserializeOwned + Clone + PartialEq,
 {
     match family.get(id) {
         Some(known) => {
-            let next = merged(&known, fresh);
+            let next = merge(&known, fresh);
             if next != known {
                 family.set(id, next.clone());
             }
