@@ -289,6 +289,11 @@ async fn the_methods_are_registered_and_typed() {
         snapshot.slices[0].value["listenbrainz"]["profile"]["name"],
         "lb user"
     );
+    let state = &snapshot.slices[0].value;
+    assert!(state.get("lastfmAuth").is_some() && state.get("lastError").is_some());
+    assert!(state.get("lastfm_auth").is_none());
+    assert_eq!(serde_json::to_value(track(1)).unwrap()["durationSecs"], 200);
+    assert!(ts.contains("durationSecs"), "{ts}");
     rig.app
         .dispatch("scrobble.submit", json!({ "track": track(5) }))
         .await

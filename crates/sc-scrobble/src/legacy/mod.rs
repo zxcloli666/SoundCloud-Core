@@ -2,7 +2,10 @@ use std::path::Path;
 
 use serde::de::DeserializeOwned;
 
-use crate::stored::{Accounts, Queue, Stored};
+use crate::stored::Stored;
+use old::{OldAccounts, OldQueue};
+
+mod old;
 
 const ACCOUNTS_FILE: &str = "scrobble_accounts.json";
 const QUEUE_FILE: &str = "scrobble_queue.json";
@@ -19,13 +22,13 @@ fn read<T: DeserializeOwned + Default>(path: &Path) -> Option<T> {
 }
 
 pub fn import(data_dir: &Path) -> Option<Stored> {
-    let accounts: Option<Accounts> = read(&data_dir.join(ACCOUNTS_FILE));
-    let queue: Option<Queue> = read(&data_dir.join(QUEUE_FILE));
+    let accounts: Option<OldAccounts> = read(&data_dir.join(ACCOUNTS_FILE));
+    let queue: Option<OldQueue> = read(&data_dir.join(QUEUE_FILE));
     if accounts.is_none() && queue.is_none() {
         return None;
     }
     Some(Stored {
-        accounts: accounts.unwrap_or_default(),
-        queue: queue.unwrap_or_default(),
+        accounts: accounts.unwrap_or_default().into(),
+        queue: queue.unwrap_or_default().into(),
     })
 }

@@ -6,6 +6,8 @@ use crate::status::Service;
 const QUEUE_LIMIT: usize = 3000;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase")]
 pub struct Scrobble {
     pub artist: String,
     pub title: String,
