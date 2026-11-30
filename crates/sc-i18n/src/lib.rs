@@ -83,15 +83,9 @@ pub fn text_with(lang: Lang, key: &str, args: &[(&str, &str)]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeSet, HashMap};
 
     use super::*;
-
-    const ALLOWED_FALLBACKS: &[(Lang, &str)] = &[
-        (Lang::Pt, "dialog.open_in_browser"),
-        (Lang::Es, "dialog.open_in_browser"),
-        (Lang::Fr, "dialog.open_in_browser"),
-    ];
 
     fn placeholders(template: &str) -> BTreeSet<String> {
         let mut found = BTreeSet::new();
@@ -153,10 +147,22 @@ mod tests {
 
     #[test]
     fn falls_back_to_en_for_missing_language_entry() {
-        let en = text(Lang::En, "dialog.open_in_browser");
-        assert_eq!(text(Lang::Pt, "dialog.open_in_browser"), en);
-        assert_eq!(text(Lang::Es, "dialog.open_in_browser"), en);
-        assert_eq!(text(Lang::Fr, "dialog.open_in_browser"), en);
+        let mut partial: table::LangMap = HashMap::new();
+        partial.insert(
+            Lang::En,
+            HashMap::from([("dialog.only_en".to_string(), "Fallback text".to_string())]),
+        );
+        partial.insert(Lang::Pt, HashMap::new());
+
+        assert_eq!(
+            table::lookup_in(&partial, Lang::Pt, "dialog.only_en"),
+            Some("Fallback text")
+        );
+        assert_eq!(
+            table::lookup_in(&partial, Lang::Fr, "dialog.only_en"),
+            Some("Fallback text")
+        );
+        assert_eq!(table::lookup_in(&partial, Lang::Pt, "dialog.missing"), None);
     }
 
     #[test]
@@ -166,7 +172,7 @@ mod tests {
     }
 
     #[test]
-    fn every_en_key_exists_in_other_languages_or_allowed_fallbacks() {
+    fn every_en_key_exists_in_every_other_language() {
         let all = table::tables();
         let en = all.get(&Lang::En).expect("en table must exist");
         assert!(!en.is_empty());
@@ -177,12 +183,7 @@ mod tests {
             }
             let map = all.get(&lang).expect("language table must exist");
             for key in en.keys() {
-                if !map.contains_key(key) {
-                    assert!(
-                        ALLOWED_FALLBACKS.contains(&(lang, key.as_str())),
-                        "missing key {key} in {lang}"
-                    );
-                }
+                assert!(map.contains_key(key), "missing key {key} in {lang}");
             }
             for key in map.keys() {
                 assert!(en.contains_key(key), "extra key {key} in {lang}");
