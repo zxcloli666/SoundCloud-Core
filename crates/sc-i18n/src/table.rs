@@ -1,0 +1,85 @@
+use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, OnceLock};
+
+use crate::Lang;
+
+const RAW: &[(Lang, &str, &str)] = &[
+    (Lang::En, "chat", include_str!("../locales/en/chat.json")),
+    (Lang::En, "tray", include_str!("../locales/en/tray.json")),
+    (
+        Lang::En,
+        "dialog",
+        include_str!("../locales/en/dialog.json"),
+    ),
+    (Lang::Ru, "chat", include_str!("../locales/ru/chat.json")),
+    (Lang::Ru, "tray", include_str!("../locales/ru/tray.json")),
+    (
+        Lang::Ru,
+        "dialog",
+        include_str!("../locales/ru/dialog.json"),
+    ),
+    (Lang::Tr, "chat", include_str!("../locales/tr/chat.json")),
+    (Lang::Tr, "tray", include_str!("../locales/tr/tray.json")),
+    (
+        Lang::Tr,
+        "dialog",
+        include_str!("../locales/tr/dialog.json"),
+    ),
+    (Lang::Ko, "chat", include_str!("../locales/ko/chat.json")),
+    (Lang::Ko, "tray", include_str!("../locales/ko/tray.json")),
+    (
+        Lang::Ko,
+        "dialog",
+        include_str!("../locales/ko/dialog.json"),
+    ),
+    (Lang::Pt, "chat", include_str!("../locales/pt/chat.json")),
+    (Lang::Pt, "tray", include_str!("../locales/pt/tray.json")),
+    (Lang::Es, "chat", include_str!("../locales/es/chat.json")),
+    (Lang::Es, "tray", include_str!("../locales/es/tray.json")),
+    (Lang::Fr, "chat", include_str!("../locales/fr/chat.json")),
+    (Lang::Fr, "tray", include_str!("../locales/fr/tray.json")),
+];
+
+pub(crate) type LangMap = HashMap<Lang, HashMap<String, String>>;
+
+static TABLES: OnceLock<LangMap> = OnceLock::new();
+static WARNED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+pub(crate) fn tables() -> &'static LangMap {
+    TABLES.get_or_init(load_all)
+}
+
+fn load_all() -> LangMap {
+    let mut all: LangMap = HashMap::new();
+    for &(lang, namespace, raw) in RAW {
+        let entries: HashMap<String, String> =
+            serde_json::from_str(raw).expect("embedded locale JSON must be valid");
+        let bucket = all.entry(lang).or_default();
+        for (key, value) in entries {
+            bucket.insert(format!("{namespace}.{key}"), value);
+        }
+    }
+    all
+}
+
+pub(crate) fn lookup(lang: Lang, key: &str) -> Option<&'static str> {
+    let all = tables();
+    if let Some(value) = all.get(&lang).and_then(|m| m.get(key)) {
+        return Some(value.as_str());
+    }
+    if lang != Lang::En
+        && let Some(value) = all.get(&Lang::En).and_then(|m| m.get(key))
+    {
+        return Some(value.as_str());
+    }
+    None
+}
+
+pub(crate) fn warn_missing_once(key: &str) {
+    let set = WARNED.get_or_init(|| Mutex::new(HashSet::new()));
+    if let Ok(mut guard) = set.lock()
+        && guard.insert(key.to_string())
+    {
+        tracing::warn!(key, "missing i18n key");
+    }
+}

@@ -1,0 +1,20 @@
+{
+  "new_message": "Yeni mesaj",
+  "kicked": "Atıldınız",
+  "removed": "Sohbetten çıkarıldınız",
+  "banned": "Yasaklandınız",
+  "muted": "Susturuldunuz",
+  "host": "Artık sunucu sizsiniz",
+  "chat": "Sohbet",
+  "group": "Grup",
+  "public": "Genel sohbet",
+  "room": "Oda",
+  "track": "Parça: {title}",
+  "playlist": "Çalma listesi: {title}",
+  "profile": "Profil: {title}",
+  "photo": "Fotoğraf",
+  "photos": "{count} fotoğraf",
+  "room_invite": "Oda daveti",
+  "device_title": "Sohbetlerde yeni cihaz",
+  "device_body": "{device}. Siz miydiniz?"
+}

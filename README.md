@@ -14,6 +14,7 @@ A crate lives here only if it is platform neutral: it builds for Windows, Linux,
 | [`sc-fingerprint`](crates/sc-fingerprint) | browser TLS and HTTP/2 fingerprints for wreq, the only HTTP client of the apps and the Backend |
 | [`sc-rpc`](crates/sc-rpc) | rpc router, push channel messages and the TypeScript schema of the app API, transport-agnostic, see [docs/rpc.md](docs/rpc.md) |
 | [`sc-app`](crates/sc-app) | app kit: versioned slices and families, the change bus, platform ports, modules and the built-in `app` module |
+| [`sc-i18n`](crates/sc-i18n) | user-facing string tables for Rust crates in all app languages (chat alerts, tray labels, dialogs) |
 
 Apps pin a crate by its tag, `<crate>-v<version>`:
 
