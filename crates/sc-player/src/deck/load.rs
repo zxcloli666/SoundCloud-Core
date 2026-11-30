@@ -69,6 +69,7 @@ impl Deck {
             seq: start.play_seq,
             fresh: true,
         };
+        self.refresh(&plan.track);
         self.begin_load(plan, crossfade);
     }
 

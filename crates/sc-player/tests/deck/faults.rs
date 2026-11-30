@@ -63,3 +63,34 @@ async fn an_unplayable_track_is_reported_and_the_player_pauses() {
     assert_eq!(rig.deck()["file"], serde_json::Value::Null);
     assert!(!rig.cache.is_cached(&urn(1)));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_halted_skip_streak_says_the_servers_are_down_when_the_status_page_does() {
+    let ids = [1, 2, 3, 4];
+    let mut stock = shelf(&ids.map(|id| (id, 2.0)));
+    stock.broken.extend(ids);
+    stock.playback = Some("down");
+    let rig = rig(stock).await;
+    rig.settings(json!({ "skipStuckAfterSec": 10 })).await;
+    let mut notices = rig.notices();
+    rig.play(&ids.map(|id| track(id, 2.0)));
+
+    let mut kinds = Vec::new();
+    while kinds.last().map(String::as_str) != Some("serversDown") {
+        let notice = notices.next().await;
+        kinds.push(notice["kind"].as_str().unwrap().to_string());
+    }
+    assert_eq!(
+        kinds,
+        [
+            "loadError",
+            "loadError",
+            "loadError",
+            "loadError",
+            "skipHalted",
+            "serversDown"
+        ]
+    );
+    assert!(!rig.player.now().playing);
+    assert_eq!(rig.current(), Some(4));
+}

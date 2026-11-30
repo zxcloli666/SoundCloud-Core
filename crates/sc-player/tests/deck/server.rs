@@ -171,7 +171,7 @@ async fn read_hit(socket: &mut TcpStream) -> Option<Hit> {
     })
 }
 
-fn wav(seconds: f32) -> Vec<u8> {
+pub fn wav(seconds: f32) -> Vec<u8> {
     let frames = (RATE as f32 * seconds) as usize;
     let data_len = (frames * 2) as u32;
     let mut bytes = Vec::with_capacity(44 + data_len as usize);

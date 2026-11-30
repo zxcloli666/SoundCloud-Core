@@ -79,6 +79,15 @@ impl Bases {
                 .map(|base| format!("{base}/download/{id}")),
         )
     }
+
+    pub fn resolve_urls(&self, url: &str) -> Vec<String> {
+        let target: String = url::form_urlencoded::byte_serialize(url.as_bytes()).collect();
+        unique(
+            [&self.stream_star, &self.stream]
+                .into_iter()
+                .map(|base| format!("{base}/resolve?url={target}")),
+        )
+    }
 }
 
 fn encode(urn: &str) -> String {
@@ -174,6 +183,13 @@ mod tests {
             ["https://storage.scnative.dev/soundcloud_tracks_5.m4a"]
         );
         assert_eq!(bases.storage_urls(urn, true).len(), 2);
+        assert_eq!(
+            bases.resolve_urls("https://soundcloud.com/a/b?in=c"),
+            [
+                "https://stream-star.scnative.dev/resolve?url=https%3A%2F%2Fsoundcloud.com%2Fa%2Fb%3Fin%3Dc",
+                "https://stream.scnative.dev/resolve?url=https%3A%2F%2Fsoundcloud.com%2Fa%2Fb%3Fin%3Dc",
+            ]
+        );
     }
 
     #[test]
@@ -189,5 +205,6 @@ mod tests {
         };
         assert_eq!(bases.download_urls("soundcloud:tracks:1", true).len(), 1);
         assert_eq!(bases.storage_urls("soundcloud:tracks:1", true).len(), 1);
+        assert_eq!(bases.resolve_urls("https://soundcloud.com/a").len(), 1);
     }
 }

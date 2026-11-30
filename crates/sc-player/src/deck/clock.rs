@@ -57,7 +57,7 @@ impl Deck {
         });
     }
 
-    fn sync_clock(&self) {
+    pub(crate) fn sync_clock(&self) {
         let live = self.current.as_ref().is_some_and(|current| !current.ended);
         if live && !self.awaiting_engine {
             let engine = &self.kit.engine;

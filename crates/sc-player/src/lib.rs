@@ -48,7 +48,9 @@ pub use args::{
     PlayerOrigin, PlayerPitch, PlayerPitchMode, PlayerPlay, PlayerPlayAt, PlayerRate, PlayerRepeat,
     PlayerSeek, PlayerShuffle, PlayerTrack, PlayerTracks, PlayerVolume,
 };
-pub use deck::{DECK_KEY, NOTICE_EVENT, NoticeKind, Pace, Parts, PlayerDeck, PlayerNotice, bind};
+pub use deck::{
+    DECK_KEY, LocalFiles, NOTICE_EVENT, NoticeKind, Pace, Parts, PlayerDeck, PlayerNotice, bind,
+};
 pub use event::{
     ENDED_EVENT, EndReason, PlayerEvent, QueueEnded, SKIPPED_EVENT, SkipReason, TrackSkipped,
     TrackStart,

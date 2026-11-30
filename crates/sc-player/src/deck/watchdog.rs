@@ -6,6 +6,7 @@ use tokio::time::Instant;
 use super::Deck;
 use super::notice::NoticeKind;
 use super::race::Stage;
+use super::run::Msg;
 use crate::types::Action;
 
 const MAX_SKIP_STREAK: u32 = 3;
@@ -100,6 +101,7 @@ impl Deck {
         if !self.watchdog.take_attempt() {
             self.notice(NoticeKind::SkipHalted, track, None);
             player.pause();
+            self.check_servers(track);
             return true;
         }
         if stuck {
@@ -108,5 +110,26 @@ impl Deck {
         }
         player.next();
         player.read(|state| state.current_urn() != Some(track.urn.as_str()))
+    }
+
+    fn check_servers(&self, track: &Track) {
+        let api = self.kit.player.0.api.clone();
+        let kit = self.kit.clone();
+        let urn = track.urn.clone();
+        tokio::spawn(async move {
+            if api.playback_down().await {
+                kit.send(Msg::ServersDown { urn });
+            }
+        });
+    }
+
+    pub(crate) fn on_servers_down(&self, urn: &str) {
+        let (playing, track) = self
+            .kit
+            .player
+            .read(|state| (state.playing, state.current.clone()));
+        if let Some(track) = track.filter(|track| !playing && track.urn == urn) {
+            self.notice(NoticeKind::ServersDown, &track, None);
+        }
     }
 }

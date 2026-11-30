@@ -10,7 +10,7 @@ use sc_audio::{Engine, EngineConfig};
 use sc_auth::Auth;
 use sc_cache::{Bases, Cache, Deps, Prefs};
 use sc_model::Track;
-use sc_player::{DECK_KEY, NOTICE_EVENT, Pace, Parts, Player, Timing};
+use sc_player::{DECK_KEY, LocalFiles, NOTICE_EVENT, Pace, Parts, Player, Timing};
 use sc_scrobble::{Endpoints, ScrobbleConfig, Scrobbler};
 use sc_store::Store;
 use serde_json::{Value, json};
@@ -28,6 +28,10 @@ pub struct Shelf {
     pub seconds: HashMap<i64, f32>,
     pub stalled: HashSet<i64>,
     pub broken: HashSet<i64>,
+    pub fresh: HashMap<i64, Value>,
+    pub fresh_after: Duration,
+    pub resolved: Option<Value>,
+    pub playback: Option<&'static str>,
 }
 
 pub struct Rig {
@@ -43,13 +47,17 @@ pub struct Rig {
 }
 
 pub async fn rig(shelf: Shelf) -> Rig {
+    rig_with(shelf, None).await
+}
+
+pub async fn rig_with(shelf: Shelf, local: Option<Arc<dyn LocalFiles>>) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let rows = Arc::new(AtomicU64::new(0));
     let shelf = Arc::new(Mutex::new(shelf));
     let server = Server::start(move |hit| answer(&shelf.lock().unwrap(), &rows, hit)).await;
     let net = net(dir.path());
-    let closed = "http://127.0.0.1:1";
-    let api = Api::new(net.clone(), endpoints(&server.base, &server.base, closed));
+    let base = &server.base;
+    let api = Api::new(net.clone(), endpoints(base, base, base));
     let store = Store::new(dir.path().join("state"), tokio::runtime::Handle::current())
         .with_throttle(Duration::from_millis(20));
     let mut builder = app_builder(dir.path());
@@ -101,6 +109,7 @@ pub async fn rig(shelf: Shelf) -> Rig {
             cache: cache.clone(),
             auth: auth.clone(),
             scrobbler: Some(scrobbler.clone()),
+            local,
             pace: pace(),
         },
     );
@@ -124,6 +133,15 @@ fn answer(shelf: &Shelf, rows: &AtomicU64, hit: &Hit) -> Reply {
     {
         return Reply::redirect(&format!("/audio/{}", id_in(rest)));
     }
+    if let Some(rest) = path.strip_prefix("/tracks/")
+        && hit.method == "GET"
+    {
+        let id: i64 = id_in(rest).parse().unwrap_or_default();
+        return match shelf.fresh.get(&id) {
+            Some(fresh) => Reply::json(200, &fresh.to_string()).after(shelf.fresh_after),
+            None => Reply::json(404, "{}"),
+        };
+    }
     if let Some(id) = path.strip_prefix("/audio/") {
         let id: i64 = id.parse().unwrap_or_default();
         if shelf.broken.contains(&id) {
@@ -141,6 +159,17 @@ fn answer(shelf: &Shelf, rows: &AtomicU64, hit: &Hit) -> Reply {
             Reply::json(200, &json!({ "id": format!("h{row}") }).to_string())
         }
         ("GET", "/me") => Reply::json(200, USER),
+        ("GET", "/resolve") => match &shelf.resolved {
+            Some(resolved) => Reply::json(200, &resolved.to_string()),
+            None => Reply::json(404, "{}"),
+        },
+        ("GET", "/verdict") => match shelf.playback {
+            Some(role) => Reply::json(
+                200,
+                &json!({ "roles": { "main": "operational", "playback": role } }).to_string(),
+            ),
+            None => Reply::json(404, "{}"),
+        },
         ("GET", "/tracks") => Reply::json(200, r#"{"collection":[]}"#),
         (_, "/1/validate-token") => Reply::json(200, r#"{"valid":true,"user_name":"u"}"#),
         (_, "/1/submit-listens") => Reply::json(200, r#"{"status":"ok"}"#),

@@ -245,7 +245,7 @@ fn joined(list: &[String]) -> Option<String> {
     Some(sorted.join(","))
 }
 
-fn segment(raw: &str) -> String {
+pub(crate) fn segment(raw: &str) -> String {
     utf8_percent_encode(raw, COMPONENT).to_string()
 }
 

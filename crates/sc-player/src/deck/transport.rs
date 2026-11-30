@@ -114,6 +114,7 @@ impl Deck {
             tracing::warn!("[Deck] {error}");
         }
         self.pos = pos;
+        self.sync_clock();
     }
 
     fn push_speed(&self) {

@@ -16,6 +16,7 @@ use crate::player::Player;
 use crate::prefs::{Prefs, prefs};
 use crate::types::QueueOrigin;
 
+pub(crate) use fetch::segment;
 pub(crate) use source::Source;
 
 const LOCAL_PREFIX: &str = "local:tracks:";

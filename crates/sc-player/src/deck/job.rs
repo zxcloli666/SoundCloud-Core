@@ -8,14 +8,14 @@ use sc_model::Track;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::copy::Copies;
+use super::local::LocalFiles;
 use super::preload::ask_of;
 use super::race::Race;
 use super::run::Msg;
 use crate::autopilot::is_local;
 use crate::player::Player;
 
-const SUPERSEDED: &str = "a newer track replaced this load";
-const LOCAL: &str = "local files are not played by the deck yet";
+pub(crate) const SUPERSEDED: &str = "a newer track replaced this load";
 
 #[derive(Clone)]
 pub(crate) struct Kit {
@@ -23,6 +23,7 @@ pub(crate) struct Kit {
     pub engine: Engine,
     pub cache: Cache,
     pub copies: Copies,
+    pub local: Option<Arc<dyn LocalFiles>>,
     pub epoch: Arc<AtomicU64>,
     pub tx: UnboundedSender<Msg>,
 }
@@ -66,6 +67,9 @@ impl Kit {
     }
 
     async fn load(&self, job: &Job) -> Result<Loaded, String> {
+        if is_local(&job.track.urn) {
+            return self.load_local(job).await;
+        }
         let fetched = self.fetch(job).await?;
         if !self.current(job.epoch) {
             return Err(SUPERSEDED.into());
@@ -95,21 +99,22 @@ impl Kit {
             }
             error.to_string()
         })?;
-        if job.start > 0.0
-            && let Err(error) = self.engine.seek(job.start)
-        {
-            tracing::warn!("[Deck] start at {:.1}s failed: {error}", job.start);
-        }
+        self.start_at(job);
         Ok(Loaded {
             fetched,
             duration: loaded.duration,
         })
     }
 
-    async fn fetch(&self, job: &Job) -> Result<Fetched, String> {
-        if is_local(&job.track.urn) {
-            return Err(LOCAL.into());
+    pub(crate) fn start_at(&self, job: &Job) {
+        if job.start > 0.0
+            && let Err(error) = self.engine.seek(job.start)
+        {
+            tracing::warn!("[Deck] start at {:.1}s failed: {error}", job.start);
         }
+    }
+
+    async fn fetch(&self, job: &Job) -> Result<Fetched, String> {
         if let Some(entry) = self.cache.get_cache_entry(&job.file.urn) {
             return Ok(Fetched {
                 file: job.file.clone(),

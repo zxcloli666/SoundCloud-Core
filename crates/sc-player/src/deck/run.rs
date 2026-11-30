@@ -1,8 +1,10 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use sc_app::Change;
 use sc_auth::AuthChange;
 use sc_cache::DOWNLOAD_PREFIX;
+use sc_model::Track;
 use sc_settings::Settings;
 use serde::Deserialize;
 use serde_json::Value;
@@ -48,6 +50,12 @@ pub(crate) enum Msg {
         plan: Plan,
         found: bool,
     },
+    Fresh {
+        track: Arc<Track>,
+    },
+    ServersDown {
+        urn: String,
+    },
 }
 
 pub(crate) async fn run(mut deck: Deck, mut inbox: Inbox) {
@@ -57,6 +65,7 @@ pub(crate) async fn run(mut deck: Deck, mut inbox: Inbox) {
     loop {
         let deadline = deck.deadline().unwrap_or_else(|| Instant::now() + IDLE);
         tokio::select! {
+            biased;
             event = inbox.player.recv() => match event {
                 Ok(event) => deck.on_player(event),
                 Err(RecvError::Lagged(_)) => deck.resync(),
@@ -96,6 +105,8 @@ impl Deck {
             Msg::Done { epoch, result } => self.on_done(epoch, result),
             Msg::History { token, id } => self.on_history(token, id),
             Msg::Searched { epoch, plan, found } => self.on_searched(epoch, plan, found),
+            Msg::Fresh { track } => self.on_fresh(track),
+            Msg::ServersDown { urn } => self.on_servers_down(&urn),
         }
     }
 

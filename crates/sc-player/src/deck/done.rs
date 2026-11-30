@@ -8,6 +8,7 @@ use sc_settings::StreamQuality;
 use super::Deck;
 use super::job::Loaded;
 use super::load::{Current, Loading, Plan};
+use super::local::MISSING;
 use super::notice::{NoticeKind, PlayerDeck};
 use super::preload::ask_of;
 use super::run::Msg;
@@ -30,7 +31,11 @@ impl Deck {
         self.watchdog.reset_streak();
         let Loaded { fetched, duration } = loaded;
         let plan = loading.plan;
-        let file = fetched.file;
+        let file = if fetched.file.urn == loading.file.urn {
+            loading.file
+        } else {
+            fetched.file
+        };
         let entry = fetched.entry;
         let duration = duration
             .filter(|duration| *duration > 0.0)
@@ -110,6 +115,11 @@ impl Deck {
                 return;
             }
             self.notice(NoticeKind::NoStream, &track, None);
+        } else if error == MISSING {
+            if let Some(local) = &self.kit.local {
+                local.missing(&track.urn);
+            }
+            self.notice(NoticeKind::LocalMissing, &track, None);
         } else {
             self.notice(NoticeKind::LoadError, &track, clean_error(&error));
         }

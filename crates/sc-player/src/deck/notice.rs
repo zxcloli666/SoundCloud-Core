@@ -25,6 +25,8 @@ pub enum NoticeKind {
     SkippedStuck,
     SkipHalted,
     SlowLoad,
+    ServersDown,
+    LocalMissing,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

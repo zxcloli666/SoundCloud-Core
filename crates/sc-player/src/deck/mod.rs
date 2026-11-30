@@ -3,10 +3,12 @@ mod copy;
 mod crossfade;
 mod done;
 mod ended;
+mod fresh;
 mod history;
 mod job;
 mod listened;
 mod load;
+mod local;
 mod notice;
 mod preload;
 mod race;
@@ -39,6 +41,7 @@ use tokio::time::Instant;
 
 use crate::player::Player;
 
+pub use local::LocalFiles;
 pub use notice::{DECK_KEY, NOTICE_EVENT, NoticeKind, PlayerDeck, PlayerNotice};
 
 use copy::Copies;
@@ -54,6 +57,7 @@ pub struct Parts {
     pub cache: Cache,
     pub auth: Auth,
     pub scrobbler: Option<Scrobbler>,
+    pub local: Option<Arc<dyn LocalFiles>>,
     pub pace: Pace,
 }
 
@@ -124,6 +128,7 @@ pub fn bind(app: &mut Builder, player: &Player, parts: Parts) {
             engine: parts.engine,
             cache: parts.cache,
             copies: Copies::default(),
+            local: parts.local,
             epoch: Arc::new(AtomicU64::new(0)),
             tx,
         },
