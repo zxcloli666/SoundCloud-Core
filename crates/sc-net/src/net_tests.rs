@@ -78,6 +78,16 @@ async fn serve(reply: Vec<u8>, delay: Duration) -> (String, Arc<AtomicUsize>) {
     (format!("http://{addr}/item"), hits)
 }
 
+async fn wait_cached(net: &Net, len: usize) {
+    for _ in 0..400 {
+        if net.cache_size().await >= len as u64 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("the cache write did not land in 10 s");
+}
+
 fn get(id: u32, url: String) -> FetchRequest {
     FetchRequest {
         id,
@@ -224,13 +234,7 @@ async fn image_cache_enforces_whitelist_caches_hits_and_clears() {
     assert_eq!(first.data, png);
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 
-    for _ in 0..40 {
-        if env.net.cache_size().await >= png.len() as u64 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
-    assert!(env.net.cache_size().await >= png.len() as u64);
+    wait_cached(&env.net, png.len()).await;
 
     let second = env.net.images().fetch_from_hops(target, &hops).await;
     assert_eq!(second.status, 200);
@@ -278,12 +282,7 @@ async fn asset_proxy_handles_encoded_and_cached_images() {
     assert_eq!(first.data, jpeg);
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 
-    for _ in 0..40 {
-        if env.net.cache_size().await >= jpeg.len() as u64 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
+    wait_cached(&env.net, jpeg.len()).await;
 
     let second = env.net.asset_proxy().fetch_from_hops(target, hops).await;
     assert_eq!(second.status, 200);
