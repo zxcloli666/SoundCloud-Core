@@ -1,0 +1,98 @@
+mod ab;
+mod args;
+mod autopilot;
+mod clock;
+mod controls;
+mod edit;
+mod event;
+mod inputs;
+mod knobs;
+mod legacy;
+mod player;
+mod prefs;
+mod queue;
+mod reads;
+mod rpc;
+mod sound;
+mod state;
+mod stored;
+mod types;
+mod view;
+
+#[cfg(test)]
+mod fixtures;
+#[cfg(test)]
+mod queue_tests;
+#[cfg(test)]
+mod sound_tests;
+#[cfg(test)]
+mod stored_tests;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use sc_api::Api;
+use sc_app::Builder;
+use sc_model::Track;
+use sc_store::{Error as StoreError, Store};
+use tokio::sync::broadcast;
+
+use crate::autopilot::Pilot;
+use crate::inputs::Inputs;
+use crate::player::{EVENTS, Inner};
+
+pub use ab::AB_MIN_GAP;
+pub use args::{
+    PlayerAbCycle, PlayerAbNudge, PlayerAccess, PlayerAdd, PlayerContext, PlayerIndex, PlayerMove,
+    PlayerOrigin, PlayerPitch, PlayerPitchMode, PlayerPlay, PlayerPlayAt, PlayerRate, PlayerRepeat,
+    PlayerSeek, PlayerShuffle, PlayerTrack, PlayerTracks, PlayerVolume,
+};
+pub use event::{
+    ENDED_EVENT, EndReason, PlayerEvent, QueueEnded, SKIPPED_EVENT, SkipReason, TrackSkipped,
+    TrackStart,
+};
+pub use inputs::{Director, TrackFilter};
+pub use player::{Player, Timing};
+pub use sound::{
+    PITCH_MAX, PITCH_MIN, RATE_DEFAULT, RATE_MAX, RATE_MIN, VOLUME_DEFAULT, VOLUME_MAX,
+    VOLUME_START, clamp_pitch, clamp_rate, effective_pitch, restarts_on_prev,
+};
+pub use stored::{QUEUE_BEHIND, QUEUE_WINDOW};
+pub use types::{
+    AbBound, AbLoop, Action, PitchMode, PlaybackQuality, PlaybackSource, QueueContext,
+    QueueContextKind, QueueOrigin, RepeatMode,
+};
+pub use view::{CLOCK_KEY, NOW_KEY, PlayerClock, PlayerNow, PlayerQueue, QUEUE_KEY, TRACK_FAMILY};
+
+pub fn register(
+    app: &mut Builder,
+    store: &Store,
+    api: &Api,
+    timing: Timing,
+) -> Result<Player, StoreError> {
+    let doc = stored::open(store, &app.config().data_dir)?;
+    let state = doc.get().into_state();
+    let inner = Inner {
+        now: app.slice(NOW_KEY, view::PlayerNow::of(&state)),
+        queue: app.slice(QUEUE_KEY, view::PlayerQueue::of(&state)),
+        clock: app.slice(CLOCK_KEY, view::PlayerClock::of(&state)),
+        tracks: app.family::<Track>(TRACK_FAMILY),
+        ended: app.event(ENDED_EVENT),
+        skipped: app.event(SKIPPED_EVENT),
+        state: Mutex::new(state),
+        inputs: Mutex::new(Inputs::default()),
+        pilot: Mutex::new(Pilot::default()),
+        published: Mutex::new(HashMap::new()),
+        events: broadcast::Sender::new(EVENTS),
+        doc,
+        api: api.clone(),
+        app_store: app.store().clone(),
+        runtime: app.runtime().clone(),
+        timing,
+    };
+    let player = Player(Arc::new(inner));
+    player.change(|state| state.queue.touch());
+    app.provide(player.clone());
+    rpc::register_methods(app);
+    Ok(player)
+}

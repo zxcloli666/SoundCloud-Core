@@ -1,0 +1,150 @@
+use std::sync::Arc;
+
+use sc_model::{Access, Track};
+use serde_json::Value;
+
+use crate::player::Player;
+use crate::queue::Tracks;
+use crate::state::State;
+use crate::types::{QueueOrigin, RepeatMode};
+
+impl Player {
+    pub fn set_queue(&self, tracks: Vec<Track>) {
+        self.change(|state| {
+            let current = state.current_urn().map(str::to_owned);
+            state.queue.set(wrap(tracks), current.as_deref());
+        });
+    }
+
+    pub fn add(&self, tracks: Vec<Track>, origin: Option<QueueOrigin>) {
+        self.change(|state| state.queue.add(wrap(tracks), origin));
+    }
+
+    pub fn add_next(&self, tracks: Vec<Track>) {
+        self.change(|state| state.queue.add_next(wrap(tracks)));
+    }
+
+    pub fn add_end(&self, tracks: Vec<Track>) {
+        self.change(|state| state.queue.add_end(wrap(tracks)));
+    }
+
+    pub fn set_origin(&self, urn: &str, origin: Option<QueueOrigin>) {
+        self.change(|state| state.queue.set_origin(urn, origin));
+    }
+
+    pub fn remove(&self, index: usize) {
+        self.change(|state| state.queue.remove(index));
+    }
+
+    pub fn move_track(&self, from: usize, to: usize) {
+        self.change(|state| state.queue.move_track(from, to));
+    }
+
+    pub fn clear(&self) -> usize {
+        self.change(|state| {
+            let current = state.current_urn().map(str::to_owned);
+            let count = state.queue.tracks.len();
+            if let Some(cleared) = state.queue.clear(current.as_deref()) {
+                state.cleared = Some(cleared);
+            }
+            count
+        })
+    }
+
+    pub fn undo_clear(&self) -> bool {
+        self.change(|state| {
+            let Some(cleared) = state.cleared.take() else {
+                return false;
+            };
+            let current = state.current_urn().map(str::to_owned);
+            state.queue.restore(cleared, current.as_deref());
+            true
+        })
+    }
+
+    pub fn toggle_shuffle(&self) {
+        self.change(|state| {
+            let current = state.current_urn().map(str::to_owned);
+            state.queue.toggle_shuffle(current.as_deref());
+        });
+        self.rearm();
+    }
+
+    pub fn set_shuffle(&self, on: bool) {
+        if self.read(|state| state.queue.shuffle) != on {
+            self.toggle_shuffle();
+        }
+    }
+
+    pub fn toggle_repeat(&self) {
+        self.change(|state| {
+            state.queue.repeat = state.queue.repeat.cycled();
+            state.queue.touch();
+        });
+    }
+
+    pub fn set_repeat(&self, repeat: RepeatMode) {
+        self.change(|state| {
+            state.queue.repeat = repeat;
+            state.queue.touch();
+        });
+    }
+
+    pub fn set_access(&self, access: Access) {
+        self.change(|state| {
+            let Some(current) = state.current.clone() else {
+                return;
+            };
+            let mut track = Track::clone(&current);
+            track.access = Some(access);
+            replace_everywhere(state, Arc::new(track));
+        });
+    }
+
+    pub fn replace_track(&self, track: Track) {
+        self.change(|state| {
+            let known = state
+                .current
+                .iter()
+                .chain(state.queue.tracks.iter())
+                .find(|known| known.urn == track.urn)
+                .cloned();
+            let Some(known) = known else {
+                return;
+            };
+            replace_everywhere(state, Arc::new(merged(&known, track)));
+        });
+    }
+}
+
+fn wrap(tracks: Vec<Track>) -> Tracks {
+    tracks.into_iter().map(Arc::new).collect()
+}
+
+fn replace_everywhere(state: &mut State, track: Arc<Track>) {
+    let swap = |slot: &mut Arc<Track>| {
+        if slot.urn == track.urn {
+            *slot = track.clone();
+        }
+    };
+    state.current.iter_mut().for_each(swap);
+    state.queue.tracks.iter_mut().for_each(swap);
+    if let Some(original) = &mut state.queue.original {
+        original.iter_mut().for_each(swap);
+    }
+    state.queue.touch();
+}
+
+fn merged(known: &Track, fresh: Track) -> Track {
+    let (Ok(Value::Object(mut base)), Ok(Value::Object(patch))) =
+        (serde_json::to_value(known), serde_json::to_value(&fresh))
+    else {
+        return fresh;
+    };
+    for (key, value) in patch {
+        if !value.is_null() {
+            base.insert(key, value);
+        }
+    }
+    serde_json::from_value(Value::Object(base)).unwrap_or(fresh)
+}
