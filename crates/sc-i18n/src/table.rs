@@ -11,12 +11,22 @@ const RAW: &[(Lang, &str, &str)] = &[
         "dialog",
         include_str!("../locales/en/dialog.json"),
     ),
+    (
+        Lang::En,
+        "netcheck",
+        include_str!("../locales/en/netcheck.json"),
+    ),
     (Lang::Ru, "chat", include_str!("../locales/ru/chat.json")),
     (Lang::Ru, "tray", include_str!("../locales/ru/tray.json")),
     (
         Lang::Ru,
         "dialog",
         include_str!("../locales/ru/dialog.json"),
+    ),
+    (
+        Lang::Ru,
+        "netcheck",
+        include_str!("../locales/ru/netcheck.json"),
     ),
     (Lang::Tr, "chat", include_str!("../locales/tr/chat.json")),
     (Lang::Tr, "tray", include_str!("../locales/tr/tray.json")),
@@ -25,12 +35,22 @@ const RAW: &[(Lang, &str, &str)] = &[
         "dialog",
         include_str!("../locales/tr/dialog.json"),
     ),
+    (
+        Lang::Tr,
+        "netcheck",
+        include_str!("../locales/tr/netcheck.json"),
+    ),
     (Lang::Ko, "chat", include_str!("../locales/ko/chat.json")),
     (Lang::Ko, "tray", include_str!("../locales/ko/tray.json")),
     (
         Lang::Ko,
         "dialog",
         include_str!("../locales/ko/dialog.json"),
+    ),
+    (
+        Lang::Ko,
+        "netcheck",
+        include_str!("../locales/ko/netcheck.json"),
     ),
     (Lang::Pt, "chat", include_str!("../locales/pt/chat.json")),
     (Lang::Pt, "tray", include_str!("../locales/pt/tray.json")),
@@ -39,6 +59,11 @@ const RAW: &[(Lang, &str, &str)] = &[
         "dialog",
         include_str!("../locales/pt/dialog.json"),
     ),
+    (
+        Lang::Pt,
+        "netcheck",
+        include_str!("../locales/pt/netcheck.json"),
+    ),
     (Lang::Es, "chat", include_str!("../locales/es/chat.json")),
     (Lang::Es, "tray", include_str!("../locales/es/tray.json")),
     (
@@ -46,12 +71,22 @@ const RAW: &[(Lang, &str, &str)] = &[
         "dialog",
         include_str!("../locales/es/dialog.json"),
     ),
+    (
+        Lang::Es,
+        "netcheck",
+        include_str!("../locales/es/netcheck.json"),
+    ),
     (Lang::Fr, "chat", include_str!("../locales/fr/chat.json")),
     (Lang::Fr, "tray", include_str!("../locales/fr/tray.json")),
     (
         Lang::Fr,
         "dialog",
         include_str!("../locales/fr/dialog.json"),
+    ),
+    (
+        Lang::Fr,
+        "netcheck",
+        include_str!("../locales/fr/netcheck.json"),
     ),
 ];
 

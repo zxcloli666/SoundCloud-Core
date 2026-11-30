@@ -18,8 +18,8 @@ const ACK: u8 = 1;
 const END_STREAM: u8 = 1;
 const END_HEADERS: u8 = 4;
 const STATUS_200: [u8; 1] = [0x88];
-const CERT: &[u8] = include_bytes!("test_fixtures/good.der");
-const KEY: &[u8] = include_bytes!("test_fixtures/good.key.der");
+pub const GOOD_CERT: &[u8] = include_bytes!("test_fixtures/good.der");
+pub const GOOD_KEY: &[u8] = include_bytes!("test_fixtures/good.key.der");
 
 struct Frame {
     kind: u8,
@@ -171,14 +171,18 @@ pub async fn h2_server_then(first: Mode, rest: Mode) -> (String, Arc<AtomicUsize
 }
 
 pub fn acceptor(alpn: &[&[u8]]) -> TlsAcceptor {
+    acceptor_with(GOOD_CERT, GOOD_KEY, alpn)
+}
+
+pub fn acceptor_with(cert: &[u8], key: &[u8], alpn: &[&[u8]]) -> TlsAcceptor {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let mut config = ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_no_client_auth()
         .with_single_cert(
-            vec![CertificateDer::from(CERT.to_vec())],
-            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(KEY.to_vec())),
+            vec![CertificateDer::from(cert.to_vec())],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.to_vec())),
         )
         .unwrap();
     config.alpn_protocols = alpn.iter().map(|protocol| protocol.to_vec()).collect();
