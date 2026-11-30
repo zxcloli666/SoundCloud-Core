@@ -338,6 +338,25 @@ async fn speed_changes_in_one_step_and_is_clamped() {
 }
 
 #[tokio::test]
+async fn moving_the_pitch_in_auto_mode_switches_to_manual() {
+    let rig = rig(Script::default()).await;
+    rig.player.set_rate(1.5);
+    assert_eq!(slice(&rig.app, "player.now")["pitchMode"], "auto");
+    let mut events = rig.player.subscribe();
+    rig.player.set_pitch(3.0);
+    assert_eq!(
+        drain(&mut events),
+        vec![PlayerEvent::Speed {
+            rate: 1.5,
+            pitch: 3.0
+        }]
+    );
+    let now = slice(&rig.app, "player.now");
+    assert_eq!(now["pitch"], 3.0);
+    assert_eq!(now["pitchMode"], "manual");
+}
+
+#[tokio::test]
 async fn the_ab_loop_goes_away_with_its_track() {
     let rig = rig(Script::default()).await;
     rig.player.play(track(1), Some(tracks(1..=2)), None);

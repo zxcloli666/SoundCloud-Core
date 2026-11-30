@@ -44,7 +44,10 @@ impl Player {
     }
 
     pub fn set_pitch(&self, semitones: f64) {
-        self.change(|state| state.pitch = clamp_pitch(semitones));
+        self.change(|state| {
+            state.pitch = clamp_pitch(semitones);
+            state.pitch_mode = PitchMode::Manual;
+        });
     }
 
     pub fn reset_pitch(&self) {
