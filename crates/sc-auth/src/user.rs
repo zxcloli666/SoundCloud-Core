@@ -1,0 +1,84 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use sc_api::{ApiError, Call};
+use sc_model::UserProfile;
+
+use crate::auth::Auth;
+use crate::premium::Check;
+
+pub(crate) const ME_PATH: &str = "/me";
+
+const RETRIES: [Duration; 3] = [
+    Duration::from_secs(5),
+    Duration::from_secs(15),
+    Duration::from_secs(60),
+];
+
+impl Auth {
+    pub(crate) fn load(&self, generation: u64) {
+        self.check_premium(generation, Check::Boot);
+        let weak = Arc::downgrade(&self.0);
+        let task = self.0.runtime.spawn(async move {
+            for attempt in 0.. {
+                let Some(inner) = weak.upgrade() else {
+                    return;
+                };
+                let Some(wait) = Auth(inner).load_user(generation, attempt).await else {
+                    return;
+                };
+                tokio::time::sleep(wait).await;
+            }
+        });
+        let mut state = self.state();
+        if state.generation == generation {
+            state.loading = Some(task.abort_handle());
+        }
+    }
+
+    async fn load_user(&self, generation: u64, attempt: usize) -> Option<Duration> {
+        let answer = self.0.api.call::<UserProfile>(Call::get(ME_PATH)).await;
+        if !self.current(generation) {
+            return None;
+        }
+        let error = match answer {
+            Ok(user) => {
+                self.accept_user(user);
+                return None;
+            }
+            Err(error) => error,
+        };
+        match error.status() {
+            Some(status) if status >= 500 => RETRIES.get(attempt).copied(),
+            Some(_) => {
+                if broken_session(&error) {
+                    tracing::warn!("[Auth] /me refused the session: {error}");
+                    self.note_gap();
+                }
+                None
+            }
+            None => {
+                tracing::warn!("[Auth] keeping the local session after /me failed: {error}");
+                self.state().validated = true;
+                self.publish();
+                None
+            }
+        }
+    }
+
+    pub(crate) fn accept_user(&self, user: UserProfile) {
+        {
+            let mut state = self.state();
+            state.user = Some(user);
+            state.validated = true;
+        }
+        self.publish();
+    }
+}
+
+fn broken_session(error: &ApiError) -> bool {
+    error.status() != Some(401)
+        && !error.rate_limited()
+        && !error.quiet()
+        && !error.refresh_pending()
+}
