@@ -7,6 +7,7 @@ use crate::collection::CollectionSync;
 use crate::fetch;
 use crate::keys::ListKey;
 use crate::library::{Library, now_ms};
+use crate::pages::PageData;
 use crate::query::publish::PARTIAL_REFETCH_LIMIT;
 use crate::view::Delivery;
 
@@ -23,6 +24,15 @@ impl Library {
         };
         query.stop_timers();
         if query.watchers == 0 || query.loaded_at.is_none() {
+            return;
+        }
+        if let Some(PageData::Vibe {
+            preparing: true,
+            slow: false,
+            ..
+        }) = &query.page
+        {
+            query.timer = Some(self.later(timing.vibe_poll, refetch(key)));
             return;
         }
         let Some(head) = query.head().cloned() else {

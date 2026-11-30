@@ -1,3 +1,4 @@
+mod discovery;
 mod edits;
 mod files;
 
@@ -23,6 +24,8 @@ pub(crate) fn register_methods(app: &mut Builder) {
     edits::register_playlists(app);
     edits::register_tracks(app);
     files::register_files(app);
+    discovery::register_search(app);
+    discovery::register_discover(app);
 }
 
 fn register_lists(app: &mut Builder) {
@@ -30,17 +33,17 @@ fn register_lists(app: &mut Builder) {
         Result::<String, RpcError>::Ok(app.state::<Library>().open(args.key))
     })
     .method("library.close", |app: App, args: LibraryList| async move {
-        app.state::<Library>().close(&args.key);
+        app.state::<Library>().close(&args.key.normal());
         Done::Ok(())
     })
     .method("library.more", |app: App, args: LibraryList| async move {
-        app.state::<Library>().more(&args.key);
+        app.state::<Library>().more(&args.key.normal());
         Done::Ok(())
     })
     .method(
         "library.refresh",
         |app: App, args: LibraryList| async move {
-            app.state::<Library>().refresh(&args.key);
+            app.state::<Library>().refresh(&args.key.normal());
             Done::Ok(())
         },
     )
@@ -48,7 +51,7 @@ fn register_lists(app: &mut Builder) {
         let shuffle = args.shuffle.unwrap_or(false);
         Answer::Ok(
             app.state::<Library>()
-                .play(&args.key, args.start.as_deref(), shuffle)
+                .play(&args.key.normal(), args.start.as_deref(), shuffle)
                 .await,
         )
     })

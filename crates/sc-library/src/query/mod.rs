@@ -1,4 +1,5 @@
 mod engine;
+mod keep;
 mod land;
 mod probe;
 mod publish;
@@ -54,6 +55,8 @@ pub(crate) struct Query {
     pub stalled: bool,
     pub loads: u32,
     pub partial: bool,
+    pub capped: bool,
+    pub polls: u32,
     pub probe: Option<AbortHandle>,
     pub timer: Option<AbortHandle>,
 }
@@ -81,6 +84,8 @@ impl Query {
             stalled: false,
             loads: 0,
             partial: false,
+            capped: false,
+            polls: 0,
             probe: None,
             timer: None,
         }
@@ -140,6 +145,8 @@ impl Query {
         self.stalled = false;
         self.loads = 0;
         self.partial = false;
+        self.capped = false;
+        self.polls = 0;
         self.kind = self.plan.kind;
         self.seq += 1;
     }

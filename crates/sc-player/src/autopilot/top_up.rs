@@ -53,7 +53,7 @@ impl Player {
         };
         let candidates = match &source {
             Some(source) => self.next_page(source).await,
-            None => Ok(self.continuation(&seed, &prefs).await),
+            None => Ok(self.continuation(&seed).await),
         };
         let still = match &source {
             Some(source) => self.is_source(source),

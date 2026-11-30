@@ -3,7 +3,7 @@ use sc_model::Track;
 
 use crate::autopilot::fetch;
 use crate::player::Player;
-use crate::prefs::prefs;
+use crate::recommend::{WaveAsk, WaveSeed};
 
 pub(crate) const LIKES_PAGE: usize = 50;
 pub(crate) const PLAYLIST_PAGE: usize = 200;
@@ -114,11 +114,16 @@ impl Source {
                 if *done {
                     return Ok(Vec::new());
                 }
-                let prefs = prefs(&player.0.app_store);
-                let batch = fetch::wave(api, seed, cursor.as_deref(), WAVE_PAGE, &prefs).await;
+                let ask = WaveAsk {
+                    seed: WaveSeed::Track(seed.clone()),
+                    cursor: cursor.clone(),
+                    limit: WAVE_PAGE,
+                    moments: false,
+                };
+                let batch = player.wave(ask).await;
                 *cursor = Some(batch.cursor).filter(|cursor| !cursor.is_empty());
                 *done = cursor.is_none();
-                Ok(player.shown(batch.tracks))
+                Ok(batch.tracks)
             }
         }
     }

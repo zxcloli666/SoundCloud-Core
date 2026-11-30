@@ -5,12 +5,12 @@ use std::time::Duration;
 use sc_api::{Api, ApiEvent, pacing};
 use sc_app::{Change, Store as AppStore};
 use sc_auth::{Auth, AuthChange};
-use sc_player::QUEUE_KEY;
+use sc_player::{NOW_KEY, QUEUE_KEY, TasteNote};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{broadcast, watch};
 
 use crate::keys::ListKey;
-use crate::library::{Inner, Library, lock};
+use crate::library::{Inner, Library, TastePrefs, lock};
 use crate::query::Load;
 use crate::reactions::order::Orders;
 use crate::status;
@@ -22,6 +22,7 @@ pub(crate) fn start(library: &Library, store: &AppStore, api: &Api, auth: &Auth)
     runtime.spawn(auth_loop(library.weak(), auth.subscribe()));
     runtime.spawn(api_loop(library.weak(), api.subscribe()));
     runtime.spawn(sweep_loop(library.weak(), timing.sweep));
+    runtime.spawn(taste_loop(library.weak(), library.0.player.taste_notes()));
     runtime.spawn(visible_loop(library.weak(), library.0.cache.visible()));
     runtime.spawn(status::poll_loop(
         library.weak(),
@@ -50,6 +51,36 @@ impl Library {
             .spawn(async move { library.boot(&owner).await });
     }
 
+    pub(crate) fn taste_changed(&self) {
+        let prefs = self.0.settings.read(|settings| TastePrefs {
+            languages: settings.soundwave_languages.clone(),
+            genres: settings.soundwave_genres.clone(),
+            hide_listened: settings.soundwave_hide_listened,
+            hide_liked: settings.soundwave_hide_liked,
+        });
+        let before = lock(&self.0.taste_prefs).replace(prefs.clone());
+        let Some(before) = before.filter(|before| *before != prefs) else {
+            return;
+        };
+        let refetch = before.languages != prefs.languages
+            || before.genres != prefs.genres
+            || before.hide_listened != prefs.hide_listened;
+        if refetch {
+            let keys: Vec<ListKey> = self
+                .queries()
+                .map
+                .keys()
+                .filter(|key| key.tasteful())
+                .cloned()
+                .collect();
+            for key in keys {
+                self.reset(&key);
+            }
+        } else {
+            self.republish_feeds();
+        }
+    }
+
     fn keywords_changed(&self) {
         let keywords = self
             .0
@@ -63,6 +94,7 @@ impl Library {
         };
         if changed {
             self.refilter();
+            self.republish_feeds();
         }
     }
 
@@ -93,6 +125,7 @@ impl Library {
         self.drop_all_likes();
         *self.orders() = Orders::default();
         self.forget_edits();
+        self.forget_waves();
         self.start_watched();
     }
 
@@ -111,9 +144,20 @@ impl Library {
 
     fn on_slice(&self, key: &str) {
         match key {
-            QUEUE_KEY => self.hold_player_tracks(),
-            sc_settings::SLICE_KEY => self.keywords_changed(),
-            sc_auth::SLICE_KEY => self.me_changed(),
+            QUEUE_KEY => {
+                self.hold_player_tracks();
+                self.wave_tick();
+            }
+            NOW_KEY => self.wave_tick(),
+            sc_settings::SLICE_KEY => {
+                self.keywords_changed();
+                self.taste_changed();
+                self.release_watch_changed();
+            }
+            sc_auth::SLICE_KEY => {
+                self.me_changed();
+                self.release_watch_changed();
+            }
             _ => {}
         }
     }
@@ -165,7 +209,10 @@ async fn auth_loop(weak: Weak<Inner>, mut changes: broadcast::Receiver<AuthChang
             Ok(AuthChange::SignedIn | AuthChange::SignedOut) | Err(RecvError::Lagged(_)) => {
                 library.forget_account()
             }
-            Ok(AuthChange::Premium(_)) => library.load_quota(true).await,
+            Ok(AuthChange::Premium(_)) => {
+                library.release_watch_changed();
+                library.load_quota(true).await
+            }
             Ok(AuthChange::Recovered) => library.invalidate(|_| true),
             Err(RecvError::Closed) => return,
         }
@@ -184,6 +231,20 @@ async fn api_loop(weak: Weak<Inner>, mut events: broadcast::Receiver<ApiEvent>) 
                 library.later(wait, |library| library.invalidate(|_| true));
             }
             Ok(_) | Err(RecvError::Lagged(_)) => {}
+            Err(RecvError::Closed) => return,
+        }
+    }
+}
+
+async fn taste_loop(weak: Weak<Inner>, mut notes: broadcast::Receiver<TasteNote>) {
+    loop {
+        let note = notes.recv().await;
+        let Some(inner) = weak.upgrade() else {
+            return;
+        };
+        match note {
+            Ok(note) => Library(inner).note_outcome(&note),
+            Err(RecvError::Lagged(_)) => {}
             Err(RecvError::Closed) => return,
         }
     }

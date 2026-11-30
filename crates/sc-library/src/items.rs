@@ -5,6 +5,7 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use crate::keys::ItemKind;
+use crate::pages::{CatalogAlbum, CatalogArtist};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -42,6 +43,8 @@ pub(crate) enum Item {
     Extra(String, UserExtra),
     Comment(Box<Comment>),
     Urn(String),
+    CatalogArtist(Box<CatalogArtist>),
+    CatalogAlbum(Box<CatalogAlbum>),
 }
 
 impl Item {
@@ -54,6 +57,8 @@ impl Item {
             Self::Extra(urn, _) => urn,
             Self::Comment(comment) => &comment.urn,
             Self::Urn(urn) => urn,
+            Self::CatalogArtist(artist) => &artist.id,
+            Self::CatalogAlbum(album) => &album.id,
         }
     }
 
@@ -66,6 +71,8 @@ impl Item {
             Self::Extra(..) => ItemKind::UserExtra,
             Self::Comment(_) => ItemKind::Comment,
             Self::Urn(_) => ItemKind::Urn,
+            Self::CatalogArtist(_) => ItemKind::CatalogArtist,
+            Self::CatalogAlbum(_) => ItemKind::CatalogAlbum,
         }
     }
 }
@@ -80,6 +87,10 @@ pub(crate) fn parse(kind: ItemKind, value: Value) -> Option<Item> {
             .map(Item::History),
         ItemKind::Comment => decode(value).map(|comment| Item::Comment(Box::new(comment))),
         ItemKind::Urn => value.as_str().map(|urn| Item::Urn(urn.to_string())),
+        ItemKind::CatalogArtist => {
+            decode(value).map(|artist| Item::CatalogArtist(Box::new(artist)))
+        }
+        ItemKind::CatalogAlbum => decode(value).map(|album| Item::CatalogAlbum(Box::new(album))),
         ItemKind::UserExtra | ItemKind::Page => None,
     }
 }

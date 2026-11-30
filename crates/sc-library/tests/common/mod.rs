@@ -39,6 +39,11 @@ impl Script {
         self
     }
 
+    pub fn fallback(self, key: &str, replies: impl IntoIterator<Item = Reply>) -> Self {
+        let known = self.0.lock().unwrap().contains_key(key);
+        if known { self } else { self.on(key, replies) }
+    }
+
     pub async fn serve(&self) -> Server {
         let script = self.clone();
         Server::start(move |hit| script.answer(hit)).await
@@ -128,7 +133,7 @@ async fn build(script: Script, timing: Timing, prepare: impl FnOnce(&Path), deck
     prepare(&dir.path().join("data"));
     let script = script
         .on("/me", [ok(ME_JSON)])
-        .on("/me/subscription", [ok(r#"{"premium":false}"#)]);
+        .fallback("/me/subscription", [ok(r#"{"premium":false}"#)]);
     let server = script.serve().await;
     let files = script.files().await;
     let root = dir.path();

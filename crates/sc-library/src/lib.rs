@@ -1,6 +1,7 @@
 mod args;
 mod collection;
 mod comments;
+mod discovery;
 mod edits;
 mod entities;
 mod export;
@@ -8,6 +9,7 @@ mod fetch;
 mod filters;
 mod items;
 mod keys;
+mod kinds;
 mod legacy;
 mod library;
 mod listen;
@@ -38,6 +40,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 use ts_rs::TS;
 
+use crate::discovery::{releases, search};
 use crate::entities::Entities;
 use crate::filters::Matcher;
 use crate::library::Inner;
@@ -47,6 +50,20 @@ pub use args::{
     LibraryMoveSuperlike, LibraryOrder, LibraryOrderReset, LibraryPlay, LibraryReact,
     LibrarySyncRetry, LibraryToggle, LibraryUnblock, LibraryUndoDislike, LibraryUrn,
 };
+pub use args::{
+    LibraryFilter, LibraryGenreAura, LibraryPlayCluster, LibraryRandom, LibraryResolve,
+    LibrarySearchFrom, LibrarySearchPrefs, LibrarySearchQuery,
+};
+pub use discovery::genre::{
+    GENRES, GenreAura, GenreChip, GenreShare, genre_color, genre_energy, top_genres, vibe_energy,
+};
+pub use discovery::play::RandomKind;
+pub use discovery::releases::{Announcement, RELEASES_EVENT};
+pub use discovery::search::{
+    SEARCH_KEY, SearchLayout, SearchPrefs, SearchState, SearchView, matches_terms, query_terms,
+    track_matches,
+};
+pub use discovery::session::ClusterFeedback;
 pub use edits::cover::{COVER_FAMILY, CoverChange, CoverPhase, CoverProblem};
 pub use edits::duplicates::{DuplicateCopy, DuplicateGroup, find_duplicates};
 pub use edits::pick::{pick_by_title, search_key};
@@ -54,19 +71,22 @@ pub use edits::rating::{RatingQuality, RatingTier, TrackRating, rating_of};
 pub use edits::tags::{format_tags, parse_tags, split_tags};
 pub use edits::{Created, PlaylistPlace, TrackDetails, Visibility};
 pub use entities::{
-    COMMENT_FAMILY, HISTORY_FAMILY, PLAYLIST_FAMILY, RATING_FAMILY, TRACK_FAMILY,
-    USER_EXTRA_FAMILY, USER_FAMILY,
+    CATALOG_ALBUM_FAMILY, CATALOG_ARTIST_FAMILY, COMMENT_FAMILY, HISTORY_FAMILY, PLAYLIST_FAMILY,
+    RATING_FAMILY, TRACK_FAMILY, USER_EXTRA_FAMILY, USER_FAMILY,
 };
 pub use export::names::{numbered_file_names, sanitize_filename};
 pub use export::{CollectionExport, EXPORT_KEY, ExportStatus, SaveNames};
 pub use filters::blocked::{BLOCKED_KEY, BlockKind, BlockedArtist};
 pub use items::{HistoryEntry, UserExtra};
-pub use keys::{ArtistRole, ItemKind, LIST_FAMILY, ListKey, StatsPeriod, TracksSort};
+pub use keys::{ArtistRole, ItemKind, LIST_FAMILY, ListKey, MIN_QUERY, StatsPeriod, TracksSort};
+pub use kinds::{AlbumKind, AlbumSort, ArtistSort, SearchMode, SearchSource, StripKind};
 pub use library::{Library, Timing};
 pub use pages::{
     Album, AlbumArtist, Artist, ArtistAlbum, ArtistScAccount, ArtistSocial, ArtistStar, Aura,
-    ListenerKind, PageData, RelatedArtist, Rhythm, Stats, StatsDelta, StatsTotals, StatsUnit,
-    TimelineBar, TopArtist, TopTrack,
+    CatalogAlbum, CatalogAlbumArtist, CatalogArtist, CatalogTag, Cluster, ClusterId,
+    ClusterNeighbor, DiscoverSummary, GenreShelf, ListenerKind, PageData, RelatedArtist, Rhythm,
+    SpotlightItem, Stats, StatsDelta, StatsTotals, StatsUnit, TimelineBar, TopArtist, TopTrack,
+    WaveTrouble, YearBucket,
 };
 pub use reactions::comments::{COMMENT_LIKE_FAMILY, CommentLike};
 pub use reactions::moments::{
@@ -84,7 +104,8 @@ pub use upload::{
     UploadFields, UploadPhase, UploadProblem, UploadRequest, title_from_file,
 };
 pub use view::{
-    CollectionInfo, CollectionState, Delivery, ListError, ListView, SyncWait, WaitKind, WaitLane,
+    CollectionInfo, CollectionState, Delivery, ListError, ListView, SyncWait, Trouble, WaitKind,
+    WaitLane,
 };
 
 pub const NOTICE_EVENT: &str = "library.notice";
@@ -120,7 +141,14 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         cache,
         timing,
     } = deps;
-    let blocklist = filters::blocked::open(&store, &app.config().data_dir)?;
+    let data_dir = app.config().data_dir.clone();
+    let blocklist = filters::blocked::open(&store, &data_dir)?;
+    let search = open_doc(&store, search::DOC_NAME, search::DOC_VERSION, || {
+        legacy::search(&data_dir)
+    })?;
+    let releases_seen = open_doc(&store, releases::DOC_NAME, releases::DOC_VERSION, || {
+        legacy::releases_seen(&data_dir)
+    })?;
     let entries = blocklist.read(|list| list.entries.clone());
     let keywords = settings.read(|settings| settings.blocked_keywords.clone());
     let inner = Inner {
@@ -161,14 +189,42 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         held: Mutex::default(),
         me: Mutex::new(None),
         keywords: Mutex::new(keywords),
+        search,
+        search_state: app.slice(search::SEARCH_KEY, search::SearchState::default()),
+        search_from: Mutex::default(),
+        resolved: Mutex::default(),
+        releases_seen,
+        releases: app.event(releases::RELEASES_EVENT),
+        release_watch: Mutex::default(),
+        waves: Mutex::default(),
+        taste_prefs: Mutex::default(),
     };
     let library = Library(Arc::new(inner));
     library.refilter();
     library.hold_player_tracks();
     library.feed_all_likes();
     library.me_changed();
+    library.publish_search();
+    library.taste_changed();
     listen::start(&library, app.store(), &api, &auth);
     app.provide(library.clone());
     rpc::register_methods(app);
     Ok(library)
+}
+
+fn open_doc<T>(
+    store: &Store,
+    name: &str,
+    version: u32,
+    legacy: impl FnOnce() -> Option<T>,
+) -> Result<sc_store::Doc<T>, StoreError>
+where
+    T: Serialize + serde::de::DeserializeOwned + Default + Clone + Send + Sync + 'static,
+{
+    let existed = store.root().join(format!("{name}.json")).exists();
+    let doc = store.doc_with::<T>(name, sc_store::Migrations::new(version))?;
+    if !existed && let Some(imported) = legacy() {
+        doc.set(imported);
+    }
+    Ok(doc)
 }

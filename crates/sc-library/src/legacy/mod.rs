@@ -4,9 +4,37 @@ use std::path::Path;
 use sc_store::legacy::parse_zustand;
 use serde::Deserialize;
 
+use crate::discovery::releases::{KEEP, Seen};
+use crate::discovery::search::{SearchDoc, SearchLayout, SearchPrefs, SearchView};
 use crate::filters::blocked::{BlockKind, BlockedArtist, Blocklist};
+use crate::kinds::SearchMode;
 
 const BLOCKED_FILE: &str = "sc-blocked-artists.json";
+const HISTORY_FILE: &str = "sc-search-history.json";
+const PREFS_FILE: &str = "sc-search-prefs.json";
+const SEEN_FILE: &str = "sc-releases-seen.json";
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct OldHistory {
+    queries: Vec<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct OldPrefs {
+    source: Option<String>,
+    mode: Option<String>,
+    view: Option<SearchView>,
+    layout: Option<SearchLayout>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct OldSeen {
+    owner: Option<String>,
+    urns: Vec<String>,
+}
 
 #[derive(Deserialize)]
 struct OldBlocklist {
@@ -56,6 +84,56 @@ pub(crate) fn blocked(data_dir: &Path) -> Option<Blocklist> {
     })
 }
 
+pub(crate) fn search(data_dir: &Path) -> Option<SearchDoc> {
+    let history = read::<OldHistory>(data_dir, HISTORY_FILE).map(|(_, old)| old.queries);
+    let prefs = read::<OldPrefs>(data_dir, PREFS_FILE).map(|(version, old)| prefs_of(version, old));
+    if history.is_none() && prefs.is_none() {
+        return None;
+    }
+    tracing::info!("[Library] search history and prefs imported from the old app files");
+    Some(SearchDoc {
+        history: history.unwrap_or_default(),
+        prefs: prefs.unwrap_or_default(),
+    })
+}
+
+pub(crate) fn releases_seen(data_dir: &Path) -> Option<Seen> {
+    let (_, old) = read::<OldSeen>(data_dir, SEEN_FILE)?;
+    let mut urns = old.urns;
+    urns.truncate(KEEP);
+    Some(Seen {
+        owner: old.owner,
+        urns,
+    })
+}
+
+fn prefs_of(version: u32, old: OldPrefs) -> SearchPrefs {
+    let mode = match (version, old.source.as_deref(), old.mode.as_deref()) {
+        (0, Some("sc"), _) => SearchMode::Soundcloud,
+        (_, _, Some("vibe")) => SearchMode::Vibe,
+        (1.., _, Some("soundcloud")) => SearchMode::Soundcloud,
+        _ => SearchMode::Catalog,
+    };
+    if version == 0 {
+        return SearchPrefs {
+            mode,
+            ..SearchPrefs::default()
+        };
+    }
+    SearchPrefs {
+        mode,
+        view: old.view.unwrap_or_default(),
+        layout: old.layout.unwrap_or_default(),
+    }
+}
+
+fn read<T: serde::de::DeserializeOwned>(data_dir: &Path, file: &str) -> Option<(u32, T)> {
+    let bytes = fs::read(data_dir.join(file)).ok()?;
+    let doc = parse_zustand(&bytes).ok()?;
+    let state = serde_json::from_value(doc.state).ok()?;
+    Some((doc.version, state))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -75,5 +153,39 @@ mod tests {
         assert_eq!(list.entries[0].sc_user_ids, vec!["9".to_string()]);
         assert_eq!(list.entries[1].kind, BlockKind::User);
         assert!(blocked(&dir.path().join("missing")).is_none());
+    }
+
+    #[test]
+    fn old_search_stores_become_one_search_doc() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(search(dir.path()).is_none());
+        let history = r#"{"state":{"queries":["lofi","phonk"]},"version":0}"#;
+        fs::write(dir.path().join(HISTORY_FILE), history).unwrap();
+        let prefs = r#"{"state":{"source":"sc","mode":"text"},"version":0}"#;
+        fs::write(dir.path().join(PREFS_FILE), prefs).unwrap();
+        let doc = search(dir.path()).unwrap();
+        assert_eq!(doc.history, vec!["lofi".to_string(), "phonk".to_string()]);
+        assert_eq!(doc.prefs.mode, SearchMode::Soundcloud);
+        let prefs = r#"{"state":{"mode":"vibe","view":"moments","layout":"list"},"version":1}"#;
+        fs::write(dir.path().join(PREFS_FILE), prefs).unwrap();
+        let doc = search(dir.path()).unwrap();
+        assert_eq!(
+            doc.prefs,
+            SearchPrefs {
+                mode: SearchMode::Vibe,
+                view: SearchView::Moments,
+                layout: SearchLayout::List,
+            }
+        );
+    }
+
+    #[test]
+    fn old_seen_releases_keep_their_owner() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = r#"{"state":{"owner":"soundcloud:users:7","urns":["soundcloud:tracks:1"]},"version":0}"#;
+        fs::write(dir.path().join(SEEN_FILE), old).unwrap();
+        let seen = releases_seen(dir.path()).unwrap();
+        assert_eq!(seen.owner.as_deref(), Some("soundcloud:users:7"));
+        assert_eq!(seen.urns, vec!["soundcloud:tracks:1".to_string()]);
     }
 }

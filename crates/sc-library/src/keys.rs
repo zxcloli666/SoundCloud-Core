@@ -2,6 +2,8 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::kinds::{AlbumKind, AlbumSort, ArtistSort, SearchMode, SearchSource, StripKind};
+
 pub const LIST_FAMILY: &str = "list:";
 
 const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
@@ -102,6 +104,84 @@ pub enum ListKey {
         period: StatsPeriod,
         offset: i32,
     },
+    SearchTracks {
+        mode: SearchMode,
+        q: String,
+        #[serde(default)]
+        #[ts(optional)]
+        user: Option<String>,
+    },
+    SearchPlaylists {
+        q: String,
+        #[serde(default)]
+        #[ts(optional)]
+        user: Option<String>,
+    },
+    SearchStrip {
+        source: SearchSource,
+        kind: StripKind,
+        q: String,
+    },
+    SearchLyrics {
+        q: String,
+    },
+    SearchWave {
+        mode: SearchMode,
+        q: String,
+    },
+    DiscoverArtists {
+        sort: ArtistSort,
+        #[serde(default)]
+        #[ts(optional)]
+        tag: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        q: Option<String>,
+    },
+    DiscoverAlbums {
+        sort: AlbumSort,
+        #[serde(default)]
+        #[ts(optional)]
+        kind: Option<AlbumKind>,
+        #[serde(default)]
+        #[ts(optional)]
+        q: Option<String>,
+    },
+    DiscoverYears {
+        years: u32,
+        albums: u32,
+        #[serde(default)]
+        #[ts(optional)]
+        kind: Option<AlbumKind>,
+    },
+    DiscoverTags {
+        limit: u32,
+    },
+    DiscoverSpotlight {
+        #[serde(default)]
+        #[ts(optional)]
+        limit: Option<u32>,
+    },
+    DiscoverSummary,
+    DiscoverFeed,
+    Related {
+        urn: String,
+        limit: u32,
+    },
+    HomeWave,
+    SimilarWave {
+        urn: String,
+    },
+    ArtistWave {
+        id: String,
+    },
+    Moments {
+        #[serde(default)]
+        #[ts(optional)]
+        start: Option<String>,
+    },
+    MomentsTeaser,
+    Releases,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -138,6 +218,8 @@ pub enum ItemKind {
     Comment,
     Urn,
     Page,
+    CatalogArtist,
+    CatalogAlbum,
 }
 
 impl ListKey {
@@ -188,6 +270,46 @@ impl ListKey {
                 vec![id.clone(), word(role), word(sort)]
             }
             Self::Stats { period, offset } => vec![word(period), offset.to_string()],
+            Self::SearchTracks { mode, q, user } => {
+                vec![
+                    word(mode),
+                    segment(q),
+                    segment(user.as_deref().unwrap_or_default()),
+                ]
+            }
+            Self::SearchPlaylists { q, user } => {
+                vec![segment(q), segment(user.as_deref().unwrap_or_default())]
+            }
+            Self::SearchStrip { source, kind, q } => vec![word(source), word(kind), segment(q)],
+            Self::SearchLyrics { q } => vec![segment(q)],
+            Self::SearchWave { mode, q } => vec![word(mode), segment(q)],
+            Self::DiscoverArtists { sort, tag, q } => vec![
+                word(sort),
+                segment(tag.as_deref().unwrap_or_default()),
+                segment(q.as_deref().unwrap_or_default()),
+            ],
+            Self::DiscoverAlbums { sort, kind, q } => vec![
+                word(sort),
+                kind.map(|kind| word(&kind)).unwrap_or_default(),
+                segment(q.as_deref().unwrap_or_default()),
+            ],
+            Self::DiscoverYears {
+                years,
+                albums,
+                kind,
+            } => vec![
+                years.to_string(),
+                albums.to_string(),
+                kind.map(|kind| word(&kind)).unwrap_or_default(),
+            ],
+            Self::DiscoverTags { limit } => vec![limit.to_string()],
+            Self::DiscoverSpotlight { limit } => {
+                vec![limit.map(|limit| limit.to_string()).unwrap_or_default()]
+            }
+            Self::Related { urn, limit } => vec![urn.clone(), limit.to_string()],
+            Self::SimilarWave { urn } => vec![urn.clone()],
+            Self::ArtistWave { id } => vec![id.clone()],
+            Self::Moments { start } => vec![start.clone().unwrap_or_default()],
             _ => Vec::new(),
         }
     }
@@ -227,8 +349,120 @@ impl ListKey {
             Self::ArtistStar { .. } => "artist_star",
             Self::Album { .. } => "album",
             Self::Stats { .. } => "stats",
+            Self::SearchTracks { .. } => "search_tracks",
+            Self::SearchPlaylists { .. } => "search_playlists",
+            Self::SearchStrip { .. } => "search_strip",
+            Self::SearchLyrics { .. } => "search_lyrics",
+            Self::SearchWave { .. } => "search_wave",
+            Self::DiscoverArtists { .. } => "discover_artists",
+            Self::DiscoverAlbums { .. } => "discover_albums",
+            Self::DiscoverYears { .. } => "discover_years",
+            Self::DiscoverTags { .. } => "discover_tags",
+            Self::DiscoverSpotlight { .. } => "discover_spotlight",
+            Self::DiscoverSummary => "discover_summary",
+            Self::DiscoverFeed => "discover_feed",
+            Self::Related { .. } => "related",
+            Self::HomeWave => "home_wave",
+            Self::SimilarWave { .. } => "similar_wave",
+            Self::ArtistWave { .. } => "artist_wave",
+            Self::Moments { .. } => "moments",
+            Self::MomentsTeaser => "moments_teaser",
+            Self::Releases => "releases",
         }
     }
+
+    pub fn normal(self) -> Self {
+        match self {
+            Self::SearchTracks { mode, q, user } => Self::SearchTracks {
+                mode,
+                q: q.trim().to_owned(),
+                user,
+            },
+            Self::SearchPlaylists { q, user } => Self::SearchPlaylists {
+                q: q.trim().to_owned(),
+                user,
+            },
+            Self::SearchStrip { source, kind, q } => Self::SearchStrip {
+                source,
+                kind,
+                q: q.trim().to_owned(),
+            },
+            Self::SearchLyrics { q } => Self::SearchLyrics {
+                q: q.trim().to_owned(),
+            },
+            Self::SearchWave { mode, q } => Self::SearchWave {
+                mode,
+                q: q.trim().to_owned(),
+            },
+            Self::DiscoverArtists { sort, tag, q } => Self::DiscoverArtists {
+                sort,
+                tag: tag.filter(|tag| !tag.is_empty() && tag != "all"),
+                q: discover_query(q),
+            },
+            Self::DiscoverAlbums { sort, kind, q } => Self::DiscoverAlbums {
+                sort,
+                kind,
+                q: discover_query(q),
+            },
+            other => other,
+        }
+    }
+
+    pub(crate) fn query(&self) -> Option<&str> {
+        match self {
+            Self::SearchTracks { q, .. }
+            | Self::SearchPlaylists { q, .. }
+            | Self::SearchStrip { q, .. }
+            | Self::SearchLyrics { q }
+            | Self::SearchWave { q, .. } => Some(q),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn wave_seed(&self) -> Option<sc_player::WaveSeed> {
+        use sc_player::WaveSeed;
+        match self {
+            Self::HomeWave | Self::Moments { .. } | Self::MomentsTeaser => Some(WaveSeed::User),
+            Self::SimilarWave { urn } => Some(WaveSeed::Track(urn.clone())),
+            Self::ArtistWave { id } => Some(WaveSeed::Artist(id.clone())),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn feed(&self) -> bool {
+        matches!(
+            self,
+            Self::DiscoverFeed
+                | Self::Related { .. }
+                | Self::HomeWave
+                | Self::SimilarWave { .. }
+                | Self::ArtistWave { .. }
+                | Self::Moments { .. }
+                | Self::MomentsTeaser
+                | Self::SearchWave { .. }
+                | Self::Releases
+        )
+    }
+
+    pub(crate) fn tasteful(&self) -> bool {
+        matches!(
+            self,
+            Self::HomeWave
+                | Self::SimilarWave { .. }
+                | Self::ArtistWave { .. }
+                | Self::Moments { .. }
+                | Self::MomentsTeaser
+                | Self::SearchWave { .. }
+        )
+    }
+}
+
+pub const MIN_QUERY: usize = 2;
+
+fn discover_query(q: Option<String>) -> Option<String> {
+    let q = q?;
+    let trimmed = q.trim();
+    (trimmed.chars().count() >= MIN_QUERY).then(|| trimmed.to_owned())
 }
 
 pub(crate) fn word(value: &impl Serialize) -> String {
@@ -264,5 +498,58 @@ mod tests {
         };
         assert_eq!(comments.id(), "comments:soundcloud:tracks:1");
         assert_eq!(ListKey::Likes.id(), "likes");
+    }
+
+    #[test]
+    fn free_text_in_a_key_id_is_escaped() {
+        let search = ListKey::SearchTracks {
+            mode: SearchMode::Catalog,
+            q: "a:b c".into(),
+            user: None,
+        };
+        assert_eq!(search.id(), "search_tracks:catalog:a%3Ab%20c:");
+        let discover = ListKey::DiscoverAlbums {
+            sort: AlbumSort::Recent,
+            kind: Some(AlbumKind::Ep),
+            q: None,
+        };
+        assert_eq!(discover.id(), "discover_albums:recent:ep:");
+    }
+
+    #[test]
+    fn a_normal_key_trims_search_and_drops_short_discover_queries() {
+        let typed = ListKey::SearchLyrics {
+            q: "  love ".into(),
+        }
+        .normal();
+        assert_eq!(typed, ListKey::SearchLyrics { q: "love".into() });
+        let short = ListKey::DiscoverArtists {
+            sort: ArtistSort::Popular,
+            tag: Some("all".into()),
+            q: Some(" a ".into()),
+        }
+        .normal();
+        assert_eq!(
+            short,
+            ListKey::DiscoverArtists {
+                sort: ArtistSort::Popular,
+                tag: None,
+                q: None,
+            }
+        );
+        let kept = ListKey::DiscoverAlbums {
+            sort: AlbumSort::Az,
+            kind: None,
+            q: Some(" ab ".into()),
+        }
+        .normal();
+        assert_eq!(
+            kept,
+            ListKey::DiscoverAlbums {
+                sort: AlbumSort::Az,
+                kind: None,
+                q: Some("ab".into()),
+            }
+        );
     }
 }

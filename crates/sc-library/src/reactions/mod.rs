@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use ts_rs::TS;
 
+use sc_player::{TasteKind, TasteNote};
+
 use crate::library::Library;
 
 pub use dislikes::DislikeUndo;
@@ -144,23 +146,25 @@ impl Library {
         Ok(())
     }
 
-    pub(crate) fn taste(&self, urn: &str, event: &str) {
+    pub(crate) fn taste(&self, urn: &str, kind: TasteKind) {
         if !remote(urn) {
             return;
         }
+        self.0.player.note_taste(TasteNote {
+            kind,
+            urn: urn.to_string(),
+            share: None,
+        });
+        let event = match kind {
+            TasteKind::Like => "like",
+            TasteKind::Dislike => "dislike",
+            _ => return,
+        };
         let Some(me) = self.me() else {
             return;
         };
         let body = serde_json::json!({ "scUserId": me, "scTrackId": urn, "eventType": event });
-        let api = self.0.api.clone();
-        self.0.runtime.spawn(async move {
-            if let Err(error) = api
-                .call::<IgnoredAny>(Call::post("/events").json(&body))
-                .await
-            {
-                tracing::debug!("[Library] taste event failed: {error}");
-            }
-        });
+        self.0.player.send_taste(Call::post("/events").json(&body));
     }
 }
 

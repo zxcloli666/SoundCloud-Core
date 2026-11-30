@@ -5,18 +5,22 @@ use std::time::Duration;
 
 use sc_api::{ApiError, pacing};
 use sc_model::Track;
+use sc_net::NetKind;
 use tokio::time::Instant;
 
 use crate::fetch::{self, Next, Page};
 use crate::items::Item;
 use crate::keys::ListKey;
 use crate::library::{Library, now_ms};
-use crate::plans::Plan;
+use crate::pages::PageData;
+use crate::plans::{Paging, Plan};
 use crate::query::{Load, Query};
 use crate::reactions::likes::snapshot_of;
-use crate::view::ListError;
+use crate::view::{ListError, Trouble};
 
 const REFRESH_PENDING_RETRIES: u32 = 8;
+const SEARCH_RETRY_MOST: u64 = 10;
+pub(crate) const VIBE_POLLS: u32 = 6;
 
 pub(crate) struct Job {
     pub key: ListKey,
@@ -58,13 +62,24 @@ impl Library {
         plan: &Plan,
         at: Option<&Next>,
     ) -> Result<Page, ApiError> {
+        if matches!(
+            plan.paging,
+            Paging::Wave(_) | Paging::Seeds(_) | Paging::Own
+        ) {
+            return self.own_page(key, plan, at).await;
+        }
         let mut failures = 0;
         loop {
             let error = match fetch::page(&self.0.api, key, plan, at).await {
                 Ok(page) => return Ok(page),
                 Err(error) => error,
             };
-            let Some(wait) = retry_wait(failures, &error) else {
+            let wait = if plan.search {
+                search_retry(failures, &error)
+            } else {
+                retry_wait(failures, &error)
+            };
+            let Some(wait) = wait else {
                 return Err(error);
             };
             failures += 1;
@@ -92,7 +107,7 @@ impl Library {
                 Ok(pages) => apply(query, job.load, pages),
                 Err(error) => {
                     tracing::warn!(list = %job.key.id(), "[Library] list load failed: {error}");
-                    query.error = Some(list_error(&error));
+                    query.error = Some(list_error(&error, job.plan.search));
                 }
             }
         }
@@ -180,8 +195,28 @@ fn apply(query: &mut Query, load: Load, pages: Vec<Page>) {
         query.next = page.next;
         query.total = page.total.or(query.total);
         query.syncs.push(page.sync);
-        if page.doc.is_some() {
-            query.page = page.doc;
+        query.capped = page.capped;
+        match (&mut query.page, page.doc) {
+            (Some(PageData::Lyrics { lines }), Some(PageData::Lyrics { lines: fresh }))
+                if load == Load::More =>
+            {
+                lines.extend(fresh);
+            }
+            (
+                _,
+                Some(PageData::Vibe {
+                    genres, preparing, ..
+                }),
+            ) => {
+                query.polls = if preparing { query.polls + 1 } else { 0 };
+                query.page = Some(PageData::Vibe {
+                    genres,
+                    preparing,
+                    slow: preparing && query.polls > VIBE_POLLS,
+                });
+            }
+            (_, Some(doc)) => query.page = Some(doc),
+            (_, None) => {}
         }
         for item in page.items {
             if query.plan.timed && !timed(&item) {
@@ -241,10 +276,36 @@ fn retry_wait(failures: u32, error: &ApiError) -> Option<Duration> {
     (failures < 1 && retryable).then(|| pacing::retry_delay(failures, error, fastrand::f64()))
 }
 
-pub(crate) fn list_error(error: &ApiError) -> ListError {
+fn search_retry(failures: u32, error: &ApiError) -> Option<Duration> {
+    let retryable = match error {
+        ApiError::Status { status, .. } => *status == 503 && error.code().is_some(),
+        ApiError::Net { kind, .. } => *kind != NetKind::Timeout,
+        ApiError::Decode(_) => false,
+    };
+    let seconds = error.retry_after().unwrap_or(1).min(SEARCH_RETRY_MOST);
+    (failures < 1 && retryable).then(|| Duration::from_secs(seconds))
+}
+
+pub(crate) fn list_error(error: &ApiError, search: bool) -> ListError {
     ListError {
         status: error.status(),
         code: error.code(),
         message: error.to_string(),
+        trouble: search.then(|| trouble_of(error)),
+    }
+}
+
+fn trouble_of(error: &ApiError) -> Trouble {
+    match error {
+        ApiError::Net { kind, .. } if *kind == NetKind::Timeout => Trouble::Timeout,
+        ApiError::Net { .. } => Trouble::Offline,
+        _ => match error.code().as_deref() {
+            Some("search_timeout") => Trouble::Timeout,
+            Some("search_busy") => Trouble::Busy,
+            Some("soundcloud_search_unavailable") => Trouble::Soundcloud,
+            Some("soundcloud_search_busy") => Trouble::ScBusy,
+            Some("vibe_unavailable") => Trouble::Vibe,
+            _ => Trouble::Failed,
+        },
     }
 }

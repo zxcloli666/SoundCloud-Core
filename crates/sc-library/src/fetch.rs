@@ -14,6 +14,8 @@ pub(crate) enum Next {
     Page(usize),
     Href(String),
     Offset(usize),
+    Cursor(String, usize),
+    Seeds(Box<crate::discovery::search::Seeds>),
 }
 
 pub(crate) struct Page {
@@ -22,6 +24,41 @@ pub(crate) struct Page {
     pub sync: Option<CollectionSync>,
     pub total: Option<u64>,
     pub doc: Option<PageData>,
+    pub capped: bool,
+}
+
+impl Page {
+    pub(crate) fn of(items: Vec<Item>, next: Option<Next>, doc: Option<PageData>) -> Self {
+        Self {
+            items,
+            next,
+            sync: None,
+            total: None,
+            doc,
+            capped: false,
+        }
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct CursorPage {
+    items: Vec<Value>,
+    next_cursor: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Vibe {
+    items: Vec<Value>,
+    atmosphere: Atmosphere,
+    status: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct Atmosphere {
+    top_genres: Vec<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -69,14 +106,16 @@ pub(crate) async fn page(
             let call = Call::get(&plan.path)
                 .query("limit", size)
                 .query("page", number);
-            let body: Paged = api.call(call).await?;
+            let body: Paged = api.call(asked(call, plan)).await?;
             let more = body.has_more && matches!(plan.paging, Paging::Pages(_));
+            let (items, doc) = match key {
+                ListKey::SearchLyrics { .. } => lyrics(body.collection),
+                _ => (parse_all(plan.kind, body.collection), None),
+            };
             Ok(Page {
-                items: parse_all(plan.kind, body.collection),
                 next: more.then_some(Next::Page(number + 1)),
                 sync: body.sync,
-                total: None,
-                doc: None,
+                ..Page::of(items, None, doc)
             })
         }
         Paging::Cursor(size) => {
@@ -92,8 +131,7 @@ pub(crate) async fn page(
                     .filter(|href| !href.is_empty())
                     .map(Next::Href),
                 sync: body.sync,
-                total: None,
-                doc: None,
+                ..Page::of(Vec::new(), None, None)
             })
         }
         Paging::Offset(size) => {
@@ -112,20 +150,43 @@ pub(crate) async fn page(
                 next: ((next as u64) < total).then_some(Next::Offset(next)),
                 sync: body.sync,
                 total: Some(total),
-                doc: None,
+                ..Page::of(Vec::new(), None, None)
             })
         }
         Paging::Collection => {
             let body: Paged = api.call(Call::get(&plan.path)).await?;
             Ok(Page {
-                items: parse_all(plan.kind, body.collection),
-                next: None,
                 sync: body.sync,
-                total: None,
-                doc: None,
+                ..Page::of(parse_all(plan.kind, body.collection), None, None)
             })
         }
         Paging::Single => single(api, key, plan).await,
+        Paging::Catalog(size, most) => {
+            let (cursor, done) = match at {
+                Some(Next::Cursor(cursor, done)) => (Some(cursor.as_str()), *done),
+                _ => (None, 0),
+            };
+            let mut call = asked(Call::get(&plan.path), plan);
+            if let Some(cursor) = cursor {
+                call = call.query("cursor", cursor);
+            }
+            let body: CursorPage = api.call(call.query("limit", size)).await?;
+            let cursor = body.next_cursor.filter(|cursor| !cursor.is_empty());
+            let last = done + 1 >= most;
+            Ok(Page {
+                capped: last && cursor.is_some(),
+                ..Page::of(
+                    parse_all(plan.kind, body.items),
+                    cursor
+                        .filter(|_| !last)
+                        .map(|cursor| Next::Cursor(cursor, done + 1)),
+                    None,
+                )
+            })
+        }
+        Paging::Idle | Paging::Wave(_) | Paging::Seeds(_) | Paging::Own => {
+            Ok(Page::of(Vec::new(), None, None))
+        }
     }
 }
 
@@ -139,6 +200,20 @@ async fn single(api: &Api, key: &ListKey, plan: &Plan) -> Result<Page, ApiError>
     let mut doc = None;
     let items = match key {
         ListKey::Featured => featured(api).await?,
+        ListKey::SearchTracks { .. } => {
+            let body: Vibe = api.call(asked(Call::get(&plan.path), plan)).await?;
+            let preparing = body.status.as_deref() == Some("preparing");
+            doc = Some(PageData::Vibe {
+                genres: body.atmosphere.top_genres,
+                preparing,
+                slow: false,
+            });
+            if preparing {
+                Vec::new()
+            } else {
+                parse_all(ItemKind::Track, body.items)
+            }
+        }
         ListKey::UserExtra { urn } => vec![extra(api, &plan.path, urn).await?],
         ListKey::PlaylistsWith { .. } => {
             let holders: Holders = api.call(Call::get(&plan.path)).await?;
@@ -149,8 +224,12 @@ async fn single(api: &Api, key: &ListKey, plan: &Plan) -> Result<Page, ApiError>
         | ListKey::ArtistAlbums { .. }
         | ListKey::ArtistStar { .. }
         | ListKey::UserAura { .. }
-        | ListKey::Stats { .. } => {
-            let value: Value = api.call(Call::get(&plan.path)).await?;
+        | ListKey::Stats { .. }
+        | ListKey::DiscoverYears { .. }
+        | ListKey::DiscoverTags { .. }
+        | ListKey::DiscoverSpotlight { .. }
+        | ListKey::DiscoverSummary => {
+            let value: Value = api.call(asked(Call::get(&plan.path), plan)).await?;
             let (items, page) = pages::single(key, value)
                 .ok_or_else(|| ApiError::Decode(format!("{} page does not parse", key.name())))?;
             doc = Some(page);
@@ -161,13 +240,36 @@ async fn single(api: &Api, key: &ListKey, plan: &Plan) -> Result<Page, ApiError>
             parse(plan.kind, value).into_iter().collect()
         }
     };
-    Ok(Page {
-        items,
-        next: None,
-        sync: None,
-        total: None,
-        doc,
-    })
+    Ok(Page::of(items, None, doc))
+}
+
+fn asked(mut call: Call, plan: &Plan) -> Call {
+    for (name, value) in &plan.query {
+        call = call.query(name, value);
+    }
+    if plan.search {
+        call = call.quiet();
+    }
+    match plan.timeout {
+        Some(timeout) => call.timeout(timeout),
+        None => call,
+    }
+}
+
+fn lyrics(hits: Vec<Value>) -> (Vec<Item>, Option<PageData>) {
+    let mut lines = crate::pages::wave::Lines::new();
+    let mut items = Vec::new();
+    for mut hit in hits {
+        let line = hit["matchedLine"].as_str().map(str::to_owned);
+        let Some(item) = parse(ItemKind::Track, hit["track"].take()) else {
+            continue;
+        };
+        if let Some(line) = line.filter(|line| !line.is_empty()) {
+            lines.insert(item.id().to_string(), line);
+        }
+        items.push(item);
+    }
+    (items, Some(PageData::Lyrics { lines }))
 }
 
 async fn featured(api: &Api) -> Result<Vec<Item>, ApiError> {

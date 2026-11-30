@@ -1,6 +1,11 @@
+mod discovery;
 mod edits;
 mod files;
 
+pub use discovery::{
+    LibraryFilter, LibraryGenreAura, LibraryPlayCluster, LibraryRandom, LibraryResolve,
+    LibrarySearchFrom, LibrarySearchPrefs, LibrarySearchQuery,
+};
 pub use edits::{
     LibraryAura, LibraryComment, LibraryCover, LibraryDropCopies, LibraryPlaylistCreate,
     LibraryPlaylistDetails, LibraryPlaylistOrder, LibraryPlaylistTrack, LibrarySharing,

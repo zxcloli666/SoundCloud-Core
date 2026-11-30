@@ -45,7 +45,11 @@ impl Library {
         if shuffle {
             player.set_shuffle(true);
         }
-        player.play(tracks[at].clone(), Some(tracks), context_of(key));
+        let context = context_of(key);
+        if crate::discovery::play::wave_context(key).is_some() {
+            self.latch_session(key);
+        }
+        player.play(tracks[at].clone(), Some(tracks), context);
         true
     }
 
@@ -122,7 +126,7 @@ fn context_of(key: &ListKey) -> Option<QueueContext> {
         ListKey::Likes => (QueueContextKind::Likes, None),
         ListKey::Superlikes => (QueueContextKind::Superlikes, None),
         ListKey::PlaylistTracks { urn } => (QueueContextKind::Playlist, Some(urn.clone())),
-        _ => return None,
+        _ => return crate::discovery::play::wave_context(key),
     };
     Some(QueueContext { kind, id })
 }

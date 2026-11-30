@@ -11,12 +11,16 @@ pub(crate) const PARTIAL_REFETCH_LIMIT: u32 = 20;
 
 impl Library {
     pub(crate) fn publish(&self, key: &ListKey) {
+        let keep = self.feed_filter(key);
         let mut queries = self.queries();
         let Queries { map, anchors } = &mut *queries;
         let Some(query) = map.get(key) else {
             return;
         };
-        let view = view_of(query, anchors, now_ms());
+        let mut view = view_of(query, anchors, now_ms());
+        if let Some(keep) = keep {
+            keep.apply(&mut view, query, &self.0.entities);
+        }
         let id = key.id();
         if self
             .0
@@ -39,6 +43,7 @@ fn view_of(query: &Query, anchors: &mut HashMap<String, u64>, now: u64) -> ListV
         fetching: running.is_some(),
         loading_more: running == Some(Load::More),
         more: query.next.is_some(),
+        capped: query.capped,
         error: query.error.clone(),
         updated_at: query.updated_at,
         total: query.total,

@@ -1,3 +1,4 @@
+use sc_player::TasteKind;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -34,7 +35,7 @@ impl Library {
         }
         self.mark_liked(urn, liked);
         if liked {
-            self.taste(urn, "like");
+            self.taste(urn, TasteKind::Like);
             self.clear_dislike(urn);
         }
         self.send_like(urn, liked).await

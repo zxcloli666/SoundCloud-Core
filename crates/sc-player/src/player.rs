@@ -13,6 +13,7 @@ use crate::event::{PlayerEvent, QueueEnded, TrackSkipped, TrackStart};
 use crate::inputs::Inputs;
 use crate::state::{Marks, State};
 use crate::stored::Stored;
+use crate::taste::TasteNote;
 use crate::view::{PlayerClock, PlayerNow, PlayerQueue};
 
 pub(crate) const EVENTS: usize = 256;
@@ -48,6 +49,8 @@ pub(crate) struct Inner {
     pub ended: Event<QueueEnded>,
     pub skipped: Event<TrackSkipped>,
     pub events: broadcast::Sender<PlayerEvent>,
+    pub notes: broadcast::Sender<TasteNote>,
+    pub taste: watch::Sender<usize>,
     pub playing: watch::Sender<Option<String>>,
     pub doc: Doc<Stored>,
     pub api: Api,

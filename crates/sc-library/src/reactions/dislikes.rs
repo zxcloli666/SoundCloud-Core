@@ -1,4 +1,5 @@
 use sc_api::Call;
+use sc_player::TasteKind;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -29,7 +30,7 @@ impl Library {
         }
         self.mark_disliked(urn, on);
         if on {
-            self.taste(urn, "dislike");
+            self.taste(urn, TasteKind::Dislike);
         }
         self.send_dislike(urn, on).await
     }
