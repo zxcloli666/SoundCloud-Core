@@ -23,6 +23,7 @@ pub struct Timing {
     pub source_retries: Vec<Duration>,
     pub top_up_delay: Duration,
     pub resync: Duration,
+    pub taste_wait: Duration,
 }
 
 impl Default for Timing {
@@ -35,6 +36,7 @@ impl Default for Timing {
             ],
             top_up_delay: Duration::from_millis(180),
             resync: Duration::from_secs(1),
+            taste_wait: Duration::from_secs(2),
         }
     }
 }

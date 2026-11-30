@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::discovery::tracks_of;
+use crate::discovery::typing::Typed;
 use crate::edits::pick::search_key;
 use crate::fetch::{Next, Page};
 use crate::keys::ListKey;
@@ -57,6 +58,8 @@ pub struct SearchState {
     pub history: Vec<String>,
     pub prefs: SearchPrefs,
     pub from: Option<String>,
+    pub typed: Typed,
+    pub discover: Typed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -161,10 +164,16 @@ impl Library {
 
     pub(crate) fn publish_search(&self) {
         let doc = self.0.search.get();
+        let (typed, discover) = {
+            let typing = lock(&self.0.typing);
+            (typing.search.clone(), typing.discover.clone())
+        };
         let state = SearchState {
             history: doc.history,
             prefs: doc.prefs,
             from: lock(&self.0.search_from).clone(),
+            typed,
+            discover,
         };
         if self.0.search_state.read(|known| *known != state) {
             self.0.search_state.set(state);

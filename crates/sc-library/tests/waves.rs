@@ -1,12 +1,13 @@
 mod common;
 
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use common::{
-    Rig, Script, encoded, get, hit_body, loaded, ok, open, page, quiet, rig, rig_with, settle,
-    status, timing, track_json, urn,
+    Rig, Script, encoded, get, hit_body, loaded, ok, open, page, rig, rig_with, settle, status,
+    timing, track_json, urn,
 };
-use sc_api::testing::Reply;
+use sc_api::testing::{Gate, Reply};
 use sc_app::Change;
 use sc_library::Timing;
 use serde_json::{Value, json};
@@ -91,20 +92,21 @@ async fn the_home_wave_shows_clusters_and_steers_with_taste() {
 async fn a_library_wave_waits_for_taste_writes_like_the_autopilot() {
     let batch =
         json!({ "tracks": [{ "id": 1, "urn": urn(1), "track": track_json(1) }], "cursor": "m1" });
+    let gate = Gate::closed();
     let script = Script::default()
-        .on(
-            "POST /events",
-            [Reply::json(200, "{}").after(Duration::from_millis(400))],
-        )
+        .on("POST /events", [Reply::json(200, "{}").until(&gate)])
         .on("/recommendations/wave", [ok(&batch.to_string())]);
     let rig = rig(script).await;
     rig.sign_in().await;
     rig.call("library.like", json!({ "urn": urn(8), "on": true }))
         .await;
-    let began = Instant::now();
+    let server = &rig.server;
+    settle("taste write sent", || server.count("/events") == 1).await;
     open(&rig, json!({ "list": "moments" })).await;
+    assert_eq!(view(&rig, "moments:")["fetching"], true);
+    assert_eq!(hits(&rig, "/recommendations/wave"), 0);
+    gate.open();
     loaded(&rig, "moments:", 1).await;
-    assert!(began.elapsed() >= Duration::from_millis(300));
     let wave = rig
         .server
         .hits()
@@ -117,6 +119,41 @@ async fn a_library_wave_waits_for_taste_writes_like_the_autopilot() {
         "{wave}"
     );
     assert_eq!(view(&rig, "moments:")["more"], true);
+}
+
+#[tokio::test]
+async fn the_home_station_pick_persists_and_falls_back_to_the_wave() {
+    let wave: Vec<Value> = (1..=5).map(track_json).collect();
+    let clusters = json!({ "clusters": [
+        { "id": "wave", "track_ids": ["1", "2", "3", "4", "5"], "tracks": wave, "cursor": "w1" },
+        { "id": "same_vibe", "track_ids": ["6"], "tracks": [track_json(6)] },
+    ]});
+    let script = Script::default().on("/recommendations", [ok(&clusters.to_string())]);
+    let rig = rig_with(script, timing(), |data| {
+        std::fs::create_dir_all(data).unwrap();
+        let old = r#"{"state":{"homeStation":"deep_cuts"},"version":0}"#;
+        std::fs::write(data.join("sc-settings.json"), old).unwrap();
+    })
+    .await;
+    let home = get(&rig.app, "library.home").unwrap();
+    assert_eq!(home, json!({ "station": "deepCuts", "active": "deepCuts" }));
+    rig.sign_in().await;
+    open(&rig, json!({ "list": "homeWave" })).await;
+    loaded(&rig, "home_wave", 5).await;
+    let app = rig.app.clone();
+    settle("wave fallback", move || {
+        get(&app, "library.home").is_some_and(|home| home["active"] == "wave")
+    })
+    .await;
+    rig.call("library.home_station", json!({ "station": "sameVibe" }))
+        .await;
+    let home = get(&rig.app, "library.home").unwrap();
+    assert_eq!(home, json!({ "station": "sameVibe", "active": "sameVibe" }));
+    let file = rig.dir.path().join("state").join("home.json");
+    settle("home doc", || {
+        std::fs::read_to_string(&file).is_ok_and(|text| text.contains("sameVibe"))
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -179,19 +216,22 @@ async fn the_release_watcher_announces_only_new_uploads() {
         ..timing()
     };
     let rig = rig_with(script, timing, |_| {}).await;
-    let mut bus = rig.app.store().bus().subscribe();
+    let bus = Mutex::new(rig.app.store().bus().subscribe());
     rig.sign_in().await;
-    let server = &rig.server;
-    settle("two checks", || server.count("/me/followings/tracks") >= 2).await;
-    quiet(30).await;
-    let announced: Vec<Value> = std::iter::from_fn(|| bus.try_recv().ok())
-        .filter_map(|change| match change {
-            Change::Event(event) if &*event.name == "library.releases" => {
-                Some(Value::clone(&event.payload))
+    let announced = Mutex::new(Vec::new());
+    settle("announcement", || {
+        let mut seen = announced.lock().unwrap();
+        while let Ok(change) = bus.lock().unwrap().try_recv() {
+            if let Change::Event(event) = change
+                && &*event.name == "library.releases"
+            {
+                seen.push(Value::clone(&event.payload));
             }
-            _ => None,
-        })
-        .collect();
+        }
+        !seen.is_empty()
+    })
+    .await;
+    let announced = announced.into_inner().unwrap();
     assert_eq!(
         announced,
         vec![json!({ "count": 1, "artists": ["artist 2"], "more": false, "urns": [urn(2)] })]

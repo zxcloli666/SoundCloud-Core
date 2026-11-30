@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use crate::collection::{CollectionSync, info, state_of};
 use crate::keys::ListKey;
 use crate::library::{Library, now_ms};
+use crate::pages::{ClusterId, PageData};
 use crate::query::{Load, Queries, Query};
 use crate::view::{CollectionInfo, ListView};
 use crate::wait::anchor;
@@ -21,6 +22,7 @@ impl Library {
         if let Some(keep) = keep {
             keep.apply(&mut view, query, &self.0.entities);
         }
+        let stations = (*key == ListKey::HomeWave).then(|| stations_of(&view));
         let id = key.id();
         if self
             .0
@@ -30,7 +32,21 @@ impl Library {
         {
             self.0.lists.set(&id, view);
         }
+        drop(queries);
+        if let Some((shown, loaded)) = stations {
+            self.home_stations(shown, loaded);
+        }
     }
+}
+
+fn stations_of(view: &ListView) -> (Vec<ClusterId>, bool) {
+    let shown = match &view.page {
+        Some(PageData::Clusters { clusters, .. }) => {
+            clusters.iter().map(|cluster| cluster.id).collect()
+        }
+        _ => Vec::new(),
+    };
+    (shown, !view.loading)
 }
 
 fn view_of(query: &Query, anchors: &mut HashMap<String, u64>, now: u64) -> ListView {

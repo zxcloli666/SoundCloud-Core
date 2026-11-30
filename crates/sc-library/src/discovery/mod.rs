@@ -1,10 +1,12 @@
 mod clusters;
 mod feed;
 pub(crate) mod genre;
+pub(crate) mod home;
 pub(crate) mod play;
 pub(crate) mod releases;
 pub(crate) mod search;
 pub(crate) mod session;
+pub(crate) mod typing;
 
 use sc_api::ApiError;
 use sc_player::{WaveAsk, WaveSeed};

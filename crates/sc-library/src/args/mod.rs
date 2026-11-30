@@ -4,7 +4,7 @@ mod files;
 
 pub use discovery::{
     LibraryFilter, LibraryGenreAura, LibraryPlayCluster, LibraryRandom, LibraryResolve,
-    LibrarySearchFrom, LibrarySearchPrefs, LibrarySearchQuery,
+    LibrarySearchFrom, LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibraryType,
 };
 pub use edits::{
     LibraryAura, LibraryComment, LibraryCover, LibraryDropCopies, LibraryPlaylistCreate,

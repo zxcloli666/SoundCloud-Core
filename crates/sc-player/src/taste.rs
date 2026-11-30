@@ -1,11 +1,7 @@
-use std::time::Duration;
-
 use sc_api::Call;
 use serde::de::IgnoredAny;
 
 use crate::player::Player;
-
-const LANDING_WAIT: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TasteKind {
@@ -49,6 +45,6 @@ impl Player {
     pub async fn taste_landed(&self) {
         let mut writes = self.0.taste.subscribe();
         let landed = writes.wait_for(|count| *count == 0);
-        let _ = tokio::time::timeout(LANDING_WAIT, landed).await;
+        let _ = tokio::time::timeout(self.0.timing.taste_wait, landed).await;
     }
 }

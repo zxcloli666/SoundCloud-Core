@@ -4,15 +4,24 @@ use std::path::Path;
 use sc_store::legacy::parse_zustand;
 use serde::Deserialize;
 
+use crate::discovery::home::HomeDoc;
 use crate::discovery::releases::{KEEP, Seen};
 use crate::discovery::search::{SearchDoc, SearchLayout, SearchPrefs, SearchView};
 use crate::filters::blocked::{BlockKind, BlockedArtist, Blocklist};
 use crate::kinds::SearchMode;
+use crate::pages::ClusterId;
 
 const BLOCKED_FILE: &str = "sc-blocked-artists.json";
 const HISTORY_FILE: &str = "sc-search-history.json";
 const PREFS_FILE: &str = "sc-search-prefs.json";
 const SEEN_FILE: &str = "sc-releases-seen.json";
+const SETTINGS_FILE: &str = "sc-settings.json";
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct OldSettings {
+    home_station: Option<String>,
+}
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -107,6 +116,12 @@ pub(crate) fn releases_seen(data_dir: &Path) -> Option<Seen> {
     })
 }
 
+pub(crate) fn home(data_dir: &Path) -> Option<HomeDoc> {
+    let (_, old) = read::<OldSettings>(data_dir, SETTINGS_FILE)?;
+    let station = ClusterId::from_wire(&old.home_station?)?;
+    Some(HomeDoc { station })
+}
+
 fn prefs_of(version: u32, old: OldPrefs) -> SearchPrefs {
     let mode = match (version, old.source.as_deref(), old.mode.as_deref()) {
         (0, Some("sc"), _) => SearchMode::Soundcloud,
@@ -177,6 +192,18 @@ mod tests {
                 layout: SearchLayout::List,
             }
         );
+    }
+
+    #[test]
+    fn the_old_home_station_comes_from_the_old_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(home(dir.path()).is_none());
+        let old = r#"{"state":{"homeStation":"deep_cuts","volume":40},"version":9}"#;
+        fs::write(dir.path().join(SETTINGS_FILE), old).unwrap();
+        assert_eq!(home(dir.path()).unwrap().station, ClusterId::DeepCuts);
+        let gone = r#"{"state":{"homeStation":"retired"},"version":9}"#;
+        fs::write(dir.path().join(SETTINGS_FILE), gone).unwrap();
+        assert!(home(dir.path()).is_none());
     }
 
     #[test]

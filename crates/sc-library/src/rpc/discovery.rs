@@ -3,7 +3,7 @@ use sc_rpc::RpcError;
 
 use crate::args::{
     LibraryFilter, LibraryGenreAura, LibraryPlayCluster, LibraryRandom, LibraryResolve,
-    LibrarySearchFrom, LibrarySearchPrefs, LibrarySearchQuery,
+    LibrarySearchFrom, LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibraryType,
 };
 use crate::discovery::genre::{GENRES, GenreAura, GenreChip};
 use crate::library::Library;
@@ -13,7 +13,12 @@ type Answer = Result<bool, RpcError>;
 type Found = Result<Option<String>, RpcError>;
 
 pub(crate) fn register_search(app: &mut Builder) {
-    app.method(
+    app.method("library.type", |app: App, args: LibraryType| async move {
+        app.state::<Library>()
+            .type_query(args.field, &args.text, args.now.unwrap_or(false));
+        Done::Ok(())
+    })
+    .method(
         "library.search_remember",
         |app: App, args: LibrarySearchQuery| async move {
             app.state::<Library>().remember_search(&args.q);
@@ -72,6 +77,13 @@ pub(crate) fn register_discover(app: &mut Builder) {
                     .play_cluster(&args.key.normal(), args.cluster, &args.start)
                     .await,
             )
+        },
+    )
+    .method(
+        "library.home_station",
+        |app: App, args: LibraryStation| async move {
+            app.state::<Library>().pick_station(args.station);
+            Done::Ok(())
         },
     )
     .method("library.play_featured", |app: App, _: ()| async move {

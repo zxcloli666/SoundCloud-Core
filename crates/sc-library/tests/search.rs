@@ -1,11 +1,12 @@
 mod common;
 
+use std::sync::Mutex;
 use std::time::Duration;
 
 use common::{
-    Rig, Script, get, loaded, ok, open, page, quiet, rig, rig_with, settle, status, timing,
-    track_json,
+    Rig, Script, get, loaded, ok, open, page, rig, rig_with, settle, status, timing, track_json,
 };
+use sc_app::Change;
 use sc_library::Timing;
 use serde_json::{Value, json};
 
@@ -45,12 +46,20 @@ async fn search_pages_by_query_and_short_queries_stay_idle() {
     let strip =
         json!({ "list": "searchStrip", "source": "soundcloud", "kind": "artists", "q": "lofi" });
     open(&rig, strip).await;
-    quiet(60).await;
+    let app = rig.app.clone();
+    settle("idle lists", move || {
+        [
+            "search_tracks:catalog:a:",
+            "search_strip:soundcloud:artists:lofi",
+        ]
+        .iter()
+        .all(|list| {
+            get(&app, &format!("list:{list}"))
+                .is_some_and(|view| view["updatedAt"] != 0 && view["fetching"] == false)
+        })
+    })
+    .await;
     assert_eq!(view(&rig, "search_tracks:catalog:a:")["items"], json!([]));
-    assert_eq!(
-        view(&rig, "search_strip:soundcloud:artists:lofi")["fetching"],
-        false
-    );
     assert_eq!(hits(&rig, "/search/db/tracks").len(), 2);
     assert!(hits(&rig, "/artists").is_empty());
     let found = rig
@@ -116,7 +125,6 @@ async fn vibe_search_polls_while_the_index_prepares() {
         get(&app, "list:search_tracks:vibe:slow:").is_some_and(|view| view["page"]["slow"] == true)
     })
     .await;
-    quiet(100).await;
     assert_eq!(hits(&rig, "/search/vibe?q=slow").len(), 7);
 }
 
@@ -199,4 +207,63 @@ async fn the_discover_catalog_pages_by_cursor_up_to_the_cap() {
     );
     let entity = get(&rig.app, "catalog_artist:a1").unwrap();
     assert_eq!(entity["monthlyListeners"], 10);
+}
+
+#[tokio::test]
+async fn fast_typing_settles_one_query_so_one_search_runs() {
+    let script = Script::default().on(
+        "/search/db/tracks?limit=20&page=0&q=lofi",
+        [page([1], false)],
+    );
+    let timing = Timing {
+        search_debounce: Duration::from_secs(1),
+        ..timing()
+    };
+    let rig = rig_with(script, timing, |_| {}).await;
+    rig.sign_in().await;
+    let bus = Mutex::new(rig.app.store().bus().subscribe());
+    for text in ["l", "lo", "lof", "lofi "] {
+        rig.call("library.type", json!({ "box": "search", "text": text }))
+            .await;
+    }
+    assert_eq!(
+        get(&rig.app, "library.search").unwrap()["typed"]["text"],
+        "lofi "
+    );
+    let settled = Mutex::new(Vec::<String>::new());
+    settle("settled query", || {
+        let mut seen = settled.lock().unwrap();
+        while let Ok(change) = bus.lock().unwrap().try_recv() {
+            let Change::Slice(slice) = change else {
+                continue;
+            };
+            let value = slice.value["typed"]["settled"].as_str().unwrap_or_default();
+            if &*slice.key == "library.search"
+                && !value.is_empty()
+                && seen.last().map(String::as_str) != Some(value)
+            {
+                seen.push(value.to_string());
+            }
+        }
+        !seen.is_empty()
+    })
+    .await;
+    let queries = settled.lock().unwrap().clone();
+    assert_eq!(queries, vec!["lofi".to_string()]);
+    for q in &queries {
+        open(
+            &rig,
+            json!({ "list": "searchTracks", "mode": "catalog", "q": q }),
+        )
+        .await;
+    }
+    loaded(&rig, "search_tracks:catalog:lofi:", 1).await;
+    assert_eq!(hits(&rig, "/search/db/tracks").len(), 1);
+    rig.call(
+        "library.type",
+        json!({ "box": "discover", "text": " ab ", "now": true }),
+    )
+    .await;
+    let discover = &get(&rig.app, "library.search").unwrap()["discover"];
+    assert_eq!(discover, &json!({ "text": " ab ", "settled": "ab" }));
 }

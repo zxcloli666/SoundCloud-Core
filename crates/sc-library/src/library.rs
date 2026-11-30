@@ -15,9 +15,11 @@ use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 
+use crate::discovery::home::{HomeDoc, HomeState, Stations};
 use crate::discovery::releases::{Announcement, Seen};
 use crate::discovery::search::{SearchDoc, SearchState};
 use crate::discovery::session::Waves;
+use crate::discovery::typing::Typing;
 use crate::edits::Edits;
 use crate::edits::cover::CoverChange;
 use crate::entities::Entities;
@@ -61,6 +63,8 @@ pub struct Timing {
     pub vibe_poll: Duration,
     pub release_first: Duration,
     pub release_every: Duration,
+    pub search_debounce: Duration,
+    pub discover_debounce: Duration,
 }
 
 impl Default for Timing {
@@ -94,6 +98,8 @@ impl Default for Timing {
             vibe_poll: Duration::from_millis(2500),
             release_first: Duration::from_secs(60),
             release_every: Duration::from_secs(30 * 60),
+            search_debounce: Duration::from_millis(350),
+            discover_debounce: Duration::from_millis(220),
         }
     }
 }
@@ -145,6 +151,10 @@ pub(crate) struct Inner {
     pub release_watch: Mutex<Option<AbortHandle>>,
     pub waves: Mutex<Waves>,
     pub taste_prefs: Mutex<Option<TastePrefs>>,
+    pub typing: Mutex<Typing>,
+    pub home: Doc<HomeDoc>,
+    pub home_state: Slice<HomeState>,
+    pub stations: Mutex<Stations>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

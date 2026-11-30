@@ -3,6 +3,7 @@ use ts_rs::TS;
 
 use crate::discovery::play::RandomKind;
 use crate::discovery::search::{SearchLayout, SearchView};
+use crate::discovery::typing::SearchBox;
 use crate::keys::ListKey;
 use crate::kinds::SearchMode;
 use crate::pages::ClusterId;
@@ -71,4 +72,22 @@ pub struct LibraryGenreAura {
     #[serde(default)]
     #[ts(optional)]
     pub fallback: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryType {
+    #[serde(rename = "box")]
+    #[ts(rename = "box")]
+    pub field: SearchBox,
+    pub text: String,
+    #[serde(default)]
+    #[ts(optional)]
+    pub now: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryStation {
+    pub station: ClusterId,
 }

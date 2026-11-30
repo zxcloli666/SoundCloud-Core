@@ -40,7 +40,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 use ts_rs::TS;
 
-use crate::discovery::{releases, search};
+use crate::discovery::{home, releases, search};
 use crate::entities::Entities;
 use crate::filters::Matcher;
 use crate::library::Inner;
@@ -52,11 +52,12 @@ pub use args::{
 };
 pub use args::{
     LibraryFilter, LibraryGenreAura, LibraryPlayCluster, LibraryRandom, LibraryResolve,
-    LibrarySearchFrom, LibrarySearchPrefs, LibrarySearchQuery,
+    LibrarySearchFrom, LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibraryType,
 };
 pub use discovery::genre::{
     GENRES, GenreAura, GenreChip, GenreShare, genre_color, genre_energy, top_genres, vibe_energy,
 };
+pub use discovery::home::{HOME_KEY, HomeState};
 pub use discovery::play::RandomKind;
 pub use discovery::releases::{Announcement, RELEASES_EVENT};
 pub use discovery::search::{
@@ -64,6 +65,7 @@ pub use discovery::search::{
     track_matches,
 };
 pub use discovery::session::ClusterFeedback;
+pub use discovery::typing::{SearchBox, Typed};
 pub use edits::cover::{COVER_FAMILY, CoverChange, CoverPhase, CoverProblem};
 pub use edits::duplicates::{DuplicateCopy, DuplicateGroup, find_duplicates};
 pub use edits::pick::{pick_by_title, search_key};
@@ -146,6 +148,9 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
     let search = open_doc(&store, search::DOC_NAME, search::DOC_VERSION, || {
         legacy::search(&data_dir)
     })?;
+    let home = open_doc(&store, home::DOC_NAME, home::DOC_VERSION, || {
+        legacy::home(&data_dir)
+    })?;
     let releases_seen = open_doc(&store, releases::DOC_NAME, releases::DOC_VERSION, || {
         legacy::releases_seen(&data_dir)
     })?;
@@ -198,6 +203,10 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         release_watch: Mutex::default(),
         waves: Mutex::default(),
         taste_prefs: Mutex::default(),
+        typing: Mutex::default(),
+        home,
+        home_state: app.slice(home::HOME_KEY, home::HomeState::default()),
+        stations: Mutex::default(),
     };
     let library = Library(Arc::new(inner));
     library.refilter();
@@ -205,6 +214,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
     library.feed_all_likes();
     library.me_changed();
     library.publish_search();
+    library.publish_home();
     library.taste_changed();
     listen::start(&library, app.store(), &api, &auth);
     app.provide(library.clone());
