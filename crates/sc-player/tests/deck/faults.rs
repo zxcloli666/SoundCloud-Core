@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use serde_json::json;
 
 use crate::rig::{rig, shelf, track, until, urn};
@@ -6,6 +8,7 @@ use crate::rig::{rig, shelf, track, until, urn};
 async fn a_stuck_load_is_skipped_after_the_set_time() {
     let mut stock = shelf(&[(1, 2.0), (2, 2.0)]);
     stock.stalled.insert(1);
+    stock.stuck_after = Some(Duration::from_millis(400));
     let rig = rig(stock).await;
     rig.settings(json!({ "skipStuckAfterSec": 10 })).await;
     let mut notices = rig.notices();
@@ -23,11 +26,12 @@ async fn a_stuck_load_is_skipped_after_the_set_time() {
 async fn a_stuck_load_with_the_setting_off_keeps_waiting() {
     let mut stock = shelf(&[(1, 2.0), (2, 2.0)]);
     stock.stalled.insert(1);
+    stock.stuck_after = Some(Duration::from_millis(400));
     let rig = rig(stock).await;
     rig.play(&[track(1, 2.0), track(2, 2.0)]);
 
     until("track 1 downloads", || rig.deck()["loading"] == true).await;
-    tokio::time::sleep(std::time::Duration::from_millis(900)).await;
+    tokio::time::sleep(Duration::from_millis(900)).await;
     assert_eq!(rig.current(), Some(1));
     assert_eq!(rig.deck()["loading"], true);
 }
@@ -75,20 +79,27 @@ async fn a_halted_skip_streak_says_the_servers_are_down_when_the_status_page_doe
     let mut notices = rig.notices();
     rig.play(&ids.map(|id| track(id, 2.0)));
 
-    let mut kinds = Vec::new();
-    while kinds.last().map(String::as_str) != Some("serversDown") {
+    let mut seen = Vec::new();
+    while !seen
+        .last()
+        .is_some_and(|seen: &String| seen.starts_with("serversDown"))
+    {
         let notice = notices.next().await;
-        kinds.push(notice["kind"].as_str().unwrap().to_string());
+        let id = notice["urn"]
+            .as_str()
+            .unwrap()
+            .trim_start_matches("soundcloud:tracks:");
+        seen.push(format!("{} {id}", notice["kind"].as_str().unwrap()));
     }
     assert_eq!(
-        kinds,
+        seen,
         [
-            "loadError",
-            "loadError",
-            "loadError",
-            "loadError",
-            "skipHalted",
-            "serversDown"
+            "loadError 1",
+            "loadError 2",
+            "loadError 3",
+            "loadError 4",
+            "skipHalted 4",
+            "serversDown 4"
         ]
     );
     assert!(!rig.player.now().playing);

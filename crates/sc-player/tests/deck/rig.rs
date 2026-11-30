@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::watch;
+use tokio::sync::{Semaphore, watch};
 
 use crate::server::{Hit, Reply, Server};
 
@@ -29,9 +29,10 @@ pub struct Shelf {
     pub stalled: HashSet<i64>,
     pub broken: HashSet<i64>,
     pub fresh: HashMap<i64, Value>,
-    pub fresh_after: Duration,
+    pub fresh_gate: Option<Arc<Semaphore>>,
     pub resolved: Option<Value>,
     pub playback: Option<&'static str>,
+    pub stuck_after: Option<Duration>,
 }
 
 pub struct Rig {
@@ -53,6 +54,7 @@ pub async fn rig(shelf: Shelf) -> Rig {
 pub async fn rig_with(shelf: Shelf, local: Option<Arc<dyn LocalFiles>>) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let rows = Arc::new(AtomicU64::new(0));
+    let stuck_after = shelf.stuck_after;
     let shelf = Arc::new(Mutex::new(shelf));
     let server = Server::start(move |hit| answer(&shelf.lock().unwrap(), &rows, hit)).await;
     let net = net(dir.path());
@@ -110,7 +112,7 @@ pub async fn rig_with(shelf: Shelf, local: Option<Arc<dyn LocalFiles>>) -> Rig {
             auth: auth.clone(),
             scrobbler: Some(scrobbler.clone()),
             local,
-            pace: pace(),
+            pace: pace(stuck_after),
         },
     );
     Rig {
@@ -137,9 +139,13 @@ fn answer(shelf: &Shelf, rows: &AtomicU64, hit: &Hit) -> Reply {
         && hit.method == "GET"
     {
         let id: i64 = id_in(rest).parse().unwrap_or_default();
-        return match shelf.fresh.get(&id) {
-            Some(fresh) => Reply::json(200, &fresh.to_string()).after(shelf.fresh_after),
-            None => Reply::json(404, "{}"),
+        let Some(fresh) = shelf.fresh.get(&id) else {
+            return Reply::json(404, "{}");
+        };
+        let reply = Reply::json(200, &fresh.to_string());
+        return match &shelf.fresh_gate {
+            Some(gate) => reply.held(gate),
+            None => reply,
         };
     }
     if let Some(id) = path.strip_prefix("/audio/") {
@@ -208,14 +214,14 @@ fn timing() -> Timing {
     }
 }
 
-fn pace() -> Pace {
+fn pace(stuck: Option<Duration>) -> Pace {
     Pace {
         tick: Duration::from_millis(50),
         preload_delay: Duration::from_millis(50),
         copy_race: Duration::from_secs(60),
         slow_load: Duration::from_secs(60),
         seek_report: Duration::from_millis(150),
-        stuck: Some(Duration::from_millis(400)),
+        stuck,
     }
 }
 

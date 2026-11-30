@@ -34,9 +34,33 @@ fn a_seek_jump_and_a_paused_stretch_add_nothing() {
     play(&mut meter, 0.0, 3, 1.0, 0);
     meter.tick(120.0, 3100, 1.0, true);
     play(&mut meter, 120.0, 2, 1.0, 3100);
-    meter.tick(122.1, 60_000, 1.0, true);
-    meter.tick(122.2, 60_100, 1.0, false);
+    meter.tick(122.0, 60_000, 1.0, true);
+    meter.tick(122.1, 60_100, 1.0, false);
     assert_eq!(meter.flush(), Some(("h1".to_owned(), 5000)));
+}
+
+#[test]
+fn late_ticks_still_count_the_audio_heard_between_them() {
+    let mut meter = Meter::default();
+    meter.begin(1);
+    known(&mut meter, 1, "h1");
+    meter.tick(0.0, 0, 1.0, true);
+    meter.tick(1.5, 1500, 1.0, true);
+    meter.tick(2.0, 4000, 1.0, true);
+    assert_eq!(meter.flush(), Some(("h1".to_owned(), 2000)));
+}
+
+#[test]
+fn a_position_that_moves_in_jerks_still_counts_all_of_it() {
+    let mut meter = Meter::default();
+    meter.begin(1);
+    known(&mut meter, 1, "h1");
+    meter.tick(0.0, 0, 1.0, true);
+    meter.tick(0.005, 250, 1.0, true);
+    meter.tick(0.5, 500, 1.0, true);
+    meter.tick(0.505, 750, 1.0, true);
+    meter.tick(1.0, 1000, 1.0, true);
+    assert_eq!(meter.flush(), Some(("h1".to_owned(), 1000)));
 }
 
 #[test]

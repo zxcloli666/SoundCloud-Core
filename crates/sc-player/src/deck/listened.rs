@@ -1,5 +1,5 @@
-const MAX_TICK_GAP_MS: u64 = 1000;
 const SEEK_SLACK_SEC: f64 = 0.3;
+const MAX_SPARE_MS: f64 = 1000.0;
 
 #[derive(Debug, Clone, PartialEq)]
 struct Entry {
@@ -16,6 +16,7 @@ pub(crate) struct Meter {
     carried: Option<(String, u64)>,
     last_pos: f64,
     last_at: u64,
+    spare: f64,
 }
 
 pub(crate) type Report = (String, u64);
@@ -73,13 +74,16 @@ impl Meter {
         let Some(entry) = self.entry.as_mut() else {
             return;
         };
-        if !playing || !fresh || gap > MAX_TICK_GAP_MS {
+        let jumped = advance > gap as f64 / 1000.0 * rate.max(1.0) + SEEK_SLACK_SEC;
+        if !playing || !fresh || advance <= 0.0 || jumped {
+            self.spare = 0.0;
             return;
         }
-        if advance <= 0.0 || advance > gap as f64 / 1000.0 * rate.max(1.0) + SEEK_SLACK_SEC {
-            return;
-        }
-        entry.ms += gap as f64;
+        let heard = advance / rate.max(f64::MIN_POSITIVE) * 1000.0;
+        let budget = gap as f64 + self.spare;
+        let counted = heard.min(budget);
+        self.spare = (budget - counted).min(MAX_SPARE_MS);
+        entry.ms += counted;
     }
 
     pub fn snapshot(&mut self) -> Option<Report> {

@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Semaphore;
 
 const RATE: u32 = 22_050;
 
@@ -19,6 +20,7 @@ pub struct Reply {
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
     pub delay: Duration,
+    pub gate: Option<Arc<Semaphore>>,
 }
 
 impl Reply {
@@ -28,6 +30,7 @@ impl Reply {
             headers: vec![("content-type".into(), "application/json".into())],
             body: body.as_bytes().to_vec(),
             delay: Duration::ZERO,
+            gate: None,
         }
     }
 
@@ -40,6 +43,7 @@ impl Reply {
             ],
             body: wav(seconds),
             delay: Duration::ZERO,
+            gate: None,
         }
     }
 
@@ -58,11 +62,17 @@ impl Reply {
             headers: vec![("location".into(), location.into())],
             body: Vec::new(),
             delay: Duration::ZERO,
+            gate: None,
         }
     }
 
     pub fn after(mut self, delay: Duration) -> Self {
         self.delay = delay;
+        self
+    }
+
+    pub fn held(mut self, gate: &Arc<Semaphore>) -> Self {
+        self.gate = Some(gate.clone());
         self
     }
 }
@@ -118,6 +128,9 @@ async fn serve(mut socket: TcpStream, answer: Arc<Answer>, hits: Arc<Mutex<Vec<H
     let reply = answer(&hit);
     if !reply.delay.is_zero() {
         tokio::time::sleep(reply.delay).await;
+    }
+    if let Some(gate) = &reply.gate {
+        let _ = gate.acquire().await;
     }
     let mut head = format!(
         "HTTP/1.1 {} X\r\ncontent-length: {}\r\nconnection: close\r\n",

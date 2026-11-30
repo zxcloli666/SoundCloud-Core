@@ -39,9 +39,11 @@ impl Deck {
         if audible {
             self.kit.player.tick(pos);
         }
-        let playing = audible && self.kit.player.read(|state| state.playing);
-        self.meter
-            .tick(pos, now_ms(), engine.playback_rate(), playing);
+        let wanted = self.kit.player.read(|state| state.playing);
+        if audible || !wanted {
+            self.meter
+                .tick(pos, now_ms(), engine.playback_rate(), audible && wanted);
+        }
         self.scrobble_playback();
         self.check_crossfade();
     }

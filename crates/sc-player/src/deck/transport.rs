@@ -110,11 +110,12 @@ impl Deck {
         }
         let urn = current.track.urn.clone();
         self.note_seek(&urn, self.pos, pos);
+        self.kit.player.set_clock(pos, self.kit.engine.is_playing());
         if let Err(error) = self.kit.engine.seek(pos) {
             tracing::warn!("[Deck] {error}");
+            self.sync_clock();
         }
         self.pos = pos;
-        self.sync_clock();
     }
 
     fn push_speed(&self) {
