@@ -1,0 +1,20 @@
+{
+  "new_message": "New message",
+  "kicked": "You were kicked",
+  "removed": "You were removed from the chat",
+  "banned": "You were banned",
+  "muted": "You were muted",
+  "host": "You are now the host",
+  "chat": "Chat",
+  "group": "Group",
+  "public": "Public chat",
+  "room": "Room",
+  "track": "Track: {title}",
+  "playlist": "Playlist: {title}",
+  "profile": "Profile: {title}",
+  "photo": "Photo",
+  "photos": "{count} photos",
+  "room_invite": "Room invite",
+  "device_title": "New device in chats",
+  "device_body": "{device}. Was it you?"
+}

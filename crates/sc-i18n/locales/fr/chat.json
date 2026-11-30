@@ -1,0 +1,20 @@
+{
+  "new_message": "Nouveau message",
+  "kicked": "Vous avez été expulsé",
+  "removed": "Vous avez été retiré du chat",
+  "banned": "Vous avez été banni",
+  "muted": "Vous avez été rendu muet",
+  "host": "Vous êtes maintenant l'hôte",
+  "chat": "Chat",
+  "group": "Groupe",
+  "public": "Chat public",
+  "room": "Salon",
+  "track": "Titre : {title}",
+  "playlist": "Playlist : {title}",
+  "profile": "Profil : {title}",
+  "photo": "Photo",
+  "photos": "{count} photos",
+  "room_invite": "Invitation à un salon",
+  "device_title": "Nouvel appareil dans les chats",
+  "device_body": "{device}. C'était vous ?"
+}
