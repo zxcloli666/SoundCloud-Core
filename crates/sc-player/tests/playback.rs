@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::{
-    Rig, Script, current, drain, expect, family, ids, quiet, rig, rig_with, slice, timing, track,
+    Rig, Script, current, drain, expect, ids, quiet, rig, rig_with, slice, timing, track,
     track_json, tracks, ui_events, urn,
 };
 use sc_player::{
@@ -40,7 +40,6 @@ async fn playing_a_list_starts_the_track_and_publishes_it() {
     let queue = slice(&rig.app, "player.queue");
     assert_eq!(queue["tracks"], json!([urn(1), urn(2), urn(3), urn(4)]));
     assert_eq!(queue["index"], 1);
-    assert_eq!(family(&rig.app).len(), 4);
 }
 
 #[tokio::test]
@@ -247,26 +246,6 @@ async fn disliked_and_hidden_tracks_are_skipped_but_play_when_picked() {
 }
 
 #[tokio::test]
-async fn the_track_family_follows_the_queue() {
-    let rig = rig(Script::default()).await;
-    rig.player.play(track(1), Some(tracks(1..=3)), None);
-    let key = |id: i64| format!("track:{}", urn(id));
-    assert_eq!(family(&rig.app), vec![key(1), key(2), key(3)]);
-    rig.player.remove(2);
-    assert_eq!(family(&rig.app), vec![key(1), key(2)]);
-    rig.player.set_queue(tracks([4]));
-    assert_eq!(family(&rig.app), vec![key(1), key(4)]);
-    let mut renamed = track(4);
-    renamed.title = "renamed".into();
-    rig.player.replace_track(renamed);
-    assert_eq!(slice(&rig.app, &key(4))["title"], "renamed");
-    rig.player.clear();
-    assert_eq!(family(&rig.app), vec![key(1)]);
-    rig.player.undo_clear();
-    assert_eq!(family(&rig.app), vec![key(1), key(4)]);
-}
-
-#[tokio::test]
 async fn the_clock_is_sent_on_changes_and_resynced_while_playing() {
     let rig = rig_with(
         Script::default(),
@@ -410,7 +389,6 @@ async fn the_typescript_names_every_slice_and_method() {
         "player.now",
         "player.queue",
         "player.clock",
-        "track:",
         "player.queue_ended",
         "player.skipped",
         "player.queue_add_next",

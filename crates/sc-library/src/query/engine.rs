@@ -1,0 +1,166 @@
+use sc_api::Call;
+use tokio::time::Instant;
+
+use crate::keys::ListKey;
+use crate::library::Library;
+use crate::query::land::Job;
+use crate::query::{Load, Query, Run};
+
+impl Library {
+    pub fn open(&self, key: ListKey) -> String {
+        let load = {
+            let mut queries = self.queries();
+            let query = queries
+                .map
+                .entry(key.clone())
+                .or_insert_with(|| Query::new(key.clone()));
+            query.watchers += 1;
+            query.idle_since = None;
+            query.wants()
+        };
+        match load {
+            Some(load) => self.start(&key, load),
+            None => self.publish(&key),
+        }
+        self.arm(&key);
+        key.family_key()
+    }
+
+    pub fn close(&self, key: &ListKey) {
+        let mut queries = self.queries();
+        let Some(query) = queries.map.get_mut(key) else {
+            return;
+        };
+        query.watchers = query.watchers.saturating_sub(1);
+        if query.watchers == 0 {
+            query.idle_since = Some(Instant::now());
+            query.stop_timers();
+        }
+    }
+
+    pub fn more(&self, key: &ListKey) {
+        let ready = self.queries().map.get(key).is_some_and(|query| {
+            query.next.is_some() && query.run.is_none() && query.loaded_at.is_some()
+        });
+        if ready {
+            self.start(key, Load::More);
+        }
+    }
+
+    pub fn refresh(&self, key: &ListKey) {
+        if self.queries().map.contains_key(key) {
+            self.start(key, Load::Refresh);
+        }
+    }
+
+    pub async fn clear_history(&self) -> bool {
+        if let Err(error) = self.write(Call::delete("/history")).await {
+            tracing::warn!("[Library] history clear failed: {error}");
+            return false;
+        }
+        self.invalidate(|key| *key == ListKey::History);
+        true
+    }
+
+    pub(crate) fn refresh_idle(&self, key: &ListKey) {
+        let idle = self
+            .queries()
+            .map
+            .get(key)
+            .is_some_and(|query| query.run.is_none());
+        if idle {
+            self.start(key, Load::Refresh);
+        }
+    }
+
+    pub(crate) fn invalidate(&self, matches: impl Fn(&ListKey) -> bool) {
+        let watched: Vec<ListKey> = {
+            let mut queries = self.queries();
+            queries
+                .map
+                .values_mut()
+                .filter(|query| matches(&query.key))
+                .filter_map(|query| {
+                    query.invalid = true;
+                    (query.watchers > 0).then(|| query.key.clone())
+                })
+                .collect()
+        };
+        for key in watched {
+            self.start(&key, Load::Refresh);
+        }
+    }
+
+    pub(crate) fn reset(&self, key: &ListKey) {
+        let watched = {
+            let mut queries = self.queries();
+            let Some(query) = queries.map.get_mut(key) else {
+                return;
+            };
+            query.forget();
+            query.invalid = false;
+            query.watchers > 0
+        };
+        if watched {
+            self.start(key, Load::First);
+            self.arm(key);
+        } else {
+            self.publish(key);
+        }
+    }
+
+    pub(crate) fn patch_list(&self, key: &ListKey, change: impl FnOnce(&mut Query) -> bool) {
+        let changed = {
+            let mut queries = self.queries();
+            queries
+                .map
+                .get_mut(key)
+                .is_some_and(|query| query.loaded_at.is_some() && change(query))
+        };
+        if changed {
+            self.publish(key);
+        }
+    }
+
+    pub(crate) fn start(&self, key: &ListKey, load: Load) {
+        if !self.0.auth.logged_in() {
+            self.publish(key);
+            return;
+        }
+        let generation = self.generation();
+        {
+            let mut queries = self.queries();
+            let Some(query) = queries.map.get_mut(key) else {
+                return;
+            };
+            let load = if query.loaded_at.is_none() {
+                Load::First
+            } else {
+                load
+            };
+            if let Some(run) = &query.run {
+                if run.load != Load::More || load == Load::More {
+                    return;
+                }
+                run.task.abort();
+            }
+            query.seq += 1;
+            let job = Job {
+                key: key.clone(),
+                plan: query.plan.clone(),
+                load,
+                seq: query.seq,
+                generation,
+                next: query.next.clone(),
+                pages: query.syncs.len(),
+            };
+            let library = self.clone();
+            let task = self.0.runtime.spawn(async move { library.run(job).await });
+            query.run = Some(Run {
+                load,
+                task: task.abort_handle(),
+            });
+        }
+        self.publish(key);
+    }
+}

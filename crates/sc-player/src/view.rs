@@ -11,7 +11,6 @@ use crate::types::{
 pub const NOW_KEY: &str = "player.now";
 pub const QUEUE_KEY: &str = "player.queue";
 pub const CLOCK_KEY: &str = "player.clock";
-pub const TRACK_FAMILY: &str = "track:";
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]

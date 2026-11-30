@@ -1,0 +1,269 @@
+#![allow(dead_code)]
+
+use std::collections::{HashMap, VecDeque};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use sc_api::Api;
+use sc_api::testing::{Hit, Reply, Server, app_builder, endpoints, net};
+use sc_app::{App, Change};
+use sc_auth::Auth;
+use sc_library::{Library, Timing};
+use sc_model::Track;
+use sc_player::Player;
+use sc_store::Store;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use tokio::sync::broadcast::Receiver;
+
+pub const ME: &str = "soundcloud:users:7";
+pub const ME_JSON: &str =
+    r#"{"id":7,"urn":"soundcloud:users:7","username":"loli","likes_count":10}"#;
+
+#[derive(Clone, Default)]
+pub struct Script(Arc<Mutex<HashMap<String, VecDeque<Reply>>>>);
+
+impl Script {
+    pub fn on(self, key: &str, replies: impl IntoIterator<Item = Reply>) -> Self {
+        self.0
+            .lock()
+            .unwrap()
+            .insert(key.to_string(), replies.into_iter().collect());
+        self
+    }
+
+    pub async fn serve(&self) -> Server {
+        let script = self.clone();
+        Server::start(move |hit| script.answer(hit)).await
+    }
+
+    fn answer(&self, hit: &Hit) -> Reply {
+        let path = hit.path.split('?').next().unwrap_or_default();
+        let keys = [
+            format!("{} {}", hit.method, hit.path),
+            hit.path.clone(),
+            format!("{} {path}", hit.method),
+            path.to_string(),
+        ];
+        let mut paths = self.0.lock().unwrap();
+        let Some(key) = keys.iter().find(|key| paths.contains_key(*key)) else {
+            return Reply::json(200, "{}");
+        };
+        let Some(queue) = paths.get_mut(key) else {
+            return Reply::json(200, "{}");
+        };
+        if queue.len() > 1 {
+            return queue.pop_front().unwrap();
+        }
+        queue
+            .front()
+            .cloned()
+            .unwrap_or_else(|| Reply::json(200, "{}"))
+    }
+}
+
+pub struct Rig {
+    pub app: App,
+    pub library: Library,
+    pub player: Player,
+    pub auth: Auth,
+    pub server: Server,
+    pub dir: TempDir,
+}
+
+pub fn timing() -> Timing {
+    Timing {
+        sweep: Duration::from_secs(3600),
+        recheck: Duration::from_secs(3600),
+        sync_poll: Duration::from_secs(3600),
+        sync_after_write: Duration::from_millis(20),
+        probe: Duration::from_millis(20),
+        probe_max: Duration::from_millis(40),
+        ..Timing::default()
+    }
+}
+
+pub async fn rig(script: Script) -> Rig {
+    rig_with(script, timing(), |_| {}).await
+}
+
+pub async fn rig_with(script: Script, timing: Timing, prepare: impl FnOnce(&Path)) -> Rig {
+    let dir = tempfile::tempdir().unwrap();
+    prepare(&dir.path().join("data"));
+    let script = script
+        .on("/me", [ok(ME_JSON)])
+        .on("/me/subscription", [ok(r#"{"premium":false}"#)]);
+    let server = script.serve().await;
+    let (app, library, player, auth) = open(dir.path(), &server, timing).await;
+    Rig {
+        app,
+        library,
+        player,
+        auth,
+        server,
+        dir,
+    }
+}
+
+async fn open(root: &Path, server: &Server, timing: Timing) -> (App, Library, Player, Auth) {
+    let status = Server::closed().await;
+    let api = Api::new(net(root), endpoints(&server.base, &server.base, &status));
+    let store = Store::new(root.join("state"), tokio::runtime::Handle::current())
+        .with_throttle(Duration::from_millis(20));
+    let mut builder = app_builder(root);
+    let settings = sc_settings::register(&mut builder, &store).unwrap();
+    let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
+    let player = sc_player::register(&mut builder, &store, &api, player_timing()).unwrap();
+    let library = sc_library::register(
+        &mut builder,
+        &store,
+        &api,
+        &auth,
+        &player,
+        &settings,
+        timing,
+    )
+    .unwrap();
+    (builder.build(), library, player, auth)
+}
+
+fn player_timing() -> sc_player::Timing {
+    sc_player::Timing {
+        source_retries: vec![Duration::from_millis(10)],
+        top_up_delay: Duration::from_secs(3600),
+        resync: Duration::from_secs(1),
+    }
+}
+
+impl Rig {
+    pub async fn sign_in(&self) {
+        self.auth.set_session("t").await.unwrap();
+        let app = self.app.clone();
+        settle("me entity", move || has(&app, &format!("user:{ME}"))).await;
+        let server = &self.server;
+        settle("boot loads", || server.count("/blocked-artists") > 0).await;
+        quiet(30).await;
+    }
+
+    pub async fn call(&self, method: &str, args: Value) -> Value {
+        self.app.dispatch(method, args).await.unwrap()
+    }
+
+    pub fn hits(&self, path: &str) -> usize {
+        self.server.count(path)
+    }
+
+    pub fn writes(&self, method: &str, path: &str) -> usize {
+        self.server
+            .hits()
+            .iter()
+            .filter(|hit| hit.method == method && hit.path.split('?').next() == Some(path))
+            .count()
+    }
+
+    pub fn items(&self, list: &str) -> Vec<String> {
+        get(&self.app, &format!("list:{list}"))
+            .map(|view| serde_json::from_value(view["items"].clone()).unwrap())
+            .unwrap_or_default()
+    }
+
+    pub fn reaction(&self, urn: &str) -> Value {
+        get(&self.app, &format!("reaction:{urn}")).unwrap_or(Value::Null)
+    }
+}
+
+pub fn ok(body: &str) -> Reply {
+    Reply::json(200, body)
+}
+
+pub fn status(code: u16, error: &str) -> Reply {
+    Reply::json(code, &json!({ "error": error, "code": error }).to_string())
+}
+
+pub fn track_json(id: i64) -> Value {
+    json!({
+        "id": id,
+        "urn": urn(id),
+        "title": format!("track {id}"),
+        "duration": 180000,
+        "playback_count": id * 10,
+        "user": { "id": id, "urn": format!("soundcloud:users:{id}"), "username": format!("artist {id}") },
+    })
+}
+
+pub fn track(id: i64) -> Track {
+    serde_json::from_value(track_json(id)).unwrap()
+}
+
+pub fn tracks(ids: impl IntoIterator<Item = i64>) -> Vec<Track> {
+    ids.into_iter().map(track).collect()
+}
+
+pub fn urn(id: i64) -> String {
+    format!("soundcloud:tracks:{id}")
+}
+
+pub fn encoded(urn: &str) -> String {
+    urn.replace(':', "%3A")
+}
+
+pub fn page(ids: impl IntoIterator<Item = i64>, more: bool) -> Reply {
+    paged(ids.into_iter().map(track_json).collect(), more, Value::Null)
+}
+
+pub fn paged(collection: Vec<Value>, more: bool, sync: Value) -> Reply {
+    let mut body = json!({ "collection": collection, "has_more": more });
+    if !sync.is_null() {
+        body["sync"] = sync;
+    }
+    Reply::json(200, &body.to_string())
+}
+
+pub fn has(app: &App, key: &str) -> bool {
+    app.store().get(key).is_some()
+}
+
+pub fn get(app: &App, key: &str) -> Option<Value> {
+    app.store().get(key).map(|slice| Value::clone(&slice.value))
+}
+
+pub fn keys(app: &App, prefix: &str) -> Vec<String> {
+    let mut keys: Vec<String> = app
+        .snapshot(&[prefix.to_string()])
+        .slices
+        .iter()
+        .map(|slice| slice.key.to_string())
+        .collect();
+    keys.sort();
+    keys
+}
+
+pub fn notices(changes: &mut Receiver<Change>) -> Vec<Value> {
+    std::iter::from_fn(|| changes.try_recv().ok())
+        .filter_map(|change| match change {
+            Change::Event(event) if &*event.name == "library.notice" => {
+                Some(Value::clone(&event.payload))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+pub async fn settle(what: &str, check: impl Fn() -> bool) {
+    for _ in 0..500 {
+        if check() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("never settled: {what}");
+}
+
+pub async fn quiet(millis: u64) {
+    tokio::time::sleep(Duration::from_millis(millis)).await;
+}
+
+pub fn current(player: &Player) -> Option<i64> {
+    player.current().map(|track| track.id)
+}
