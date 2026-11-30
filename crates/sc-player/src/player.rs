@@ -1,10 +1,8 @@
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use sc_api::Api;
-use sc_app::{Event, Family, Slice, Store as AppStore};
-use sc_model::Track;
+use sc_app::{Event, Slice, Store as AppStore};
 use sc_store::{Doc, Error as StoreError};
 use tokio::runtime::Handle;
 use tokio::sync::{broadcast, watch};
@@ -44,11 +42,9 @@ pub(crate) struct Inner {
     pub state: Mutex<State>,
     pub inputs: Mutex<Inputs>,
     pub pilot: Mutex<Pilot>,
-    pub published: Mutex<HashMap<String, Arc<Track>>>,
     pub now: Slice<PlayerNow>,
     pub queue: Slice<PlayerQueue>,
     pub clock: Slice<PlayerClock>,
-    pub tracks: Family<Track>,
     pub ended: Event<QueueEnded>,
     pub skipped: Event<TrackSkipped>,
     pub events: broadcast::Sender<PlayerEvent>,
@@ -112,7 +108,6 @@ impl Player {
         };
         if before.rev != state.queue.rev || !same_current {
             self.0.queue.set(PlayerQueue::of(state));
-            self.sync_tracks(state);
             self.schedule_top_up();
         }
         let view = PlayerNow::of(state);
@@ -168,31 +163,6 @@ impl Player {
         if before.ab_loop != state.ab_loop {
             self.emit(PlayerEvent::AbLoop(state.ab_loop));
         }
-    }
-
-    fn sync_tracks(&self, state: &State) {
-        let mut published = lock(&self.0.published);
-        let mut live: HashMap<&str, &Arc<Track>> = HashMap::new();
-        for track in state.queue.tracks.iter().chain(state.current.iter()) {
-            live.entry(track.urn.as_str()).or_insert(track);
-        }
-        for (urn, track) in &live {
-            match published.get(*urn) {
-                Some(known) if Arc::ptr_eq(known, track) => continue,
-                Some(known) if known == *track => {}
-                _ => {
-                    self.0.tracks.set(urn, Track::clone(track));
-                }
-            }
-            published.insert(urn.to_string(), Arc::clone(track));
-        }
-        published.retain(|urn, _| {
-            let keep = live.contains_key(urn.as_str());
-            if !keep {
-                self.0.tracks.remove(urn);
-            }
-            keep
-        });
     }
 }
 

@@ -22,35 +22,51 @@ impl Deck {
         let kit = self.kit.clone();
         let mut track = track.clone();
         tokio::spawn(async move {
+            let mut patches = Vec::new();
             let call = Call::get(format!("/tracks/{}", segment(&track.urn)));
             match api.call::<Value>(call).await {
-                Ok(patch) => track = merged(&track, patch),
+                Ok(patch) => {
+                    track = merged(&track, patch.clone());
+                    patches.push(patch);
+                }
                 Err(error) => tracing::warn!(urn = %track.urn, "[Deck] fresh metadata: {error}"),
             }
             if let Some(url) = preview_url(&track) {
                 match kit.cache.resolve_track(&url).await {
-                    Some(patch) => track = merged(&track, patch),
+                    Some(patch) => patches.push(patch),
                     None => {
                         tracing::warn!(urn = %track.urn, "[Deck] the full duration did not resolve")
                     }
                 }
             }
-            kit.send(Msg::Fresh {
-                track: Arc::new(track),
-            });
+            if !patches.is_empty() {
+                kit.send(Msg::Fresh {
+                    urn: track.urn,
+                    patches,
+                });
+            }
         });
     }
 
-    pub(crate) fn on_fresh(&mut self, fresh: Arc<Track>) {
-        let urn = fresh.urn.clone();
-        let ours = match (&self.loading, &self.current) {
-            (Some(loading), _) => loading.plan.track.urn == urn,
-            (None, Some(current)) => current.track.urn == urn,
-            (None, None) => false,
+    pub(crate) fn on_fresh(&mut self, urn: &str, patches: Vec<Value>) {
+        let own = match (&self.loading, &self.current) {
+            (Some(loading), _) => &loading.plan.track,
+            (None, Some(current)) => &current.track,
+            (None, None) => return,
         };
-        if !ours {
+        if own.urn != urn {
             return;
         }
+        let known = self
+            .kit
+            .player
+            .current()
+            .filter(|track| track.urn == urn)
+            .unwrap_or_else(|| own.clone());
+        let fresh = patches
+            .into_iter()
+            .fold(Track::clone(&known), |track, patch| merged(&track, patch));
+        let fresh = Arc::new(fresh);
         self.kit.player.replace_track(Track::clone(&fresh));
         if let Some(loading) = &mut self.loading {
             loading.plan.track = fresh.clone();

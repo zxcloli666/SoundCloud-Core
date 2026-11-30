@@ -191,14 +191,6 @@ pub fn slice(app: &App, key: &str) -> Value {
     Value::clone(&app.store().get(key).expect(key).value)
 }
 
-pub fn family(app: &App) -> Vec<String> {
-    app.snapshot(&["track:".to_string()])
-        .slices
-        .iter()
-        .map(|slice| slice.key.to_string())
-        .collect()
-}
-
 pub async fn settle(what: &str, check: impl Fn() -> bool) {
     for _ in 0..500 {
         if check() {

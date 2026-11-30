@@ -1,0 +1,80 @@
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::keys::ItemKind;
+
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
+pub struct ListView {
+    pub kind: ItemKind,
+    pub items: Vec<String>,
+    pub loading: bool,
+    pub fetching: bool,
+    pub loading_more: bool,
+    pub more: bool,
+    pub error: Option<ListError>,
+    pub updated_at: u64,
+    pub total: Option<u64>,
+    pub sync: Option<CollectionInfo>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
+pub struct ListError {
+    pub status: Option<u16>,
+    pub code: Option<String>,
+    pub message: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum CollectionState {
+    Complete,
+    Syncing,
+    Stalled,
+    Refused,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum WaitKind {
+    Syncing,
+    Stalled,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum WaitLane {
+    Read,
+    Queue,
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncWait {
+    pub lane: WaitLane,
+    #[serde(default)]
+    pub ahead: u64,
+    #[serde(default)]
+    pub eta_seconds: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(optional_fields = nullable)]
+pub struct CollectionInfo {
+    pub state: CollectionState,
+    pub waiting: Option<WaitKind>,
+    pub error_code: Option<String>,
+    pub queued_since: Option<String>,
+    pub waiting_since: Option<u64>,
+    pub long_at: Option<u64>,
+    pub retry_at: u64,
+    pub wait: Option<SyncWait>,
+    pub wait_at: u64,
+    pub synced_items: Option<u64>,
+}

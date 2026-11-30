@@ -13,6 +13,8 @@ use sc_store::{Doc, Error, Migrations, Store};
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::cache::Cache;
+
 pub(crate) use index::OfflineIndex;
 pub use index::{CollectionKind, CollectionMeta, OfflineCollection, Place};
 
@@ -147,5 +149,33 @@ impl Offline {
 
     pub(crate) fn liked_tracks(&self) -> Vec<Track> {
         self.doc.read(|index| index.tracks_of(&index.liked_urns))
+    }
+}
+
+impl Cache {
+    pub fn offline_remember_tracks(&self, tracks: Vec<Track>) {
+        self.offline.remember_tracks(tracks);
+    }
+
+    pub fn offline_remember_liked(
+        &self,
+        tracks: Vec<Track>,
+        complete: bool,
+        confirmed_empty: bool,
+    ) {
+        self.offline
+            .remember_liked_tracks(tracks, complete, confirmed_empty);
+    }
+
+    pub fn offline_remember_liked_urn(&self, urn: &str, track: Option<Track>) {
+        self.offline.remember_liked_urn(urn, track);
+    }
+
+    pub fn offline_place_liked(&self, urn: &str, place: &Place) {
+        self.offline.place_liked_urn(urn, place);
+    }
+
+    pub fn offline_forget_liked(&self, urn: &str) {
+        self.offline.forget_liked_urn(urn);
     }
 }

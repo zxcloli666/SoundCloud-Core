@@ -102,17 +102,26 @@ impl Player {
     }
 
     pub fn replace_track(&self, track: Track) {
+        self.replace_tracks(vec![track]);
+    }
+
+    pub fn replace_tracks(&self, tracks: Vec<Track>) {
         self.change(|state| {
-            let known = state
-                .current
-                .iter()
-                .chain(state.queue.tracks.iter())
-                .find(|known| known.urn == track.urn)
-                .cloned();
-            let Some(known) = known else {
-                return;
-            };
-            replace_everywhere(state, Arc::new(merged(&known, track)));
+            for track in tracks {
+                let known = state
+                    .current
+                    .iter()
+                    .chain(state.queue.tracks.iter())
+                    .find(|known| known.urn == track.urn)
+                    .cloned();
+                let Some(known) = known else {
+                    continue;
+                };
+                let fresh = merged(&known, track);
+                if fresh != *known {
+                    replace_everywhere(state, Arc::new(fresh));
+                }
+            }
         });
     }
 }

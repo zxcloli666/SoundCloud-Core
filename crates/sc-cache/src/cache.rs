@@ -143,6 +143,10 @@ impl Cache {
     pub(crate) fn premium(&self) -> bool {
         self.api.session().is_some_and(|session| session.premium)
     }
+
+    pub fn visible(&self) -> watch::Receiver<bool> {
+        self.visible.subscribe()
+    }
 }
 
 impl Cache {

@@ -29,12 +29,10 @@ mod sound_tests;
 #[cfg(test)]
 mod stored_tests;
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use sc_api::Api;
 use sc_app::Builder;
-use sc_model::Track;
 use sc_store::{Error as StoreError, Store};
 use tokio::sync::{broadcast, watch};
 
@@ -55,7 +53,7 @@ pub use event::{
     ENDED_EVENT, EndReason, PlayerEvent, QueueEnded, SKIPPED_EVENT, SkipReason, TrackSkipped,
     TrackStart,
 };
-pub use inputs::{Director, TrackFilter};
+pub use inputs::{Director, LikesFeed, TrackFilter};
 pub use player::{Player, Timing};
 pub use sound::{
     PITCH_MAX, PITCH_MIN, RATE_DEFAULT, RATE_MAX, RATE_MIN, VOLUME_DEFAULT, VOLUME_MAX,
@@ -66,7 +64,7 @@ pub use types::{
     AbBound, AbLoop, Action, PitchMode, PlaybackQuality, PlaybackSource, QueueContext,
     QueueContextKind, QueueOrigin, RepeatMode,
 };
-pub use view::{CLOCK_KEY, NOW_KEY, PlayerClock, PlayerNow, PlayerQueue, QUEUE_KEY, TRACK_FAMILY};
+pub use view::{CLOCK_KEY, NOW_KEY, PlayerClock, PlayerNow, PlayerQueue, QUEUE_KEY};
 
 pub fn register(
     app: &mut Builder,
@@ -80,13 +78,11 @@ pub fn register(
         now: app.slice(NOW_KEY, view::PlayerNow::of(&state)),
         queue: app.slice(QUEUE_KEY, view::PlayerQueue::of(&state)),
         clock: app.slice(CLOCK_KEY, view::PlayerClock::of(&state)),
-        tracks: app.family::<Track>(TRACK_FAMILY),
         ended: app.event(ENDED_EVENT),
         skipped: app.event(SKIPPED_EVENT),
         state: Mutex::new(state),
         inputs: Mutex::new(Inputs::default()),
         pilot: Mutex::new(Pilot::default()),
-        published: Mutex::new(HashMap::new()),
         events: broadcast::Sender::new(EVENTS),
         playing: watch::Sender::new(None),
         doc,

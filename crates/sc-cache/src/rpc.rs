@@ -9,7 +9,7 @@ use ts_rs::TS;
 use crate::blocking::blocking;
 use crate::cache::Cache;
 use crate::numbering::renumber;
-use crate::offline::{CollectionMeta, Place};
+use crate::offline::CollectionMeta;
 use crate::request::{Entry, Priority};
 use crate::types::{
     BulkPhase, CacheInventoryEntry, ExportFormat, ExportOutcome, ExportTags, TrackCacheEntry,
@@ -136,39 +136,6 @@ pub struct VisibleArgs {
 #[derive(Clone, Debug, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
-pub struct TracksArgs {
-    pub tracks: Vec<Track>,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct LikedTracksArgs {
-    pub tracks: Vec<Track>,
-    pub complete: bool,
-    #[serde(default)]
-    pub confirmed_empty: bool,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct LikedUrnArgs {
-    pub urn: String,
-    pub track: Option<Track>,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct PlaceArgs {
-    pub urn: String,
-    pub place: Place,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
 pub struct CollectionArgs {
     pub scope: String,
     pub meta: CollectionMeta,
@@ -212,14 +179,6 @@ pub(crate) fn register_methods(app: &mut Builder) {
         .method("cache.transcode_status", transcode_status)
         .method("cache.mp3_supported", mp3_supported)
         .method("cache.set_visible", set_visible)
-        .method("cache.offline_remember_tracks", offline_remember_tracks)
-        .method("cache.offline_remember_liked", offline_remember_liked)
-        .method(
-            "cache.offline_remember_liked_urn",
-            offline_remember_liked_urn,
-        )
-        .method("cache.offline_place_liked", offline_place_liked)
-        .method("cache.offline_forget_liked", offline_forget_liked)
         .method("cache.offline_tracks", offline_tracks)
         .method("cache.offline_liked_tracks", offline_liked_tracks)
         .method("cache.offline_save_order", offline_save_order)
@@ -471,40 +430,9 @@ async fn mp3_supported(app: App, _: ()) -> Result<bool, RpcError> {
 }
 
 async fn set_visible(app: App, args: VisibleArgs) -> Result<(), RpcError> {
-    app.state::<Cache>().visible.send_replace(args.visible);
-    Ok(())
-}
-
-async fn offline_remember_tracks(app: App, args: TracksArgs) -> Result<(), RpcError> {
-    app.state::<Cache>().offline.remember_tracks(args.tracks);
-    Ok(())
-}
-
-async fn offline_remember_liked(app: App, args: LikedTracksArgs) -> Result<(), RpcError> {
-    app.state::<Cache>().offline.remember_liked_tracks(
-        args.tracks,
-        args.complete,
-        args.confirmed_empty,
-    );
-    Ok(())
-}
-
-async fn offline_remember_liked_urn(app: App, args: LikedUrnArgs) -> Result<(), RpcError> {
     app.state::<Cache>()
-        .offline
-        .remember_liked_urn(&args.urn, args.track);
-    Ok(())
-}
-
-async fn offline_place_liked(app: App, args: PlaceArgs) -> Result<(), RpcError> {
-    app.state::<Cache>()
-        .offline
-        .place_liked_urn(&args.urn, &args.place);
-    Ok(())
-}
-
-async fn offline_forget_liked(app: App, args: UrnArgs) -> Result<(), RpcError> {
-    app.state::<Cache>().offline.forget_liked_urn(&args.urn);
+        .visible
+        .send_if_modified(|visible| std::mem::replace(visible, args.visible) != args.visible);
     Ok(())
 }
 

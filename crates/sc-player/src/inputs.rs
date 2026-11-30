@@ -1,6 +1,8 @@
 use std::collections::HashSet;
+use std::pin::Pin;
 use std::sync::Arc;
 
+use sc_api::ApiError;
 use sc_model::Track;
 
 use crate::event::SkipReason;
@@ -9,12 +11,16 @@ use crate::types::Action;
 
 pub type Director = Arc<dyn Fn(Action) -> bool + Send + Sync>;
 pub type TrackFilter = Arc<dyn Fn(&Track) -> bool + Send + Sync>;
+pub type LikesFeed = Arc<
+    dyn Fn() -> Pin<Box<dyn Future<Output = Result<Vec<Track>, ApiError>> + Send>> + Send + Sync,
+>;
 
 #[derive(Default)]
 pub(crate) struct Inputs {
     pub director: Option<Director>,
     pub disliked: HashSet<String>,
     pub hidden: Option<TrackFilter>,
+    pub all_likes: Option<LikesFeed>,
 }
 
 impl Inputs {
@@ -51,5 +57,9 @@ impl Player {
 
     pub fn set_hidden(&self, hidden: Option<TrackFilter>) {
         self.inputs().hidden = hidden;
+    }
+
+    pub fn set_all_likes(&self, feed: Option<LikesFeed>) {
+        self.inputs().all_likes = feed;
     }
 }

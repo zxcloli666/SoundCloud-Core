@@ -1,0 +1,134 @@
+use std::time::Duration;
+
+use sc_api::Call;
+use tokio::time::Instant;
+
+use crate::LibraryNotice;
+use crate::keys::{ListKey, segment};
+use crate::library::Library;
+use crate::reactions::{SuperlikeQuota, remote};
+
+const LIMIT_REACHED: &str = "superlike_limit_reached";
+const QUOTA_FRESH: Duration = Duration::from_secs(60);
+
+impl Library {
+    pub async fn superlike(&self, urn: &str, on: bool) -> bool {
+        if !remote(urn) {
+            return false;
+        }
+        if !on {
+            return self.remove_superlike(urn).await;
+        }
+        if self.marks().quota.is_some_and(|quota| quota.full()) {
+            self.0.notice.emit(&LibraryNotice::SuperlikeLimit {
+                urn: urn.to_string(),
+            });
+            return false;
+        }
+        self.add_superlike(urn).await
+    }
+
+    pub async fn move_superlike(&self, from: &str, to: &str) -> bool {
+        self.remove_superlike(from).await && self.add_superlike(to).await
+    }
+
+    pub(crate) async fn load_quota(&self, force: bool) {
+        let premium = self.0.auth.premium();
+        let fresh = self
+            .marks()
+            .quota_at
+            .is_some_and(|(at, was)| was == premium && at.elapsed() < QUOTA_FRESH);
+        if fresh && !force {
+            return;
+        }
+        match self
+            .0
+            .api
+            .call::<SuperlikeQuota>(Call::get("/superlikes/quota"))
+            .await
+        {
+            Ok(quota) => self.remember_quota(quota),
+            Err(error) => tracing::debug!("[Library] superlike quota failed: {error}"),
+        }
+    }
+
+    pub(crate) fn recheck_superlikes(&self) {
+        self.invalidate(|key| *key == ListKey::Superlikes);
+        let library = self.clone();
+        self.0
+            .runtime
+            .spawn(async move { library.load_quota(true).await });
+    }
+
+    async fn add_superlike(&self, urn: &str) -> bool {
+        let liked = self.reaction(urn).liked;
+        self.mark_superliked(urn, true);
+        if !liked {
+            self.mark_liked(urn, true);
+            self.clear_dislike(urn);
+        }
+        let call = Call::post(format!("/superlikes/{}", segment(urn))).silent(&[402]);
+        let answer = self.0.api.call::<SuperlikeQuota>(call).await;
+        self.marks().writing.remove(urn);
+        match answer {
+            Ok(quota) => {
+                self.remember_quota(quota);
+                if !liked {
+                    self.liked_written(urn, true);
+                }
+                self.invalidate(|key| *key == ListKey::Superlikes);
+                true
+            }
+            Err(error) => {
+                tracing::warn!("[Library] superlike failed, rolling back: {error}");
+                self.flag(urn, |flags| flags.superliked = false);
+                if !liked {
+                    self.mark_liked(urn, false);
+                }
+                if error.code().as_deref() == Some(LIMIT_REACHED) {
+                    self.recheck_superlikes();
+                    self.0.notice.emit(&LibraryNotice::SuperlikeLimit {
+                        urn: urn.to_string(),
+                    });
+                }
+                false
+            }
+        }
+    }
+
+    async fn remove_superlike(&self, urn: &str) -> bool {
+        self.mark_superliked(urn, false);
+        let call = Call::delete(format!("/superlikes/{}", segment(urn)));
+        let answer = self.0.api.call::<SuperlikeQuota>(call).await;
+        self.marks().writing.remove(urn);
+        match answer {
+            Ok(quota) => {
+                self.remember_quota(quota);
+                self.invalidate(|key| *key == ListKey::Superlikes);
+                true
+            }
+            Err(error) => {
+                tracing::warn!("[Library] superlike removal failed, rolling back: {error}");
+                self.flag(urn, |flags| flags.superliked = true);
+                false
+            }
+        }
+    }
+
+    fn mark_superliked(&self, urn: &str, on: bool) {
+        let mut marks = self.marks();
+        marks.writing.insert(urn.to_string());
+        marks.dropped.remove(urn);
+        marks.touched.insert(urn.to_string());
+        self.set_flags(&mut marks, urn, |flags| flags.superliked = on);
+    }
+
+    fn remember_quota(&self, quota: SuperlikeQuota) {
+        {
+            let mut marks = self.marks();
+            marks.quota = Some(quota);
+            marks.quota_at = Some((Instant::now(), self.0.auth.premium()));
+        }
+        self.publish_counts();
+    }
+}

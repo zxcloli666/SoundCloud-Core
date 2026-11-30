@@ -1,10 +1,8 @@
-use std::sync::Arc;
 use std::time::Duration;
 
 use sc_app::Change;
 use sc_auth::AuthChange;
 use sc_cache::DOWNLOAD_PREFIX;
-use sc_model::Track;
 use sc_settings::Settings;
 use serde::Deserialize;
 use serde_json::Value;
@@ -51,7 +49,8 @@ pub(crate) enum Msg {
         found: bool,
     },
     Fresh {
-        track: Arc<Track>,
+        urn: String,
+        patches: Vec<Value>,
     },
     ServersDown {
         urn: String,
@@ -105,7 +104,7 @@ impl Deck {
             Msg::Done { epoch, result } => self.on_done(epoch, result),
             Msg::History { token, id } => self.on_history(token, id),
             Msg::Searched { epoch, plan, found } => self.on_searched(epoch, plan, found),
-            Msg::Fresh { track } => self.on_fresh(track),
+            Msg::Fresh { urn, patches } => self.on_fresh(&urn, patches),
             Msg::ServersDown { urn } => self.on_servers_down(&urn),
         }
     }

@@ -54,9 +54,9 @@ pub use register::{BULK_KEY, DOWNLOAD_PREFIX, Deps, OFFLINE_KEY, SAVED_KEY, regi
 pub use request::{Ask, Entry, Priority, Request};
 pub use roots::Roots;
 pub use rpc::{
-    BulkStartArgs, CollectionArgs, CoverArgs, EnsureArgs, ExportArgs, ExportDirArgs,
-    LikedTracksArgs, LikedUrnArgs, LimitArgs, PlaceArgs, PreloadArgs, PurgeArgs, RenumberArgs,
-    SaveOfflineArgs, ScopeArgs, TracksArgs, UrnArgs, UrnsArgs, VisibleArgs,
+    BulkStartArgs, CollectionArgs, CoverArgs, EnsureArgs, ExportArgs, ExportDirArgs, LimitArgs,
+    PreloadArgs, PurgeArgs, RenumberArgs, SaveOfflineArgs, ScopeArgs, UrnArgs, UrnsArgs,
+    VisibleArgs,
 };
 pub use types::{
     BulkPhase, BulkProgress, BulkStatus, BulkView, CacheInventoryEntry, DownloadProgress,
