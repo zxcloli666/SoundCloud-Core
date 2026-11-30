@@ -89,9 +89,10 @@ jobs:
         shell: bash
         continue-on-error: true
         run: |
-          echo "== parallel nocapture"; cargo test -p sc-audio --locked -- --nocapture 2>&1 | tail -40
-          echo "== engine sequence"; cargo test -p sc-audio --locked -- engine:: --test-threads=1 2>&1 | tail -15
-          echo "== all sequence"; cargo test -p sc-audio --locked -- --test-threads=1 2>&1 | tail -15
+          set +e
+          echo "== skip engine"; cargo test -p sc-audio --locked -- --skip engine:: 2>&1 | tail -4
+          echo "== engine sequence"; cargo test -p sc-audio --locked -- engine:: --test-threads=1 --nocapture 2>&1 | tail -40
+          echo "== engine two threads"; cargo test -p sc-audio --locked -- engine:: --test-threads=2 2>&1 | tail -8
 
       - name: Tests
         run: cargo test --workspace --all-features --locked
