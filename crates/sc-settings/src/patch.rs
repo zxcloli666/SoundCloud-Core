@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
-use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use ts_rs::TS;
 
@@ -21,28 +22,49 @@ pub(crate) struct ResetArgs {
     pub keys: Option<Vec<String>>,
 }
 
-pub(crate) fn to_map(settings: &Settings) -> Map<String, Value> {
-    match serde_json::to_value(settings).expect("settings serializes to json object") {
+pub fn to_map<T: Serialize>(value: &T) -> Map<String, Value> {
+    match serde_json::to_value(value).expect("value serializes to json") {
         Value::Object(map) => map,
-        _ => unreachable!(),
+        _ => panic!("value does not serialize to a json object"),
     }
+}
+
+pub fn merge_patch<T>(current: &T, patch: &Map<String, Value>) -> Result<T, String>
+where
+    T: Serialize + DeserializeOwned,
+{
+    let mut merged = to_map(current);
+    for key in patch.keys() {
+        if !merged.contains_key(key) {
+            return Err(format!("unknown setting {key}"));
+        }
+    }
+    for (key, value) in patch {
+        merged.insert(key.clone(), value.clone());
+    }
+    serde_json::from_value(Value::Object(merged)).map_err(|err| err.to_string())
+}
+
+pub fn reset_keys<T>(current: &T, keys: &[String]) -> Result<T, String>
+where
+    T: Serialize + DeserializeOwned + Default,
+{
+    let defaults = to_map(&T::default());
+    let mut merged = to_map(current);
+    for key in keys {
+        let Some(default_val) = defaults.get(key) else {
+            return Err(format!("unknown setting {key}"));
+        };
+        merged.insert(key.clone(), default_val.clone());
+    }
+    serde_json::from_value(Value::Object(merged)).map_err(|err| err.to_string())
 }
 
 pub(crate) fn apply_patch(
     settings: &mut Settings,
     patch: Map<String, Value>,
 ) -> Result<(), String> {
-    let mut merged = to_map(settings);
-    for key in patch.keys() {
-        if !merged.contains_key(key) {
-            return Err(format!("unknown setting {key}"));
-        }
-    }
-    for (key, value) in &patch {
-        merged.insert(key.clone(), value.clone());
-    }
-    let mut next: Settings =
-        serde_json::from_value(Value::Object(merged)).map_err(|err| err.to_string())?;
+    let mut next = merge_patch(settings, &patch)?;
 
     if patch.contains_key("eqCustomPresets") {
         validate_custom_presets(&next.eq_custom_presets)?;
@@ -70,21 +92,11 @@ pub(crate) fn apply_patch(
 }
 
 pub(crate) fn apply_reset(settings: &mut Settings, keys: Option<&[String]>) -> Result<(), String> {
-    let defaults = Settings::default();
     let Some(keys) = keys else {
-        *settings = defaults;
+        *settings = Settings::default();
         return Ok(());
     };
-    let default_map = to_map(&defaults);
-    let mut merged = to_map(settings);
-    for key in keys {
-        let Some(default_val) = default_map.get(key) else {
-            return Err(format!("unknown setting {key}"));
-        };
-        merged.insert(key.clone(), default_val.clone());
-    }
-    let mut next: Settings =
-        serde_json::from_value(Value::Object(merged)).map_err(|err| err.to_string())?;
+    let mut next = reset_keys(settings, keys)?;
     normalize(&mut next);
     *settings = next;
     Ok(())
