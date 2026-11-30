@@ -58,19 +58,23 @@ async fn port_error_is_an_rpc_error() {
 }
 
 #[tokio::test]
-async fn opener_opens_only_web_urls() {
+async fn opener_opens_only_web_and_contact_links() {
     let calls = Arc::default();
     let app = common::builder(&calls).build();
-    app.dispatch(
-        "opener.open_url",
-        json!({ "url": "https://soundcloud.com" }),
-    )
-    .await
-    .unwrap();
+    for url in ["https://soundcloud.com", "mailto:a@b.c", "tel:+100"] {
+        app.dispatch("opener.open_url", json!({ "url": url }))
+            .await
+            .unwrap();
+    }
     for url in [
         "file:///etc/passwd",
         "javascript:alert(1)",
         "soundcloud.com",
+        "https:",
+        "mailto:",
+        "x-apple.systempreferences:com.apple.preference.security",
+        "ms-settings:privacy-microphone",
+        "sc://track/1",
     ] {
         let error = app
             .dispatch("opener.open_url", json!({ "url": url }))
@@ -78,7 +82,14 @@ async fn opener_opens_only_web_urls() {
             .unwrap_err();
         assert_eq!(error.code, "bad_url");
     }
-    assert_eq!(calls.taken(), ["open_url https://soundcloud.com"]);
+    assert_eq!(
+        calls.taken(),
+        [
+            "open_url https://soundcloud.com",
+            "open_url mailto:a@b.c",
+            "open_url tel:+100",
+        ]
+    );
 }
 
 #[tokio::test]
