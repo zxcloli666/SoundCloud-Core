@@ -1,0 +1,13 @@
+{
+  "flat": "Plat",
+  "bassBoost": "Basses+",
+  "bassDestroyer": "Caisson",
+  "trebleBoost": "Aigus+",
+  "vocal": "Voix",
+  "rock": "Rock",
+  "electronic": "Électro",
+  "classical": "Classique",
+  "loudness": "Volume",
+  "vShape": "En V",
+  "nightMode": "Nuit"
+}

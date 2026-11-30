@@ -1,0 +1,13 @@
+{
+  "flat": "Ровный",
+  "bassBoost": "Бас+",
+  "bassDestroyer": "Сабвуфер",
+  "trebleBoost": "Верха+",
+  "vocal": "Вокал",
+  "rock": "Рок",
+  "electronic": "Электроника",
+  "classical": "Классика",
+  "loudness": "Громкость",
+  "vShape": "V-образный",
+  "nightMode": "Ночной"
+}

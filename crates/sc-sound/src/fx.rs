@@ -1,0 +1,239 @@
+use sc_audio::effects::Settings as EngineFx;
+use sc_player::PitchMode;
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::speed::Speed;
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
+pub struct Range {
+    pub min: f64,
+    pub max: f64,
+    pub step: f64,
+}
+
+impl Range {
+    pub fn clamp(self, value: f64) -> f64 {
+        value.clamp(self.min, self.max)
+    }
+}
+
+pub const REVERB_RANGE: Range = Range {
+    min: 0.0,
+    max: 1.0,
+    step: 0.01,
+};
+pub const ROOM_RANGE: Range = Range {
+    min: 0.0,
+    max: 1.0,
+    step: 0.01,
+};
+pub const EIGHT_D_HZ_RANGE: Range = Range {
+    min: 0.05,
+    max: 0.5,
+    step: 0.01,
+};
+pub const BASS_DB_RANGE: Range = Range {
+    min: 0.0,
+    max: 12.0,
+    step: 0.5,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum EffectPreset {
+    #[default]
+    Off,
+    SlowedReverb,
+    SpedUp,
+    EightD,
+    Bass,
+    Custom,
+}
+
+pub const EFFECT_PRESETS: [EffectPreset; 6] = [
+    EffectPreset::Off,
+    EffectPreset::SlowedReverb,
+    EffectPreset::SpedUp,
+    EffectPreset::EightD,
+    EffectPreset::Bass,
+    EffectPreset::Custom,
+];
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(optional_fields)]
+pub struct FxPatch {
+    pub reverb: Option<f64>,
+    pub room: Option<f64>,
+    pub eight_d: Option<bool>,
+    pub eight_d_hz: Option<f64>,
+    pub bass_db: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Fx {
+    pub enabled: bool,
+    pub preset: EffectPreset,
+    pub restore: Option<Speed>,
+    pub reverb: f64,
+    pub room: f64,
+    pub eight_d: bool,
+    pub eight_d_hz: f64,
+    pub bass_db: f64,
+}
+
+impl Default for Fx {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            preset: EffectPreset::Off,
+            restore: None,
+            reverb: 0.0,
+            room: 0.5,
+            eight_d: false,
+            eight_d_hz: 0.15,
+            bass_db: 0.0,
+        }
+    }
+}
+
+impl EffectPreset {
+    pub fn rate(self) -> Option<f64> {
+        match self {
+            Self::SlowedReverb => Some(0.85),
+            Self::SpedUp => Some(1.25),
+            _ => None,
+        }
+    }
+
+    pub fn resting_rate(self) -> f64 {
+        self.rate().unwrap_or(1.0)
+    }
+
+    pub fn look(self) -> FxPatch {
+        let plain = FxPatch {
+            reverb: Some(0.0),
+            eight_d: Some(false),
+            bass_db: Some(0.0),
+            ..FxPatch::default()
+        };
+        match self {
+            Self::SlowedReverb => FxPatch {
+                reverb: Some(0.45),
+                room: Some(0.75),
+                ..plain
+            },
+            Self::SpedUp => plain,
+            Self::EightD => FxPatch {
+                eight_d: Some(true),
+                eight_d_hz: Some(0.15),
+                ..plain
+            },
+            Self::Bass => FxPatch {
+                bass_db: Some(8.0),
+                ..plain
+            },
+            Self::Off | Self::Custom => FxPatch::default(),
+        }
+    }
+
+    pub(crate) fn needs_premium(self) -> bool {
+        self != Self::Off
+    }
+}
+
+impl Fx {
+    pub(crate) fn select(self, preset: EffectPreset, live: Speed) -> (Fx, Option<Speed>) {
+        let restore = self.restore.unwrap_or(live);
+        match preset {
+            EffectPreset::Off => {
+                let fx = Fx {
+                    enabled: false,
+                    preset,
+                    restore: None,
+                    ..self
+                };
+                (fx, self.restore)
+            }
+            EffectPreset::Custom => {
+                let fx = Fx {
+                    enabled: true,
+                    preset,
+                    restore: Some(restore),
+                    ..self
+                };
+                (fx, None)
+            }
+            _ => {
+                let speed = match preset.rate() {
+                    Some(rate) => Speed {
+                        rate,
+                        pitch_mode: PitchMode::Auto,
+                        ..live
+                    },
+                    None => restore,
+                };
+                let fx = Fx {
+                    enabled: true,
+                    preset,
+                    restore: Some(restore),
+                    ..self.patched(preset.look())
+                };
+                (fx, Some(speed))
+            }
+        }
+    }
+
+    pub(crate) fn toggled(self, live: Speed) -> (Fx, Option<Speed>) {
+        if self.enabled {
+            let fx = Fx {
+                enabled: false,
+                restore: None,
+                ..self
+            };
+            return (fx, self.restore);
+        }
+        let preset = match self.preset {
+            EffectPreset::Off => EffectPreset::SlowedReverb,
+            preset => preset,
+        };
+        self.select(preset, live)
+    }
+
+    pub(crate) fn manual(self, patch: FxPatch, live: Speed) -> Fx {
+        Fx {
+            enabled: true,
+            preset: EffectPreset::Custom,
+            restore: Some(self.restore.unwrap_or(live)),
+            ..self.patched(patch)
+        }
+    }
+
+    pub(crate) fn patched(self, patch: FxPatch) -> Fx {
+        Fx {
+            reverb: within(patch.reverb, self.reverb, REVERB_RANGE),
+            room: within(patch.room, self.room, ROOM_RANGE),
+            eight_d: patch.eight_d.unwrap_or(self.eight_d),
+            eight_d_hz: within(patch.eight_d_hz, self.eight_d_hz, EIGHT_D_HZ_RANGE),
+            bass_db: within(patch.bass_db, self.bass_db, BASS_DB_RANGE),
+            ..self
+        }
+    }
+
+    pub(crate) fn engine(self) -> EngineFx {
+        let on = self.enabled;
+        EngineFx {
+            reverb: if on { self.reverb as f32 } else { 0.0 },
+            room: self.room as f32,
+            eight_d: on && self.eight_d,
+            eight_d_hz: self.eight_d_hz as f32,
+            bass_db: if on { self.bass_db as f32 } else { 0.0 },
+        }
+    }
+}
+
+fn within(value: Option<f64>, fallback: f64, range: Range) -> f64 {
+    range.clamp(value.filter(|value| value.is_finite()).unwrap_or(fallback))
+}

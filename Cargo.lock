@@ -3267,6 +3267,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-sound"
+version = "0.1.0"
+dependencies = [
+ "sc-api",
+ "sc-app",
+ "sc-audio",
+ "sc-auth",
+ "sc-i18n",
+ "sc-model",
+ "sc-player",
+ "sc-rpc",
+ "sc-settings",
+ "sc-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+]
+
+[[package]]
 name = "sc-store"
 version = "0.1.0"
 dependencies = [

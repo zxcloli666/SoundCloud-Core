@@ -120,7 +120,6 @@ pub fn bind(app: &mut Builder, player: &Player, parts: Parts) {
         player: player.subscribe(),
         engine: parts.engine.subscribe(),
         bus: app.store().bus().subscribe(),
-        auth: parts.auth.subscribe(),
         jobs,
     };
     let deck = Deck {

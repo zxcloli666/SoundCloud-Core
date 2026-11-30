@@ -1,0 +1,13 @@
+{
+  "flat": "Plano",
+  "bassBoost": "Graves+",
+  "bassDestroyer": "Subwoofer",
+  "trebleBoost": "Agudos+",
+  "vocal": "Vocal",
+  "rock": "Rock",
+  "electronic": "Eletrônica",
+  "classical": "Clássica",
+  "loudness": "Volume",
+  "vShape": "Em V",
+  "nightMode": "Noturno"
+}

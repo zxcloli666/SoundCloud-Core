@@ -1,24 +1,34 @@
-use std::collections::HashSet;
-
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use ts_rs::TS;
 
-use crate::eq::{EQ_CUSTOM_PRESET_LIMIT, clean_preset_name, is_valid_preset_id};
 use crate::normalize::normalize;
 use crate::types::Settings;
 
+const SOUND_KEYS: [&str; 5] = [
+    "eqEnabled",
+    "eqGains",
+    "eqPreset",
+    "eqPreamp",
+    "eqCustomPresets",
+];
+
 #[derive(Debug, Default, Clone, Deserialize, TS)]
 #[serde(transparent)]
-#[ts(type = "Partial<Settings>")]
+#[ts(
+    type = "Partial<Omit<Settings, \"eqEnabled\" | \"eqGains\" | \"eqPreset\" | \"eqPreamp\" | \"eqCustomPresets\">>"
+)]
 pub(crate) struct SettingsPatch(pub Map<String, Value>);
 
 #[derive(Debug, Default, Clone, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ResetArgs {
     #[serde(default)]
-    #[ts(optional, type = "Array<keyof Settings>")]
+    #[ts(
+        optional,
+        type = "Array<Exclude<keyof Settings, \"eqEnabled\" | \"eqGains\" | \"eqPreset\" | \"eqPreamp\" | \"eqCustomPresets\">>"
+    )]
     pub keys: Option<Vec<String>>,
 }
 
@@ -64,28 +74,16 @@ pub(crate) fn apply_patch(
     settings: &mut Settings,
     patch: Map<String, Value>,
 ) -> Result<(), String> {
+    refuse_sound_keys(patch.keys())?;
     let mut next = merge_patch(settings, &patch)?;
-
-    if patch.contains_key("eqCustomPresets") {
-        validate_custom_presets(&next.eq_custom_presets)?;
-    }
     if patch.contains_key("playlistSorts")
         && next.playlist_sorts.keys().any(|urn| urn.trim().is_empty())
     {
         return Err("playlist sort urn must not be empty".to_owned());
     }
-    if patch.contains_key("eqGains") && !patch.contains_key("eqPreset") {
-        next.eq_preset = "custom".to_owned();
-    }
     if patch.contains_key("videoEnabled") && !patch.contains_key("videoUserSet") {
         next.video_user_set = true;
     }
-    if patch.contains_key("eqPreset")
-        && !is_valid_preset_id(&next.eq_preset, &next.eq_custom_presets)
-    {
-        return Err(format!("unknown eqPreset {}", next.eq_preset));
-    }
-
     normalize(&mut next);
     *settings = next;
     Ok(())
@@ -93,33 +91,32 @@ pub(crate) fn apply_patch(
 
 pub(crate) fn apply_reset(settings: &mut Settings, keys: Option<&[String]>) -> Result<(), String> {
     let Some(keys) = keys else {
-        *settings = Settings::default();
+        let kept = std::mem::take(settings);
+        *settings = Settings {
+            eq_enabled: kept.eq_enabled,
+            eq_gains: kept.eq_gains,
+            eq_preset: kept.eq_preset,
+            eq_preamp: kept.eq_preamp,
+            eq_custom_presets: kept.eq_custom_presets,
+            ..Settings::default()
+        };
         return Ok(());
     };
+    refuse_sound_keys(keys)?;
     let mut next = reset_keys(settings, keys)?;
     normalize(&mut next);
     *settings = next;
     Ok(())
 }
 
-fn validate_custom_presets(presets: &[crate::types::EqCustomPreset]) -> Result<(), String> {
-    if presets.len() > EQ_CUSTOM_PRESET_LIMIT {
-        return Err(format!(
-            "eqCustomPresets exceeds limit of {EQ_CUSTOM_PRESET_LIMIT}"
-        ));
+fn refuse_sound_keys<'a>(keys: impl IntoIterator<Item = &'a String>) -> Result<(), String> {
+    match keys
+        .into_iter()
+        .find(|key| SOUND_KEYS.contains(&key.as_str()))
+    {
+        Some(key) => Err(format!(
+            "{key} belongs to the sound: change it with the sound.* methods"
+        )),
+        None => Ok(()),
     }
-    let mut seen_ids = HashSet::with_capacity(presets.len());
-    for item in presets {
-        let id = item.id.trim();
-        if id.is_empty() {
-            return Err("custom preset id must not be empty".to_owned());
-        }
-        if !seen_ids.insert(id.to_owned()) {
-            return Err(format!("duplicate custom preset id {id}"));
-        }
-        if clean_preset_name(&item.name).is_empty() {
-            return Err("custom preset name must not be empty".to_owned());
-        }
-    }
-    Ok(())
 }

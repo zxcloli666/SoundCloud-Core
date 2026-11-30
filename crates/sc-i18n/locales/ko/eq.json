@@ -1,0 +1,13 @@
+{
+  "flat": "플랫",
+  "bassBoost": "저음+",
+  "bassDestroyer": "서브우퍼",
+  "trebleBoost": "고음+",
+  "vocal": "보컬",
+  "rock": "록",
+  "electronic": "일렉트로닉",
+  "classical": "클래식",
+  "loudness": "라우드니스",
+  "vShape": "V자형",
+  "nightMode": "야간"
+}
