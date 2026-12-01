@@ -30,9 +30,14 @@ struct TempNet {
 
 impl TempNet {
     fn new() -> Self {
+        Self::with(|_| {})
+    }
+
+    fn with(tweak: impl FnOnce(&mut NetConfig)) -> Self {
         let root = std::env::temp_dir().join(format!("sc-net-test-{}", uuid::Uuid::new_v4()));
         let mut config = NetConfig::new(root.join("data"), root.join("cache"));
         config.system_proxy = Some(Arc::new(DirectOnly));
+        tweak(&mut config);
         let net = Net::new(config).unwrap();
         Self { net, root }
     }
@@ -212,6 +217,78 @@ async fn unknown_our_service_returns_no_route_failure() {
     };
     assert_eq!(error.kind, NetKind::Other);
     assert!(error.message.contains("no route"), "{}", error.message);
+}
+
+async fn capture(reply: Vec<u8>) -> (String, tokio::sync::mpsc::UnboundedReceiver<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (heads, seen) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let reply = reply.clone();
+            let heads = heads.clone();
+            tokio::spawn(async move {
+                let mut raw = Vec::new();
+                let mut buf = [0u8; 2048];
+                while !raw.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let read = socket.read(&mut buf).await.unwrap_or(0);
+                    if read == 0 {
+                        break;
+                    }
+                    raw.extend_from_slice(&buf[..read]);
+                }
+                let _ = heads.send(String::from_utf8_lossy(&raw).to_lowercase());
+                let _ = socket.write_all(&reply).await;
+            });
+        }
+    });
+    (format!("http://{addr}"), seen)
+}
+
+#[tokio::test]
+async fn relayed_images_go_to_the_configured_upstream_with_the_target_and_caller_headers() {
+    let reply = b"HTTP/1.1 200 OK\r\ncontent-length: 4\r\nconnection: close\r\n\r\nwall".to_vec();
+    let (upstream, mut heads) = capture(reply).await;
+    let env = TempNet::with(|config| config.images_upstream = upstream.clone());
+    assert_eq!(env.net.images().upstream(), upstream);
+
+    let mut headers = wreq::header::HeaderMap::new();
+    headers.insert("user-agent", "wallpaper-probe".parse().unwrap());
+    let target = "https://wallhaven.cc/api/v1/search?q=sky";
+    let (status, body) = env.net.relayed_image(target, &headers).await;
+
+    assert_eq!(status, 200);
+    assert_eq!(body, b"wall");
+    let head = heads.recv().await.unwrap();
+    assert!(head.starts_with("get / "), "{head}");
+    let x_target = format!("x-target: {}", BASE64.encode(target).to_lowercase());
+    assert!(head.contains(&x_target), "{head}");
+    assert!(head.contains("user-agent: wallpaper-probe"), "{head}");
+}
+
+#[tokio::test]
+async fn default_image_fetches_use_the_configured_upstream_and_keep_the_whitelist() {
+    let mut png = vec![0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    png.extend_from_slice(&[0u8; 16]);
+    let mut reply = format!(
+        "HTTP/1.1 200 OK\r\ncontent-type: image/png\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+        png.len()
+    )
+    .into_bytes();
+    reply.extend_from_slice(&png);
+    let (upstream, mut heads) = capture(reply).await;
+    let env = TempNet::with(|config| config.images_upstream = upstream);
+
+    let blocked = env.net.fetch_image("https://localhost/secret.png").await;
+    assert_eq!(blocked.status, 403);
+
+    let target = "https://i1.sndcdn.com/artwork-2.png";
+    let image = env.net.fetch_image(target).await;
+    assert_eq!(image.status, 200);
+    assert_eq!(image.data, png);
+    let head = heads.recv().await.unwrap();
+    let x_target = format!("x-target: {}", BASE64.encode(target).to_lowercase());
+    assert!(head.contains(&x_target), "{head}");
 }
 
 #[tokio::test]
