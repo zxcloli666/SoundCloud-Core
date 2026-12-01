@@ -1,16 +1,22 @@
 mod account;
 mod actions;
 mod args;
+mod args_media;
 mod args_thread;
+mod attach;
+mod backdrop;
 mod badge;
 mod caps;
 mod chat;
 mod compose;
 mod conv;
 mod devices;
+mod embeds;
 mod error;
 mod events;
+mod gallery;
 mod gate;
+mod legacy;
 mod life;
 mod list;
 mod listen;
@@ -19,20 +25,27 @@ mod members;
 mod message;
 mod mute;
 mod nav;
+mod notify;
 mod ops;
 mod origins;
 mod people;
+mod pictures;
 mod public;
 mod route;
 mod rpc;
+mod rpc_media;
 mod rpc_social;
 mod rpc_thread;
 mod safety;
+mod saved;
 mod search;
 mod segments;
 mod status;
+mod storage;
 mod thread;
 mod transport;
+mod uploads;
+mod wipe;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -43,13 +56,18 @@ use sc_chat::Clock;
 use sc_chat::api::wire::RegisterDevice;
 use sc_chat::channel::OckPin;
 use sc_chat_runtime::Vault;
+use sc_library::Library;
 use sc_net::Net;
-use sc_notify::Badge;
+use sc_notify::{Badge, Notifier};
 
 pub use actions::MessageActions;
 pub use args::{
     ChatConvArg, ChatFilterArg, ChatMuteArg, ChatRemoveArg, ChatResetArg, ChatShowArg,
     ChatUpdateArg,
+};
+pub use args_media::{
+    ChatBackdropArg, ChatHideArg, ChatHoldArg, ChatIdsArg, ChatMediaArg, ChatNotifyArg,
+    ChatSelectArg, ChatStorageArg, ChatUploadArg,
 };
 pub use args_thread::{
     ChatAlertArg, ChatDeleteArg, ChatDeviceArg, ChatForwardArg, ChatInviteArg, ChatInviteTokenArg,
@@ -57,26 +75,34 @@ pub use args_thread::{
     ChatPickArg, ChatPinArg, ChatReactArg, ChatRoleArg, ChatSearchArg, ChatSeqArg, ChatSettingsArg,
     ChatTargetArg, ChatTextArg, ChatTtlArg, ChatUserArg,
 };
+pub use attach::{ChatAttached, ChatSkip, ChatSkipReason};
+pub use backdrop::ChatBackdrop;
 pub use badge::ChatBadge;
 pub use caps::{ChatCaps, ChatMediaCaps};
 pub use chat::Chat;
 pub use compose::{ChatCompose, ChatLink, ChatMention, ComposeMode, SendHint};
 pub use conv::{ChatConv, ChatConvLast};
 pub use devices::{ChatAlertKind, ChatDeviceAlert, ChatDevices};
+pub use gallery::ChatGallery;
 pub use gate::ChatGate;
+pub use legacy::{ChatDock, LEGACY_PREFS, legacy_dock};
 pub use list::ChatList;
 pub use members::{ChatMember, ChatMembers};
 pub use message::{ChatFailed, ChatFailedKind, ChatMsg, ChatMsgKind, ChatReply, ChatTick};
 pub use mute::FOREVER_AFTER_MS;
 pub use nav::{ChatNav, ChatView};
+pub use notify::{ChatOpened, ChatToast};
 pub use origins::Origins;
 pub use people::{ChatTyping, ChatUser};
+pub use pictures::{ChatPicture, ChatPictureState};
 pub use public::{ChatPublic, PublicAction};
 pub use search::{ChatHit, ChatSearch, ChatSearchState};
 pub use segments::ChatSegment;
 pub use status::ChatState;
+pub use storage::{ChatStorage, ChatStored, ChatStoredState};
 pub use thread::{ChatBanner, ChatLoad, ChatThread};
 pub use transport::{ANSWER_MAX, NetTransport};
+pub use uploads::ChatUpload;
 
 pub const STATUS_KEY: &str = "chat.status";
 pub const CONFIG_KEY: &str = "chat.config";
@@ -93,7 +119,16 @@ pub const SEARCH_KEY: &str = "chat.search";
 pub const SETTINGS_KEY: &str = "chat.settings";
 pub const DEVICES_KEY: &str = "chat.devices";
 pub const PUBLIC_KEY: &str = "chat.public";
+pub const NOTIFY_KEY: &str = "chat.notify";
+pub const TOASTS_KEY: &str = "chat.toasts";
+pub const STORAGE_KEY: &str = "chat.storage";
+pub const UPLOAD_FAMILY: &str = "chat_upload:";
+pub const MEDIA_FAMILY: &str = "chat_media:";
+pub const BACKDROP_FAMILY: &str = "chat_backdrop:";
+pub const GALLERY_FAMILY: &str = "chat_gallery:";
+pub const OPEN_EVENT: &str = "chat.open";
 pub const MEDIA_ROUTE: &str = "chatmedia";
+pub const ATTACH_MAX_BYTES: usize = 48 * 1024 * 1024;
 
 pub struct Deps {
     pub dir: PathBuf,
@@ -107,6 +142,8 @@ pub struct Deps {
     pub net: Net,
     pub auth: Auth,
     pub badge: Arc<dyn Badge>,
+    pub notifier: Arc<dyn Notifier>,
+    pub library: Option<Library>,
 }
 
 pub fn register(deps: Deps) -> impl FnOnce(&mut Builder) {

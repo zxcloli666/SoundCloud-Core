@@ -18,9 +18,7 @@ impl Chat {
         let Some(built) = built else {
             return;
         };
-        for media in built.media {
-            state.media.insert(media, conv);
-        }
+        self.publish_pictures(&mut state, conv, &built.media);
         let msgs = &self.0.slices.msgs;
         let prefix = format!("{conv}:");
         let mut kept = HashSet::new();
@@ -44,6 +42,8 @@ impl Chat {
         {
             threads.set(&key, built.thread);
         }
+        drop(state);
+        self.publish_backdrop(conv);
     }
 
     pub(crate) fn unpublish_thread(&self, conv: ConvId) {
@@ -53,6 +53,8 @@ impl Chat {
         slices.threads.remove(&key);
         slices.compose.remove(&key);
         slices.members.remove(&key);
+        slices.backdrops.remove(&key);
+        self.drop_pictures(&mut self.state(), conv);
         for key in slices.msgs.ids() {
             if key.starts_with(&prefix) {
                 slices.msgs.remove(&key);

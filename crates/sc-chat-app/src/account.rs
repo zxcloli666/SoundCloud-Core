@@ -4,6 +4,7 @@ use crate::chat::Chat;
 
 impl Chat {
     pub(crate) fn bring_up(&self) {
+        self.0.media.uploads().kick();
         let weak = self.weak();
         self.0.handle.spawn(async move {
             let Some(inner) = weak.upgrade() else {

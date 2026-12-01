@@ -1,5 +1,6 @@
 use sc_chat::testkit::fixtures::device;
 use sc_chat::testkit::{DEVICE, START_MS, Step};
+use sc_notify::SoundKind;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -81,4 +82,35 @@ async fn a_new_device_alerts_reminds_and_is_confirmed_or_removed() {
     })
     .await;
     assert_eq!(rig.server.calls_to("DELETE", &remove).len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_new_device_alerts_once_and_the_click_opens_settings() {
+    let rig = Rig::prepared(Seed::default(), false).await;
+    for _ in 0..3 {
+        rig.server.json("GET", "/chat/devices", list(false));
+    }
+    rig.go().await;
+    let alerts = rig.alerts.until("the device alert", 1).await;
+    assert_eq!(alerts[0].id, format!("device:{OTHER}"));
+    assert_eq!(alerts[0].title.as_deref(), Some("New device in chats"));
+    assert_eq!(alerts[0].body, "Mac, macos. Was it you?");
+    assert_eq!(alerts[0].sound, SoundKind::Default);
+
+    rig.alerts.click(&alerts[0].id);
+    rig.status("the click opens settings", |status| {
+        status["nav"]["view"] == "settings"
+    })
+    .await;
+    rig.call(
+        "chat.device_alerts_seen",
+        json!({"id": OTHER, "later": true}),
+    )
+    .await;
+    let quiet: Value = serde_json::from_slice(
+        &std::fs::read(rig.root().join("chat").join("devices.json")).unwrap(),
+    )
+    .unwrap();
+    assert!(quiet["quiet"][OTHER.to_string()].as_i64().unwrap() > START_MS);
+    assert_eq!(rig.alerts.seen().len(), 1);
 }

@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use sc_chat::api::Api;
 use sc_chat::{ChatPhase, Clock, MediaUploadsEvent, async_trait};
@@ -31,8 +31,8 @@ pub struct ChatMedia {
 }
 
 struct Wiper {
-    uploads: Arc<Uploads>,
-    downloads: Arc<Downloads>,
+    uploads: Weak<Uploads>,
+    downloads: Weak<Downloads>,
     cache: Arc<MediaCache>,
 }
 
@@ -62,13 +62,17 @@ impl ChatMedia {
     }
 
     pub fn on_runtime(runtime: &Arc<Runtime>, net: &Net, handle: Handle, dir: PathBuf) -> Self {
+        Self::on_wire(runtime, Wire::of(net), handle, dir)
+    }
+
+    pub fn on_wire(runtime: &Arc<Runtime>, wire: Wire, handle: Handle, dir: PathBuf) -> Self {
         let mut media = Self::start(Parts {
             runtime: handle.clone(),
             dir,
             api: runtime.api().clone(),
             chat: runtime.clone(),
             clock: Arc::new(SystemClock),
-            wire: Wire::of(net),
+            wire,
         });
         runtime.before_wipe(media.wiper());
         media
@@ -95,8 +99,8 @@ impl ChatMedia {
 
     pub fn wiper(&self) -> Arc<dyn BeforeWipe> {
         Arc::new(Wiper {
-            uploads: self.uploads.clone(),
-            downloads: self.downloads.clone(),
+            uploads: Arc::downgrade(&self.uploads),
+            downloads: Arc::downgrade(&self.downloads),
             cache: self.cache.clone(),
         })
     }
@@ -113,8 +117,12 @@ impl Drop for ChatMedia {
 #[async_trait]
 impl BeforeWipe for Wiper {
     async fn before_wipe(&self) {
-        self.uploads.wipe().await;
-        self.downloads.halt().await;
+        if let Some(uploads) = self.uploads.upgrade() {
+            uploads.wipe().await;
+        }
+        if let Some(downloads) = self.downloads.upgrade() {
+            downloads.halt().await;
+        }
         let cache = self.cache.clone();
         let cleared = tokio::task::spawn_blocking(move || cache.clear()).await;
         if !matches!(cleared, Ok(Ok(_))) {

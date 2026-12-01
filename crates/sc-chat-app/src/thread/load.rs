@@ -1,6 +1,7 @@
 use sc_chat::{ChatError, ConvId, HistoryQuery, ThreadSnapshot};
 use sc_rpc::RpcError;
 
+use super::window::posted;
 use super::{ChatLoad, JUMP_PAGES, PAGE, THREADS_MAX, Thread, Window};
 use crate::chat::{Chat, State};
 use crate::error::rpc_error;
@@ -30,6 +31,7 @@ impl Chat {
         self.refocus();
         self.publish_thread(conv);
         self.reload(conv, turn).await?;
+        self.recover_album(conv).await;
         self.watch_people(conv);
         Ok(())
     }
@@ -244,7 +246,9 @@ impl Chat {
 
 fn adopt(thread: &mut Thread, snapshot: ThreadSnapshot) {
     let summary = snapshot.conversation;
-    if thread.load != ChatLoad::Ready {
+    let first = thread.load != ChatLoad::Ready;
+    let floor = snapshot.messages.iter().filter_map(posted).min();
+    if first {
         let unread = summary.unread > 0 && summary.last_read_seq < summary.last_seq;
         thread.unread_after = unread.then_some(summary.last_read_seq);
         thread.unread_count = summary.unread;
@@ -260,6 +264,9 @@ fn adopt(thread: &mut Thread, snapshot: ThreadSnapshot) {
         thread.window.more_before = snapshot.more_before;
     }
     thread.window.absorb_page(snapshot.messages);
+    if let Some(floor) = floor.filter(|_| first && snapshot.more_before) {
+        thread.window.keep_from(floor);
+    }
     thread.marks = snapshot.marks;
     thread.summary = Some(summary);
     thread.load = ChatLoad::Ready;

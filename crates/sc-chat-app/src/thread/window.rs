@@ -60,6 +60,12 @@ impl Window {
         order(&mut self.messages);
     }
 
+    pub(crate) fn keep_from(&mut self, floor: Seq) {
+        self.messages
+            .retain(|message| posted(message).is_none_or(|seq| seq >= floor));
+        self.more_before = true;
+    }
+
     pub(crate) fn remove(&mut self, client_id: ClientId) -> bool {
         let before = self.messages.len();
         self.messages
@@ -135,7 +141,7 @@ impl Window {
     }
 }
 
-fn posted(message: &Message) -> Option<Seq> {
+pub(crate) fn posted(message: &Message) -> Option<Seq> {
     message.seq.filter(|seq| *seq > 0)
 }
 

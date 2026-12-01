@@ -14,6 +14,7 @@ use sc_chat::{
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use uuid::Uuid;
 
 use crate::public::PublicRoom;
 use rich::{MentionPick, composer_text, mention_picks};
@@ -58,7 +59,7 @@ pub struct ChatCompose {
     pub sending: bool,
     pub mention: Option<ChatMention>,
     pub links: Vec<ChatLink>,
-    pub attachments: Vec<String>,
+    pub attachments: Vec<Uuid>,
 }
 
 #[derive(Debug, Default)]
@@ -77,6 +78,8 @@ pub(crate) struct Compose {
     pub(crate) saved: String,
     pub(crate) mention: Option<ChatMention>,
     pub(crate) links: Vec<ChatLink>,
+    pub(crate) album: Option<Uuid>,
+    pub(crate) attached: Vec<Uuid>,
 }
 
 pub(crate) struct Gates<'a> {
@@ -140,12 +143,14 @@ impl Compose {
             text: self.text.clone(),
             caret: self.caret,
             rev: self.rev,
-            can_send: !self.text.trim().is_empty() && hint.is_none() && !sending,
+            can_send: (!self.text.trim().is_empty() || !self.attached.is_empty())
+                && hint.is_none()
+                && !sending,
             hint,
             sending,
             mention: self.mention.clone(),
             links: self.links.clone(),
-            attachments: Vec::new(),
+            attachments: self.attached.clone(),
         }
     }
 

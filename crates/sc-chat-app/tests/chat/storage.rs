@@ -1,0 +1,122 @@
+use sc_chat::testkit::START_MS;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::support::{QUOTA, Rig, TestVault, config, id, peer_seed};
+
+const WINDOW_MS: u64 = 20_000;
+
+fn file(n: u128) -> Uuid {
+    Uuid::from_u128(0x5100 + n)
+}
+
+fn item(n: u128) -> Value {
+    json!({
+        "id": file(n),
+        "kind": "image",
+        "conversation_id": id(1),
+        "thumb_id": null,
+        "bytes": 1_000 * n,
+        "status": "attached",
+        "chats": 1,
+        "created_at": START_MS - 1_000 * n as i64,
+    })
+}
+
+fn ids(storage: &Value) -> Vec<Uuid> {
+    storage["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| serde_json::from_value(item["id"].clone()).unwrap())
+        .collect()
+}
+
+fn answer(used: u64) -> Value {
+    json!({"deleted": 2, "freed": 0, "restored": 2, "missed": 0, "used": used, "quota": QUOTA})
+}
+
+async fn storage(rig: &Rig, what: &str, done: impl Fn(&Value) -> bool) -> Value {
+    rig.until("chat.storage", what, done).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn storage_pages_deletes_undoes_and_commits_on_the_held_clock() {
+    let rig = Rig::build(TestVault::default(), false).await;
+    let mut slow = config(true);
+    slow["media"]["limits"]["restore_window_s"] = json!(WINDOW_MS / 1_000);
+    rig.server.json("GET", "/chat/config", slow);
+    rig.seed(peer_seed());
+    rig.go().await;
+    rig.server.json(
+        "GET",
+        "/chat/media/usage",
+        json!({"bytes": 10_000, "reserved": 0, "quota": QUOTA, "files": 4}),
+    );
+    rig.server.json(
+        "GET",
+        "/chat/media/mine",
+        json!({"items": [item(1), item(2), item(3)], "next_cursor": "c2"}),
+    );
+    rig.server.json(
+        "GET",
+        "/chat/media/mine",
+        json!({"items": [item(4)], "next_cursor": null}),
+    );
+
+    rig.call("chat.storage_open", json!({})).await;
+    let shelf = storage(&rig, "the first page", |s| {
+        s["items"].as_array().unwrap().len() == 3
+    })
+    .await;
+    assert_eq!(shelf["used"], 10_000);
+    assert_eq!(shelf["files"], 4);
+    assert_eq!(shelf["more"], true);
+    assert_eq!(
+        shelf["items"][0]["thumb"],
+        format!("/m/chatmedia/{}/thumb", file(1))
+    );
+    rig.call("chat.storage_more", Value::Null).await;
+    let shelf = storage(&rig, "the last page", |s| s["more"] == false).await;
+    assert_eq!(ids(&shelf), [file(1), file(2), file(3), file(4)]);
+
+    rig.call(
+        "chat.storage_select",
+        json!({"ids": [file(1), file(3), Uuid::nil()], "on": true}),
+    )
+    .await;
+    storage(&rig, "two picked", |s| {
+        s["selected"] == json!([file(1), file(3)])
+    })
+    .await;
+    rig.server.json("POST", "/chat/media/delete", answer(6_000));
+    rig.call("chat.storage_delete", json!({})).await;
+    let held = storage(&rig, "the undo bar", |s| s["undoCount"] == 2).await;
+    assert_eq!(ids(&held), [file(2), file(4)]);
+    assert_eq!(held["undoUntil"], START_MS + WINDOW_MS as i64);
+    rig.clock.napping("the undo timer", WINDOW_MS).await;
+    assert_eq!(held["selected"], json!([]));
+    assert_eq!(held["used"], 6_000);
+
+    rig.clock.advance(14_000);
+    rig.server
+        .json("POST", "/chat/media/restore", answer(10_000));
+    rig.call("chat.media_restore", Value::Null).await;
+    let back = storage(&rig, "the undo", |s| s["undoCount"] == 0).await;
+    assert_eq!(ids(&back), [file(1), file(2), file(3), file(4)]);
+    assert_eq!(back["used"], 10_000);
+    assert_eq!(back["undoUntil"], Value::Null);
+    let restored = &rig.server.calls_to("POST", "/chat/media/restore")[0].body;
+    assert_eq!(restored["ids"], json!([file(1), file(3)]));
+
+    rig.server.json("POST", "/chat/media/delete", answer(8_000));
+    rig.call("chat.media_delete", json!({"ids": [file(2)]}))
+        .await;
+    storage(&rig, "the second undo bar", |s| s["undoCount"] == 1).await;
+    rig.clock.pass_all("the undo window", WINDOW_MS, 2).await;
+    let gone = storage(&rig, "the delete is final", |s| s["undoCount"] == 0).await;
+    assert_eq!(ids(&gone), [file(1), file(3), file(4)]);
+    let late = rig.app.dispatch("chat.media_restore", Value::Null).await;
+    assert_eq!(late.unwrap_err().code, "expired");
+    assert_eq!(rig.server.calls_to("POST", "/chat/media/restore").len(), 1);
+}

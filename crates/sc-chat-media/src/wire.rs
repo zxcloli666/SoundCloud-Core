@@ -27,6 +27,17 @@ impl Wire {
         )
     }
 
+    pub fn direct(net: &Net) -> Self {
+        let get_edge = net.edge().clone();
+        Self::routed(
+            net.edge().clone(),
+            net.pro().clone(),
+            net.media_client().clone(),
+            Arc::new(|url| vec![Hop::unplanned(url)]),
+            Arc::new(move |url| get_edge.plan(url)),
+        )
+    }
+
     pub fn routed(edge: Edge, pro: ProClient, http: Client, puts: Routes, gets: Routes) -> Self {
         Self {
             edge,

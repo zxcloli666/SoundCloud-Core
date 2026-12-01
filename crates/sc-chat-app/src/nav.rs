@@ -56,6 +56,9 @@ impl Chat {
             return;
         }
         state.focus = focus;
+        if let Some(conv) = focus {
+            self.toast_seen(&mut state, conv);
+        }
         self.0.runtime.set_focus(focus);
     }
 }

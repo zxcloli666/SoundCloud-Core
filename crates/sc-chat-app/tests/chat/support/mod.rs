@@ -1,11 +1,15 @@
 #![allow(dead_code)]
 
+mod bucket;
+mod build;
 mod clock;
 mod convs;
+mod fakes;
 mod feed;
 mod http;
 mod origin;
 mod ports;
+mod steps;
 mod vault;
 mod views;
 
@@ -13,36 +17,37 @@ use std::fmt::Debug;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sc_api::Api;
-use sc_api::testing::{Reply, Server as ApiServer, endpoints, net};
-use sc_app::{App, Config, NoPicker, Ports};
+use sc_api::testing::Server as ApiServer;
+use sc_app::App;
 use sc_auth::Auth;
-use sc_chat::api::wire::RegisterDevice;
-use sc_chat::testkit::fixtures::device;
-use sc_chat::testkit::{DEVICE, ME, START_MS, Server, TestClock};
-use sc_chat::{ConvId, ConversationMeta, ConversationSummary, Tier, UserRef};
-use sc_chat_app::{Chat, Deps, Origins, register};
+use sc_chat::testkit::Server;
+use sc_chat::{ConvId, ConversationMeta, ConversationSummary, UserRef};
+use sc_chat_app::Chat;
+use sc_library::Library;
 use sc_link::testing::HeldClock as LinkClock;
-use sc_store::Store;
 use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
-use tokio::runtime::Handle;
+use serde_json::Value;
 use tokio::time::Instant;
 use uuid::Uuid;
 
+pub use bucket::{Bucket, QUOTA, committed, noisy, png};
 pub use clock::HeldClock;
 pub use convs::{chat, direct, group, id, request, user, view_of};
-pub use feed::{client, edit_from, entry_of, posts};
+pub use fakes::{Alerts, Picks};
+pub use feed::{client, edit_from, entry_of, post_from, post_with, posts, said};
 pub use http::{Answer, serve};
 pub use origin::Origin;
 pub use ports::{Badges, Opened};
+pub use steps::{config, device_view};
 pub use vault::TestVault;
 pub use views::{peer_seed, rows, seqs, text};
+
+use steps::ready_steps;
 
 pub const TOKEN: &str = "session-token";
 pub const INC: Uuid = Uuid::from_u128(0x1c);
 pub const GONE: Uuid = Uuid::from_u128(0x60e);
-const USER: &str = r#"{"id":100,"urn":"soundcloud:users:100","username":"loli"}"#;
+pub use build::TRACK_URN;
 
 #[derive(Default)]
 pub struct Seed {
@@ -62,8 +67,12 @@ pub struct Rig {
     pub vault: Arc<TestVault>,
     pub badge: Arc<Badges>,
     pub opened: Arc<Opened>,
-    _api: ApiServer,
-    _root: tempfile::TempDir,
+    pub alerts: Arc<Alerts>,
+    pub picks: Arc<Picks>,
+    pub library: Option<Library>,
+    api: ApiServer,
+    closed: String,
+    root: tempfile::TempDir,
 }
 
 impl Rig {
@@ -76,84 +85,72 @@ impl Rig {
     }
 
     pub async fn build(vault: TestVault, public_watch: bool) -> Self {
-        let root = tempfile::tempdir().unwrap();
-        let server = Arc::new(Server::new(
-            &[Tier::Direct],
-            Arc::new(TestClock::at(START_MS)),
-        ));
-        let origin = Origin::start(server.clone()).await;
-        let api_server = ApiServer::start(|hit| match hit.path.starts_with("/me") {
-            true => Reply::json(200, USER),
-            false => Reply::json(200, "{}"),
-        })
-        .await;
-        let closed = ApiServer::closed().await;
-        let net = net(root.path());
-        let api = Api::new(
-            net.clone(),
-            endpoints(&api_server.base, &api_server.base, &closed),
-        );
-        let store = Store::new(root.path().join("state"), Handle::current());
-        let opened = Arc::new(Opened::default());
-        let config = Config {
-            version: "0.1.0".into(),
-            data_dir: root.path().join("data"),
-            cache_dir: root.path().join("cache"),
-        };
-        let ports = Ports {
-            window: Arc::new(ports::NoWindow),
-            opener: opened.clone(),
-            picker: Arc::new(NoPicker),
-        };
-        let mut builder = App::builder(config, Handle::current(), ports);
-        let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
-        let clock = Arc::new(HeldClock::at(START_MS));
-        let vault = Arc::new(vault);
-        let badge = Arc::new(Badges::default());
-        let deps = Deps {
-            dir: root.path().join("chat"),
-            device: RegisterDevice {
-                platform: "macos".into(),
-                name: "macOS".into(),
-                app_version: "1.0.0".into(),
-                caps: Vec::new(),
-            },
-            vault: vault.clone(),
-            clock: clock.clone(),
-            origins: Origins::fixed(&origin.base),
-            ock: Some(origin.pin()),
-            wake: false,
-            public_watch,
-            net,
-            auth: auth.clone(),
-            badge: badge.clone(),
-        };
-        let mut builder = builder.module(register(deps));
-        let sealed = builder.state::<Chat>().unwrap().runtime().clone();
-        let link_clock = LinkClock::new(START_MS as u64);
-        sc_link::register_with_clock(
-            &mut builder,
-            &store,
-            &api,
-            &auth,
-            Some(sealed),
-            Arc::new(link_clock.clone()),
-        )
-        .unwrap();
-        let app = builder.build();
-        Self {
+        build::assemble(build::Shared::new(vault).await, public_watch, false)
+    }
+
+    pub async fn with_library() -> Self {
+        build::assemble(build::Shared::new(TestVault::default()).await, false, true)
+    }
+
+    pub async fn primed(prime: impl FnOnce(&std::path::Path)) -> Self {
+        let shared = build::Shared::new(TestVault::default()).await;
+        prime(shared.root.path());
+        build::assemble(shared, false, false)
+    }
+
+    pub async fn restart(self) -> Self {
+        self.restart_with(|_| {}).await
+    }
+
+    pub async fn reopened(self) -> Self {
+        let rig = self.restart_with(ready_steps).await;
+        rig.sign_in().await;
+        rig.phase("ready").await;
+        rig
+    }
+
+    async fn restart_with(self, before: impl FnOnce(&Server)) -> Self {
+        let Rig {
             app,
-            auth,
             server,
             origin,
             clock,
-            link_clock,
             vault,
             badge,
             opened,
-            _api: api_server,
-            _root: root,
-        }
+            alerts,
+            picks,
+            library,
+            api,
+            closed,
+            root,
+            ..
+        } = self;
+        let mut status = app.state::<Chat>().runtime().status();
+        drop(app);
+        let stopped = async { while status.changed().await.is_ok() {} };
+        tokio::time::timeout(Duration::from_secs(10), stopped)
+            .await
+            .expect("the old chat runtime stops");
+        before(&server);
+        let shared = build::Shared {
+            root,
+            server,
+            origin,
+            api,
+            closed,
+            vault,
+            clock,
+            badge,
+            opened,
+            alerts,
+            picks,
+        };
+        build::assemble(shared, false, library.is_some())
+    }
+
+    pub fn root(&self) -> &std::path::Path {
+        self.root.path()
     }
 
     pub async fn ready() -> Self {
@@ -191,9 +188,7 @@ impl Rig {
     }
 
     pub fn script_ready(&self) {
-        self.server.json("GET", "/chat/config", config(true));
-        self.server.json("POST", "/chat/devices", device_view());
-        self.server.json("PUT", "/chat/devices/me", device_view());
+        ready_steps(&self.server);
     }
 
     pub async fn sign_in(&self) {
@@ -277,36 +272,4 @@ pub async fn until<T: DeserializeOwned + Debug>(
 
 pub fn ids(list: &Value) -> Vec<ConvId> {
     serde_json::from_value(list["ids"].clone()).unwrap()
-}
-
-pub fn config(enabled: bool) -> Value {
-    json!({
-        "enabled": enabled,
-        "access": "all",
-        "send_paused": false,
-        "hold_max_ms": 20_000,
-        "server_now": START_MS,
-        "incarnation": "00000000-0000-0000-0000-000000000000",
-        "ock_current": 1,
-        "limits": {
-            "text_max": 4096,
-            "embeds_max": 3,
-            "group_members_max": 200,
-            "devices_max": 10,
-            "envelope_max": 65_536,
-            "disappearing_ttls": [3_600],
-        },
-        "user_id": ME,
-        "media": {
-            "uploads": true,
-            "star": true,
-            "quota": 1_073_741_824,
-            "used": 1_024,
-            "limits": {"album_max": 10, "room_album_max": 4},
-        },
-    })
-}
-
-pub fn device_view() -> Value {
-    device(DEVICE, START_MS, true, true)
 }

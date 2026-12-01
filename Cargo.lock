@@ -3069,6 +3069,7 @@ dependencies = [
  "sc-chat",
  "sc-chat-media",
  "sc-chat-runtime",
+ "sc-i18n",
  "sc-library",
  "sc-link",
  "sc-net",

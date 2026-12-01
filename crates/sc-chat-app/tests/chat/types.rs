@@ -92,7 +92,7 @@ async fn full_app(root: &Path) -> App {
         },
     )
     .unwrap();
-    sc_library::register(
+    let library = sc_library::register(
         &mut builder,
         LibraryDeps {
             store: store.clone(),
@@ -139,6 +139,8 @@ async fn full_app(root: &Path) -> App {
         net,
         auth,
         badge: Arc::new(Badges::default()),
+        notifier: Arc::new(sc_notify::NoopNotifier),
+        library: Some(library),
     };
     builder.family::<LaterChatTypes>("chat_later:");
     builder.module(register(chat)).build()
@@ -213,6 +215,20 @@ async fn chat_types_export_once_beside_every_app_module() {
         "ChatSeqArg",
         "ChatDeleteArg",
         "ChatModerateArg",
+        "ChatToast",
+        "ChatOpened",
+        "NotifyPrefs",
+        "ChatUpload",
+        "ChatPicture",
+        "ChatPictureState",
+        "ChatBackdrop",
+        "ChatGallery",
+        "ChatStorage",
+        "ChatStored",
+        "ChatStoredState",
+        "ChatAttached",
+        "ChatSkip",
+        "ChatSkipReason",
     ] {
         assert!(seen.contains(name), "missing TS type {name}");
     }
@@ -252,6 +268,21 @@ async fn chat_types_export_once_beside_every_app_module() {
         "\"chat.device_remove\"",
         "\"chat.public_open\"",
         "\"chat.public_moderate\"",
+        "\"chat.toasts\"",
+        "\"chat.notify\"",
+        "\"chat.storage\"",
+        "\"chat_upload:\"",
+        "\"chat_media:\"",
+        "\"chat_backdrop:\"",
+        "\"chat_gallery:\"",
+        "\"chat.attach_pick\"",
+        "\"chat.attach_data\"",
+        "\"chat.upload_retry\"",
+        "\"chat.backdrop_hide\"",
+        "\"chat.storage_delete\"",
+        "\"chat.media_restore\"",
+        "\"chat.gallery_more\"",
+        "\"chat.toast_hold\"",
     ] {
         assert!(ts.contains(name), "missing {name}");
     }

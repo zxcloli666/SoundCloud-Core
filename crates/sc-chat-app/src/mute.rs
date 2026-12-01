@@ -63,11 +63,12 @@ impl Chat {
         let Some(at) = at.filter(|at| *at > now) else {
             return;
         };
-        let wait = (at - now) as u64;
         let weak = self.weak();
         let clock = self.0.clock.clone();
         let timer = self.0.handle.spawn(async move {
-            clock.sleep(wait).await;
+            clock
+                .sleep(u64::try_from(at - clock.now_ms()).unwrap_or(0))
+                .await;
             let Some(inner) = weak.upgrade() else {
                 return;
             };

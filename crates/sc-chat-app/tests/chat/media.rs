@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::io::Cursor;
 use std::sync::{Arc, Mutex};
 
-use sc_app::{Body, Request, Response};
+use sc_app::{Body, Request, Response, Scope};
 use sc_chat::media::prepare_image;
 use sc_chat::sc_chat_wire::proto::Attachment;
 use sc_chat::testkit::Step;
@@ -84,6 +84,8 @@ async fn the_chatmedia_route_answers_every_case() {
     })
     .await;
     let rig = Rig::start().await;
+    assert!(rig.app.allows(Scope::Main, "chatmedia"));
+    assert!(!rig.app.allows(Scope::Shared, "chatmedia"));
     rig.phase("signed_out").await;
     let early = get(&rig, &format!("{IMAGE}/image")).await;
     assert_eq!(early.status, 503);

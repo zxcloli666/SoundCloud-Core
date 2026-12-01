@@ -57,7 +57,7 @@ impl Chat {
         }
     }
 
-    pub(crate) async fn on_messages(&self, event: MessagesEvent) {
+    pub(crate) async fn on_messages(&self, event: &MessagesEvent) {
         let conv = event.conversation_id;
         {
             let mut state = self.state();
@@ -65,9 +65,9 @@ impl Chat {
                 return;
             };
             if thread.load != ChatLoad::Ready {
-                thread.window.absorb_page(event.messages);
+                thread.window.absorb_page(event.messages.clone());
             } else {
-                thread.window.absorb_live(event.messages);
+                thread.window.absorb_live(event.messages.clone());
             }
         }
         self.settle_thread(conv).await;

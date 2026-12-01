@@ -185,6 +185,7 @@ impl Chat {
             compose.links = kept;
         }
         self.publish_compose(conv);
+        self.resolve_links(conv);
     }
 
     pub(crate) async fn flush_draft(&self, conv: ConvId) {

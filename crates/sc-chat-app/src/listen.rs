@@ -2,12 +2,15 @@ use std::sync::{Arc, Weak};
 
 use sc_app::{Change, Slice, Store, WINDOW_KEY, WindowState};
 use sc_chat::CoreEvent;
+use sc_chat_media::{MediaStatus, UploadChange};
 use sc_net::{Net, NetEvent};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::{Notify, broadcast};
 
 use crate::chat::{Chat, Inner};
+
+const SETTINGS_KEY: &str = "settings.core";
 
 pub(crate) fn start(
     chat: &Chat,
@@ -31,6 +34,18 @@ pub(crate) fn start(
         store.bus().subscribe(),
     ));
     handle.spawn(net_loop(chat.weak(), net.subscribe()));
+    let media = &chat.0.media;
+    handle.spawn(upload_loop(
+        chat.weak(),
+        media.uploads().states().subscribe(),
+    ));
+    handle.spawn(download_loop(
+        chat.weak(),
+        media.downloads().states().subscribe(),
+    ));
+    if let Some(language) = store.get(SETTINGS_KEY) {
+        chat.language_changed(language.value["language"].as_str().unwrap_or_default());
+    }
 }
 
 fn upgrade(weak: &Weak<Inner>) -> Option<Chat> {
@@ -66,6 +81,13 @@ async fn window_loop(
             Ok(Change::Slice(slice)) if &*slice.key == WINDOW_KEY => {
                 serde_json::from_value::<WindowState>((*slice.value).clone()).ok()
             }
+            Ok(Change::Slice(slice)) if &*slice.key == SETTINGS_KEY => {
+                let Some(chat) = upgrade(&weak) else {
+                    return;
+                };
+                chat.language_changed(slice.value["language"].as_str().unwrap_or_default());
+                continue;
+            }
             Ok(_) => continue,
             Err(RecvError::Lagged(_)) => Some(window.get()),
             Err(RecvError::Closed) => return,
@@ -77,6 +99,38 @@ async fn window_loop(
             return;
         };
         chat.window_changed(state.visible || state.focused);
+        chat.window_moved(&state);
+    }
+}
+
+async fn upload_loop(weak: Weak<Inner>, mut changes: broadcast::Receiver<UploadChange>) {
+    if let Some(chat) = upgrade(&weak) {
+        chat.uploads_resync();
+    }
+    loop {
+        let change = changes.recv().await;
+        let Some(chat) = upgrade(&weak) else {
+            return;
+        };
+        match change {
+            Ok(change) => chat.upload_moved(change),
+            Err(RecvError::Lagged(_)) => chat.uploads_resync(),
+            Err(RecvError::Closed) => return,
+        }
+    }
+}
+
+async fn download_loop(weak: Weak<Inner>, mut changes: broadcast::Receiver<MediaStatus>) {
+    loop {
+        let change = changes.recv().await;
+        let Some(chat) = upgrade(&weak) else {
+            return;
+        };
+        match change {
+            Ok(status) => chat.picture_moved(&status),
+            Err(RecvError::Lagged(_)) => continue,
+            Err(RecvError::Closed) => return,
+        }
     }
 }
 

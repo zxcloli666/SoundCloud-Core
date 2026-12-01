@@ -2,11 +2,11 @@ use std::collections::{BTreeSet, HashSet};
 
 use chrono::{Local, TimeZone};
 use sc_chat::{
-    ClientId, ConversationKind, MemberState, Message, MessageBody, Millis, Seq, SystemKind, UserId,
+    ClientId, ConversationKind, MemberState, Message, MessageAttachment, MessageBody, Millis, Seq,
+    SystemKind, UserId,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
-use uuid::Uuid;
 
 use super::Thread;
 use crate::message::{ChatMsg, Peers, Place};
@@ -54,7 +54,7 @@ pub struct ChatThread {
 pub(crate) struct Built {
     pub(crate) thread: ChatThread,
     pub(crate) msgs: Vec<(ClientId, ChatMsg)>,
-    pub(crate) media: Vec<Uuid>,
+    pub(crate) media: Vec<MessageAttachment>,
 }
 
 impl Thread {
@@ -79,7 +79,7 @@ impl Thread {
             .collect();
         let media = shown
             .iter()
-            .flat_map(|message| message.attachments.iter().map(|media| media.media_id))
+            .flat_map(|message| message.attachments.iter().cloned())
             .collect();
         let thread = ChatThread {
             load: self.load,
