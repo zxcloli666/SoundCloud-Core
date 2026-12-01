@@ -1,0 +1,19 @@
+{
+  "updated": "{name} 테마를 업데이트했어요",
+  "revoked": "{name} 테마의 이 버전이 회수됐어요",
+  "download_failed": "{name} 테마를 내려받지 못했어요",
+  "check_failed": "{name} 테마가 안전 검사를 통과하지 못했어요",
+  "breaks_ui": "{name} 테마가 화면을 깨뜨려서 되돌렸어요",
+  "crash_off": "오류 후 {name} 테마를 껐어요",
+  "safe_mode_off": "사용자 CSS와 테마를 껐어요. 같은 키를 다시 누르면 돌아와요",
+  "safe_mode_on": "스타일을 다시 켰어요",
+  "safe_mode_relaunch": "--no-custom-css로 실행해서 사용자 CSS와 테마를 껐어요",
+  "css_asset_type": "이미지만 가능해요: PNG, JPG, WebP, GIF, SVG, AVIF",
+  "css_asset_size": "파일이 너무 커요. 최대 {mb} MB예요",
+  "css_asset_failed": "파일을 저장하지 못했어요",
+  "font_upload_failed": "글꼴을 읽지 못했어요. TTF, OTF, WOFF, WOFF2 파일을 사용해 주세요.",
+  "pick_asset_title": "이미지 추가",
+  "pick_asset_label": "이미지",
+  "pick_font_title": "글꼴 파일 업로드",
+  "pick_font_label": "글꼴"
+}
