@@ -294,6 +294,7 @@ pub struct Settings {
     pub hover_preload: bool,
     pub hover_preview_during_playback: bool,
     pub language: Language,
+    pub app_icon: String,
     pub eq_enabled: bool,
     #[serde(deserialize_with = "de_eq_gains")]
     pub eq_gains: [f64; 10],
@@ -348,6 +349,7 @@ impl Default for Settings {
             hover_preload: true,
             hover_preview_during_playback: false,
             language: Language::En,
+            app_icon: "ember".to_owned(),
             eq_enabled: false,
             eq_gains: DEFAULT_EQ_GAINS,
             eq_preset: "flat".to_owned(),

@@ -3137,6 +3137,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-app-icon"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "image",
+ "sc-app",
+ "sc-i18n",
+ "sc-rpc",
+ "sc-settings",
+ "sc-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+]
+
+[[package]]
 name = "sc-audio"
 version = "0.1.0"
 dependencies = [
