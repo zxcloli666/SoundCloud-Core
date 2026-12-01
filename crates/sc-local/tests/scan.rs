@@ -19,7 +19,7 @@ async fn scan_reads_wav_and_flac_tags_covers_skips_and_failures() {
     fs::write(&wav_path, common::wav_bytes(1.5)).unwrap();
 
     let png = common::minimal_png();
-    let flac_path = music.join("album/midnight.flac");
+    let flac_path = music.join("album").join("midnight.flac");
     fs::write(
         &flac_path,
         common::flac_bytes(
@@ -39,8 +39,12 @@ async fn scan_reads_wav_and_flac_tags_covers_skips_and_failures() {
     )
     .unwrap();
 
-    fs::write(music.join("album/cover.jpg"), &png).unwrap();
-    fs::write(music.join(".secret/hidden.wav"), common::wav_bytes(1.0)).unwrap();
+    fs::write(music.join("album").join("cover.jpg"), &png).unwrap();
+    fs::write(
+        music.join(".secret").join("hidden.wav"),
+        common::wav_bytes(1.0),
+    )
+    .unwrap();
     fs::write(music.join("broken.mp3"), b"not real audio bytes").unwrap();
 
     rig.picker.answer([music.clone()]);
