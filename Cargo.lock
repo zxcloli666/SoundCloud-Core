@@ -3062,6 +3062,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-chat-media"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "bytes",
+ "futures-util",
+ "image",
+ "sc-chat",
+ "sc-chat-runtime",
+ "sc-net",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thumbhash",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "uuid",
+]
+
+[[package]]
 name = "sc-chat-runtime"
 version = "0.1.0"
 dependencies = [

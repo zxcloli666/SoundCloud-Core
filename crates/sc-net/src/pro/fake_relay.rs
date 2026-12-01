@@ -171,6 +171,10 @@ impl FakeRelay {
         self.relay.lock().unwrap().failing_opens = count;
     }
 
+    pub fn on_first_part(&self, hook: impl FnOnce() + Send + 'static) {
+        self.relay.lock().unwrap().on_part = Some(Box::new(hook));
+    }
+
     pub fn refuse_stages(&self, status: u16) {
         self.relay.lock().unwrap().stage_refusal = Some(status);
     }

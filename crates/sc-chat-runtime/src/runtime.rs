@@ -10,10 +10,11 @@ use sc_chat::{ChatConfig, ChatError, ChatResult, Clock, Events, Transport};
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
+use crate::hook::Hooks;
 use crate::login::{Lane, Nodes};
 use crate::sent::Sent;
 use crate::watch::PublicWatch;
-use crate::{Core, Inner, Session, Signals, Status, StatusCell, Tap, Vault};
+use crate::{BeforeWipe, Core, Inner, Session, Signals, Status, StatusCell, Tap, Vault};
 
 pub struct Parts {
     pub runtime: Handle,
@@ -102,6 +103,10 @@ impl Runtime {
         self.inner.network_changed();
     }
 
+    pub fn before_wipe(&self, hook: Arc<dyn BeforeWipe>) {
+        self.inner.hooks.add(hook);
+    }
+
     pub fn set_blocked(&self, user_id: &str, on: bool) {
         self.inner.set_blocked(user_id, on);
     }
@@ -158,6 +163,7 @@ impl Inner {
             signals: Signals::new(),
             visible: AtomicBool::new(false),
             lifecycle: tokio::sync::Mutex::new(()),
+            hooks: Hooks::default(),
             core: RwLock::new(None),
         }
     }

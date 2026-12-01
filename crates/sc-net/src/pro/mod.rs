@@ -225,10 +225,10 @@ fn content_length(headers: &[(String, String)]) -> Option<u64> {
 
 #[cfg(test)]
 mod carry_tests;
-#[cfg(test)]
-pub(crate) mod fake_relay;
-#[cfg(test)]
-pub(crate) mod faulty_link;
+#[cfg(any(test, feature = "test-support"))]
+pub mod fake_relay;
+#[cfg(any(test, feature = "test-support"))]
+pub mod faulty_link;
 #[cfg(test)]
 mod put_tests;
 #[cfg(test)]
