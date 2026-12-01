@@ -1,0 +1,23 @@
+{
+  "title": "Видео",
+  "loading": "Видео загружается",
+  "failed": "Видео не загрузилось",
+  "none": "У трека нет видео",
+  "order": "Порядок",
+  "place": "Где играет видео",
+  "place_cover": "Обложка",
+  "place_background": "Фон",
+  "cover_opacity": "Обложка поверх видео",
+  "clip": "Клип",
+  "loop": "Петля",
+  "generated": "Сгенерированное",
+  "generated_hint": "Сделано ИИ",
+  "no_codec": "Нет H.264",
+  "cache_size": "Видео",
+  "cache_limit": "Лимит кэша видео",
+  "cache_limit_desc": "Первыми удаляются ролики, которые вы дольше всего не смотрели",
+  "badge": "есть видео: {kind}",
+  "badge_clip": "клип",
+  "badge_loop": "петля",
+  "badge_generated": "ИИ"
+}

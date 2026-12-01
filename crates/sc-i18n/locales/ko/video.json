@@ -1,0 +1,23 @@
+{
+  "title": "비디오",
+  "loading": "영상 불러오는 중",
+  "failed": "영상을 불러오지 못했어요",
+  "none": "이 트랙에는 영상이 없어요",
+  "order": "순서",
+  "place": "영상 위치",
+  "place_cover": "커버",
+  "place_background": "배경",
+  "cover_opacity": "영상 위 커버",
+  "clip": "뮤직비디오",
+  "loop": "루프",
+  "generated": "생성됨",
+  "generated_hint": "AI가 만든 영상",
+  "no_codec": "H.264 없음",
+  "cache_size": "비디오",
+  "cache_limit": "비디오 캐시 한도",
+  "cache_limit_desc": "가장 오랫동안 보지 않은 영상부터 삭제돼요",
+  "badge": "영상 있음: {kind}",
+  "badge_clip": "뮤직비디오",
+  "badge_loop": "루프",
+  "badge_generated": "AI"
+}

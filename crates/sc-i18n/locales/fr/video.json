@@ -1,0 +1,23 @@
+{
+  "title": "Vidéo",
+  "loading": "Chargement de la vidéo",
+  "failed": "La vidéo ne s'est pas chargée",
+  "none": "Pas de vidéo pour ce titre",
+  "order": "Ordre",
+  "place": "Où la vidéo est lue",
+  "place_cover": "Pochette",
+  "place_background": "Arrière-plan",
+  "cover_opacity": "Pochette sur la vidéo",
+  "clip": "Clip",
+  "loop": "Boucle",
+  "generated": "Générée",
+  "generated_hint": "Créée par IA",
+  "no_codec": "Sans H.264",
+  "cache_size": "Vidéo",
+  "cache_limit": "Limite du cache vidéo",
+  "cache_limit_desc": "Les clips que vous n'avez pas regardés depuis le plus longtemps sont supprimés en premier",
+  "badge": "vidéo disponible : {kind}",
+  "badge_clip": "clip",
+  "badge_loop": "boucle",
+  "badge_generated": "IA"
+}

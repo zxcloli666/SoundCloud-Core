@@ -1,0 +1,23 @@
+{
+  "title": "Video",
+  "loading": "Video is loading",
+  "failed": "Video did not load",
+  "none": "No video for this track",
+  "order": "Order",
+  "place": "Where video plays",
+  "place_cover": "Cover",
+  "place_background": "Background",
+  "cover_opacity": "Cover over video",
+  "clip": "Clip",
+  "loop": "Loop",
+  "generated": "Generated",
+  "generated_hint": "Made by AI",
+  "no_codec": "No H.264",
+  "cache_size": "Video",
+  "cache_limit": "Video cache limit",
+  "cache_limit_desc": "Clips you have not watched for the longest time are deleted first",
+  "badge": "there is a video: {kind}",
+  "badge_clip": "clip",
+  "badge_loop": "loop",
+  "badge_generated": "AI"
+}

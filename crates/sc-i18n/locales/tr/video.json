@@ -1,0 +1,23 @@
+{
+  "title": "Video",
+  "loading": "Video yükleniyor",
+  "failed": "Video yüklenemedi",
+  "none": "Bu parçanın videosu yok",
+  "order": "Sıra",
+  "place": "Video nerede oynar",
+  "place_cover": "Kapak",
+  "place_background": "Arka plan",
+  "cover_opacity": "Videonun üstündeki kapak",
+  "clip": "Klip",
+  "loop": "Döngü",
+  "generated": "Üretilmiş",
+  "generated_hint": "Yapay zekâ yaptı",
+  "no_codec": "H.264 yok",
+  "cache_size": "Video",
+  "cache_limit": "Video önbellek limiti",
+  "cache_limit_desc": "En uzun süredir izlemediğiniz klipler önce silinir",
+  "badge": "video var: {kind}",
+  "badge_clip": "klip",
+  "badge_loop": "döngü",
+  "badge_generated": "AI"
+}
