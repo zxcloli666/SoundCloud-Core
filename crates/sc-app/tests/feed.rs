@@ -2,6 +2,7 @@ mod common;
 
 use std::sync::Arc;
 
+use sc_app::Scope;
 use sc_rpc::{ServerMsg, SliceMsg, SnapshotMsg};
 use serde_json::json;
 use tokio::time::{Duration, timeout};
@@ -39,8 +40,8 @@ async fn fan_out_by_keys() {
     let typing = builder.event::<String>("chat.typing");
     let app = builder.build();
 
-    let mut player = app.feed();
-    let mut library = app.feed();
+    let mut player = app.feed(Scope::Main);
+    let mut library = app.feed(Scope::Main);
     let first = snapshot(player.subscribe(keys(&["player.now", "chat.typing"])));
     assert_eq!(first.keys, keys(&["player.now", "chat.typing"]));
     assert_eq!(first.slices.len(), 1);
@@ -77,7 +78,7 @@ async fn removal_is_a_null_patch() {
     let mut builder = common::builder(&Arc::default());
     let tracks = builder.family::<u32>("track:");
     let app = builder.build();
-    let mut feed = app.feed();
+    let mut feed = app.feed(Scope::Main);
     tracks.set("a", 1);
     feed.subscribe(keys(&["track:a"]));
     tracks.remove("a");
@@ -89,7 +90,7 @@ async fn changes_before_the_snapshot_are_not_repeated() {
     let mut builder = common::builder(&Arc::default());
     let now = builder.slice("player.now", 0u32);
     let app = builder.build();
-    let mut feed = app.feed();
+    let mut feed = app.feed(Scope::Main);
     now.set(1);
     now.set(2);
     let first = snapshot(feed.subscribe(keys(&["player.now"])));
@@ -106,7 +107,7 @@ async fn lagged_feed_resyncs_from_a_snapshot() {
     let tracks = builder.family::<u32>("track:");
     let app = builder.build();
 
-    let mut feed = app.feed();
+    let mut feed = app.feed(Scope::Main);
     feed.subscribe(keys(&["player.now", "track:"]));
     for n in 0..5000 {
         now.set(n);

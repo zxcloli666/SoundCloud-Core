@@ -1,17 +1,20 @@
 use std::any::{Any, TypeId};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sc_rpc::{Router, RpcError};
+use sc_rpc::{Raw, Router, RpcError};
 use serde_json::Value;
 use tokio::runtime::Handle;
 
 use crate::builder::{Builder, Config};
+use crate::builtin::WindowState;
 use crate::feed::Feed;
 use crate::ports::Ports;
 use crate::route::{Handler, Request, Response};
+use crate::scope::{self, Scope};
+use crate::slice::Slice;
 use crate::store::{Snapshot, Store};
 
 #[derive(Clone)]
@@ -27,6 +30,8 @@ struct Inner {
     router: Router<App>,
     routes: HashMap<String, Handler>,
     states: HashMap<TypeId, Box<dyn Any + Send + Sync>>,
+    window: Slice<WindowState>,
+    shares: Arc<HashSet<String>>,
 }
 
 impl App {
@@ -43,6 +48,8 @@ impl App {
             router: builder.router,
             routes: builder.routes,
             states: builder.states,
+            window: builder.window,
+            shares: Arc::new(builder.shares),
         };
         Self {
             inner: Arc::new(inner),
@@ -55,6 +62,21 @@ impl App {
 
     pub fn has_method(&self, method: &str) -> bool {
         self.inner.router.has_method(method)
+    }
+
+    pub async fn dispatch_bytes(&self, method: &str, raw: Raw) -> Result<Value, RpcError> {
+        self.inner
+            .router
+            .dispatch_bytes(self.clone(), method, raw)
+            .await
+    }
+
+    pub fn bytes_limit(&self, method: &str) -> Option<usize> {
+        self.inner.router.bytes_limit(method)
+    }
+
+    pub fn allows(&self, scope: Scope, name: &str) -> bool {
+        scope::allows(&self.inner.shares, scope, name)
     }
 
     pub async fn serve(&self, route: &str, request: Request) -> Response {
@@ -71,8 +93,8 @@ impl App {
         }
     }
 
-    pub fn feed(&self) -> Feed {
-        Feed::new(self.inner.store.clone())
+    pub fn feed(&self, scope: Scope) -> Feed {
+        Feed::new(self.inner.store.clone(), scope, self.inner.shares.clone())
     }
 
     pub fn snapshot(&self, keys: &[String]) -> Snapshot {
@@ -109,5 +131,9 @@ impl App {
 
     pub fn store(&self) -> &Store {
         &self.inner.store
+    }
+
+    pub fn window(&self) -> &Slice<WindowState> {
+        &self.inner.window
     }
 }

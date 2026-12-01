@@ -129,13 +129,6 @@ pub struct BulkStartArgs {
 #[derive(Clone, Debug, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
-pub struct VisibleArgs {
-    pub visible: bool,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
 pub struct CollectionArgs {
     pub scope: String,
     pub meta: CollectionMeta,
@@ -178,7 +171,6 @@ pub(crate) fn register_methods(app: &mut Builder) {
         .method("cache.bulk_cancel", bulk_cancel)
         .method("cache.transcode_status", transcode_status)
         .method("cache.mp3_supported", mp3_supported)
-        .method("cache.set_visible", set_visible)
         .method("cache.offline_tracks", offline_tracks)
         .method("cache.offline_liked_tracks", offline_liked_tracks)
         .method("cache.offline_save_order", offline_save_order)
@@ -427,13 +419,6 @@ async fn transcode_status(app: App, _: ()) -> Result<TranscodeStatus, RpcError> 
 
 async fn mp3_supported(app: App, _: ()) -> Result<bool, RpcError> {
     Ok(app.state::<Cache>().mp3_supported().await)
-}
-
-async fn set_visible(app: App, args: VisibleArgs) -> Result<(), RpcError> {
-    app.state::<Cache>()
-        .visible
-        .send_if_modified(|visible| std::mem::replace(visible, args.visible) != args.visible);
-    Ok(())
 }
 
 async fn offline_tracks(app: App, args: UrnsArgs) -> Result<Vec<Track>, RpcError> {

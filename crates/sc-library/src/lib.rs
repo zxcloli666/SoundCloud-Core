@@ -216,7 +216,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
     library.publish_search();
     library.publish_home();
     library.taste_changed();
-    listen::start(&library, app.store(), &api, &auth);
+    listen::start(&library, app.store(), app.window(), &api, &auth);
     app.provide(library.clone());
     rpc::register_methods(app);
     Ok(library)

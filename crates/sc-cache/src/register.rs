@@ -69,7 +69,12 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Cache, sc_store::Error>
     if let Some(transcoder) = cache.transcoder.clone() {
         runtime.spawn(watch_transcoder(cache.clone(), transcoder.state()));
     }
-    maintenance::start(&cache, &runtime);
+    maintenance::start(
+        &cache,
+        &runtime,
+        app.window(),
+        app.store().bus().subscribe(),
+    );
     Ok(cache)
 }
 

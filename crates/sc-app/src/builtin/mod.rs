@@ -4,7 +4,8 @@ mod window;
 
 pub use info::AppInfo;
 pub use opener::OpenUrl;
-pub use window::SetFullscreen;
+pub(crate) use window::window_slice;
+pub use window::{SetFullscreen, WINDOW_KEY, WindowState};
 
 use crate::builder::Builder;
 

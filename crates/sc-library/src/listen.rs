@@ -3,11 +3,12 @@ use std::sync::Weak;
 use std::time::Duration;
 
 use sc_api::{Api, ApiEvent, pacing};
-use sc_app::{Change, Store as AppStore};
+use sc_app::{Change, Slice, Store as AppStore, WINDOW_KEY, WindowState};
 use sc_auth::{Auth, AuthChange};
 use sc_player::{NOW_KEY, QUEUE_KEY, TasteNote};
+use serde_json::Value;
+use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::{broadcast, watch};
 
 use crate::keys::ListKey;
 use crate::library::{Inner, Library, TastePrefs, lock};
@@ -15,7 +16,13 @@ use crate::query::Load;
 use crate::reactions::order::Orders;
 use crate::status;
 
-pub(crate) fn start(library: &Library, store: &AppStore, api: &Api, auth: &Auth) {
+pub(crate) fn start(
+    library: &Library,
+    store: &AppStore,
+    window: &Slice<WindowState>,
+    api: &Api,
+    auth: &Auth,
+) {
     let runtime = &library.0.runtime;
     let timing = &library.0.timing;
     runtime.spawn(bus_loop(library.weak(), store.bus().subscribe()));
@@ -23,7 +30,11 @@ pub(crate) fn start(library: &Library, store: &AppStore, api: &Api, auth: &Auth)
     runtime.spawn(api_loop(library.weak(), api.subscribe()));
     runtime.spawn(sweep_loop(library.weak(), timing.sweep));
     runtime.spawn(taste_loop(library.weak(), library.0.player.taste_notes()));
-    runtime.spawn(visible_loop(library.weak(), library.0.cache.visible()));
+    runtime.spawn(window_loop(
+        library.weak(),
+        window.clone(),
+        store.bus().subscribe(),
+    ));
     runtime.spawn(status::poll_loop(
         library.weak(),
         library.0.wake_sync.clone(),
@@ -183,9 +194,22 @@ async fn bus_loop(weak: Weak<Inner>, mut bus: broadcast::Receiver<Change>) {
     }
 }
 
-async fn visible_loop(weak: Weak<Inner>, mut visible: watch::Receiver<bool>) {
-    while visible.changed().await.is_ok() {
-        if !*visible.borrow_and_update() {
+async fn window_loop(
+    weak: Weak<Inner>,
+    window: Slice<WindowState>,
+    mut changes: broadcast::Receiver<Change>,
+) {
+    let mut visible = window.read(|state| state.visible);
+    loop {
+        let shown = match changes.recv().await {
+            Ok(Change::Slice(slice)) if &*slice.key == WINDOW_KEY => is_visible(&slice.value),
+            Ok(_) => continue,
+            Err(RecvError::Lagged(_)) => window.read(|state| state.visible),
+            Err(RecvError::Closed) => return,
+        };
+        let came_back = shown && !visible;
+        visible = shown;
+        if !came_back {
             continue;
         }
         let Some(inner) = weak.upgrade() else {
@@ -193,6 +217,10 @@ async fn visible_loop(weak: Weak<Inner>, mut visible: watch::Receiver<bool>) {
         };
         Library(inner).recover();
     }
+}
+
+fn is_visible(value: &Value) -> bool {
+    serde_json::from_value::<WindowState>(value.clone()).is_ok_and(|state| state.visible)
 }
 
 async fn auth_loop(weak: Weak<Inner>, mut changes: broadcast::Receiver<AuthChange>) {

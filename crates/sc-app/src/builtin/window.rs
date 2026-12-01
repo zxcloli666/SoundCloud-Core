@@ -1,12 +1,34 @@
-use sc_rpc::RpcError;
+use sc_rpc::{Router, RpcError};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::app::App;
+use crate::slice::Slice;
+use crate::store::Store;
+
+pub const WINDOW_KEY: &str = "window.state";
+
+const OPENED: WindowState = WindowState {
+    visible: true,
+    focused: false,
+    fullscreen: false,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WindowState {
+    pub visible: bool,
+    pub focused: bool,
+    pub fullscreen: bool,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct SetFullscreen {
     pub fullscreen: bool,
+}
+
+pub(crate) fn window_slice(router: &mut Router<App>, store: &Store) -> Slice<WindowState> {
+    router.slice::<WindowState>(WINDOW_KEY);
+    Slice::new(WINDOW_KEY, OPENED, store.clone())
 }
 
 pub async fn minimize(app: App, _: ()) -> Result<(), RpcError> {

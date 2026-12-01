@@ -1,30 +1,40 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use sc_rpc::{ServerMsg, SliceMsg, SnapshotMsg, family_of, is_family};
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::bus::Change;
+use crate::scope::{self, Scope};
 use crate::store::Store;
 
 pub struct Feed {
     store: Store,
+    scope: Scope,
+    shares: Arc<HashSet<String>>,
     changes: Receiver<Change>,
     keys: HashMap<String, u64>,
     families: HashMap<String, u64>,
 }
 
 impl Feed {
-    pub fn new(store: Store) -> Self {
+    pub(crate) fn new(store: Store, scope: Scope, shares: Arc<HashSet<String>>) -> Self {
         Self {
             changes: store.bus().subscribe(),
             store,
+            scope,
+            shares,
             keys: HashMap::new(),
             families: HashMap::new(),
         }
     }
 
     pub fn subscribe(&mut self, keys: Vec<String>) -> ServerMsg {
+        let keys: Vec<String> = keys
+            .into_iter()
+            .filter(|key| scope::allows(&self.shares, self.scope, key))
+            .collect();
         let snapshot = self.store.snapshot(&keys);
         for key in &keys {
             let floors = if is_family(key) {

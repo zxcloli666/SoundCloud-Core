@@ -57,7 +57,6 @@ pub use roots::Roots;
 pub use rpc::{
     BulkStartArgs, CollectionArgs, CoverArgs, EnsureArgs, ExportArgs, ExportDirArgs, LimitArgs,
     PreloadArgs, PurgeArgs, RenumberArgs, SaveOfflineArgs, ScopeArgs, UrnArgs, UrnsArgs,
-    VisibleArgs,
 };
 pub use types::{
     BulkPhase, BulkProgress, BulkStatus, BulkView, CacheInventoryEntry, DownloadProgress,
