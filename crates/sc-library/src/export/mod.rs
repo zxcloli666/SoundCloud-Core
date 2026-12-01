@@ -1,4 +1,5 @@
 pub(crate) mod names;
+mod pick;
 mod save;
 
 use std::collections::HashSet;
@@ -63,7 +64,7 @@ impl Library {
         key: ListKey,
         title: &str,
         format: ExportFormat,
-        root: &str,
+        root: &Path,
     ) -> bool {
         if self.export_running() {
             return false;
@@ -82,7 +83,7 @@ impl Library {
             first_path: None,
         }));
         let library = self.clone();
-        let dir = Path::new(root).join(sanitize_filename(title));
+        let dir = root.join(sanitize_filename(title));
         self.0
             .runtime
             .spawn(async move { library.run_export(key, dir, format).await });
@@ -97,7 +98,7 @@ impl Library {
         self.patch_export(|job| job.cancelling = true);
     }
 
-    fn export_running(&self) -> bool {
+    pub(crate) fn export_running(&self) -> bool {
         self.0.export.read(|job| {
             job.as_ref().is_some_and(|job| {
                 matches!(job.status, ExportStatus::Preparing | ExportStatus::Running)

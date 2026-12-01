@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
-use sc_app::{App, Body, Config, Opener, PortError, Ports, Request, Response, Window};
+use sc_app::{App, Body, Config, NoPicker, Opener, PortError, Ports, Request, Response, Window};
 use sc_net::{ASSET_ROUTE, IMAGE_ROUTE, Net, NetConfig};
 use sha2::{Digest, Sha256};
 use tokio::runtime::Handle;
@@ -60,6 +60,7 @@ fn app(root: &Path) -> App {
     let ports = Ports {
         window: Arc::new(NoWindow),
         opener: Arc::new(NoOpener),
+        picker: Arc::new(NoPicker),
     };
     App::builder(config, Handle::current(), ports)
         .module(|app| sc_net::register(app, &net))

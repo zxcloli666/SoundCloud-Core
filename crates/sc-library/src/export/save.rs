@@ -33,7 +33,7 @@ impl Library {
         })
     }
 
-    pub async fn save_track(&self, urn: &str, dest: &str) -> Result<String, RpcError> {
+    pub async fn save_track(&self, urn: &str, dest: &Path) -> Result<(), RpcError> {
         let track = self
             .0
             .entities
@@ -49,17 +49,16 @@ impl Library {
             .cache
             .export_track(
                 self.cache_request(&track),
-                Path::new(dest),
+                dest,
                 cover_source(&track),
                 ExportFormat::M4a,
                 &tags,
             )
             .await
-            .map_err(|error| RpcError::new("save_failed", error))?;
-        Ok(dest.to_string())
+            .map_err(|error| RpcError::new("save_failed", error))
     }
 
-    pub async fn save_cover(&self, urn: &str, dest: &str) -> Result<(), RpcError> {
+    pub async fn save_cover(&self, urn: &str, dest: &Path) -> Result<(), RpcError> {
         let artwork = self
             .0
             .entities
@@ -73,7 +72,7 @@ impl Library {
         ];
         self.0
             .cache
-            .save_cover(&urls, Path::new(dest))
+            .save_cover(&urls, dest)
             .await
             .map_err(|error| RpcError::new("save_failed", error))
     }

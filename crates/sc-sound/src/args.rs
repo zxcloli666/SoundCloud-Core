@@ -1,3 +1,4 @@
+use sc_app::PickText;
 use serde::Deserialize;
 use ts_rs::TS;
 
@@ -61,4 +62,21 @@ pub struct SoundEqText {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SoundEqFormat {
     pub format: EqFileFormat,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SoundEqPick {
+    #[serde(default)]
+    #[ts(optional)]
+    pub dialog: Option<PickText>,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SoundEqSave {
+    pub format: EqFileFormat,
+    #[serde(default)]
+    #[ts(optional)]
+    pub dialog: Option<PickText>,
 }

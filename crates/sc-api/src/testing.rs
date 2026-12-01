@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use sc_app::{App, Builder, Config, Opener, PortError, Ports, Window};
+use sc_app::{App, Builder, Config, FilePicker, NoPicker, Opener, PortError, Ports, Window};
 use sc_net::wreq::{Proxy, Uri};
 use sc_net::{Net, NetConfig, SystemProxy};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -237,6 +237,10 @@ pub fn endpoints(main: &str, star: &str, status: &str) -> Endpoints {
 }
 
 pub fn app_builder(root: &Path) -> Builder {
+    app_builder_with(root, Arc::new(NoPicker))
+}
+
+pub fn app_builder_with(root: &Path, picker: Arc<dyn FilePicker>) -> Builder {
     let config = Config {
         version: "0.1.0".into(),
         data_dir: root.join("data"),
@@ -245,6 +249,7 @@ pub fn app_builder(root: &Path) -> Builder {
     let ports = Ports {
         window: Arc::new(NoWindow),
         opener: Arc::new(NoOpener),
+        picker,
     };
     App::builder(config, tokio::runtime::Handle::current(), ports)
 }

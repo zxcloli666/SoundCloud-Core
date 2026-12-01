@@ -1,24 +1,24 @@
 use sc_app::{App, Builder};
 use sc_rpc::RpcError;
 
-use crate::args::{LibraryExport, LibraryId, LibrarySave, LibraryText, LibraryUrn};
-use crate::export::SaveNames;
+use crate::args::{LibraryExportPick, LibraryId, LibraryPick, LibrarySavePick};
 use crate::library::Library;
-use crate::upload::{UploadRequest, title_from_file};
+use crate::upload::UploadFields;
 
 type Done = Result<(), RpcError>;
-type Id = Result<String, RpcError>;
 
 pub(super) fn register_files(app: &mut Builder) {
     app.method(
-        "library.export",
-        |app: App, args: LibraryExport| async move {
-            Result::<bool, RpcError>::Ok(app.state::<Library>().export_collection(
-                args.key,
-                &args.title,
-                args.format,
-                &args.root,
-            ))
+        "library.export_pick",
+        |app: App, args: LibraryExportPick| async move {
+            app.state::<Library>()
+                .export_pick(
+                    args.key,
+                    &args.title,
+                    args.format,
+                    args.dialog.unwrap_or_default(),
+                )
+                .await
         },
     )
     .method("library.export_cancel", |app: App, _: ()| async move {
@@ -26,30 +26,60 @@ pub(super) fn register_files(app: &mut Builder) {
         Done::Ok(())
     })
     .method(
-        "library.save_names",
-        |app: App, args: LibraryUrn| async move {
-            Result::<Option<SaveNames>, RpcError>::Ok(app.state::<Library>().save_names(&args.urn))
-        },
-    )
-    .method(
-        "library.save_track",
-        |app: App, args: LibrarySave| async move {
+        "library.save_track_pick",
+        |app: App, args: LibrarySavePick| async move {
             app.state::<Library>()
-                .save_track(&args.urn, &args.dest)
+                .save_track_pick(&args.urn, args.dialog.unwrap_or_default())
                 .await
         },
     )
     .method(
-        "library.save_cover",
-        |app: App, args: LibrarySave| async move {
+        "library.save_cover_pick",
+        |app: App, args: LibrarySavePick| async move {
             app.state::<Library>()
-                .save_cover(&args.urn, &args.dest)
+                .save_cover_pick(&args.urn, args.dialog.unwrap_or_default())
                 .await
+        },
+    );
+    register_uploads(app);
+}
+
+fn register_uploads(app: &mut Builder) {
+    app.method(
+        "library.upload_audio_pick",
+        |app: App, args: LibraryPick| async move {
+            app.state::<Library>()
+                .upload_audio_pick(args.dialog.unwrap_or_default())
+                .await
+        },
+    )
+    .method(
+        "library.upload_artwork_pick",
+        |app: App, args: LibraryPick| async move {
+            app.state::<Library>()
+                .upload_artwork_pick(args.dialog.unwrap_or_default())
+                .await
+        },
+    )
+    .method(
+        "library.upload_artwork_drop",
+        |app: App, _: ()| async move {
+            app.state::<Library>().upload_artwork_drop();
+            Done::Ok(())
+        },
+    )
+    .method(
+        "library.upload_draft_drop",
+        |app: App, _: ()| async move {
+            app.state::<Library>().upload_draft_drop();
+            Done::Ok(())
         },
     )
     .method(
         "library.upload_start",
-        |app: App, args: UploadRequest| async move { app.state::<Library>().start_upload(args) },
+        |app: App, args: UploadFields| async move {
+            app.state::<Library>().start_drafted_upload(args)
+        },
     )
     .method(
         "library.upload_cancel",
@@ -68,9 +98,5 @@ pub(super) fn register_files(app: &mut Builder) {
             app.state::<Library>().reset_upload(&args.id);
             Done::Ok(())
         },
-    )
-    .method(
-        "library.upload_title",
-        |_: App, args: LibraryText| async move { Id::Ok(title_from_file(&args.text)) },
     );
 }

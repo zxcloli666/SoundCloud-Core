@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use sc_app::{App, Config, Opener, PortError, Ports, Window};
+use sc_app::{App, Config, NoPicker, Opener, PortError, Ports, Window};
 use sc_net::{Net, NetConfig, Tier};
 use sc_netcheck::model::{
     EdgeSnapshot, Hint, Internet, NetReport, REPORT_VERSION, Remote, ReportAppInfo, Trigger,
@@ -69,6 +69,7 @@ fn build_app(data_dir: &Path, config: NetCheckConfig) -> (App, Net) {
     let ports = Ports {
         window: Arc::new(StubWindow),
         opener: Arc::new(StubOpener),
+        picker: Arc::new(NoPicker),
     };
     let app = App::builder(app_config, Handle::current(), ports)
         .module(|builder| {

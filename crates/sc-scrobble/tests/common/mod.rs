@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use sc_app::{App, Config, Opener, PortError, Ports, Window};
+use sc_app::{App, Config, NoPicker, Opener, PortError, Ports, Window};
 use sc_net::{Net, NetConfig};
 use sc_scrobble::{Endpoints, LastfmKeys, ScrobbleConfig, Scrobbler, Timing};
 use sc_store::Store;
@@ -107,6 +107,7 @@ pub fn rig_in(dir: &Path, config: ScrobbleConfig, extra: impl FnOnce(&mut sc_app
     let ports = Ports {
         window: Arc::new(StubWindow),
         opener: Arc::new(StubOpener(opened.clone())),
+        picker: Arc::new(NoPicker),
     };
     let app_config = Config {
         version: "9.2.0".into(),

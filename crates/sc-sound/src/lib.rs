@@ -3,6 +3,7 @@ mod catalog;
 mod curve;
 mod effects;
 mod eq;
+mod eq_file;
 mod equalizer;
 mod fx;
 mod legacy;
@@ -39,8 +40,8 @@ use crate::sound::{Inner, Pushed, Slices, State};
 use crate::speed::Live;
 
 pub use args::{
-    SoundBand, SoundEffect, SoundEqFormat, SoundEqText, SoundPointer, SoundPreamp, SoundPresetId,
-    SoundPresetName, SoundSwitch,
+    SoundBand, SoundEffect, SoundEqFormat, SoundEqPick, SoundEqSave, SoundEqText, SoundPointer,
+    SoundPreamp, SoundPresetId, SoundPresetName, SoundSwitch,
 };
 pub use catalog::{CATALOG_KEY, EffectScene, EqBand, EqBounds, FxRanges, SoundCatalog, catalog};
 pub use curve::{
@@ -48,6 +49,7 @@ pub use curve::{
     curve_points, gain_at, gain_y,
 };
 pub use eq::Equalizer;
+pub use eq_file::{EQ_FILE_MAX, EQ_OPEN_EXTENSIONS, EQ_SAVE_EXTENSIONS};
 pub use fx::{EFFECT_PRESETS, EffectPreset, Fx, FxPatch, Range};
 pub use sound::{LOCKED, Sound};
 pub use speed::Speed;
@@ -99,6 +101,7 @@ pub fn register(app: &mut Builder, store: &Store, parts: Parts) -> Result<Sound,
         effects,
         tracks,
         slices,
+        picker: app.ports().picker.clone(),
     }));
     sound.start();
     app.provide(sound.clone());

@@ -4,10 +4,13 @@ use std::sync::Arc;
 
 use sc_rpc::RpcError;
 
+use crate::picker::FilePicker;
+
 #[derive(Clone)]
 pub struct Ports {
     pub window: Arc<dyn Window>,
     pub opener: Arc<dyn Opener>,
+    pub picker: Arc<dyn FilePicker>,
 }
 
 pub trait Window: Send + Sync {

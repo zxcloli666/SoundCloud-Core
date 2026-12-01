@@ -1,3 +1,4 @@
+use sc_app::PickText;
 use sc_cache::ExportFormat;
 use serde::Deserialize;
 use ts_rs::TS;
@@ -6,18 +7,30 @@ use crate::keys::ListKey;
 
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LibraryExport {
+pub struct LibraryExportPick {
     pub key: ListKey,
     pub title: String,
     pub format: ExportFormat,
-    pub root: String,
+    #[serde(default)]
+    #[ts(optional)]
+    pub dialog: Option<PickText>,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LibrarySave {
+pub struct LibrarySavePick {
     pub urn: String,
-    pub dest: String,
+    #[serde(default)]
+    #[ts(optional)]
+    pub dialog: Option<PickText>,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryPick {
+    #[serde(default)]
+    #[ts(optional)]
+    pub dialog: Option<PickText>,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
