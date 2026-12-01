@@ -75,7 +75,7 @@ pub(super) fn people(store: &Store, ids: &[UserId]) -> Vec<UserRef> {
         .collect()
 }
 
-pub(super) fn bare(id: &str) -> UserRef {
+pub(crate) fn bare(id: &str) -> UserRef {
     UserRef {
         id: id.to_string(),
         name: id.to_string(),

@@ -1,0 +1,81 @@
+use sc_chat::testkit::fixtures::device;
+use sc_chat::testkit::{DEVICE, START_MS, Step};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::support::{Rig, Seed};
+
+const OTHER: Uuid = Uuid::from_u128(0xde2);
+const DAY_MS: i64 = 86_400_000;
+const BORN: i64 = START_MS - 1_000;
+
+fn list(unlocked: bool) -> Value {
+    json!([
+        device(DEVICE, START_MS - 10 * DAY_MS, true, true),
+        device(OTHER, BORN, unlocked, false),
+    ])
+}
+
+fn alerts(devices: &Value) -> usize {
+    devices["alerts"].as_array().unwrap().len()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_new_device_alerts_reminds_and_is_confirmed_or_removed() {
+    let rig = Rig::prepared(Seed::default(), false).await;
+    for _ in 0..3 {
+        rig.server.json("GET", "/chat/devices", list(false));
+    }
+    rig.go().await;
+    let devices: Value = rig
+        .until("chat.devices", "the alert", |devices: &Value| {
+            alerts(devices) == 1
+        })
+        .await;
+    assert_eq!(devices["alerts"][0]["id"], json!(OTHER));
+    assert_eq!(devices["alerts"][0]["kind"], "added");
+    assert_eq!(devices["list"].as_array().unwrap().len(), 2);
+
+    rig.call(
+        "chat.device_alerts_seen",
+        json!({"id": OTHER, "later": true}),
+    )
+    .await;
+    rig.until("chat.devices", "the alert waits", |devices: &Value| {
+        alerts(devices) == 0
+    })
+    .await;
+    let wait = BORN + DAY_MS - START_MS;
+    rig.clock.pass("the reminder", wait as u64).await;
+    rig.until("chat.devices", "the reminder", |devices: &Value| {
+        alerts(devices) == 1
+    })
+    .await;
+
+    let confirm = format!("/chat/devices/{OTHER}/confirm");
+    rig.server
+        .on("POST", &confirm, Step::Empty(204, Vec::new()));
+    rig.server.json("GET", "/chat/devices", list(true));
+    rig.call("chat.device_confirm", json!({"id": OTHER})).await;
+    let devices: Value = rig
+        .until("chat.devices", "the confirmed device", |devices: &Value| {
+            devices["list"][1]["historyUnlocked"] == true
+        })
+        .await;
+    assert_eq!(alerts(&devices), 0);
+
+    let remove = format!("/chat/devices/{OTHER}");
+    rig.server
+        .on("DELETE", &remove, Step::Empty(204, Vec::new()));
+    rig.server.json(
+        "GET",
+        "/chat/devices",
+        json!([device(DEVICE, START_MS - 10 * DAY_MS, true, true)]),
+    );
+    rig.call("chat.device_remove", json!({"id": OTHER})).await;
+    rig.until("chat.devices", "the removed device", |devices: &Value| {
+        devices["list"].as_array().unwrap().len() == 1
+    })
+    .await;
+    assert_eq!(rig.server.calls_to("DELETE", &remove).len(), 1);
+}

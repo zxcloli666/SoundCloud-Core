@@ -41,6 +41,16 @@ impl HeldClock {
             .await;
     }
 
+    pub async fn pass_all(&self, what: &str, ms: u64, count: usize) {
+        self.wait(what, |naps| {
+            naps.iter().filter(|(_, nap)| *nap == ms).count() >= count
+        })
+        .await;
+        self.advance(ms);
+        self.wait(what, |naps| naps.iter().all(|(_, nap)| *nap != ms))
+            .await;
+    }
+
     async fn wait(&self, what: &str, done: impl FnMut(&Naps) -> bool) {
         let mut naps = self.naps.subscribe();
         tokio::time::timeout(Duration::from_secs(10), naps.wait_for(done))

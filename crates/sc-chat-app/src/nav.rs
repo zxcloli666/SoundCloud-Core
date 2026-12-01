@@ -45,7 +45,7 @@ impl Chat {
         self.refocus();
     }
 
-    fn refocus(&self) {
+    pub(crate) fn refocus(&self) {
         let foreground = *self.0.foreground.borrow();
         let focus = {
             let mut state = self.state();

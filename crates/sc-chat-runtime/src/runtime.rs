@@ -120,7 +120,7 @@ impl Runtime {
     }
 
     pub fn set_blocked(&self, user_id: &str, on: bool) {
-        self.inner.set_blocked(user_id, on);
+        self.inner.set_blocked(crate::calls::bare(user_id), on);
     }
 }
 

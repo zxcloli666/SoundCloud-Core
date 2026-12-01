@@ -6,6 +6,7 @@ mod devices;
 mod log;
 mod members;
 mod meta;
+mod outbox;
 mod people;
 mod public;
 mod reads;
@@ -18,6 +19,7 @@ use sc_chat::{ChatError, ChatResult};
 use crate::{Core, Inner};
 
 pub use compose::{check_text, compose_post, mentions};
+pub(crate) use convert::bare;
 pub use log::{PublicLog, PublicLogEntry};
 
 impl Inner {

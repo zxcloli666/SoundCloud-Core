@@ -69,7 +69,7 @@ impl Inner {
             .update(|status| status.chat.phase = ChatPhase::Ready);
         let inner = self.clone();
         let seen = seen.clone();
-        self.spawn(async move { inner.refresh_blocked(&seen).await });
+        self.spawn(async move { inner.refresh_settings(&seen).await });
         Ok(core)
     }
 

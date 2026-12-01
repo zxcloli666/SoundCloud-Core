@@ -4,19 +4,29 @@ use sc_chat::{
     UserId,
 };
 
+use super::convert;
 use crate::Runtime;
 use crate::bounds::COMMENT_MAX;
 
 impl Runtime {
     pub async fn block(&self, user_id: &str) -> ChatResult<()> {
         self.inner.api.block(user_id).await?;
-        self.set_blocked(user_id, true);
+        let ids = vec![user_id.to_owned()];
+        let found = self
+            .inner
+            .blocking(move |core| Ok(convert::people(&core.store, &ids)))
+            .await;
+        let user = found
+            .ok()
+            .and_then(|mut people| people.pop())
+            .unwrap_or_else(|| convert::bare(user_id));
+        self.inner.set_blocked(user, true);
         Ok(())
     }
 
     pub async fn unblock(&self, user_id: &str) -> ChatResult<()> {
         self.inner.api.unblock(user_id).await?;
-        self.set_blocked(user_id, false);
+        self.inner.set_blocked(convert::bare(user_id), false);
         Ok(())
     }
 
@@ -40,7 +50,9 @@ impl Runtime {
 
     pub async fn settings(&self) -> ChatResult<ChatSettings> {
         let view = self.inner.api.settings().await?;
-        Ok(self.remember_blocked(ChatSettings::from(&view)))
+        let settings = ChatSettings::from(&view);
+        self.inner.adopt_settings(settings.clone());
+        Ok(settings)
     }
 
     pub async fn put_settings(&self, patch: SettingsPatch) -> ChatResult<ChatSettings> {
@@ -49,7 +61,9 @@ impl Runtime {
             .api
             .put_settings(&SettingsChange::from(&patch))
             .await?;
-        Ok(self.remember_blocked(ChatSettings::from(&view)))
+        let settings = ChatSettings::from(&view);
+        self.inner.adopt_settings(settings.clone());
+        Ok(settings)
     }
 
     pub async fn user_card(&self, user_id: &UserId) -> ChatResult<UserCard> {
@@ -59,17 +73,6 @@ impl Runtime {
             .blocking(move |core| core.store.put_users(&[user]))
             .await?;
         Ok(card)
-    }
-
-    fn remember_blocked(&self, settings: ChatSettings) -> ChatSettings {
-        self.inner.status.update(|status| {
-            status.blocked = settings
-                .blocked
-                .iter()
-                .map(|user| user.id.clone())
-                .collect();
-        });
-        settings
     }
 }
 

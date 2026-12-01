@@ -84,6 +84,7 @@ impl Inner {
         self.status.update(|status| {
             status.chat.user_id = None;
             status.config = None;
+            status.settings = None;
             status.blocked.clear();
         });
     }

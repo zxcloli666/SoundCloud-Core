@@ -2,10 +2,12 @@
 
 mod clock;
 mod convs;
+mod feed;
 mod http;
 mod origin;
 mod ports;
 mod vault;
+mod views;
 
 use std::fmt::Debug;
 use std::sync::Arc;
@@ -16,9 +18,8 @@ use sc_api::testing::{Reply, Server as ApiServer, endpoints, net};
 use sc_app::{App, Config, NoPicker, Ports};
 use sc_auth::Auth;
 use sc_chat::api::wire::RegisterDevice;
-use sc_chat::store::SyncState;
-use sc_chat::testkit::fixtures::{answer, device};
-use sc_chat::testkit::{DEVICE, ME, START_MS, Server, Step, TestClock};
+use sc_chat::testkit::fixtures::device;
+use sc_chat::testkit::{DEVICE, ME, START_MS, Server, TestClock};
 use sc_chat::{ConvId, ConversationMeta, ConversationSummary, Tier, UserRef};
 use sc_chat_app::{Chat, Deps, Origins, register};
 use sc_store::Store;
@@ -31,10 +32,12 @@ use uuid::Uuid;
 
 pub use clock::HeldClock;
 pub use convs::{chat, direct, group, id, request, user, view_of};
+pub use feed::{client, edit_from, entry_of, posts};
 pub use http::{Answer, serve};
 pub use origin::Origin;
 pub use ports::{Badges, Opened};
 pub use vault::TestVault;
+pub use views::{peer_seed, rows, seqs, text};
 
 pub const TOKEN: &str = "session-token";
 pub const INC: Uuid = Uuid::from_u128(0x1c);
@@ -59,6 +62,7 @@ pub struct Rig {
     pub badge: Arc<Badges>,
     pub opened: Arc<Opened>,
     pub synced: Arc<watch::Sender<bool>>,
+    pub polls: Arc<watch::Sender<u64>>,
     _api: ApiServer,
     _root: tempfile::TempDir,
 }
@@ -69,6 +73,10 @@ impl Rig {
     }
 
     pub async fn with(vault: TestVault) -> Self {
+        Self::build(vault, false).await
+    }
+
+    pub async fn build(vault: TestVault, public_watch: bool) -> Self {
         let root = tempfile::tempdir().unwrap();
         let server = Arc::new(Server::new(
             &[Tier::Direct],
@@ -116,7 +124,7 @@ impl Rig {
             origins: Origins::fixed(&origin.base),
             ock: Some(origin.pin()),
             wake: false,
-            public_watch: false,
+            public_watch,
             net,
             auth: auth.clone(),
             badge: badge.clone(),
@@ -132,6 +140,7 @@ impl Rig {
             badge,
             opened,
             synced: Arc::new(watch::Sender::new(false)),
+            polls: Arc::new(watch::Sender::new(0)),
             _api: api_server,
             _root: root,
         }
@@ -146,12 +155,25 @@ impl Rig {
     }
 
     pub async fn seeded(seed: Seed) -> Self {
-        let rig = Self::start().await;
-        rig.seed(seed);
-        rig.sign_in().await;
-        rig.phase("ready").await;
-        rig.synced().await;
+        Self::seeded_on(seed, false).await
+    }
+
+    pub async fn seeded_on(seed: Seed, public_watch: bool) -> Self {
+        let rig = Self::prepared(seed, public_watch).await;
+        rig.go().await;
         rig
+    }
+
+    pub async fn prepared(seed: Seed, public_watch: bool) -> Self {
+        let rig = Self::build(TestVault::default(), public_watch).await;
+        rig.seed(seed);
+        rig
+    }
+
+    pub async fn go(&self) {
+        self.sign_in().await;
+        self.phase("ready").await;
+        self.synced().await;
     }
 
     pub fn chat(&self) -> &Chat {
@@ -166,57 +188,6 @@ impl Rig {
 
     pub async fn sign_in(&self) {
         self.auth.set_session(TOKEN).await.unwrap();
-    }
-
-    pub fn seed(&self, seed: Seed) {
-        let requests = seed.requests;
-        let app = self.app.clone();
-        let hook = move || {
-            let core = app
-                .state::<Chat>()
-                .runtime()
-                .core()
-                .expect("the chat core is open");
-            core.store
-                .set_sync_state(SyncState {
-                    pos: 0,
-                    inc: Some(INC),
-                })
-                .unwrap();
-            core.store.put_users(&seed.users).unwrap();
-            core.store.put_conversations(&seed.convs).unwrap();
-            for (id, meta) in &seed.metas {
-                core.store.put_group_meta(*id, meta).unwrap();
-            }
-            core.sync.load_tally().unwrap();
-        };
-        self.server.json("GET", "/chat/config", config(true));
-        self.server.on(
-            "POST",
-            "/chat/devices",
-            Step::Run(Box::new(hook), Box::new(Step::Json(200, device_view()))),
-        );
-        self.server.json("PUT", "/chat/devices/me", device_view());
-        let mut answered = answer(1, INC, Vec::new());
-        answered["gone"] = json!([GONE]);
-        answered["requests_count"] = json!(requests);
-        self.server.json("POST", "/chat/sync", answered);
-        for _ in 0..4 {
-            let synced = self.synced.clone();
-            let landed = move || {
-                synced.send_replace(true);
-            };
-            self.server
-                .on("POST", "/chat/sync", Step::Stall(Box::new(landed)));
-        }
-    }
-
-    pub async fn synced(&self) {
-        let mut synced = self.synced.subscribe();
-        tokio::time::timeout(Duration::from_secs(10), synced.wait_for(|landed| *landed))
-            .await
-            .expect("the first sync lands")
-            .unwrap();
     }
 
     pub async fn call(&self, method: &str, args: Value) -> Value {

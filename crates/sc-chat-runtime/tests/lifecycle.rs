@@ -176,10 +176,20 @@ async fn the_blocked_list_comes_with_ready_and_follows_local_changes() {
         now.blocked.contains("302")
     })
     .await;
+    let listed: Vec<String> = now
+        .settings
+        .as_ref()
+        .unwrap()
+        .blocked
+        .iter()
+        .map(|user| user.id.clone())
+        .collect();
+    assert_eq!(listed, ["301", "302"]);
     assert_eq!(
         now.blocked.into_iter().collect::<Vec<_>>(),
         ["301".to_owned(), "302".to_owned()]
     );
+    assert_eq!(kit.calls("GET", "/chat/settings"), 1);
 }
 
 #[tokio::test]

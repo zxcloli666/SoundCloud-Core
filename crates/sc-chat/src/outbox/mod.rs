@@ -9,7 +9,9 @@ use crate::contracts::{
     ChatError, ChatResult, ClientId, ConvId, DeliveryState, Message, MessageBody, MessageClass,
     Millis, Seq,
 };
-use crate::store::{Hidden, Store, StoredContent, StoredMessage, messages, meta, project, seal};
+use crate::store::{
+    Hidden, Store, StoredContent, StoredMessage, codec, messages, meta, project, seal,
+};
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct OutboxItem {
@@ -36,6 +38,14 @@ impl fmt::Debug for OutboxItem {
             .field("next_at", &self.next_at)
             .finish()
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutboxEntry {
+    pub client_id: ClientId,
+    pub class: MessageClass,
+    pub target_seq: Option<Seq>,
+    pub failed: bool,
 }
 
 pub struct Outbox {
@@ -160,6 +170,24 @@ impl Outbox {
             [client_id.as_bytes()],
         )?;
         Ok(())
+    }
+
+    pub fn entries(&self, conversation_id: ConvId) -> ChatResult<Vec<OutboxEntry>> {
+        let conn = self.store.conn()?;
+        let mut stmt = conn.prepare_cached(
+            "SELECT client_id, class, target_seq, failed FROM outbox WHERE conversation_id = ?1 ORDER BY created_at, client_id",
+        )?;
+        let entries = stmt
+            .query_map([conversation_id.as_bytes()], |row| {
+                Ok(OutboxEntry {
+                    client_id: codec::uuid_at(row, 0)?,
+                    class: codec::class_at(row, 1)?,
+                    target_seq: row.get(2)?,
+                    failed: row.get(3)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(entries)
     }
 
     pub fn pending(&self, conversation_id: ConvId) -> ChatResult<Vec<Message>> {

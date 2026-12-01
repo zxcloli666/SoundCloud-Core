@@ -16,6 +16,8 @@ pub(crate) fn register(app: &mut Builder) {
     register_login(app);
     register_list(app);
     register_changes(app);
+    crate::rpc_thread::register(app);
+    crate::rpc_social::register(app);
 }
 
 fn register_life(app: &mut Builder) {

@@ -19,15 +19,29 @@ impl Events for Sink {
 }
 
 impl Chat {
-    pub(crate) fn on_event(&self, event: CoreEvent) {
+    pub(crate) async fn on_event(&self, event: CoreEvent) {
         match event {
-            CoreEvent::Sync(_) | CoreEvent::Messages(_) => self.0.refresh.notify_one(),
+            CoreEvent::Sync(sync) => {
+                self.0.refresh.notify_one();
+                self.on_sync(&sync).await;
+            }
+            CoreEvent::Messages(messages) => {
+                self.0.refresh.notify_one();
+                self.on_messages(messages).await;
+            }
             CoreEvent::Gone(gone) => {
                 self.forget_conversations(&gone.conversations);
                 self.0.refresh.notify_one();
+                self.on_gone(&gone).await;
             }
             CoreEvent::MediaUploads(uploads) => self.0.media.note_uploads(&uploads),
-            CoreEvent::Status(_) | CoreEvent::Typing(_) | CoreEvent::DeviceAdded(_) => {}
+            CoreEvent::DeviceAdded(added) => {
+                self.device_added(added.device);
+                if let Err(error) = self.load_devices().await {
+                    tracing::info!(%error, "chat devices were not read");
+                }
+            }
+            CoreEvent::Status(_) | CoreEvent::Typing(_) => {}
         }
     }
 }

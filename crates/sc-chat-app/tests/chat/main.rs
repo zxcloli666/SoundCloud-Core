@@ -1,13 +1,22 @@
 mod support;
 
 mod badge;
+mod compose;
+mod devices;
 mod keychain;
 mod list;
 mod login;
 mod logout;
 mod media;
+mod members;
 mod mute;
+mod public;
 mod quiet;
 mod real;
 mod requests;
+mod retry;
+mod safety;
+mod search;
+mod send;
+mod thread;
 mod types;
