@@ -10,11 +10,16 @@ description = "STAR checkout, payments, order polling, subscription management, 
 testing = []
 
 [dependencies]
+sc-api = { version = "0.1.0", path = "../sc-api" }
 sc-app = { version = "0.1.0", path = "../sc-app" }
 sc-auth = { version = "0.1.0", path = "../sc-auth" }
+sc-i18n = { version = "0.1.0", path = "../sc-i18n" }
 sc-net = { version = "0.1.0", path = "../sc-net" }
+sc-notify = { version = "0.1.0", path = "../sc-notify" }
 sc-pay-card = { version = "0.1.0", path = "../sc-pay-card" }
 sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
+sc-settings = { version = "0.1.0", path = "../sc-settings" }
+sc-store = { version = "0.1.0", path = "../sc-store" }
 async-trait = "0.1"
 chrono = { version = "0.4.45", default-features = false, features = ["alloc"] }
 futures-util = "0.3.34"
@@ -31,9 +36,7 @@ uuid = { version = "1.28.0", features = ["v4"] }
 [dev-dependencies]
 sc-api = { version = "0.1.0", path = "../sc-api", features = ["testing"] }
 sc-app = { version = "0.1.0", path = "../sc-app", features = ["testing"] }
-sc-i18n = { version = "0.1.0", path = "../sc-i18n" }
 sc-pay = { path = ".", features = ["testing"] }
-sc-store = { version = "0.1.0", path = "../sc-store" }
 base64 = "0.22.1"
 ed25519-dalek = "2"
 tempfile = "3.27.0"

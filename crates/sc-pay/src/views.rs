@@ -4,6 +4,8 @@ use ts_rs::TS;
 use crate::error::{PayOrderFailure, PayTrialRefusal};
 use crate::shared_types::{PayBindState, PayQrMatrix, PayRefBonus, PaySharedPreview};
 use crate::status::{PayStarStatus, PayTrialOffer};
+use crate::tenure::PayTenure;
+use crate::text::PayText;
 use crate::types::{
     PayAltLink, PayBindFlow, PayCurrency, PayDiscordLink, PayMethod, PayMethodId, PayOnceFlow,
     PayOrderStatus, PayPlan, PayRecipient, PayRegionTag, PayRenewal, PaySharedTier, PaySource,
@@ -206,5 +208,7 @@ pub struct PaySubscriptionView {
     pub trial: Option<PayTrialOffer>,
     pub discord: Option<PayDiscordLink>,
     pub status: Option<PayStarStatus>,
+    pub line: Option<PayText>,
+    pub tenure: Option<PayTenure>,
     pub canceling: bool,
 }

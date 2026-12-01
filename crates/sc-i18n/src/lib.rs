@@ -61,6 +61,37 @@ impl fmt::Display for Lang {
     }
 }
 
+pub fn plural_suffix(lang: Lang, count: u64) -> &'static str {
+    match lang {
+        Lang::Ru => {
+            let m10 = count % 10;
+            let m100 = count % 100;
+            if m10 == 1 && m100 != 11 {
+                "one"
+            } else if (2..=4).contains(&m10) && !(12..=14).contains(&m100) {
+                "few"
+            } else {
+                "many"
+            }
+        }
+        Lang::Ko | Lang::Tr => "other",
+        Lang::Fr | Lang::Pt => {
+            if count <= 1 {
+                "one"
+            } else {
+                "other"
+            }
+        }
+        Lang::En | Lang::Es => {
+            if count == 1 {
+                "one"
+            } else {
+                "other"
+            }
+        }
+    }
+}
+
 pub fn text(lang: Lang, key: &str) -> String {
     text_with(lang, key, &[])
 }
@@ -86,6 +117,16 @@ mod tests {
     use std::collections::{BTreeSet, HashMap};
 
     use super::*;
+
+    #[test]
+    fn plural_suffix_follows_cldr() {
+        assert_eq!(plural_suffix(Lang::Fr, 0), "one");
+        assert_eq!(plural_suffix(Lang::Pt, 1), "one");
+        assert_eq!(plural_suffix(Lang::Fr, 2), "other");
+        assert_eq!(plural_suffix(Lang::En, 0), "other");
+        assert_eq!(plural_suffix(Lang::Ru, 22), "few");
+        assert_eq!(plural_suffix(Lang::Ko, 1), "other");
+    }
 
     const EXTRA_FORMS: [&str; 4] = ["_zero", "_two", "_few", "_many"];
 

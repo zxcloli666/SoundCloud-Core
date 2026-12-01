@@ -1,6 +1,8 @@
 #![allow(dead_code)]
 
 pub mod fixtures;
+pub mod star;
+pub mod star_data;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -97,7 +99,7 @@ impl Opener for RecordingOpener {
     }
 }
 
-struct NoWindow;
+pub struct NoWindow;
 
 impl Window for NoWindow {
     fn minimize(&self) -> Result<(), PortError> {
@@ -223,7 +225,7 @@ impl Rig {
             card_fetch,
             ..PayConfig::default()
         };
-        let pay = register_with_clock(&mut builder, &net, &auth, pay_config, clock.clone());
+        let pay = register_with_clock(&mut builder, &net, &auth, &api, pay_config, clock.clone());
         let app = builder.build();
         Self {
             dir,

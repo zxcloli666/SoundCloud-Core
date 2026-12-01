@@ -5,6 +5,7 @@ use serde::Deserialize;
 use ts_rs::TS;
 use zeroize::Zeroize;
 
+use crate::aura::PayAuraId;
 use crate::card_link::PayCardRetryMode;
 use crate::shared_types::PayRefBonus;
 use crate::types::{PayIntent, PayMethodId, PayRecipient, PayStep, PayTierId};
@@ -152,4 +153,40 @@ pub struct PaySharedPreviewArgs {
 #[serde(deny_unknown_fields)]
 pub struct PayUrlArgs {
     pub url: String,
+}
+
+#[derive(Clone, Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct PayKeyArgs {
+    pub key: String,
+}
+
+#[derive(Clone, Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct PayIdArgs {
+    pub id: String,
+}
+
+#[derive(Clone, Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct PayUrnArgs {
+    pub urn: String,
+}
+
+#[derive(Clone, Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct PayAuraArgs {
+    pub id: PayAuraId,
+}
+
+#[derive(Clone, Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct PayMinutesArgs {
+    pub minutes: i32,
+}
+
+#[derive(Clone, Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct PayHexArgs {
+    pub hex: String,
 }

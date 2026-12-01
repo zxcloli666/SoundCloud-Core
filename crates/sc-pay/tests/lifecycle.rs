@@ -80,6 +80,7 @@ async fn account_switch_during_a_request_keeps_the_new_account_clean() {
         rig.wait_slice(SUBSCRIPTION_KEY, |v: &PaySubscriptionView| !v.loading)
             .await;
         gate.open();
+        gate.open();
     };
     tokio::join!(refresh, switch);
 

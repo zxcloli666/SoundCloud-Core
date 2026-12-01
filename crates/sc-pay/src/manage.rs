@@ -22,6 +22,7 @@ impl Pay {
                 {
                     let mut st = self.lock();
                     st.plans.loading = false;
+                    st.plans_failed_at_ms = None;
                     st.plans.loaded = true;
                     st.plans.error = None;
                     st.plans.plans = data.plans;
@@ -30,11 +31,14 @@ impl Pay {
                 }
                 self.publish_plans();
                 self.publish_chooser();
+                self.publish_moment();
+                self.publish_winback();
             }
             Err(error) => {
                 {
                     let mut st = self.lock();
                     st.plans.loading = false;
+                    st.plans_failed_at_ms = Some(self.0.clock.now_ms());
                     st.plans.error = Some(order_failure_of_client(&error));
                 }
                 self.publish_plans();
@@ -47,11 +51,13 @@ impl Pay {
             return;
         }
         let account = self.account();
-        {
+        let seq = {
             let mut st = self.lock();
             st.subscription.loading = true;
             st.subscription.error = None;
-        }
+            st.sub_seq += 1;
+            st.sub_seq
+        };
         self.publish_subscription();
         match self.0.client.subscription().await {
             Ok(data) => {
@@ -59,6 +65,9 @@ impl Pay {
                     let Some(mut st) = self.lock_for(account) else {
                         return;
                     };
+                    if st.sub_seq != seq {
+                        return;
+                    }
                     st.subscription.loading = false;
                     st.subscription.loaded = true;
                     st.subscription.error = None;
@@ -70,6 +79,7 @@ impl Pay {
                     st.subscription.renewal = data.renewal;
                     st.subscription.trial = Some(normalize_trial(data.trial));
                     st.subscription.discord = data.discord;
+                    st.sub_at_ms = Some(self.0.clock.now_ms());
                 }
                 self.publish_subscription();
                 self.publish_chooser();
@@ -79,6 +89,9 @@ impl Pay {
                     let Some(mut st) = self.lock_for(account) else {
                         return;
                     };
+                    if st.sub_seq != seq {
+                        return;
+                    }
                     st.subscription.loading = false;
                     st.subscription.error = Some(order_failure_of_client(&error));
                 }

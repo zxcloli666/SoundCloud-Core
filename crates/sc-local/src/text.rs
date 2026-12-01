@@ -1,7 +1,7 @@
 use std::sync::Weak;
 
 use sc_app::{Change, Store as AppStore};
-use sc_i18n::{Lang, text, text_with};
+use sc_i18n::{Lang, plural_suffix, text, text_with};
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 
@@ -44,30 +44,6 @@ pub(crate) async fn language_loop(
     }
 }
 
-pub(crate) fn plural_suffix(lang: Lang, count: usize) -> &'static str {
-    match lang {
-        Lang::Ru => {
-            let m10 = count % 10;
-            let m100 = count % 100;
-            if m10 == 1 && m100 != 11 {
-                "one"
-            } else if (2..=4).contains(&m10) && !(12..=14).contains(&m100) {
-                "few"
-            } else {
-                "many"
-            }
-        }
-        Lang::Ko | Lang::Tr => "other",
-        Lang::En | Lang::Es | Lang::Fr | Lang::Pt => {
-            if count == 1 {
-                "one"
-            } else {
-                "other"
-            }
-        }
-    }
-}
-
 pub(crate) fn unknown_artist(lang: Lang) -> String {
     text(lang, "local.unknown_artist")
 }
@@ -79,7 +55,7 @@ pub(crate) fn audio_files_label(lang: Lang) -> String {
 pub(crate) fn import_message(lang: Lang, outcome: LocalImportOutcome, added: usize) -> String {
     match outcome {
         LocalImportOutcome::Added => {
-            let key = format!("local.added_{}", plural_suffix(lang, added));
+            let key = format!("local.added_{}", plural_suffix(lang, added as u64));
             let count = added.to_string();
             text_with(lang, &key, &[("count", &count)])
         }

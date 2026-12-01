@@ -20,7 +20,7 @@ impl Pay {
             offer: st.offer.as_ref(),
             is_shared_member: st.shared.role == PaySharedRole::Member,
             now_secs: self.0.clock.now_secs(),
-            tz_offset: self.0.tz_offset,
+            tz_offset: self.tz(),
         }
     }
 
@@ -64,18 +64,35 @@ impl Pay {
 
     pub(crate) fn publish_subscription(&self) {
         let now_ms = self.0.clock.now_ms();
-        let mut st = self.lock();
-        let is_member = st.shared.role == PaySharedRole::Member;
-        st.subscription.status = crate::status::compute_star_status(
-            st.subscription.premium,
-            st.subscription.premium_until,
-            &st.subscription.sources,
-            st.subscription.renewal.as_ref(),
-            st.subscription.trial.as_ref(),
-            is_member,
-            now_ms,
+        let tz_offset = self.tz();
+        {
+            let mut st = self.lock();
+            let is_member = st.shared.role == PaySharedRole::Member;
+            let sub = &mut st.subscription;
+            sub.status = crate::status::compute_star_status(
+                sub.premium,
+                sub.premium_until,
+                &sub.sources,
+                sub.renewal.as_ref(),
+                sub.trial.as_ref(),
+                is_member,
+                now_ms,
+            );
+            sub.line = sub
+                .status
+                .as_ref()
+                .map(|status| crate::star_line::star_line(status, tz_offset));
+            sub.tenure = crate::tenure::tenure_of(sub.star_since, (now_ms / 1_000) as i64);
+        }
+        set_if_changed(
+            &self.0.slices.subscription,
+            self.lock().subscription.clone(),
         );
-        set_if_changed(&self.0.slices.subscription, st.subscription.clone());
+        self.publish_offer();
+        self.publish_winback();
+        self.publish_discord();
+        self.publish_profiles();
+        self.remind();
     }
 }
 
