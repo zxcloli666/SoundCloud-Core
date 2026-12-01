@@ -1,0 +1,175 @@
+use std::future::Future;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, RwLock};
+
+use sc_chat::api::wire::RegisterDevice;
+use sc_chat::api::{Api, Exchange, SealedExchange};
+use sc_chat::channel::Channel;
+use sc_chat::{ChatConfig, ChatError, ChatResult, Clock, ConvId, Events, Transport};
+use tokio::runtime::Handle;
+use tokio::sync::watch;
+
+use crate::{Core, Inner, Session, Signals, Status, StatusCell, Tap, Vault};
+
+pub struct Parts {
+    pub runtime: Handle,
+    pub dir: PathBuf,
+    pub device: RegisterDevice,
+    pub wake: bool,
+    pub clock: Arc<dyn Clock>,
+    pub transport: Arc<dyn Transport>,
+    pub exchange: Option<Arc<dyn Exchange>>,
+    pub vault: Arc<dyn Vault>,
+    pub events: Arc<dyn Events>,
+    pub session: watch::Receiver<Option<String>>,
+    pub foreground: watch::Receiver<bool>,
+}
+
+pub struct Runtime {
+    inner: Arc<Inner>,
+}
+
+impl Runtime {
+    pub fn start(parts: Parts) -> Self {
+        let wake = parts.wake;
+        let session = parts.session.clone();
+        let foreground = parts.foreground.clone();
+        let inner = Arc::new(Inner::new(parts));
+        inner.spawn(inner.clone().run());
+        inner.spawn(inner.clone().watch_session(session));
+        inner.spawn(inner.clone().watch_foreground(foreground));
+        inner.spawn(inner.clone().park_on_refusal());
+        if wake {
+            inner.spawn(inner.clone().watch_wake());
+        }
+        Self { inner }
+    }
+
+    pub fn status(&self) -> watch::Receiver<Status> {
+        self.inner.status.subscribe()
+    }
+
+    pub fn api(&self) -> &Arc<Api> {
+        &self.inner.api
+    }
+
+    pub fn core(&self) -> Option<Arc<Core>> {
+        self.inner.core()
+    }
+
+    pub fn ready(&self) -> ChatResult<Arc<Core>> {
+        self.inner.core().ok_or(ChatError::NotReady)
+    }
+
+    pub fn config(&self) -> Option<ChatConfig> {
+        self.inner.config()
+    }
+
+    pub fn restart(&self) {
+        self.inner.signals.restart();
+    }
+
+    pub fn retry_keychain(&self) {
+        self.inner.retry_keychain();
+    }
+
+    pub async fn reset_keys(&self) -> ChatResult<()> {
+        self.inner.reset_keys().await
+    }
+
+    pub async fn log_out(&self) -> ChatResult<()> {
+        self.inner.log_out().await
+    }
+
+    pub fn set_focus(&self, conversation_id: Option<ConvId>) {
+        if let Some(core) = self.inner.core() {
+            core.sync.set_focus(conversation_id);
+        }
+    }
+
+    pub fn kick(&self) {
+        if let Some(core) = self.inner.core() {
+            core.sync.kick();
+        }
+    }
+
+    pub fn network_changed(&self) {
+        self.inner.network_changed();
+    }
+
+    pub fn set_blocked(&self, user_id: &str, on: bool) {
+        self.inner.set_blocked(user_id, on);
+    }
+}
+
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        self.inner.signals.stop();
+    }
+}
+
+impl Inner {
+    fn new(parts: Parts) -> Self {
+        let channel = Arc::new(Channel::new(parts.clock.clone()));
+        let exchange = parts.exchange.unwrap_or_else(|| {
+            Arc::new(SealedExchange::new(
+                channel.clone(),
+                parts.transport.clone(),
+            ))
+        });
+        let api = Api::with_exchange(channel, parts.transport, exchange.clone());
+        let status = Arc::new(StatusCell::new(crate::choose_plan(
+            false,
+            cfg!(windows),
+            parts.vault.storage(),
+            parts.vault.reset_lately(),
+        )));
+        Self {
+            session: Session::stored_in(&parts.dir, parts.session),
+            rt: parts.runtime,
+            dir: parts.dir,
+            device: parts.device,
+            clock: parts.clock,
+            api: Arc::new(api),
+            exchange,
+            vault: parts.vault,
+            tap: Arc::new(Tap::new(parts.events, status.clone())),
+            status,
+            signals: Signals::new(),
+            visible: AtomicBool::new(false),
+            lifecycle: tokio::sync::Mutex::new(()),
+            core: RwLock::new(None),
+        }
+    }
+
+    pub(crate) fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
+        let stopped = self.signals.stopped();
+        self.rt.spawn(async move {
+            tokio::select! {
+                () = work => {}
+                () = stopped => {}
+            }
+        });
+    }
+
+    pub(crate) fn core(&self) -> Option<Arc<Core>> {
+        self.core.read().ok().and_then(|core| core.clone())
+    }
+
+    pub(crate) fn set_core(&self, core: Option<Arc<Core>>) {
+        if let Ok(mut current) = self.core.write() {
+            *current = core;
+        }
+    }
+
+    pub(crate) fn take_core(&self) -> Option<Arc<Core>> {
+        self.core.write().ok().and_then(|mut core| core.take())
+    }
+
+    pub(crate) fn network_changed(&self) {
+        if let Some(core) = self.core() {
+            core.sync.reset_network();
+        }
+    }
+}

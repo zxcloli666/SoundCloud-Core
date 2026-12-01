@@ -1,0 +1,24 @@
+[package]
+name = "sc-chat-runtime"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The one chat runtime of the SoundCloud apps: lifecycle, bring-up, keys policy, device limit, expiry and wake"
+
+[features]
+ts = ["dep:ts-rs", "sc-chat/ts"]
+
+[dependencies]
+sc-chat = { version = "=0.2.12", path = "../sc-chat" }
+serde = { version = "1.0.229", features = ["derive"] }
+tokio = { version = "1.54.1", features = ["rt", "sync", "macros", "time"] }
+tracing = "0.1.44"
+ts-rs = { version = "12.0.1", optional = true, features = ["no-serde-warnings"] }
+
+[dev-dependencies]
+sc-chat = { version = "=0.2.12", path = "../sc-chat", features = ["test-support"] }
+serde_json = "1.0.154"
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time"] }
+uuid = { version = "1", features = ["v4"] }
