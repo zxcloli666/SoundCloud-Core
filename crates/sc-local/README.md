@@ -44,6 +44,7 @@ Playback: `local.play`, `local.play_next`.
 ## Events and routes
 
 - Event `local.imported` carries `LocalImportResult` when a scan finishes (including host drag-and-drop).
+- `Local::cover_path(urn_or_id)` returns the extracted cover file path for host media controls, only when it passes the cover route checks (strict name, inside the covers dir, no symlink, size cap); `None` for unknown ids or tracks without a cover.
 - Route `local` (`/m/local/<id>/cover`) serves extracted covers from `<data_dir>/local-covers` and refuses unknown or malformed ids.
 
 ## Ports and persistence

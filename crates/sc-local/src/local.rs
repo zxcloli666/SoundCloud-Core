@@ -200,6 +200,15 @@ impl Local {
         Some(track_to_model(track, state.lang))
     }
 
+    pub fn cover_path(&self, id_or_urn: &str) -> Option<PathBuf> {
+        let name = {
+            let state = self.lock();
+            let id = normalize_id(id_or_urn);
+            state.stored.tracks.get(id)?.cover.clone()?
+        };
+        crate::covers::checked_cover(&self.0.covers_dir, &name).map(|(_, path)| path)
+    }
+
     pub(crate) fn persist_and_sync(&self, state: &mut State, save_doc: bool) {
         if save_doc {
             self.0.doc.set(state.stored.clone());
