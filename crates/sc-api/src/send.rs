@@ -122,7 +122,7 @@ impl Api {
             url: url_of(self.base(host), call),
             method: call.method.to_string(),
             headers,
-            body: call.body.clone(),
+            body: call.body.clone().map(Into::into),
             timeout_ms: Some(limit.as_millis() as u64),
             route: None,
             long_poll: call.long_poll,

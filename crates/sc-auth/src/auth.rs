@@ -8,7 +8,7 @@ use sc_rpc::RpcError;
 use sc_store::Doc;
 use serde::de::IgnoredAny;
 use tokio::runtime::Handle;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
@@ -33,6 +33,7 @@ pub(crate) struct Inner {
     pub runtime: Handle,
     slice: Slice<AuthSession>,
     changes: broadcast::Sender<AuthChange>,
+    token: watch::Sender<Option<String>>,
     state: Mutex<State>,
 }
 
@@ -73,12 +74,14 @@ impl Auth {
         runtime: Handle,
     ) -> Self {
         let (changes, _) = broadcast::channel(CHANGES);
+        let token = watch::Sender::new(doc.read(|stored| stored.token.clone()));
         Self(Arc::new(Inner {
             api,
             doc,
             runtime,
             slice,
             changes,
+            token,
             state: Mutex::new(State::default()),
         }))
     }
@@ -104,6 +107,10 @@ impl Auth {
         self.0.changes.subscribe()
     }
 
+    pub fn token(&self) -> watch::Receiver<Option<String>> {
+        self.0.token.subscribe()
+    }
+
     pub fn session(&self) -> AuthSession {
         self.0.slice.get()
     }
@@ -126,13 +133,14 @@ impl Auth {
             let mut state = self.state();
             state.restart();
             state.signed_in_at = unix_ms();
+            self.0.doc.set(Stored::signed_in(token.clone(), false));
+            self.0.api.set_session(Some(Session {
+                token: token.clone(),
+                premium: false,
+            }));
+            self.0.token.send_replace(Some(token));
             state.generation
         };
-        self.0.doc.set(Stored::signed_in(token.clone(), false));
-        self.0.api.set_session(Some(Session {
-            token,
-            premium: false,
-        }));
         tracing::info!("[Auth] signed in");
         self.send(AuthChange::SignedIn);
         if was_premium {
@@ -145,10 +153,19 @@ impl Auth {
     }
 
     pub async fn logout(&self) {
-        let old = self.0.doc.get();
-        self.state().restart();
-        self.0.doc.set(Stored::default());
-        self.0.api.set_session(None);
+        let old = {
+            let mut state = self.state();
+            let old = self.0.doc.get();
+            state.restart();
+            self.0.doc.set(Stored::default());
+            self.0.api.set_session(None);
+            self.0.token.send_if_modified(|current| {
+                let had = current.is_some();
+                *current = None;
+                had
+            });
+            old
+        };
         if let Some(token) = old.token {
             tracing::info!("[Auth] signed out");
             self.send(AuthChange::SignedOut);
