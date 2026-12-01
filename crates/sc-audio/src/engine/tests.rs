@@ -1,8 +1,11 @@
+use std::num::NonZero;
 use std::ops::Deref;
 use std::sync::atomic::Ordering;
+use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Mutex, MutexGuard, Once};
 use std::time::{Duration, Instant};
 
+use rodio::mixer::MixerSource;
 use tokio::sync::broadcast::Receiver;
 use tokio::time::{sleep, timeout};
 
@@ -154,27 +157,107 @@ async fn seek_moves_the_position_and_reports_it() {
     .await;
 }
 
+fn pull_frames(output: &mut MixerSource, frames: usize) {
+    for _ in 0..frames * 2 {
+        output.next();
+    }
+}
+
+fn seek_pulling(engine: &Engine, output: &mut MixerSource, position: f64) {
+    let handle = engine.clone();
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        done_tx.send(handle.seek(position)).ok();
+    });
+    loop {
+        pull_frames(output, 256);
+        match done_rx.recv_timeout(Duration::from_millis(1)) {
+            Ok(result) => {
+                result.unwrap();
+                return;
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => panic!("seek thread exited"),
+        }
+    }
+}
+
+fn frames_until_ended(engine: &Engine, output: &mut MixerSource, limit: usize) -> usize {
+    let mut pulled = 0;
+    while engine.is_playing() {
+        assert!(pulled < limit, "track did not finish within {limit} frames");
+        pull_frames(output, 441);
+        pulled += 441;
+    }
+    pulled
+}
+
 #[tokio::test]
 async fn the_rate_scales_the_clock_and_keeps_source_seconds() {
-    let engine = engine();
-    engine
-        .load(bytes(20.0), LoadOptions::default())
-        .await
-        .unwrap();
-    engine.pause();
-    engine.seek(4.0).unwrap();
-    engine.set_rate(2.0);
-    assert_eq!(engine.playback_rate(), 2.0);
-    assert!((engine.position() - 4.0).abs() < 0.1);
+    let rate = 44_100u32;
+    let engine = Engine::start(EngineConfig {
+        silent: true,
+        ..EngineConfig::default()
+    });
+    let (mixer, mut output) =
+        rodio::mixer::mixer(NonZero::new(2).unwrap(), NonZero::new(rate).unwrap());
+    *engine.core.mixer.lock().unwrap() = mixer;
+
+    let paused = LoadOptions {
+        start_paused: true,
+        ..LoadOptions::default()
+    };
+    let warmup = rate as usize / 10;
+    let window = rate as usize;
+    let limit = rate as usize * 6;
+
+    engine.load(bytes(8.0), paused.clone()).await.unwrap();
+    pull_frames(&mut output, 512);
+    seek_pulling(&engine, &mut output, 4.0);
+    assert_eq!(engine.playback_rate(), 1.0);
+    assert!((engine.position() - 4.0).abs() < 0.05);
 
     engine.play();
-    assert!(until(|| engine.position() > 4.3).await);
-    let started = Instant::now();
-    let from = engine.position();
-    sleep(Duration::from_millis(800)).await;
-    let moved = engine.position() - from;
-    let speed = moved / started.elapsed().as_secs_f64();
-    assert!(speed > 1.5 && speed < 2.5, "{speed}");
+    pull_frames(&mut output, warmup);
+    let from_1x = engine.position();
+    pull_frames(&mut output, window);
+    let moved_1x = engine.position() - from_1x;
+    assert!(engine.is_playing());
+    let tail_1x = frames_until_ended(&engine, &mut output, limit);
+    let output_secs_1x = (warmup + window + tail_1x) as f64 / rate as f64;
+
+    engine.load(bytes(8.0), paused).await.unwrap();
+    pull_frames(&mut output, 512);
+    seek_pulling(&engine, &mut output, 4.0);
+    engine.set_rate(2.0);
+    assert_eq!(engine.playback_rate(), 2.0);
+    assert!((engine.position() - 4.0).abs() < 0.05);
+
+    engine.play();
+    pull_frames(&mut output, warmup);
+    let from_2x = engine.position();
+    pull_frames(&mut output, window);
+    let moved_2x = engine.position() - from_2x;
+    assert!(engine.is_playing());
+    let tail_2x = frames_until_ended(&engine, &mut output, limit);
+    let output_secs_2x = (warmup + window + tail_2x) as f64 / rate as f64;
+
+    assert!((moved_1x - 1.0).abs() < 0.05, "{moved_1x}");
+    assert!((moved_2x - 2.0).abs() < 0.05, "{moved_2x}");
+    assert!(
+        (moved_2x / moved_1x - 2.0).abs() < 0.05,
+        "{moved_2x} / {moved_1x}"
+    );
+    assert!((output_secs_1x - 4.0).abs() < 0.1, "{output_secs_1x}");
+    assert!((output_secs_2x - 2.0).abs() < 0.1, "{output_secs_2x}");
+    assert!(
+        (output_secs_1x / output_secs_2x - 2.0).abs() < 0.1,
+        "{output_secs_1x} / {output_secs_2x}"
+    );
+
+    engine.pause();
+    seek_pulling(&engine, &mut output, 4.0);
+    assert!((engine.position() - 4.0).abs() < 0.05);
 }
 
 #[tokio::test]
