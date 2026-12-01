@@ -3,11 +3,11 @@ mod common;
 use std::sync::Arc;
 
 use common::{
-    Harness, VideoReply, VideoServer, read_body, serve_video, track, vid, wait_disk, wait_now,
-    wait_sync,
+    Harness, VideoReply, VideoServer, calm, read_body, serve_video, track, vid, wait_disk,
+    wait_now, wait_sync,
 };
 use sc_api::testing::Gate;
-use sc_video::{Timing, VideoHost, VideoStatus, WallClock, file_name};
+use sc_video::{VideoHost, VideoStatus, WallClock, file_name};
 use serde_json::json;
 
 #[tokio::test]
@@ -22,7 +22,7 @@ async fn route_waits_for_ahead_headers_and_falls_back_after_commit() {
             gate: gate.clone(),
         },
     );
-    let h = Harness::build(&server.base, Timing::default());
+    let h = Harness::build(&server.base, calm());
     let name = file_name(&url);
 
     h.app
@@ -66,7 +66,7 @@ async fn clear_waits_for_active_fill_and_protects_concurrent_fetch() {
         },
     );
     let fresh_url = server.put("fresh.mp4", VideoReply::Bytes(vec![9; 64]));
-    let h = Harness::build(&server.base, Timing::default());
+    let h = Harness::build(&server.base, calm());
 
     h.app
         .dispatch("video.fetch", json!({ "url": old_url }))
@@ -102,7 +102,7 @@ async fn unwritable_cache_dir_fails_over_instead_of_wedging() {
     let blocker = tempfile::NamedTempFile::new().unwrap();
     let h = Harness::build_with(
         &server.base,
-        Timing::default(),
+        calm(),
         WallClock::held(1_700_000_000_000),
         Some(blocker.path().to_path_buf()),
     );
@@ -125,7 +125,7 @@ async fn dropping_app_stops_background_tasks_and_releases_cache() {
             gate: gate.clone(),
         },
     );
-    let h = Harness::build(&server.base, Timing::default());
+    let h = Harness::build(&server.base, calm());
     h.app
         .dispatch("video.fetch", json!({ "url": url }))
         .await
@@ -149,7 +149,7 @@ async fn dropping_app_stops_background_tasks_and_releases_cache() {
 async fn concurrent_claims_and_reports_settle_on_latest_state() {
     let server = VideoServer::start().await;
     let url = server.put("race.mp4", VideoReply::Bytes(vec![5; 64]));
-    let h = Harness::build(&server.base, Timing::default());
+    let h = Harness::build(&server.base, calm());
     let t = track(50, 120_000, vec![vid("clip", url, 0, false)]);
     h.player.play(t, None, None);
     h.player.set_clock(0.0, true);

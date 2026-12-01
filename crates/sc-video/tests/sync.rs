@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use common::{Harness, VideoReply, VideoServer, seed_cached, track, vid, wait_now, wait_sync};
+use common::{
+    Harness, VideoReply, VideoServer, calm, seed_cached, track, vid, wait_now, wait_sync,
+};
 use sc_api::testing::Gate;
 use sc_video::{SYNC_KEY, Timing, VideoSyncPhase, WallClock};
 use serde_json::json;
@@ -257,7 +259,7 @@ async fn delayed_open_and_still_toggle_bump_seek_epoch() {
             gate: gate.clone(),
         },
     );
-    let h = Harness::build(&server.base, Timing::default());
+    let h = Harness::build(&server.base, calm());
     let t = track(6, 180_000, vec![vid("clip", url, 0, false)]);
     h.player.play(t, None, None);
     h.player.set_clock(3.0, true);

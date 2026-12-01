@@ -1,8 +1,8 @@
 mod common;
 
-use common::{Harness, VideoReply, VideoServer, track, vid, wait_now};
+use common::{Harness, VideoReply, VideoServer, calm, track, vid, wait_now};
 use sc_settings::VideoKind;
-use sc_video::{Timing, VideoStatus};
+use sc_video::VideoStatus;
 use serde_json::json;
 
 #[tokio::test]
@@ -11,7 +11,7 @@ async fn pick_order_toggles_disabled_and_failure_fallback() {
     let clip_url = server.put("clip.mp4", VideoReply::Bytes(vec![1; 64]));
     let loop_url = server.put("loop.mp4", VideoReply::Bytes(vec![2; 64]));
     let gen_url = server.put("gen.mp4", VideoReply::Bytes(vec![3; 64]));
-    let h = Harness::build(&server.base, Timing::default());
+    let h = Harness::build(&server.base, calm());
 
     let t = track(
         1,
@@ -96,7 +96,7 @@ async fn fetch_404_falls_back_to_next_kind_and_all_failed_reports_failed() {
     let server = VideoServer::start().await;
     let broken = server.put("broken.mp4", VideoReply::Status(404));
     let good = server.put("good.mp4", VideoReply::Bytes(vec![7; 32]));
-    let h = Harness::build(&server.base, Timing::default());
+    let h = Harness::build(&server.base, calm());
 
     let t = track(
         2,

@@ -3,7 +3,7 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    Harness, VideoReply, VideoServer, header, read_body, serve_video, track, vid, wait_disk,
+    Harness, VideoReply, VideoServer, calm, header, read_body, serve_video, track, vid, wait_disk,
     wait_now,
 };
 use sc_api::testing::Gate;
@@ -24,7 +24,7 @@ async fn route_serves_200_206_416_404_and_streams_in_flight_bytes() {
             gate: gate.clone(),
         },
     );
-    let h = Harness::build(&server.base, Timing::default());
+    let h = Harness::build(&server.base, calm());
 
     let src: String = serde_json::from_value(
         h.app
@@ -90,7 +90,7 @@ async fn prefetch_lru_eviction_size_clear_and_restart_sweep() {
 
     let timing = Timing {
         limit_cap_bytes: Some(2048),
-        ..Timing::default()
+        ..calm()
     };
     let h = Harness::build(&server.base, timing);
 
@@ -186,7 +186,7 @@ async fn stalled_download_drops_part_and_never_commits_half_written_file() {
             hedge_after: Duration::from_millis(100),
             chunk_timeout: Duration::from_millis(50),
         },
-        ..Timing::default()
+        ..calm()
     };
     let h = Harness::build(&server.base, timing);
 
@@ -217,7 +217,7 @@ async fn gated_headers_stay_loading_until_released_and_enforce_limit_rpc_evicts(
             gate: gate.clone(),
         },
     );
-    let h = Harness::build(&server.base, Timing::default());
+    let h = Harness::build(&server.base, calm());
     let t = track(20, 60_000, vec![vid("clip", url.clone(), 0, false)]);
     h.player.play(t, None, None);
 

@@ -12,13 +12,25 @@ use sc_app::App;
 use sc_player::{Player, Timing as PlayerTiming};
 use sc_settings::SettingsHandle;
 use sc_store::Store;
-use sc_video::{Deps, SourceRule, Timing, Video, WallClock};
+use sc_video::{CurtainTiming, Deps, SourceRule, Timing, Video, WallClock};
 use tempfile::TempDir;
 
 pub use helpers::{
     header, read_body, seed_cached, serve_video, track, vid, wait_disk, wait_now, wait_sync,
 };
 pub use server::{VideoReply, VideoServer};
+
+pub fn calm() -> Timing {
+    let hour = Duration::from_secs(3600);
+    Timing {
+        curtain: CurtainTiming {
+            load_mark_delay: hour,
+            stall: hour,
+            ..CurtainTiming::default()
+        },
+        ..Timing::default()
+    }
+}
 
 pub struct Harness {
     pub dir: TempDir,
