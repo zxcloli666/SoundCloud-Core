@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use sc_chat::{ChatConfig, ChatStatus, ConvId, UserId};
+use sc_chat::{ChatConfig, ChatSettings, ChatStatus, ConvId, UserId};
 use tokio::sync::watch;
 
 use crate::{DeviceLimit, ResetPlan};
@@ -12,6 +12,7 @@ pub struct Status {
     pub config: Option<ChatConfig>,
     pub device_limit: Option<DeviceLimit>,
     pub reset_plan: ResetPlan,
+    pub settings: Option<ChatSettings>,
     pub blocked: BTreeSet<UserId>,
     pub typing: BTreeMap<ConvId, Vec<UserId>>,
     pub checking: bool,
@@ -32,6 +33,7 @@ impl StatusCell {
                 config: None,
                 device_limit: None,
                 reset_plan,
+                settings: None,
                 blocked: BTreeSet::new(),
                 typing: BTreeMap::new(),
                 checking: false,

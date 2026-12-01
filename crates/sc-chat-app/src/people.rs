@@ -1,0 +1,176 @@
+use std::collections::{BTreeSet, HashSet};
+
+use sc_chat::{ConvId, UserCard, UserId, UserRef};
+use sc_chat_runtime::Status;
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::chat::Chat;
+
+const TYPING_NAMES: usize = 3;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatUser {
+    pub id: UserId,
+    pub name: String,
+    pub avatar: Option<String>,
+    pub sc_urn: Option<String>,
+    pub blocked: bool,
+    pub mutual: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatTyping {
+    pub names: Vec<String>,
+    pub more: u32,
+}
+
+impl ChatUser {
+    fn of(user: &UserRef, blocked: &BTreeSet<UserId>, mutual: bool) -> Self {
+        let numeric = !user.id.is_empty() && user.id.chars().all(|c| c.is_ascii_digit());
+        Self {
+            id: user.id.clone(),
+            name: user.name.clone(),
+            avatar: user.avatar_url.clone(),
+            sc_urn: numeric.then(|| format!("soundcloud:users:{}", user.id)),
+            blocked: blocked.contains(&user.id),
+            mutual,
+        }
+    }
+}
+
+impl Chat {
+    pub(crate) async fn know_people(&self, conv: ConvId) {
+        let wanted: Vec<UserId> = {
+            let state = self.state();
+            let Some(thread) = state.threads.get(&conv) else {
+                return;
+            };
+            let mut ids: HashSet<UserId> = thread
+                .window
+                .messages
+                .iter()
+                .map(|message| message.sender.clone())
+                .collect();
+            ids.extend(thread.members.iter().map(|member| member.user.id.clone()));
+            ids.extend(
+                thread
+                    .summary
+                    .as_ref()
+                    .and_then(|s| s.peer.as_ref().map(|p| p.id.clone())),
+            );
+            ids.into_iter()
+                .filter(|id| {
+                    let named = self.0.slices.users.read(id, |known| known.name != known.id);
+                    !id.is_empty() && named != Some(true)
+                })
+                .collect()
+        };
+        if wanted.is_empty() {
+            return;
+        }
+        match self.0.runtime.people(wanted).await {
+            Ok(users) => {
+                for user in &users {
+                    self.publish_user(user, None);
+                }
+                self.publish_typing();
+            }
+            Err(error) => tracing::info!(%error, "chat people were not read"),
+        }
+    }
+
+    pub(crate) fn publish_user(&self, user: &UserRef, mutual: Option<bool>) {
+        let family = &self.0.slices.users;
+        let named = family.read(&user.id, |known| known.name != known.id);
+        if user.name == user.id && named == Some(true) {
+            return;
+        }
+        let blocked = self.0.status.borrow().blocked.clone();
+        let mutual = mutual
+            .or_else(|| family.read(&user.id, |known| known.mutual))
+            .unwrap_or(false);
+        let view = ChatUser::of(user, &blocked, mutual);
+        if family
+            .read(&user.id, |current| *current != view)
+            .unwrap_or(true)
+        {
+            family.set(&user.id, view);
+        }
+    }
+
+    pub(crate) async fn user_card(&self, user: &UserId) -> sc_chat::ChatResult<UserCard> {
+        let card = self.0.runtime.user_card(user).await?;
+        self.publish_user(&card.user, Some(card.contact));
+        Ok(card)
+    }
+
+    pub(crate) fn blocked_changed(&self, status: &Status) {
+        let family = &self.0.slices.users;
+        for id in family.ids() {
+            let blocked = status.blocked.contains(&id);
+            if family
+                .read(&id, |user| user.blocked != blocked)
+                .unwrap_or(false)
+            {
+                family.update(&id, |user| user.blocked = blocked);
+            }
+        }
+    }
+
+    pub(crate) fn publish_typing(&self) {
+        let status = self.0.status.borrow().clone();
+        let family = &self.0.slices.typing;
+        let mut kept = HashSet::new();
+        for (conv, users) in &status.typing {
+            let shown: Vec<&UserId> = users
+                .iter()
+                .filter(|user| !status.blocked.contains(*user))
+                .collect();
+            if shown.is_empty() {
+                continue;
+            }
+            let key = conv.to_string();
+            let view = ChatTyping {
+                names: shown
+                    .iter()
+                    .take(TYPING_NAMES)
+                    .map(|user| self.name_of(user))
+                    .collect(),
+                more: shown.len().saturating_sub(TYPING_NAMES) as u32,
+            };
+            if family
+                .read(&key, |current| *current != view)
+                .unwrap_or(true)
+            {
+                family.set(&key, view);
+            }
+            kept.insert(key);
+        }
+        for key in family.ids() {
+            if !kept.contains(&key) {
+                family.remove(&key);
+            }
+        }
+    }
+
+    fn name_of(&self, user: &UserId) -> String {
+        self.0
+            .slices
+            .users
+            .read(user, |known| known.name.clone())
+            .unwrap_or_else(|| user.clone())
+    }
+
+    pub(crate) fn forget_people(&self) {
+        let slices = &self.0.slices;
+        for id in slices.users.ids() {
+            slices.users.remove(&id);
+        }
+        for id in slices.typing.ids() {
+            slices.typing.remove(&id);
+        }
+    }
+}

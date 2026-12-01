@@ -85,6 +85,18 @@ async fn private_chat_slices_stay_in_the_main_window() {
         "chat.badge",
         "chat.list",
         "chat_conv:",
+        "chat_thread:",
+        "chat_msg:",
+        "chat_compose:",
+        "chat_typing:",
+        "chat_members:",
+        "chat_user:",
+        "chat.search",
+        "chat.settings",
+        "chat.devices",
+        "chat.public",
+        "chat.open",
+        "chat.compose_send",
     ] {
         assert!(rig.app.allows(Scope::Main, name), "{name}");
         assert!(!rig.app.allows(Scope::Shared, name), "{name}");
@@ -94,6 +106,10 @@ async fn private_chat_slices_stay_in_the_main_window() {
         "chat.status".into(),
         "chat.list".into(),
         "chat_conv:".into(),
+        "chat_thread:".into(),
+        "chat_msg:".into(),
+        "chat_compose:".into(),
+        "chat.search".into(),
     ]))
     .unwrap();
     assert_eq!(shared["keys"], json!([]));

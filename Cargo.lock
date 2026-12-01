@@ -3053,6 +3053,7 @@ name = "sc-chat-app"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "chrono",
  "image",
  "sc-api",
  "sc-app",

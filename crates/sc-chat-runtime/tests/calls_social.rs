@@ -165,7 +165,9 @@ async fn settings_and_blocks_update_the_status() {
 
     runtime.settings().await.unwrap();
 
-    assert_eq!(runtime.status().borrow().blocked.len(), 2);
+    let status = runtime.status().borrow().clone();
+    assert_eq!(status.blocked.len(), 2);
+    assert_eq!(status.settings.unwrap().blocked.len(), 2);
 }
 
 #[tokio::test]

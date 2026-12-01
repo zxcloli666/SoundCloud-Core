@@ -90,6 +90,10 @@ impl Chat {
         self.note_account(status);
         self.note_checking(status.checking);
         self.publish(status);
+        self.set_settings(status.settings.as_ref());
+        self.blocked_changed(status);
+        self.publish_typing();
+        self.republish_compose();
     }
 
     pub(crate) fn republish(&self) {
@@ -142,9 +146,13 @@ impl Chat {
         };
         if switched {
             self.forget_account();
+            self.forget_part_b();
         }
         if switched || moved {
             self.0.refresh.notify_one();
+        }
+        if up && moved {
+            self.bring_up();
         }
     }
 

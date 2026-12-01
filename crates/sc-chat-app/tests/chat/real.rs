@@ -15,7 +15,7 @@ use sc_store::Store;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::support::{Badges, TestVault, ids, until};
+use crate::support::{Badges, TestVault, ids, text, until};
 
 const LIMIT: Duration = Duration::from_secs(30);
 
@@ -64,6 +64,107 @@ fn bound_session(vault: &TestVault, user_id: &str) -> Uuid {
         hex(&bind)
     ));
     session
+}
+
+fn read(app: &App, key: &str) -> Option<Value> {
+    app.store().get(key).map(|found| (*found.value).clone())
+}
+
+fn shown(app: &App, conv: Uuid, body: &str) -> Option<Value> {
+    let thread = read(app, &format!("chat_thread:{conv}"))?;
+    thread["rows"]
+        .as_array()?
+        .iter()
+        .filter_map(|row| row.as_str()?.strip_prefix("msg:"))
+        .filter_map(|id| read(app, &format!("chat_msg:{conv}:{id}")))
+        .find(|msg| text(msg) == body)
+}
+
+async fn shown_until(
+    app: &App,
+    conv: Uuid,
+    what: &str,
+    body: &str,
+    done: impl Fn(&Value) -> bool,
+) -> Value {
+    let key = format!("chat_thread:{conv}");
+    until(app, &key, what, LIMIT, |_: &Value| {
+        shown(app, conv, body).is_some_and(|msg| done(&msg))
+    })
+    .await;
+    shown(app, conv, body).unwrap()
+}
+
+async fn send(app: &App, conv: Uuid, body: &str) {
+    let caret = body.encode_utf16().count();
+    let typed = json!({"conv": conv, "text": body, "caret": caret});
+    app.dispatch("chat.compose_text", typed).await.unwrap();
+    app.dispatch("chat.compose_send", json!({"conv": conv}))
+        .await
+        .unwrap();
+}
+
+async fn search(app: &App, word: &str, conv: Option<Uuid>) -> Vec<Value> {
+    app.dispatch("chat.search", json!({"query": word, "conv": conv}))
+        .await
+        .unwrap();
+    let found: Value = until(app, "chat.search", "the search", LIMIT, |search: &Value| {
+        search["query"] == word && search["conv"] == json!(conv) && search["state"] == "done"
+    })
+    .await;
+    found["hits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|hit| hit["seq"].clone())
+        .collect()
+}
+
+async fn saved_round_trip(app: &App, conv: Uuid) {
+    app.dispatch("chat.open", json!({"conv": conv}))
+        .await
+        .unwrap();
+    let key = format!("chat_thread:{conv}");
+    until(app, &key, "the saved thread", LIMIT, |thread: &Value| {
+        thread["load"] == "ready"
+    })
+    .await;
+    let word = format!("kiwi{}", now_ms() % 100_000);
+    let body = format!("real run {word}");
+    send(app, conv, &body).await;
+    let sent = shown_until(app, conv, "the ack", &body, |msg| msg["seq"].is_number()).await;
+    assert_eq!(sent["mine"], true);
+    let id = sent["clientId"].clone();
+    let seq = sent["seq"].clone();
+
+    app.dispatch("chat.compose_edit", json!({"conv": conv, "clientId": id}))
+        .await
+        .unwrap();
+    let edited = format!("{body} edited");
+    send(app, conv, &edited).await;
+    let changed = shown_until(app, conv, "the edit", &edited, |msg| {
+        msg["editedAt"].is_number()
+    })
+    .await;
+    assert_eq!(changed["clientId"], id);
+
+    app.dispatch("chat.seen", json!({"conv": conv, "seq": seq}))
+        .await
+        .unwrap();
+    let row = format!("chat_conv:{conv}");
+    until(app, &row, "the read mark", LIMIT, |conv: &Value| {
+        conv["unread"] == 0
+    })
+    .await;
+    assert!(search(app, &word, None).await.contains(&seq));
+
+    let gone = json!({"conv": conv, "clientIds": [id], "forAll": false});
+    app.dispatch("chat.delete", gone).await.unwrap();
+    until(app, &key, "the delete", LIMIT, |_: &Value| {
+        shown(app, conv, &edited).is_none()
+    })
+    .await;
+    assert!(!search(app, &word, Some(conv)).await.contains(&seq));
 }
 
 async fn status(app: &App, what: &str, phase: &str) -> Value {
@@ -139,6 +240,7 @@ async fn the_module_comes_up_on_the_dev_stack() {
         |list: &Value| ids(list).contains(&saved),
     )
     .await;
+    saved_round_trip(&app, saved).await;
     let unknown = Request {
         path: format!("{}/image", Uuid::new_v4()),
         ..Request::default()

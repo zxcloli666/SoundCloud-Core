@@ -42,7 +42,7 @@ async fn event_loop(weak: Weak<Inner>, mut events: UnboundedReceiver<CoreEvent>)
         let Some(chat) = upgrade(&weak) else {
             return;
         };
-        chat.on_event(event);
+        chat.on_event(event).await;
     }
 }
 

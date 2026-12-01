@@ -5,7 +5,7 @@ use sc_app::{Builder, Family, Opener, Slice};
 use sc_auth::Auth;
 use sc_chat::api::SealedExchange;
 use sc_chat::channel::Channel;
-use sc_chat::{Clock, ConvId, ConversationSummary, ListFilter, Transport, UserId};
+use sc_chat::{ChatSettings, Clock, ConvId, ConversationSummary, ListFilter, Transport, UserId};
 use sc_chat_media::ChatMedia;
 use sc_chat_runtime::{Parts, Runtime, Status};
 use sc_notify::{Badge, BadgeState};
@@ -15,15 +15,27 @@ use uuid::Uuid;
 
 use crate::badge::ChatBadge;
 use crate::caps::ChatCaps;
+use crate::compose::ChatCompose;
 use crate::conv::ChatConv;
+use crate::devices::{Alerts, ChatDevices};
 use crate::events::Sink;
 use crate::list::ChatList;
 use crate::login::ChatLogin;
+use crate::members::ChatMembers;
+use crate::message::ChatMsg;
 use crate::mute::Lapse;
 use crate::nav::ChatNav;
+use crate::people::{ChatTyping, ChatUser};
+use crate::public::{ChatPublic, PublicRoom};
+use crate::search::{Asked, ChatSearch};
 use crate::status::ChatState;
+use crate::thread::{ChatThread, Thread};
 use crate::transport::NetTransport;
-use crate::{BADGE_KEY, CONFIG_KEY, CONV_FAMILY, Deps, LIST_KEY, STATUS_KEY, listen};
+use crate::{
+    BADGE_KEY, COMPOSE_FAMILY, CONFIG_KEY, CONV_FAMILY, DEVICES_KEY, Deps, LIST_KEY,
+    MEMBERS_FAMILY, MSG_FAMILY, PUBLIC_KEY, SEARCH_KEY, SETTINGS_KEY, STATUS_KEY, THREAD_FAMILY,
+    TYPING_FAMILY, USER_FAMILY, listen,
+};
 
 #[derive(Clone)]
 pub struct Chat(pub(crate) Arc<Inner>);
@@ -50,6 +62,16 @@ pub(crate) struct Slices {
     pub(crate) badge: Slice<ChatBadge>,
     pub(crate) list: Slice<ChatList>,
     pub(crate) convs: Family<ChatConv>,
+    pub(crate) threads: Family<ChatThread>,
+    pub(crate) msgs: Family<ChatMsg>,
+    pub(crate) compose: Family<ChatCompose>,
+    pub(crate) typing: Family<ChatTyping>,
+    pub(crate) members: Family<ChatMembers>,
+    pub(crate) users: Family<ChatUser>,
+    pub(crate) search: Slice<ChatSearch>,
+    pub(crate) settings: Slice<Option<ChatSettings>>,
+    pub(crate) devices: Slice<ChatDevices>,
+    pub(crate) public: Slice<ChatPublic>,
 }
 
 pub(crate) struct State {
@@ -69,6 +91,11 @@ pub(crate) struct State {
     pub(crate) public: Option<ConversationSummary>,
     pub(crate) media: HashMap<Uuid, ConvId>,
     pub(crate) lapse: Option<Lapse>,
+    pub(crate) threads: HashMap<ConvId, Thread>,
+    pub(crate) opened: u64,
+    pub(crate) search: Asked,
+    pub(crate) alerts: Alerts,
+    pub(crate) public_room: Option<PublicRoom>,
 }
 
 impl Default for State {
@@ -90,6 +117,11 @@ impl Default for State {
             public: None,
             media: HashMap::new(),
             lapse: None,
+            threads: HashMap::new(),
+            opened: 0,
+            search: Asked::default(),
+            alerts: Alerts::default(),
+            public_room: None,
         }
     }
 }
@@ -121,6 +153,16 @@ impl Chat {
             badge: app.slice(BADGE_KEY, ChatBadge::default()),
             list: app.slice(LIST_KEY, ChatList::default()),
             convs: app.family(CONV_FAMILY),
+            threads: app.family(THREAD_FAMILY),
+            msgs: app.family(MSG_FAMILY),
+            compose: app.family(COMPOSE_FAMILY),
+            typing: app.family(TYPING_FAMILY),
+            members: app.family(MEMBERS_FAMILY),
+            users: app.family(USER_FAMILY),
+            search: app.slice(SEARCH_KEY, ChatSearch::default()),
+            settings: app.slice(SETTINGS_KEY, None),
+            devices: app.slice(DEVICES_KEY, ChatDevices::default()),
+            public: app.slice(PUBLIC_KEY, ChatPublic::default()),
         };
         let chat = Self(Arc::new(Inner {
             status: runtime.status(),

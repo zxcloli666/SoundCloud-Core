@@ -5,7 +5,7 @@ use super::local::Local;
 use super::{SyncEngine, fatal, jitter, summary};
 use crate::api::wire::{SendAnswer, SendMessage};
 use crate::contracts::{
-    ChatError, ChatResult, ClientId, ConvId, ConversationKind, CoreEvent, HistoryQuery, Message,
+    ChatError, ChatResult, ConvId, ConversationKind, CoreEvent, HistoryQuery, Message,
     MessageClass, MessagesEvent, MessagesOrigin, Seq, UserId,
 };
 use crate::crypto::MessageAt;
@@ -180,18 +180,24 @@ impl<L: Local> SyncEngine<L> {
         });
         self.store.outbox_failed(item.client_id, retry_at)?;
         if retry_at.is_none() {
-            self.emit_failed(item.conversation_id, item.client_id)?;
+            self.emit_failed(item)?;
         }
         Ok(())
     }
 
-    fn emit_failed(&self, conversation_id: ConvId, client_id: ClientId) -> ChatResult<()> {
-        let failed: Vec<Message> = self
-            .store
-            .outbox_pending(conversation_id)?
-            .into_iter()
-            .filter(|message| message.client_id == client_id)
-            .collect();
+    fn emit_failed(&self, item: &OutboxItem) -> ChatResult<()> {
+        let conversation_id = item.conversation_id;
+        let failed: Vec<Message> = match item.target_seq {
+            Some(target) if item.class != MessageClass::Post => {
+                self.message_at(conversation_id, target)?
+            }
+            _ => self
+                .store
+                .outbox_pending(conversation_id)?
+                .into_iter()
+                .filter(|message| message.client_id == item.client_id)
+                .collect(),
+        };
         self.emit_local(conversation_id, failed);
         Ok(())
     }
