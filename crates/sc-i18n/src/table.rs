@@ -37,6 +37,11 @@ const RAW: &[(Lang, &str, &str)] = &[
         "import",
         include_str!("../locales/en/import.json"),
     ),
+    (
+        Lang::En,
+        "app_icon",
+        include_str!("../locales/en/app_icon.json"),
+    ),
     (Lang::Ru, "chat", include_str!("../locales/ru/chat.json")),
     (Lang::Ru, "tray", include_str!("../locales/ru/tray.json")),
     (
@@ -69,6 +74,11 @@ const RAW: &[(Lang, &str, &str)] = &[
         Lang::Ru,
         "import",
         include_str!("../locales/ru/import.json"),
+    ),
+    (
+        Lang::Ru,
+        "app_icon",
+        include_str!("../locales/ru/app_icon.json"),
     ),
     (Lang::Tr, "chat", include_str!("../locales/tr/chat.json")),
     (Lang::Tr, "tray", include_str!("../locales/tr/tray.json")),
@@ -103,6 +113,11 @@ const RAW: &[(Lang, &str, &str)] = &[
         "import",
         include_str!("../locales/tr/import.json"),
     ),
+    (
+        Lang::Tr,
+        "app_icon",
+        include_str!("../locales/tr/app_icon.json"),
+    ),
     (Lang::Ko, "chat", include_str!("../locales/ko/chat.json")),
     (Lang::Ko, "tray", include_str!("../locales/ko/tray.json")),
     (
@@ -135,6 +150,11 @@ const RAW: &[(Lang, &str, &str)] = &[
         Lang::Ko,
         "import",
         include_str!("../locales/ko/import.json"),
+    ),
+    (
+        Lang::Ko,
+        "app_icon",
+        include_str!("../locales/ko/app_icon.json"),
     ),
     (Lang::Pt, "chat", include_str!("../locales/pt/chat.json")),
     (Lang::Pt, "tray", include_str!("../locales/pt/tray.json")),
@@ -169,6 +189,11 @@ const RAW: &[(Lang, &str, &str)] = &[
         "import",
         include_str!("../locales/pt/import.json"),
     ),
+    (
+        Lang::Pt,
+        "app_icon",
+        include_str!("../locales/pt/app_icon.json"),
+    ),
     (Lang::Es, "chat", include_str!("../locales/es/chat.json")),
     (Lang::Es, "tray", include_str!("../locales/es/tray.json")),
     (
@@ -202,6 +227,11 @@ const RAW: &[(Lang, &str, &str)] = &[
         "import",
         include_str!("../locales/es/import.json"),
     ),
+    (
+        Lang::Es,
+        "app_icon",
+        include_str!("../locales/es/app_icon.json"),
+    ),
     (Lang::Fr, "chat", include_str!("../locales/fr/chat.json")),
     (Lang::Fr, "tray", include_str!("../locales/fr/tray.json")),
     (
@@ -234,6 +264,11 @@ const RAW: &[(Lang, &str, &str)] = &[
         Lang::Fr,
         "import",
         include_str!("../locales/fr/import.json"),
+    ),
+    (
+        Lang::Fr,
+        "app_icon",
+        include_str!("../locales/fr/app_icon.json"),
     ),
 ];
 
