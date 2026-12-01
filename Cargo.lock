@@ -3260,6 +3260,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-local"
+version = "0.1.0"
+dependencies = [
+ "fastrand",
+ "hex",
+ "sc-api",
+ "sc-app",
+ "sc-audio",
+ "sc-i18n",
+ "sc-model",
+ "sc-player",
+ "sc-rpc",
+ "sc-settings",
+ "sc-store",
+ "serde",
+ "serde_json",
+ "sha2",
+ "symphonia",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+]
+
+[[package]]
 name = "sc-lyrics"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,32 @@
+[package]
+name = "sc-local"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Local music library: folder scan, symphonia tags and covers, missing files, local playlists, Local view state, cover route and LocalFiles player port"
+
+[dependencies]
+sc-app = { version = "0.1.0", path = "../sc-app" }
+sc-i18n = { version = "0.1.0", path = "../sc-i18n" }
+sc-model = { version = "0.1.0", path = "../sc-model" }
+sc-player = { version = "0.1.0", path = "../sc-player" }
+sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
+sc-store = { version = "0.1.0", path = "../sc-store" }
+fastrand = "2.5.0"
+hex = "0.4.3"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.10.9"
+symphonia = { version = "0.5.5", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "ogg", "vorbis", "wav", "pcm"] }
+tokio = { version = "1.54.1", features = ["rt", "sync", "fs"] }
+tracing = "0.1.44"
+ts-rs = { version = "12.0.1", features = ["no-serde-warnings"] }
+
+[dev-dependencies]
+sc-api = { version = "0.1.0", path = "../sc-api", features = ["testing"] }
+sc-app = { version = "0.1.0", path = "../sc-app", features = ["testing"] }
+sc-audio = { version = "0.1.0", path = "../sc-audio" }
+sc-settings = { version = "0.1.0", path = "../sc-settings" }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time"] }
