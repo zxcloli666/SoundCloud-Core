@@ -18,7 +18,7 @@ use crate::edge::{self, Edge, EdgeConfig, Hop, Key, Tier};
 use crate::events::NetEvent;
 use crate::fetch::{self, FetchRequest, FetchResponse, IDLE_PER_HOST, NetKind};
 use crate::health::{self, HealthHandle, HealthParams};
-use crate::image_cache::{ImageCache, ImageResult, maintenance};
+use crate::image_cache::{DEFAULT_UPSTREAM, ImageCache, ImageResult, maintenance};
 use crate::pace::{Pace, PaceTracker};
 use crate::pro::ProClient;
 use crate::proxy::{AssetProxy, ProxyResult};
@@ -49,6 +49,7 @@ pub struct NetConfig {
     pub data_dir: PathBuf,
     pub assets_dir: PathBuf,
     pub images_dir: PathBuf,
+    pub images_upstream: String,
     pub client_prefix: String,
     pub user_agent: String,
     pub app_version: String,
@@ -64,6 +65,7 @@ impl NetConfig {
         let cache_dir = cache_dir.into();
         Self {
             images_dir: data_dir.join("images"),
+            images_upstream: DEFAULT_UPSTREAM.to_string(),
             assets_dir: cache_dir.join("assets"),
             data_dir,
             client_prefix: "sc".to_string(),
@@ -185,6 +187,7 @@ impl Net {
             pro.clone(),
             edge.clone(),
             tracer.clone(),
+            config.images_upstream,
         );
 
         Ok(Self(Arc::new(NetInner {

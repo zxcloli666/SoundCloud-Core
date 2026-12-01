@@ -42,6 +42,7 @@ pub struct ImageCache {
     pro: ProClient,
     edge: Edge,
     tracer: Tracer,
+    upstream: String,
 }
 
 impl ImageCache {
@@ -51,6 +52,7 @@ impl ImageCache {
         pro: ProClient,
         edge: Edge,
         tracer: Tracer,
+        upstream: String,
     ) -> Self {
         Self {
             dir,
@@ -58,11 +60,16 @@ impl ImageCache {
             pro,
             edge,
             tracer,
+            upstream,
         }
     }
 
     pub fn dir(&self) -> &Path {
         &self.dir
+    }
+
+    pub fn upstream(&self) -> &str {
+        &self.upstream
     }
 
     pub async fn handle(&self, encoded: &str) -> ImageResult {
@@ -78,8 +85,8 @@ impl ImageCache {
     }
 
     pub async fn fetch_default(&self, target_url: &str) -> ImageResult {
-        let upstreams = [DEFAULT_UPSTREAM.to_string()];
-        self.fetch(target_url, &upstreams).await
+        self.fetch_through(target_url, std::slice::from_ref(&self.upstream))
+            .await
     }
 
     pub async fn fetch(&self, target_url: &str, upstreams: &[String]) -> ImageResult {
@@ -89,6 +96,10 @@ impl ImageCache {
         if !upstreams.iter().all(|upstream| is_image_upstream(upstream)) {
             return text_error(403, b"upstream not allowed");
         }
+        self.fetch_through(target_url, upstreams).await
+    }
+
+    async fn fetch_through(&self, target_url: &str, upstreams: &[String]) -> ImageResult {
         if is_domain_whitelisted(extract_host(target_url)) {
             return text_error(403, b"whitelisted domain");
         }
@@ -145,7 +156,9 @@ impl ImageCache {
     }
 
     pub async fn relayed(&self, target_url: &str, headers: &HeaderMap) -> (u16, Vec<u8>) {
-        let hops = self.edge.expand_upstreams(&[DEFAULT_UPSTREAM.to_string()]);
+        let hops = self
+            .edge
+            .expand_upstreams(std::slice::from_ref(&self.upstream));
         let target = BASE64.encode(target_url.as_bytes());
         self.first_delivered(&hops, &target, headers).await
     }
