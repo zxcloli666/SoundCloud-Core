@@ -102,8 +102,9 @@ pub use status::{
     CreateState, PlaylistCreate, SYNC_KEY, SyncPhase, SyncStatus, SyncView, phase_of,
 };
 pub use upload::{
-    ARTWORK_EXTENSIONS, AUDIO_EXTENSIONS, UPLOAD_FAMILY, UPLOADS_KEY, Upload, UploadAction,
-    UploadFields, UploadPhase, UploadProblem, UploadRequest, title_from_file,
+    ARTWORK_EXTENSIONS, AUDIO_EXTENSIONS, UPLOAD_DRAFT_KEY, UPLOAD_FAMILY, UPLOADS_KEY, Upload,
+    UploadAction, UploadDraft, UploadFields, UploadPhase, UploadProblem, UploadRequest,
+    title_from_file,
 };
 pub use view::{
     CollectionInfo, CollectionState, Delivery, ListError, ListView, SyncWait, Trouble, WaitKind,
@@ -172,6 +173,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         covers: app.family(COVER_FAMILY),
         uploads: app.family(UPLOAD_FAMILY),
         upload_ids: app.slice(UPLOADS_KEY, Vec::new()),
+        upload_draft: app.slice(UPLOAD_DRAFT_KEY, UploadDraft::default()),
         export: app.slice(EXPORT_KEY, None),
         export_cancel: AtomicBool::new(false),
         counts: app.slice(COUNTS_KEY, ReactionCounts::default()),
@@ -207,6 +209,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         home,
         home_state: app.slice(home::HOME_KEY, home::HomeState::default()),
         stations: Mutex::default(),
+        picker: app.ports().picker.clone(),
     };
     let library = Library(Arc::new(inner));
     library.refilter();

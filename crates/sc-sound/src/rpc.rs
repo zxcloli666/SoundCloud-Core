@@ -2,8 +2,8 @@ use sc_app::{App, Builder};
 use sc_rpc::RpcError;
 
 use crate::args::{
-    SoundBand, SoundEffect, SoundEqFormat, SoundEqText, SoundPointer, SoundPreamp, SoundPresetId,
-    SoundPresetName, SoundSwitch,
+    SoundBand, SoundEffect, SoundEqFormat, SoundEqPick, SoundEqSave, SoundEqText, SoundPointer,
+    SoundPreamp, SoundPresetId, SoundPresetName, SoundSwitch,
 };
 use crate::fx::FxPatch;
 use crate::sound::Sound;
@@ -72,7 +72,23 @@ fn register_eq(app: &mut Builder) {
     })
     .method("sound.export_eq", |app: App, args: SoundEqFormat| async move {
         Ok::<String, RpcError>(app.state::<Sound>().export_eq(args.format))
-    });
+    })
+    .method(
+        "sound.import_eq_pick",
+        |app: App, args: SoundEqPick| async move {
+            app.state::<Sound>()
+                .import_eq_pick(args.dialog.unwrap_or_default())
+                .await
+        },
+    )
+    .method(
+        "sound.save_eq_pick",
+        |app: App, args: SoundEqSave| async move {
+            app.state::<Sound>()
+                .save_eq_pick(args.format, args.dialog.unwrap_or_default())
+                .await
+        },
+    );
 }
 
 fn register_track(app: &mut Builder) {

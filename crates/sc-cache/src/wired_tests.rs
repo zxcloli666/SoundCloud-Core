@@ -113,10 +113,6 @@ async fn every_method_of_the_brief_is_registered() {
         "ensure",
         "upgrade",
         "save_offline",
-        "export",
-        "export_to_dir",
-        "export_renumber",
-        "cover_save",
         "pinned",
         "mark_played",
         "is_cached",
@@ -143,6 +139,12 @@ async fn every_method_of_the_brief_is_registered() {
         assert!(
             wired.app.has_method(&format!("cache.{name}")),
             "cache.{name}"
+        );
+    }
+    for name in ["export", "export_to_dir", "export_renumber", "cover_save"] {
+        assert!(
+            !wired.app.has_method(&format!("cache.{name}")),
+            "cache.{name} takes a path from the UI"
         );
     }
 }

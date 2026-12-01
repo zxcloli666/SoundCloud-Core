@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sc_api::Api;
-use sc_api::testing::{Hit, Reply, Server, app_builder, endpoints, net};
+use sc_api::testing::{Hit, Reply, Server, app_builder_with, endpoints, net};
+use sc_app::testing::ScriptedPicker;
 use sc_app::{App, Builder, Change};
 use sc_audio::{Engine, EngineConfig};
 use sc_auth::Auth;
@@ -94,6 +95,7 @@ pub struct Rig {
     pub cache: Cache,
     pub server: Server,
     pub dir: TempDir,
+    pub picker: ScriptedPicker,
     _prefs: watch::Sender<Prefs>,
 }
 
@@ -142,7 +144,8 @@ async fn build(script: Script, timing: Timing, prepare: impl FnOnce(&Path), deck
     let api = Api::new(net.clone(), endpoints(&server.base, &server.base, &status));
     let store = Store::new(root.join("state"), tokio::runtime::Handle::current())
         .with_throttle(Duration::from_millis(20));
-    let mut builder = app_builder(root);
+    let picker = ScriptedPicker::default();
+    let mut builder = app_builder_with(root, Arc::new(picker.clone()));
     let settings = sc_settings::register(&mut builder, &store).unwrap();
     let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
     let player = sc_player::register(&mut builder, &store, &api, player_timing()).unwrap();
@@ -187,6 +190,7 @@ async fn build(script: Script, timing: Timing, prepare: impl FnOnce(&Path), deck
         cache,
         server,
         dir,
+        picker,
         _prefs: prefs,
     }
 }

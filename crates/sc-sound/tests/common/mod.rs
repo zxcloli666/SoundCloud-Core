@@ -2,10 +2,12 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use sc_api::Api;
-use sc_api::testing::{Reply, Server, app_builder, endpoints, net};
+use sc_api::testing::{Reply, Server, app_builder_with, endpoints, net};
+use sc_app::testing::ScriptedPicker;
 use sc_app::{App, Change};
 use sc_audio::{Engine, EngineConfig};
 use sc_auth::Auth;
@@ -27,6 +29,7 @@ pub struct Rig {
     pub auth: Auth,
     pub settings: SettingsHandle,
     pub server: Server,
+    pub picker: ScriptedPicker,
 }
 
 pub async fn rig(premium: bool) -> (Rig, TempDir) {
@@ -48,7 +51,8 @@ pub async fn open(root: &Path, premium: bool) -> Rig {
     let api = Api::new(net(root), endpoints(&server.base, &server.base, &status));
     let store = Store::new(root.join("state"), tokio::runtime::Handle::current())
         .with_throttle(Duration::from_millis(20));
-    let mut builder = app_builder(root);
+    let picker = ScriptedPicker::default();
+    let mut builder = app_builder_with(root, Arc::new(picker.clone()));
     let settings = sc_settings::register(&mut builder, &store).unwrap();
     let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
     let player = sc_player::register(&mut builder, &store, &api, timing()).unwrap();
@@ -74,6 +78,7 @@ pub async fn open(root: &Path, premium: bool) -> Rig {
         auth,
         settings,
         server,
+        picker,
     };
     if premium && !rig.auth.premium() {
         rig.auth.set_session("token").await.unwrap();

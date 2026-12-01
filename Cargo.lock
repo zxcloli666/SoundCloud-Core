@@ -2933,6 +2933,7 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "futures-util",
+ "sc-app",
  "sc-rpc",
  "serde",
  "serde_json",

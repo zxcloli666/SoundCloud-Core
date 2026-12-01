@@ -5,11 +5,14 @@ mod bus;
 mod event;
 mod family;
 mod feed;
+mod picker;
 mod ports;
 mod route;
 mod scope;
 mod slice;
 mod store;
+#[cfg(feature = "testing")]
+pub mod testing;
 
 pub use app::App;
 pub use builder::{Builder, Config};
@@ -18,6 +21,9 @@ pub use bus::{Bus, Change};
 pub use event::Event;
 pub use family::Family;
 pub use feed::Feed;
+pub use picker::{
+    FileFilter, FilePicker, NoPicker, OpenSpec, PickError, PickKind, PickText, Picking, SaveSpec,
+};
 pub use ports::{Opener, PortError, Ports, Window};
 pub use route::{Body, Chunks, Request, Response, Span};
 pub use scope::Scope;

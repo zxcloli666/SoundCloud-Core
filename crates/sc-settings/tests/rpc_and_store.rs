@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sc_app::{App, Config, Opener, PortError, Ports, Window};
+use sc_app::{App, Config, NoPicker, Opener, PortError, Ports, Window};
 use sc_rpc::RpcError;
 use sc_settings::{
     AUDIO_CACHE_OFF, CACHE_UNLIMITED, CrossfadeCurve, EqCustomPreset, Language, LyricsHighlight,
@@ -66,6 +66,7 @@ fn test_app() -> (tempfile::TempDir, App, SettingsHandle) {
     let ports = Ports {
         window: Arc::new(NoopWindow),
         opener: Arc::new(NoopOpener),
+        picker: Arc::new(NoPicker),
     };
     let mut builder = App::builder(config, runtime, ports);
     let handle = register(&mut builder, &store).unwrap();
@@ -390,6 +391,7 @@ async fn register_imports_legacy_file_from_data_dir_into_slice() {
     let ports = Ports {
         window: Arc::new(NoopWindow),
         opener: Arc::new(NoopOpener),
+        picker: Arc::new(NoPicker),
     };
     let mut builder = App::builder(config, runtime, ports);
     let handle = register(&mut builder, &store).unwrap();

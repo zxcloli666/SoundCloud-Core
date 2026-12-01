@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use sc_app::Slice;
+use sc_app::{FilePicker, Slice};
 use sc_audio::Engine;
 use sc_audio::effects::Settings as EngineFx;
 use sc_auth::Auth;
@@ -54,6 +54,7 @@ pub(crate) struct Inner {
     pub effects: Doc<Fx>,
     pub tracks: Doc<Tracks>,
     pub slices: Slices,
+    pub picker: Arc<dyn FilePicker>,
 }
 
 #[derive(Clone)]

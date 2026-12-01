@@ -6,6 +6,9 @@ license.workspace = true
 repository.workspace = true
 description = "App kit of the SoundCloud apps: slices, event bus, platform ports, modules, GET routes with byte ranges"
 
+[features]
+testing = []
+
 [dependencies]
 sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
 bytes = "1.12.1"
@@ -16,5 +19,6 @@ tokio = { version = "1.54.1", features = ["rt", "sync", "fs", "io-util"] }
 ts-rs = "12.0.1"
 
 [dev-dependencies]
+sc-app = { path = ".", features = ["testing"] }
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["rt", "macros", "time"] }

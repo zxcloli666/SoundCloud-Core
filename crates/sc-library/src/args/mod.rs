@@ -11,7 +11,7 @@ pub use edits::{
     LibraryPlaylistDetails, LibraryPlaylistOrder, LibraryPlaylistTrack, LibrarySharing,
     LibraryText, LibraryTrackDetails,
 };
-pub use files::{LibraryExport, LibraryId, LibrarySave};
+pub use files::{LibraryExportPick, LibraryId, LibraryPick, LibrarySavePick};
 
 use serde::Deserialize;
 use ts_rs::TS;

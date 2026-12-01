@@ -1,32 +1,61 @@
 mod common;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common::{
     Rig, Script, encoded, failing, get, ok, open, page, paged, rig, settle, track_json, urn,
 };
 use sc_api::testing::{Gate, Reply};
+use sc_app::testing::Asked;
+use sc_app::{FileFilter, OpenSpec, PickKind, SaveSpec};
 use serde_json::{Value, json};
 
 const UPLOAD: &str = "POST /tracks/upload";
 const SONG_BYTES: usize = 600 * 1024;
 
-fn song(rig: &Rig, name: &str) -> String {
+fn song(rig: &Rig, name: &str) -> PathBuf {
     let path = rig.dir.path().join(name);
     std::fs::write(&path, "a".repeat(SONG_BYTES)).unwrap();
-    path.to_string_lossy().into_owned()
+    path
 }
 
 fn upload(rig: &Rig, id: &str) -> Value {
     get(&rig.app, &format!("upload:{id}")).unwrap_or(Value::Null)
 }
 
-async fn start(rig: &Rig, path: &str) -> String {
-    let request =
-        json!({ "path": path, "fields": { "title": " Night Drive ", "tags": ["deep house"] } });
-    let id = rig.call("library.upload_start", request).await;
+async fn choose(rig: &Rig, method: &str, path: &Path) {
+    rig.picker.answer([path.to_path_buf()]);
+    assert_eq!(rig.call(method, json!({})).await, json!(true));
+}
+
+async fn start(rig: &Rig, path: &Path) -> String {
+    choose(rig, "library.upload_audio_pick", path).await;
+    let fields = json!({ "title": " Night Drive ", "tags": ["deep house"] });
+    let id = rig.call("library.upload_start", fields).await;
     id.as_str().unwrap().to_string()
+}
+
+fn draft(rig: &Rig) -> Value {
+    get(&rig.app, "library.upload_draft").unwrap()
+}
+
+fn open_file(title: Option<&str>, label: Option<&str>, extensions: &[&str]) -> Asked {
+    Asked::Open(OpenSpec {
+        kind: PickKind::File,
+        title: title.map(str::to_owned),
+        filter: Some(FileFilter::new(label.map(str::to_owned), extensions)),
+        directory: None,
+    })
+}
+
+fn save_file(name: &str, extension: &str) -> Asked {
+    Asked::Save(SaveSpec {
+        title: None,
+        name: name.to_owned(),
+        filter: Some(FileFilter::new(None, &[extension])),
+        directory: None,
+    })
 }
 
 async fn phase(rig: &Rig, id: &str, phase: &str) {
@@ -53,7 +82,14 @@ async fn an_upload_reports_its_bytes_then_waits_for_processing() {
     .await;
     rig.sign_in().await;
     let path = song(&rig, "night_drive.flac");
+    let cover = rig.dir.path().join("cover.png");
+    std::fs::write(&cover, [137, 80, 78, 71]).unwrap();
+    choose(&rig, "library.upload_artwork_pick", &cover).await;
     let id = start(&rig, &path).await;
+    assert_eq!(
+        draft(&rig),
+        json!({ "audio": null, "artwork": null, "title": null })
+    );
     assert_eq!(get(&rig.app, "library.uploads").unwrap(), json!([id]));
     phase(&rig, &id, "processing").await;
     let total = SONG_BYTES as u64;
@@ -71,6 +107,7 @@ async fn an_upload_reports_its_bytes_then_waits_for_processing() {
         .unwrap();
     assert_eq!(hit.header("x-session-id"), Some("t"));
     assert!(hit.body.contains("filename=\"night_drive.flac\""));
+    assert!(hit.body.contains("filename=\"cover.png\""));
     assert!(hit.body.contains("name=\"tag_list\"\r\n\r\n\"deep house\""));
     assert!(hit.body.contains("name=\"sharing\"\r\n\r\npublic"));
     assert!(!hit.body.contains("name=\"genre\""));
@@ -90,11 +127,17 @@ async fn a_cancel_after_the_body_went_out_stops_waiting_for_the_answer() {
     rig.sign_in().await;
     let path = song(&rig, "loop.wav");
     let id = start(&rig, &path).await;
-    let second = json!({ "path": path, "fields": { "title": "again" } });
+    let second = json!({ "title": "again" });
+    assert_eq!(
+        failing(&rig, "library.upload_start", second.clone()).await,
+        "no_audio"
+    );
+    choose(&rig, "library.upload_audio_pick", &path).await;
     assert_eq!(
         failing(&rig, "library.upload_start", second.clone()).await,
         "upload_running"
     );
+    assert_eq!(draft(&rig)["audio"], "loop.wav");
     phase(&rig, &id, "processing").await;
     rig.call("library.upload_cancel", json!({ "id": id })).await;
     phase(&rig, &id, "cancelled").await;
@@ -116,12 +159,7 @@ async fn a_refused_upload_names_the_problem_and_a_retry_sends_it_again() {
     ))
     .await;
     rig.sign_in().await;
-    let missing = rig
-        .dir
-        .path()
-        .join("gone.mp3")
-        .to_string_lossy()
-        .into_owned();
+    let missing = rig.dir.path().join("gone.mp3");
     let lost = start(&rig, &missing).await;
     phase(&rig, &lost, "failed").await;
     assert_eq!(upload(&rig, &lost)["problem"], "fileUnreadable");
@@ -142,13 +180,60 @@ async fn a_refused_upload_names_the_problem_and_a_retry_sends_it_again() {
         get(&rig.app, "library.uploads").unwrap(),
         json!([lost, again])
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_upload_files_are_chosen_in_rust_and_only_their_names_are_shown() {
+    let rig = rig(Script::default()).await;
+    let audio = song(&rig, "Night__Drive_v2.flac");
+    let cover = rig.dir.path().join("art.jpg");
+    std::fs::write(&cover, b"jpg").unwrap();
+    let empty = json!({ "audio": null, "artwork": null, "title": null });
+    assert_eq!(draft(&rig), empty);
+
+    rig.picker.cancel();
+    let dialog = json!({ "dialog": { "title": "Pick audio", "label": "Audio files" } });
     assert_eq!(
-        rig.call(
-            "library.upload_title",
-            json!({ "text": "/music/Night__Drive_v2.flac" })
-        )
-        .await,
-        "Night Drive v2"
+        rig.call("library.upload_audio_pick", dialog.clone()).await,
+        json!(false)
+    );
+    rig.picker.cancel();
+    assert_eq!(
+        rig.call("library.upload_artwork_pick", json!({})).await,
+        json!(false)
+    );
+    assert_eq!(draft(&rig), empty);
+    assert_eq!(
+        failing(&rig, "library.upload_start", json!({ "title": "x" })).await,
+        "no_audio"
+    );
+
+    rig.picker.answer([audio]);
+    assert_eq!(
+        rig.call("library.upload_audio_pick", dialog).await,
+        json!(true)
+    );
+    choose(&rig, "library.upload_artwork_pick", &cover).await;
+    assert_eq!(
+        draft(&rig),
+        json!({ "audio": "Night__Drive_v2.flac", "artwork": "art.jpg", "title": "Night Drive v2" })
+    );
+    rig.call("library.upload_artwork_drop", Value::Null).await;
+    assert_eq!(draft(&rig)["artwork"], Value::Null);
+    assert_eq!(draft(&rig)["audio"], "Night__Drive_v2.flac");
+    rig.call("library.upload_draft_drop", Value::Null).await;
+    assert_eq!(draft(&rig), empty);
+
+    let audio_list = sc_library::AUDIO_EXTENSIONS;
+    let artwork_list = sc_library::ARTWORK_EXTENSIONS;
+    assert_eq!(
+        rig.picker.asked(),
+        [
+            open_file(Some("Pick audio"), Some("Audio files"), &audio_list),
+            open_file(None, None, &artwork_list),
+            open_file(Some("Pick audio"), Some("Audio files"), &audio_list),
+            open_file(None, None, &artwork_list),
+        ]
     );
 }
 
@@ -179,10 +264,16 @@ async fn an_export_writes_numbered_files_once_and_skips_them_the_next_time() {
         "key": { "list": "userTracks", "urn": user },
         "title": "My/Mix",
         "format": "m4a",
-        "root": root.to_string_lossy(),
     });
+    rig.picker.cancel();
     assert_eq!(
-        rig.call("library.export", export.clone()).await,
+        rig.call("library.export_pick", export.clone()).await,
+        json!(false)
+    );
+    assert_eq!(export_job(&rig), Value::Null);
+    rig.picker.answer([root.clone()]);
+    assert_eq!(
+        rig.call("library.export_pick", export.clone()).await,
         json!(true)
     );
     settle("export done", || export_job(&rig)["status"] == "done").await;
@@ -199,7 +290,8 @@ async fn an_export_writes_numbered_files_once_and_skips_them_the_next_time() {
         ["01 - artist 1 - track 1.m4a", "02 - artist 2 - track 2.m4a"]
     );
     assert_eq!(std::fs::read(&first).unwrap(), vec![b'1'; 8192]);
-    assert_eq!(rig.call("library.export", export).await, json!(true));
+    rig.picker.answer([root.clone()]);
+    assert_eq!(rig.call("library.export_pick", export).await, json!(true));
     settle("second export", || export_job(&rig)["status"] == "done").await;
     assert_eq!(export_job(&rig)["skipped"], 2);
     let first_path = export_job(&rig)["firstPath"].as_str().unwrap().to_string();
@@ -208,11 +300,29 @@ async fn an_export_writes_numbered_files_once_and_skips_them_the_next_time() {
         "key": { "list": "userTracks", "urn": user },
         "title": "Mp3",
         "format": "mp3",
-        "root": root.to_string_lossy(),
+        "dialog": { "title": "Export to" },
     });
-    rig.call("library.export", mp3).await;
+    rig.picker.answer([root]);
+    rig.call("library.export_pick", mp3).await;
     settle("mp3 export", || export_job(&rig)["status"] == "done").await;
     assert_eq!(export_job(&rig)["failed"], 2);
+    let folder = |title: Option<&str>| {
+        Asked::Open(OpenSpec {
+            kind: PickKind::Folder,
+            title: title.map(str::to_owned),
+            filter: None,
+            directory: None,
+        })
+    };
+    assert_eq!(
+        rig.picker.asked(),
+        [
+            folder(None),
+            folder(None),
+            folder(None),
+            folder(Some("Export to"))
+        ]
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -228,26 +338,54 @@ async fn a_single_track_saves_under_its_display_name() {
     seed_cached(&rig, 1);
     open(&rig, json!({ "list": "track", "urn": urn(1) })).await;
     settle("track entity", || !rig.track(&urn(1)).is_null()).await;
-    assert_eq!(
-        rig.call("library.save_names", json!({ "urn": urn(1) }))
-            .await,
-        json!({ "audio": "artist 1 - track 1.m4a", "cover": "artist 1 - track 1.png", "coverExtension": "png" })
-    );
     let dest = rig.dir.path().join("saved.m4a");
-    let dest = dest.to_string_lossy().into_owned();
-    rig.call("library.save_track", json!({ "urn": urn(1), "dest": dest }))
-        .await;
-    assert_eq!(std::fs::read(&dest).unwrap().len(), 8192);
-    let unknown = json!({ "urn": urn(5), "dest": dest });
+    let one = json!({ "urn": urn(1) });
+    rig.picker.cancel();
     assert_eq!(
-        failing(&rig, "library.save_track", unknown).await,
+        rig.call("library.save_track_pick", one.clone()).await,
+        Value::Null
+    );
+    assert!(!dest.exists());
+    rig.picker.answer([dest.clone()]);
+    let saved = rig.call("library.save_track_pick", one.clone()).await;
+    assert_eq!(saved, json!(dest.to_string_lossy()));
+    assert_eq!(std::fs::read(&dest).unwrap().len(), 8192);
+    rig.picker.cancel();
+    assert_eq!(rig.call("library.save_cover_pick", one).await, Value::Null);
+    let unknown = json!({ "urn": urn(5) });
+    assert_eq!(
+        failing(&rig, "library.save_track_pick", unknown.clone()).await,
         "unknown_track"
     );
     assert_eq!(
-        rig.call("library.save_names", json!({ "urn": urn(5) }))
-            .await,
-        Value::Null
+        failing(&rig, "library.save_cover_pick", unknown).await,
+        "unknown_track"
     );
+    assert_eq!(
+        rig.picker.asked(),
+        [
+            save_file("artist 1 - track 1.m4a", "m4a"),
+            save_file("artist 1 - track 1.m4a", "m4a"),
+            save_file("artist 1 - track 1.png", "png"),
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_track_without_artwork_has_no_cover_to_save() {
+    let rig = rig(Script::default().on(
+        &format!("/tracks/{}", encoded(&urn(2))),
+        [ok(&track_json(2).to_string())],
+    ))
+    .await;
+    rig.sign_in().await;
+    open(&rig, json!({ "list": "track", "urn": urn(2) })).await;
+    settle("track entity", || !rig.track(&urn(2)).is_null()).await;
+    assert_eq!(
+        failing(&rig, "library.save_cover_pick", json!({ "urn": urn(2) })).await,
+        "no_cover"
+    );
+    assert!(rig.picker.asked().is_empty());
 }
 
 fn files(dir: &Path) -> Vec<String> {

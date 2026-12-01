@@ -1,8 +1,10 @@
+mod draft;
 mod failure;
 mod send;
 mod stream;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use sc_rpc::RpcError;
@@ -16,6 +18,7 @@ use crate::edits::tags::format_tags;
 use crate::keys::ListKey;
 use crate::library::{Library, now_ms};
 
+pub use draft::{UPLOAD_DRAFT_KEY, UploadDraft};
 pub use failure::{UploadAction, UploadProblem};
 
 pub const UPLOAD_FAMILY: &str = "upload:";
@@ -51,13 +54,10 @@ pub struct Upload {
     pub track_urn: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UploadRequest {
-    pub path: String,
-    #[serde(default)]
-    #[ts(optional)]
-    pub artwork: Option<String>,
+    pub path: PathBuf,
+    pub artwork: Option<PathBuf>,
     pub fields: UploadFields,
 }
 
@@ -80,6 +80,7 @@ pub(crate) struct Uploads {
     running: Option<(String, Arc<Notify>)>,
     requests: HashMap<String, UploadRequest>,
     seq: u64,
+    draft: draft::Draft,
 }
 
 impl UploadFields {

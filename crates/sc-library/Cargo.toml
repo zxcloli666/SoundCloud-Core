@@ -31,6 +31,7 @@ unicode-normalization = "0.1.26"
 
 [dev-dependencies]
 sc-api = { version = "0.1.0", path = "../sc-api", features = ["testing"] }
+sc-app = { version = "0.1.0", path = "../sc-app", features = ["testing"] }
 sc-audio = { version = "0.1.0", path = "../sc-audio" }
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time"] }

@@ -27,7 +27,7 @@ impl Library {
         id: &str,
         request: &UploadRequest,
     ) -> Result<Value, UploadFailure> {
-        let path = Path::new(&request.path);
+        let path = request.path.as_path();
         let total = tokio::fs::metadata(path)
             .await
             .ok()
@@ -36,7 +36,7 @@ impl Library {
             .ok_or_else(|| UploadFailure::file("audio_unreadable"))?;
         let file_name = file_name_of(path);
         let artwork = match request.artwork.as_deref() {
-            Some(artwork) => Some(read_artwork(Path::new(artwork)).await?),
+            Some(artwork) => Some(read_artwork(artwork).await?),
             None => None,
         };
         let reporter = Reporter {

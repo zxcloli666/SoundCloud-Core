@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use sc_app::{App, Builder, Config, Opener, PortError, Ports, Window};
+use sc_app::{App, Builder, Config, NoPicker, Opener, PortError, Ports, Window};
 use tokio::runtime::Handle;
 
 #[derive(Default)]
@@ -76,6 +76,7 @@ pub fn builder(calls: &Arc<Calls>) -> Builder {
     let ports = Ports {
         window: Arc::new(FakeWindow(calls.clone())),
         opener: Arc::new(FakeOpener(calls.clone())),
+        picker: Arc::new(NoPicker),
     };
     App::builder(config, Handle::current(), ports)
 }

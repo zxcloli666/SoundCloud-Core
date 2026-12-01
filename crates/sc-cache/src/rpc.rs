@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use sc_app::{App, Builder};
 use sc_model::{Track, canonical_track_urn};
 use sc_rpc::RpcError;
@@ -8,13 +6,9 @@ use ts_rs::TS;
 
 use crate::blocking::blocking;
 use crate::cache::Cache;
-use crate::numbering::renumber;
 use crate::offline::CollectionMeta;
 use crate::request::{Entry, Priority};
-use crate::types::{
-    BulkPhase, CacheInventoryEntry, ExportFormat, ExportOutcome, ExportTags, TrackCacheEntry,
-    TranscodeStatus,
-};
+use crate::types::{BulkPhase, CacheInventoryEntry, TrackCacheEntry, TranscodeStatus};
 
 #[derive(Clone, Debug, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -50,50 +44,6 @@ pub struct SaveOfflineArgs {
     pub entry: Entry,
     #[serde(default)]
     pub refetch: bool,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct ExportArgs {
-    #[serde(flatten)]
-    #[ts(flatten)]
-    pub entry: Entry,
-    pub dest_path: String,
-    pub cover_url: Option<String>,
-    pub format: Option<ExportFormat>,
-    pub tags: Option<ExportTags>,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct ExportDirArgs {
-    #[serde(flatten)]
-    #[ts(flatten)]
-    pub entry: Entry,
-    pub dir: String,
-    pub file_name: String,
-    pub cover_url: Option<String>,
-    pub format: ExportFormat,
-    #[serde(default)]
-    pub tags: ExportTags,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct RenumberArgs {
-    pub dir: String,
-    pub names: Vec<String>,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct CoverArgs {
-    pub urls: Vec<String>,
-    pub dest_path: String,
 }
 
 #[derive(Clone, Debug, Deserialize, TS)]
@@ -146,10 +96,6 @@ pub(crate) fn register_methods(app: &mut Builder) {
     app.method("cache.ensure", ensure)
         .method("cache.upgrade", upgrade)
         .method("cache.save_offline", save_offline)
-        .method("cache.export", export)
-        .method("cache.export_to_dir", export_to_dir)
-        .method("cache.export_renumber", export_renumber)
-        .method("cache.cover_save", cover_save)
         .method("cache.pinned", pinned)
         .method("cache.mark_played", mark_played)
         .method("cache.is_cached", is_cached)
@@ -223,51 +169,6 @@ async fn save_offline(app: App, args: SaveOfflineArgs) -> Result<TrackCacheEntry
     let request = request_of(cache, &args.entry, Priority::Playback, true)?;
     cache
         .save_offline(request, args.refetch)
-        .await
-        .map_err(failed)
-}
-
-async fn export(app: App, args: ExportArgs) -> Result<String, RpcError> {
-    let cache = app.state::<Cache>();
-    let request = request_of(cache, &args.entry, Priority::Playback, false)?;
-    cache
-        .export_track(
-            request,
-            Path::new(&args.dest_path),
-            args.cover_url,
-            args.format.unwrap_or(ExportFormat::M4a),
-            &args.tags.unwrap_or_default(),
-        )
-        .await
-        .map_err(failed)?;
-    Ok(args.dest_path)
-}
-
-async fn export_to_dir(app: App, args: ExportDirArgs) -> Result<ExportOutcome, RpcError> {
-    let cache = app.state::<Cache>();
-    let request = request_of(cache, &args.entry, Priority::Playback, false)?;
-    cache
-        .export_to_dir(
-            request,
-            Path::new(&args.dir),
-            &args.file_name,
-            args.cover_url,
-            args.format,
-            &args.tags,
-        )
-        .await
-        .map_err(failed)
-}
-
-async fn export_renumber(_app: App, args: RenumberArgs) -> Result<(), RpcError> {
-    blocking(move || renumber(Path::new(&args.dir), &args.names))
-        .await
-        .map_err(failed)
-}
-
-async fn cover_save(app: App, args: CoverArgs) -> Result<(), RpcError> {
-    app.state::<Cache>()
-        .save_cover(&args.urls, Path::new(&args.dest_path))
         .await
         .map_err(failed)
 }

@@ -25,6 +25,8 @@ async fn the_typescript_names_every_slice_and_method() {
         "sound.delete_eq_preset",
         "sound.import_eq",
         "sound.export_eq",
+        "sound.import_eq_pick",
+        "sound.save_eq_pick",
         "sound.remember",
         "sound.forget",
         "SoundEq",

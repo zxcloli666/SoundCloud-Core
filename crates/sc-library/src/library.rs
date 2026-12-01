@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sc_api::Api;
-use sc_app::{Event, Family, Slice};
+use sc_app::{Event, Family, FilePicker, Slice};
 use sc_auth::Auth;
 use sc_cache::Cache;
 use sc_model::Track;
@@ -34,7 +34,7 @@ use crate::reactions::order::Orders;
 use crate::reactions::talk::Talk;
 use crate::reactions::{Marks, Reaction, ReactionCounts};
 use crate::status::{StatusState, SyncView};
-use crate::upload::{Upload, Uploads};
+use crate::upload::{Upload, UploadDraft, Uploads};
 use crate::view::ListView;
 
 #[derive(Clone, Debug)]
@@ -120,6 +120,7 @@ pub(crate) struct Inner {
     pub covers: Family<CoverChange>,
     pub uploads: Family<Upload>,
     pub upload_ids: Slice<Vec<String>>,
+    pub upload_draft: Slice<UploadDraft>,
     pub export: Slice<Option<CollectionExport>>,
     pub export_cancel: AtomicBool,
     pub counts: Slice<ReactionCounts>,
@@ -155,6 +156,7 @@ pub(crate) struct Inner {
     pub home: Doc<HomeDoc>,
     pub home_state: Slice<HomeState>,
     pub stations: Mutex<Stations>,
+    pub picker: Arc<dyn FilePicker>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
