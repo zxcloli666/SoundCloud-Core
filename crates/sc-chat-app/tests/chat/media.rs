@@ -88,7 +88,6 @@ async fn the_chatmedia_route_answers_every_case() {
     let early = get(&rig, &format!("{IMAGE}/image")).await;
     assert_eq!(early.status, 503);
 
-    rig.script_ready();
     rig.seed(Seed {
         convs: vec![
             with_avatar(0x1, IMAGE),

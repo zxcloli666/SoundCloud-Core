@@ -25,6 +25,7 @@ use sc_store::Store;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::runtime::Handle;
+use tokio::sync::watch;
 use tokio::time::Instant;
 use uuid::Uuid;
 
@@ -57,6 +58,7 @@ pub struct Rig {
     pub vault: Arc<TestVault>,
     pub badge: Arc<Badges>,
     pub opened: Arc<Opened>,
+    pub synced: Arc<watch::Sender<bool>>,
     _api: ApiServer,
     _root: tempfile::TempDir,
 }
@@ -129,6 +131,7 @@ impl Rig {
             vault,
             badge,
             opened,
+            synced: Arc::new(watch::Sender::new(false)),
             _api: api_server,
             _root: root,
         }
@@ -136,7 +139,6 @@ impl Rig {
 
     pub async fn ready() -> Self {
         let rig = Self::start().await;
-        rig.phase("signed_out").await;
         rig.script_ready();
         rig.sign_in().await;
         rig.phase("ready").await;
@@ -145,11 +147,10 @@ impl Rig {
 
     pub async fn seeded(seed: Seed) -> Self {
         let rig = Self::start().await;
-        rig.phase("signed_out").await;
-        rig.script_ready();
         rig.seed(seed);
         rig.sign_in().await;
         rig.phase("ready").await;
+        rig.synced().await;
         rig
     }
 
@@ -189,18 +190,33 @@ impl Rig {
             }
             core.sync.load_tally().unwrap();
         };
-        let mut synced = answer(1, INC, Vec::new());
-        synced["gone"] = json!([GONE]);
-        synced["requests_count"] = json!(requests);
+        self.server.json("GET", "/chat/config", config(true));
         self.server.on(
             "POST",
-            "/chat/sync",
-            Step::Run(Box::new(hook), Box::new(Step::Json(200, synced))),
+            "/chat/devices",
+            Step::Run(Box::new(hook), Box::new(Step::Json(200, device_view()))),
         );
+        self.server.json("PUT", "/chat/devices/me", device_view());
+        let mut answered = answer(1, INC, Vec::new());
+        answered["gone"] = json!([GONE]);
+        answered["requests_count"] = json!(requests);
+        self.server.json("POST", "/chat/sync", answered);
         for _ in 0..4 {
+            let synced = self.synced.clone();
+            let landed = move || {
+                synced.send_replace(true);
+            };
             self.server
-                .on("POST", "/chat/sync", Step::Stall(Box::new(|| {})));
+                .on("POST", "/chat/sync", Step::Stall(Box::new(landed)));
         }
+    }
+
+    pub async fn synced(&self) {
+        let mut synced = self.synced.subscribe();
+        tokio::time::timeout(Duration::from_secs(10), synced.wait_for(|landed| *landed))
+            .await
+            .expect("the first sync lands")
+            .unwrap();
     }
 
     pub async fn call(&self, method: &str, args: Value) -> Value {

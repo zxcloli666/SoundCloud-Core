@@ -2,11 +2,10 @@ use std::sync::{Arc, Weak};
 
 use sc_app::{Change, Slice, Store, WINDOW_KEY, WindowState};
 use sc_chat::CoreEvent;
-use sc_chat_runtime::Status;
 use sc_net::{Net, NetEvent};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::mpsc::UnboundedReceiver;
-use tokio::sync::{Notify, broadcast, watch};
+use tokio::sync::{Notify, broadcast};
 
 use crate::chat::{Chat, Inner};
 
@@ -17,8 +16,13 @@ pub(crate) fn start(
     net: &Net,
     events: UnboundedReceiver<CoreEvent>,
 ) {
+    let weak = chat.weak();
+    chat.0.runtime.observe(move |status| {
+        if let Some(chat) = upgrade(&weak) {
+            chat.status_changed(status);
+        }
+    });
     let handle = &chat.0.handle;
-    handle.spawn(status_loop(chat.weak(), chat.0.runtime.status()));
     handle.spawn(event_loop(chat.weak(), events));
     handle.spawn(list_loop(chat.weak(), chat.0.refresh.clone()));
     handle.spawn(window_loop(
@@ -31,18 +35,6 @@ pub(crate) fn start(
 
 fn upgrade(weak: &Weak<Inner>) -> Option<Chat> {
     weak.upgrade().map(Chat)
-}
-
-async fn status_loop(weak: Weak<Inner>, mut status: watch::Receiver<Status>) {
-    loop {
-        if status.changed().await.is_err() {
-            return;
-        }
-        let Some(chat) = upgrade(&weak) else {
-            return;
-        };
-        chat.status_changed();
-    }
 }
 
 async fn event_loop(weak: Weak<Inner>, mut events: UnboundedReceiver<CoreEvent>) {

@@ -12,6 +12,7 @@ pub(crate) const SIGNED_OUT: &str = "signed-out";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AuthMove {
     Stay,
+    Follow,
     Restart,
     DropDevice,
 }
@@ -135,8 +136,10 @@ pub(crate) fn auth_move(
         phase,
         ChatPhase::Unbound | ChatPhase::BoundOther | ChatPhase::Revoked
     );
-    if changed || (signed_in && stuck) {
+    if signed_in && stuck {
         AuthMove::Restart
+    } else if changed {
+        AuthMove::Follow
     } else {
         AuthMove::Stay
     }

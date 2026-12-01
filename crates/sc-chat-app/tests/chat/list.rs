@@ -20,7 +20,6 @@ async fn signing_in_brings_the_chat_up_and_fills_the_list() {
     };
     let rig = Rig::start().await;
     rig.phase("signed_out").await;
-    rig.script_ready();
     rig.seed(Seed {
         convs: vec![direct(0x2, &peer), group(0x3, "Band"), public, room],
         users: vec![peer],
@@ -54,6 +53,26 @@ async fn signing_in_brings_the_chat_up_and_fills_the_list() {
     assert!(lanes.iter().any(|lane| lane.path == "/chat/config"));
     assert!(lanes.iter().all(|lane| lane.outer == "/chat/x"));
     assert_eq!(rig.server.calls_to("GET", "/chat/config").len(), 1);
+}
+
+#[tokio::test]
+async fn signing_in_as_the_app_starts_brings_the_chat_up_once() {
+    let peer = user(PEER, "peer");
+    let rig = Rig::start().await;
+    rig.seed(Seed {
+        convs: vec![direct(0x2, &peer)],
+        users: vec![peer],
+        ..Seed::default()
+    });
+
+    rig.sign_in().await;
+
+    let list = rig
+        .listed("the list fills", |list| ids(list).len() == 1)
+        .await;
+    assert_eq!(ids(&list), vec![id(0x2)]);
+    assert_eq!(rig.server.calls_to("GET", "/chat/config").len(), 1);
+    assert_eq!(rig.server.calls_to("POST", "/chat/devices").len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

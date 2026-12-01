@@ -1,8 +1,14 @@
 use sc_chat::{ConversationSummary, Millis, NotifyLevel};
+use tokio::task::JoinHandle;
 
 use crate::chat::Chat;
 
 pub const FOREVER_AFTER_MS: Millis = 365 * 24 * 3_600_000;
+
+pub(crate) struct Lapse {
+    pub(crate) at: Millis,
+    pub(crate) timer: JoinHandle<()>,
+}
 
 pub(crate) struct Muted {
     pub(crate) on: bool,
@@ -40,18 +46,51 @@ pub(crate) fn next_lapse<'a>(
 
 impl Chat {
     pub(crate) fn arm_lapse(&self, at: Option<Millis>) {
+        let now = self.0.clock.now_ms();
         let mut state = self.state();
-        if let Some(old) = state.lapse.take() {
-            old.abort();
+        let armed = state.lapse.as_ref().map(|lapse| lapse.at);
+        if armed == at && at.is_some_and(|at| at > now) {
+            return;
         }
-        let Some(at) = at else {
+        let mut due = at.is_some_and(|at| at <= now);
+        if let Some(old) = state.lapse.take() {
+            old.timer.abort();
+            due |= old.at <= now;
+        }
+        if due {
+            self.recount();
+        }
+        let Some(at) = at.filter(|at| *at > now) else {
             return;
         };
-        let wait = at.saturating_sub(self.0.clock.now_ms()).max(0) as u64;
+        let wait = (at - now) as u64;
         let weak = self.weak();
         let clock = self.0.clock.clone();
-        state.lapse = Some(self.0.handle.spawn(async move {
+        let timer = self.0.handle.spawn(async move {
             clock.sleep(wait).await;
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            let chat = Chat(inner);
+            if chat.lapsed(at) {
+                chat.recount();
+            }
+        });
+        state.lapse = Some(Lapse { at, timer });
+    }
+
+    fn lapsed(&self, at: Millis) -> bool {
+        let mut state = self.state();
+        if state.lapse.as_ref().is_none_or(|lapse| lapse.at != at) {
+            return false;
+        }
+        state.lapse = None;
+        true
+    }
+
+    fn recount(&self) {
+        let weak = self.weak();
+        self.0.handle.spawn(async move {
             let Some(inner) = weak.upgrade() else {
                 return;
             };
@@ -62,7 +101,7 @@ impl Chat {
                 }
             }
             inner.refresh.notify_one();
-        }));
+        });
     }
 }
 

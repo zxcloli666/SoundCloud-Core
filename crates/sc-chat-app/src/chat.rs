@@ -11,7 +11,6 @@ use sc_chat_runtime::{Parts, Runtime, Status};
 use sc_notify::{Badge, BadgeState};
 use tokio::runtime::Handle;
 use tokio::sync::{Notify, watch};
-use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::badge::ChatBadge;
@@ -20,6 +19,7 @@ use crate::conv::ChatConv;
 use crate::events::Sink;
 use crate::list::ChatList;
 use crate::login::ChatLogin;
+use crate::mute::Lapse;
 use crate::nav::ChatNav;
 use crate::status::ChatState;
 use crate::transport::NetTransport;
@@ -68,7 +68,7 @@ pub(crate) struct State {
     pub(crate) loading: bool,
     pub(crate) public: Option<ConversationSummary>,
     pub(crate) media: HashMap<Uuid, ConvId>,
-    pub(crate) lapse: Option<JoinHandle<()>>,
+    pub(crate) lapse: Option<Lapse>,
 }
 
 impl Default for State {
@@ -97,7 +97,7 @@ impl Default for State {
 impl Drop for Inner {
     fn drop(&mut self) {
         if let Some(lapse) = self.state().lapse.take() {
-            lapse.abort();
+            lapse.timer.abort();
         }
     }
 }
@@ -137,7 +137,6 @@ impl Chat {
             slices,
             state: Mutex::new(State::default()),
         }));
-        chat.status_changed();
         listen::start(&chat, app.store(), app.window(), &deps.net, events);
         chat
     }

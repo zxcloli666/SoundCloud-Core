@@ -233,7 +233,7 @@ impl Chat {
             state.media.clear();
             state.loading = false;
             if let Some(lapse) = state.lapse.take() {
-                lapse.abort();
+                lapse.timer.abort();
             }
         }
         let convs = &self.0.slices.convs;

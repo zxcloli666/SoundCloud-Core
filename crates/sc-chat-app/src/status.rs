@@ -86,11 +86,10 @@ impl ChatState {
 }
 
 impl Chat {
-    pub(crate) fn status_changed(&self) {
-        let status = self.0.status.borrow().clone();
-        self.note_account(&status);
+    pub(crate) fn status_changed(&self, status: &Status) {
+        self.note_account(status);
         self.note_checking(status.checking);
-        self.publish(&status);
+        self.publish(status);
     }
 
     pub(crate) fn republish(&self) {

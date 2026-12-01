@@ -80,14 +80,14 @@ fn signing_out_of_soundcloud_drops_the_chat_device() {
 }
 
 #[test]
-fn a_new_session_or_a_relogin_from_a_stuck_phase_restarts() {
+fn a_new_session_follows_and_a_relogin_from_a_stuck_phase_restarts() {
     assert_eq!(
         auth_move(false, true, true, ChatPhase::SignedOut),
-        AuthMove::Restart
+        AuthMove::Follow
     );
     assert_eq!(
         auth_move(true, true, true, ChatPhase::Ready),
-        AuthMove::Restart
+        AuthMove::Follow
     );
     for stuck in [
         ChatPhase::Unbound,
@@ -95,6 +95,7 @@ fn a_new_session_or_a_relogin_from_a_stuck_phase_restarts() {
         ChatPhase::Revoked,
     ] {
         assert_eq!(auth_move(true, true, false, stuck), AuthMove::Restart);
+        assert_eq!(auth_move(false, true, true, stuck), AuthMove::Restart);
     }
     assert_eq!(
         auth_move(true, true, false, ChatPhase::Ready),

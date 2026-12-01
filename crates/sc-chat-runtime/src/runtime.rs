@@ -1,7 +1,7 @@
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use sc_chat::api::wire::RegisterDevice;
 use sc_chat::api::{Api, Exchange, SealedExchange};
@@ -175,6 +175,7 @@ impl Inner {
             signals: Signals::new(),
             visible: AtomicBool::new(false),
             lifecycle: tokio::sync::Mutex::new(()),
+            turn: Mutex::new(None),
             hooks: Hooks::default(),
             core: RwLock::new(None),
         }
