@@ -17,6 +17,7 @@ use sc_chat::{ChatError, ChatResult};
 
 use crate::{Core, Inner};
 
+pub use compose::{check_text, compose_post, mentions};
 pub use log::{PublicLog, PublicLogEntry};
 
 impl Inner {

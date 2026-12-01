@@ -9,6 +9,7 @@ mod config;
 mod drive;
 mod expiry;
 mod halt;
+mod hook;
 mod keys;
 mod lifecycle;
 mod limit;
@@ -38,6 +39,7 @@ use sc_chat::api::wire::RegisterDevice;
 use sc_chat::api::{Api, Exchange};
 use tokio::runtime::Handle;
 
+use hook::Hooks;
 use login::{Lane, Nodes};
 use sent::Sent;
 use session::Session;
@@ -51,9 +53,10 @@ pub use bounds::{
     CARDS_MAX, COMMENT_MAX, EMBEDS_MAX, EMOJI_MAX_BYTES, HISTORY_MAX, LIST_MAX, LOG_MAX, OPEN_PAGE,
     PEOPLE_MAX, SEARCH_MAX,
 };
-pub use calls::{PublicLog, PublicLogEntry};
+pub use calls::{PublicLog, PublicLogEntry, check_text, compose_post, mentions};
 pub use clock::SystemClock;
 pub use config::config_of;
+pub use hook::BeforeWipe;
 pub use limit::DeviceLimit;
 pub use local::{Core, DATABASE, database_path};
 pub use plain::PlainVault;
@@ -81,5 +84,6 @@ struct Inner {
     session: Session,
     visible: AtomicBool,
     lifecycle: tokio::sync::Mutex<()>,
+    hooks: Hooks,
     core: RwLock<Option<Arc<Core>>>,
 }

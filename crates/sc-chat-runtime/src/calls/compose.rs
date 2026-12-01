@@ -21,7 +21,7 @@ impl Runtime {
                     .blocking(move |core| forward_of(core, source))
                     .await?
             }
-            None => composed(&input, Vec::new()),
+            None => compose_post(&input, Vec::new()),
         };
         self.queue_post(&input, post).await
     }
@@ -35,7 +35,7 @@ impl Runtime {
             .inner
             .blocking(move |core| album_of(core, conversation_id, album))
             .await?;
-        let post = composed(&input, attachments);
+        let post = compose_post(&input, attachments);
         self.queue_post(&input, post).await
     }
 
@@ -156,7 +156,7 @@ impl Runtime {
     }
 }
 
-fn composed(input: &SendInput, attachments: Vec<Attachment>) -> Post {
+pub fn compose_post(input: &SendInput, attachments: Vec<Attachment>) -> Post {
     Post {
         mentions: mentions(&input.text),
         embeds: embeds::validate_all(&input.embeds)
@@ -170,7 +170,7 @@ fn composed(input: &SendInput, attachments: Vec<Attachment>) -> Post {
     }
 }
 
-fn check_text(text: &RichText) -> ChatResult<()> {
+pub fn check_text(text: &RichText) -> ChatResult<()> {
     if text.text.encode_utf16().count() > TEXT_MAX {
         return Err(ChatError::Invalid);
     }
@@ -257,7 +257,7 @@ fn forward_of(core: &Core, source: MessageRef) -> ChatResult<Post> {
     })
 }
 
-fn mentions(text: &RichText) -> Vec<UserId> {
+pub fn mentions(text: &RichText) -> Vec<UserId> {
     let mut users: Vec<UserId> = Vec::new();
     for span in &text.spans {
         if span.kind == SpanKind::Mention

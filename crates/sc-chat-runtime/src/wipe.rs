@@ -52,6 +52,7 @@ impl Inner {
     }
 
     pub(crate) async fn wipe_held(&self, keys: Keys) -> ChatResult<()> {
+        self.hooks.run().await;
         self.forget_user();
         self.unlimited();
         self.lane.release_all();
