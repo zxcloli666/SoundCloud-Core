@@ -1,13 +1,15 @@
-mod calls;
 mod client;
 mod client_media;
+mod media;
 mod platform;
-mod runtime;
+mod seams;
 mod setup;
 mod types;
 
 pub use client::ChatClient;
 pub use platform::{ChatKeys, ChatListener, ChatTransport, KeyFailure, NetFailure};
+#[cfg(feature = "testing")]
+pub use seams::Seams;
 pub use setup::ChatSetup;
 pub use types::{
     MediaInfo, MediaSeal, MediaUploadRow, NewMediaUpload, OpenedMedia, PreparedMedia, PutTargets,

@@ -40,6 +40,32 @@ async fn a_chat_log_out_survives_a_restart_on_the_same_dir() {
 }
 
 #[tokio::test]
+async fn a_chat_log_out_is_kept_when_the_same_session_comes_back_after_a_restart() {
+    let kit = Kit::signed_in();
+    kit.script_ready();
+    let runtime = kit.start();
+    let mut status = runtime.status();
+    phase(&mut status, ChatPhase::Ready).await;
+    runtime.log_out().await.unwrap();
+    phase(&mut status, ChatPhase::Unbound).await;
+    drop(runtime);
+
+    kit.sign_out();
+    let calls = kit.server.calls().len();
+    let runtime = kit.start();
+    let mut status = runtime.status();
+    phase(&mut status, ChatPhase::SignedOut).await;
+    kit.sign_in(support::TOKEN);
+    phase(&mut status, ChatPhase::Unbound).await;
+    assert_eq!(kit.server.calls().len(), calls);
+    assert!(kit.dir.join(MARKER).exists());
+
+    kit.script_ready();
+    kit.sign_in("new-session");
+    phase(&mut status, ChatPhase::Ready).await;
+}
+
+#[tokio::test]
 async fn a_log_out_marks_the_session_before_the_device_goes() {
     let kit = Kit::signed_in();
     kit.script_ready();

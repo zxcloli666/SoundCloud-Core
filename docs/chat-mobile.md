@@ -79,6 +79,7 @@ client.setSession(sessionId: sessionId)
 client.setVisible(visible: true)
 ```
 
+- Star failover: pass a second `ChatTransport` that sends to the star origin with `ChatClient.newWithStar(setup, keys, transport, star, listener)` (Kotlin `ChatClient.newWithStar(...)`, Swift `try ChatClient.newWithStar(setup:keys:transport:star:listener:)`). Sealed login and relogin go to the main transport first and to star when main is unreachable. The plain constructor keeps main only.
 - `setSession(id)`: the music session id. Call it on start, after every login (even with the same id) and with `null` on sign out. Sign out removes this chat device and wipes its store, its orphans and its keys.
 - `setVisible(true)` in the foreground, `false` in the background. Visible means long polls and fast delivery, hidden means one sync a minute.
 - `setFocus(conversationId)` while a thread is on screen, `setFocus(null)` when it closes.
@@ -92,19 +93,19 @@ client.setVisible(visible: true)
 | Phase | Do |
 |---|---|
 | `SIGNED_OUT` | no session, call `setSession` |
-| `STARTING` | wait; `online` says whether a tier answers |
+| `STARTING` | wait; `online` says whether a tier answers. Also while the account has no free chat device slot or hit its daily device limit: Core asks again every 5 minutes and signs in when a slot frees |
 | `UNBOUND` | the session has no chat bind: sealed relogin, below |
 | `BOUND_OTHER` | the session is bound to another device: sealed relogin |
 | `REVOKED` | this device was removed, its data is gone: sealed relogin |
 | `OFF` | chat is off for this account |
 | `KEYCHAIN_DENIED` | the user refused the keychain: chat waits, no prompt comes back until `retryKeychain()` |
-| `KEYCHAIN_UNAVAILABLE` | the keychain fails without a refusal: chat retries on its own, about 2 s at first, then at most a minute apart; `retryKeychain()` tries as soon as 2 s have passed since the last try |
+| `KEYCHAIN_UNAVAILABLE` | the keychain fails without a refusal: the first failure is retried quietly after about 2 s with the phase `STARTING`, from the second one the phase shows and chat retries on its own, at most a minute apart; `retryKeychain()` tries as soon as 2 s have passed since the last try |
 
 `history.locked` and `history.unlocksAt`: a new device reads old chats only after an older device confirms it or after 72 h.
 
 ### Login (`seal_login`)
 
-1. `loginBegin(LoginTarget.FRESH)` for a new sign-in, `loginBegin(LoginTarget.CURRENT)` to bind the current session (relogin). It answers `url` and `loginRequestId`.
+1. `loginBegin(LoginTarget.FRESH)` for a new sign-in, `loginBegin(LoginTarget.CURRENT)` to bind the current session (relogin). It answers `url` and `loginRequestId`. Core solves the proof of work the server asks for first, so the call can take a few seconds.
 2. Open `url` in Custom Tabs or `ASWebAuthenticationSession`.
 3. Every 2 s call `loginPoll(loginRequestId)` while `status` is `PENDING`; `step` shows progress.
 4. `COMPLETED`: store `sessionId` as the app session and call `setSession(sessionId)`. `FAILED` or `EXPIRED`: show `error`, start again.
@@ -183,7 +184,7 @@ The room view (`backdrop` in the room state) decides what to draw. For `{"kind":
 | `confirmDevice(id)` | "it is me": the new device gets old history |
 | `deviceNotMe(id)` | revokes it |
 | `removeDevice(id)` | removing the current one logs out |
-| `logOut()` | removes this device, wipes the store and the keys; chat stays `UNBOUND` until a relogin |
+| `logOut()` | removes this device, wipes the store and the keys; chat stays `UNBOUND` until a relogin, also after the app restarts: `setSession` with the session id it logged out under keeps `UNBOUND`, a relogin or another session id binds again |
 
 `CoreEvent.DeviceAdded` asks the user to confirm a new device.
 

@@ -56,6 +56,19 @@ fn a_chat_sign_out_survives_a_restart_until_the_next_sign_in() {
 }
 
 #[test]
+fn a_sign_out_is_kept_for_the_session_it_was_made_under() {
+    let dir = tempfile::tempdir().unwrap();
+    let (session, _token) = session(dir.path());
+    session.log_out();
+    let restored = self::session(dir.path()).0;
+    assert!(restored.kept_out(Some("session")));
+    assert!(!restored.kept_out(Some("other")));
+    assert!(!restored.kept_out(None));
+    restored.log_in();
+    assert!(!restored.kept_out(Some("session")));
+}
+
+#[test]
 fn signing_out_of_soundcloud_drops_the_chat_device() {
     for phase in [ChatPhase::Ready, ChatPhase::Off, ChatPhase::Starting] {
         assert_eq!(auth_move(true, false, true, phase), AuthMove::DropDevice);

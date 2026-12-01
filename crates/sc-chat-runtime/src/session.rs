@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use sc_chat::ChatPhase;
+use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 
 pub(crate) const SIGNED_OUT: &str = "signed-out";
@@ -28,18 +29,23 @@ pub(crate) struct Session {
     logged_out: AtomicBool,
     wipes: AtomicU64,
     marker: PathBuf,
+    out_under: Mutex<Option<String>>,
 }
 
 impl Session {
     pub(crate) fn stored_in(dir: &Path, token: watch::Receiver<Option<String>>) -> Self {
         let marker = dir.join(SIGNED_OUT);
         let last = token.borrow().clone();
+        let out_under = std::fs::read_to_string(&marker)
+            .ok()
+            .filter(|print| !print.is_empty());
         Self {
             token,
             last: Mutex::new(last),
             logged_out: AtomicBool::new(marker.exists()),
             wipes: AtomicU64::new(0),
             marker,
+            out_under: Mutex::new(out_under),
         }
     }
 
@@ -65,18 +71,36 @@ impl Session {
 
     pub(crate) fn log_out(&self) {
         self.logged_out.store(true, Ordering::Release);
+        let print = self.token().map(|token| fingerprint(&token));
+        *self
+            .out_under
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = print.clone();
         let written = self
             .marker
             .parent()
             .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&self.marker, []));
+            .and_then(|()| std::fs::write(&self.marker, print.unwrap_or_default()));
         if let Err(error) = written {
             tracing::warn!(%error, "chat sign-out marker was not written");
         }
     }
 
+    pub(crate) fn kept_out(&self, token: Option<&str>) -> bool {
+        let out_under = self
+            .out_under
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        self.logged_out()
+            && token.is_some_and(|token| out_under.as_deref() == Some(fingerprint(token).as_str()))
+    }
+
     pub(crate) fn log_in(&self) {
         self.logged_out.store(false, Ordering::Release);
+        *self
+            .out_under
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
         match std::fs::remove_file(&self.marker) {
             Err(error) if error.kind() != ErrorKind::NotFound => {
                 tracing::warn!(%error, "chat sign-out marker was not removed");
@@ -92,6 +116,10 @@ impl Session {
     pub(crate) fn wiped(&self) {
         self.wipes.fetch_add(1, Ordering::AcqRel);
     }
+}
+
+fn fingerprint(token: &str) -> String {
+    format!("{:x}", Sha256::digest(token.as_bytes()))
 }
 
 pub(crate) fn auth_move(
