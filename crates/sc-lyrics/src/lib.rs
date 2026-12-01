@@ -1,0 +1,126 @@
+mod active;
+mod args;
+mod comments;
+mod content;
+mod display;
+mod edit;
+mod find;
+mod legacy;
+mod load;
+mod lyrics;
+mod offsets;
+mod own;
+mod own_sync;
+mod own_text;
+mod parse;
+mod rpc;
+mod run;
+mod stamp;
+mod timeline;
+mod timing;
+mod view;
+mod wire;
+
+#[cfg(test)]
+mod display_tests;
+#[cfg(test)]
+mod offsets_tests;
+#[cfg(test)]
+mod own_text_tests;
+#[cfg(test)]
+mod parse_tests;
+
+use std::sync::Mutex;
+
+use sc_api::Api;
+use sc_app::Builder;
+use sc_auth::Auth;
+use sc_library::Library;
+use sc_player::Player;
+use sc_settings::SettingsHandle;
+use sc_store::{Error as StoreError, Migrations, Store};
+use std::time::Duration;
+use tokio::sync::{Notify, watch};
+
+use crate::lyrics::{Inner, State};
+use crate::offsets::Offsets;
+use crate::own::OwnDoc;
+
+pub use args::{
+    LyricsFindQuery, LyricsFindUse, LyricsOffsetSet, LyricsOffsetStep, LyricsPaste, LyricsSwitch,
+    LyricsText, LyricsUrn,
+};
+pub use display::progress;
+pub use lyrics::Lyrics;
+pub use offsets::{OFFSET_KEEP, OFFSET_MAX, OFFSET_STEP, clamp_offset, step_offset};
+pub use own::OwnInput;
+pub use own_text::MAX_BYTES as OWN_LYRICS_MAX_BYTES;
+pub use timing::Timing;
+pub use view::{
+    ACTIVE_KEY, COMMENTS_KEY, CommentsTimeline, EditTab, FAMILY, FIND_KEY, FindPick, FindView,
+    LyricLine, LyricsActive, LyricsEntry, LyricsNotice, LyricsStatus, Mark, NOTICE_EVENT, OwnCheck,
+    OwnKind, Span,
+};
+pub use wire::Source;
+
+const OFFSET_DOC: &str = "lyrics_offset";
+const OWN_DOC: &str = "own_lyrics";
+const DOC_VERSION: u32 = 1;
+
+pub struct Parts {
+    pub api: Api,
+    pub auth: Auth,
+    pub player: Player,
+    pub settings: SettingsHandle,
+    pub library: Library,
+    pub timing: Timing,
+}
+
+pub fn register(app: &mut Builder, store: &Store, parts: Parts) -> Result<Lyrics, StoreError> {
+    let data_dir = app.config().data_dir.clone();
+    let offsets = open_doc::<Offsets>(store, OFFSET_DOC, || legacy::import_offsets(&data_dir))?;
+    let eager = store.clone().with_throttle(Duration::ZERO);
+    let own = open_doc::<OwnDoc>(&eager, OWN_DOC, || legacy::import_own(&data_dir))?;
+    let inner = Inner {
+        state: Mutex::new(State::default()),
+        api: parts.api,
+        auth: parts.auth,
+        player: parts.player,
+        settings: parts.settings,
+        library: parts.library,
+        store: app.store().clone(),
+        runtime: app.runtime().clone(),
+        timing: parts.timing,
+        offsets,
+        own,
+        entries: app.family(FAMILY),
+        active: app.slice(ACTIVE_KEY, LyricsActive::default()),
+        comments: app.slice(COMMENTS_KEY, CommentsTimeline::default()),
+        find: app.slice(FIND_KEY, FindView::default()),
+        notice: app.event(NOTICE_EVENT),
+        discord: watch::Sender::new(None),
+        wake: Notify::new(),
+    };
+    let lyrics = Lyrics(std::sync::Arc::new(inner));
+    let bus = app.store().bus().subscribe();
+    app.provide(lyrics.clone());
+    rpc::register_methods(app);
+    app.runtime().spawn(run::run(lyrics.clone(), bus));
+    Ok(lyrics)
+}
+
+fn open_doc<T>(
+    store: &Store,
+    name: &str,
+    legacy: impl FnOnce() -> Option<T>,
+) -> Result<sc_store::Doc<T>, StoreError>
+where
+    T: Default + serde::Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
+{
+    let existed = store.root().join(format!("{name}.json")).exists();
+    let doc = store.doc_with::<T>(name, Migrations::new(DOC_VERSION))?;
+    if !existed && let Some(imported) = legacy() {
+        doc.set(imported);
+    }
+    Ok(doc)
+}

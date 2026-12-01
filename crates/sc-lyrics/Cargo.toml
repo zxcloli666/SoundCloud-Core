@@ -1,0 +1,32 @@
+[package]
+name = "sc-lyrics"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Lyrics of the SoundCloud apps: fetch and poll, parse, per-track offset, own lyrics with the sync loop, find, active line and word, timed comments timeline, the current line for Discord"
+
+[dependencies]
+sc-api = { version = "0.1.0", path = "../sc-api" }
+sc-app = { version = "0.1.0", path = "../sc-app" }
+sc-auth = { version = "0.1.0", path = "../sc-auth" }
+sc-library = { version = "0.1.0", path = "../sc-library" }
+sc-model = { version = "0.1.0", path = "../sc-model" }
+sc-player = { version = "0.1.0", path = "../sc-player" }
+sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
+sc-settings = { version = "0.1.0", path = "../sc-settings" }
+sc-store = { version = "0.1.0", path = "../sc-store" }
+percent-encoding = "2.3.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["rt", "sync", "time", "macros"] }
+tracing = "0.1.44"
+ts-rs = { version = "12.0.1", features = ["no-serde-warnings"] }
+
+[dev-dependencies]
+sc-api = { version = "0.1.0", path = "../sc-api", features = ["testing"] }
+sc-app = { version = "0.1.0", path = "../sc-app", features = ["testing"] }
+sc-audio = { version = "0.1.0", path = "../sc-audio" }
+sc-cache = { version = "0.1.0", path = "../sc-cache" }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time"] }
