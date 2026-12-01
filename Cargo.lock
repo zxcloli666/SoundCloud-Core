@@ -3327,6 +3327,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-palette"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "image",
+ "sc-api",
+ "sc-app",
+ "sc-model",
+ "sc-net",
+ "sc-player",
+ "sc-rpc",
+ "sc-settings",
+ "sc-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+]
+
+[[package]]
 name = "sc-player"
 version = "0.1.0"
 dependencies = [
