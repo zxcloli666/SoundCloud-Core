@@ -22,6 +22,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "discord",
         include_str!("../locales/en/discord.json"),
     ),
+    (Lang::En, "obs", include_str!("../locales/en/obs.json")),
     (Lang::Ru, "chat", include_str!("../locales/ru/chat.json")),
     (Lang::Ru, "tray", include_str!("../locales/ru/tray.json")),
     (
@@ -40,6 +41,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "discord",
         include_str!("../locales/ru/discord.json"),
     ),
+    (Lang::Ru, "obs", include_str!("../locales/ru/obs.json")),
     (Lang::Tr, "chat", include_str!("../locales/tr/chat.json")),
     (Lang::Tr, "tray", include_str!("../locales/tr/tray.json")),
     (
@@ -58,6 +60,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "discord",
         include_str!("../locales/tr/discord.json"),
     ),
+    (Lang::Tr, "obs", include_str!("../locales/tr/obs.json")),
     (Lang::Ko, "chat", include_str!("../locales/ko/chat.json")),
     (Lang::Ko, "tray", include_str!("../locales/ko/tray.json")),
     (
@@ -76,6 +79,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "discord",
         include_str!("../locales/ko/discord.json"),
     ),
+    (Lang::Ko, "obs", include_str!("../locales/ko/obs.json")),
     (Lang::Pt, "chat", include_str!("../locales/pt/chat.json")),
     (Lang::Pt, "tray", include_str!("../locales/pt/tray.json")),
     (
@@ -94,6 +98,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "discord",
         include_str!("../locales/pt/discord.json"),
     ),
+    (Lang::Pt, "obs", include_str!("../locales/pt/obs.json")),
     (Lang::Es, "chat", include_str!("../locales/es/chat.json")),
     (Lang::Es, "tray", include_str!("../locales/es/tray.json")),
     (
@@ -112,6 +117,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "discord",
         include_str!("../locales/es/discord.json"),
     ),
+    (Lang::Es, "obs", include_str!("../locales/es/obs.json")),
     (Lang::Fr, "chat", include_str!("../locales/fr/chat.json")),
     (Lang::Fr, "tray", include_str!("../locales/fr/tray.json")),
     (
@@ -130,6 +136,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "discord",
         include_str!("../locales/fr/discord.json"),
     ),
+    (Lang::Fr, "obs", include_str!("../locales/fr/obs.json")),
 ];
 
 pub(crate) type LangMap = HashMap<Lang, HashMap<String, String>>;
