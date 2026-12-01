@@ -62,16 +62,48 @@ impl Deck {
             .crossfade
             .take()
             .filter(|(seq, _)| *seq == start.play_seq)
-            .map(|(_, crossfade)| crossfade);
+            .map(|(_, crossfade)| crossfade)
+            .or_else(|| {
+                self.kit
+                    .player
+                    .take_requested_crossfade()
+                    .map(|ms| Crossfade {
+                        ms,
+                        curve: super::crossfade::curve_of(self.settings.crossfade_curve),
+                    })
+            });
         let plan = Plan {
             track: start.track,
             file: None,
             start: start.start,
             seq: start.play_seq,
-            fresh: true,
+            fresh: start.fresh,
         };
-        self.refresh(&plan.track);
+        if plan.fresh {
+            self.refresh(&plan.track);
+        }
         self.begin_load(plan, crossfade);
+    }
+
+    pub(crate) fn on_clear(&mut self) {
+        self.account_previous();
+        self.ended = None;
+        self.flush_seek();
+        self.flush_listened();
+        if let Some(scrobbler) = &self.scrobbler {
+            scrobbler.track_ended();
+        }
+        self.kit.epoch.fetch_add(1, Ordering::SeqCst);
+        self.kit.engine.stop();
+        self.loading = None;
+        self.current = None;
+        self.crossfade = None;
+        self.awaiting_engine = false;
+        self.watchdog.disarm();
+        self.pos = 0.0;
+        self.kit.player.0.playing.send_replace(None);
+        self.kit.player.set_transport(None, None);
+        self.show(PlayerDeck::default());
     }
 
     pub(crate) fn reload(&mut self, start: f64) {
@@ -96,12 +128,17 @@ impl Deck {
         self.current = None;
         self.awaiting_engine = true;
         self.watchdog.disarm();
-        let file = plan
-            .file
-            .clone()
-            .unwrap_or_else(|| self.file_for(&plan.track));
+        let gate = self.kit.player.start_gate();
+        let has_gate = gate.is_some();
+        let file = if has_gate {
+            plan.track.clone()
+        } else {
+            plan.file
+                .clone()
+                .unwrap_or_else(|| self.file_for(&plan.track))
+        };
         let copy = file.urn != plan.track.urn;
-        let race = (!copy).then(|| Race {
+        let race = (!copy && !has_gate).then(|| Race {
             after: self.pace.copy_race,
             now: Arc::new(Notify::new()),
             storage: Arc::new(AtomicBool::new(false)),
@@ -111,7 +148,7 @@ impl Deck {
         player.set_transport(None, None);
         player.set_clock(plan.start, false);
         self.pos = plan.start;
-        let paused = plan.start > 0.0 || !player.read(|state| state.playing);
+        let paused = plan.start > 0.0 || !player.read(|state| state.playing) || has_gate;
         self.show(PlayerDeck {
             file: Some(file.urn.clone()),
             copy,
@@ -127,6 +164,7 @@ impl Deck {
             paused,
             crossfade,
             race: race.clone(),
+            gate,
         };
         self.loading = Some(Loading {
             epoch,
@@ -192,6 +230,16 @@ impl Deck {
         loading.received = loading.received.max(received);
         if grew || racing {
             self.watchdog.bump();
+        }
+    }
+
+    pub(crate) fn on_gating(&mut self, epoch: u64) {
+        if self
+            .loading
+            .as_ref()
+            .is_some_and(|loading| loading.epoch == epoch)
+        {
+            self.watchdog.disarm();
         }
     }
 

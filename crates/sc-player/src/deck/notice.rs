@@ -1,5 +1,5 @@
 use sc_model::Track;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::Deck;
@@ -7,7 +7,7 @@ use super::Deck;
 pub const DECK_KEY: &str = "player.deck";
 pub const NOTICE_EVENT: &str = "player.notice";
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerDeck {
     pub file: Option<String>,

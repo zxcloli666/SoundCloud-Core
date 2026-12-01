@@ -24,6 +24,7 @@ pub(crate) struct State {
     pub clock: Clock,
     pub audible_from: f64,
     pub cleared: Option<Cleared>,
+    pub restored: bool,
 }
 
 impl Default for State {
@@ -45,6 +46,7 @@ impl Default for State {
             clock: Clock::default(),
             audible_from: 0.0,
             cleared: None,
+            restored: false,
         }
     }
 }
@@ -59,6 +61,7 @@ impl State {
         self.start = start;
         self.playing = true;
         self.audible_from = 0.0;
+        self.restored = false;
         self.clock = Clock::starting(start);
     }
 

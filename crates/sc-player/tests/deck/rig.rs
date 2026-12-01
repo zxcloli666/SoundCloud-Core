@@ -34,6 +34,8 @@ pub struct Shelf {
     pub resolved: Option<Value>,
     pub playback: Option<&'static str>,
     pub stuck_after: Option<Duration>,
+    pub top_up_delay: Option<Duration>,
+    pub related: Option<Value>,
 }
 
 pub struct Rig {
@@ -56,6 +58,7 @@ pub async fn rig_with(shelf: Shelf, local: Option<Arc<dyn LocalFiles>>) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let rows = Arc::new(AtomicU64::new(0));
     let stuck_after = shelf.stuck_after;
+    let top_up_delay = shelf.top_up_delay;
     let shelf = Arc::new(Mutex::new(shelf));
     let server = Server::start(move |hit| answer(&shelf.lock().unwrap(), &rows, hit)).await;
     let net = net(dir.path());
@@ -82,7 +85,11 @@ pub async fn rig_with(shelf: Shelf, local: Option<Arc<dyn LocalFiles>>) -> Rig {
         },
     )
     .unwrap();
-    let player = sc_player::register(&mut builder, &store, &api, timing()).unwrap();
+    let mut player_timing = timing();
+    if let Some(delay) = top_up_delay {
+        player_timing.top_up_delay = delay;
+    }
+    let player = sc_player::register(&mut builder, &store, &api, player_timing).unwrap();
     let (prefs, prefs_rx) = watch::channel(Prefs::default());
     let cache = sc_cache::register(
         &mut builder,
@@ -135,6 +142,14 @@ fn answer(shelf: &Shelf, rows: &AtomicU64, hit: &Hit) -> Reply {
         && rest.ends_with("/stream")
     {
         return Reply::redirect(&format!("/audio/{}", id_in(rest)));
+    }
+    if let Some(rest) = path.strip_prefix("/tracks/")
+        && rest.ends_with("/related")
+    {
+        return match &shelf.related {
+            Some(body) => Reply::json(200, &body.to_string()),
+            None => Reply::json(200, r#"{"collection":[]}"#),
+        };
     }
     if let Some(rest) = path.strip_prefix("/tracks/")
         && hit.method == "GET"

@@ -14,7 +14,7 @@ use sc_chat_runtime::{Parts, Runtime, Status};
 use sc_library::Library;
 use sc_notify::{Badge, BadgeState, Notifier};
 use tokio::runtime::Handle;
-use tokio::sync::{Notify, watch};
+use tokio::sync::{Notify, broadcast, watch};
 use uuid::Uuid;
 
 use crate::backdrop::{Backdrops, ChatBackdrop};
@@ -69,6 +69,7 @@ pub(crate) struct Inner {
     pub(crate) window: Slice<WindowState>,
     pub(crate) attaching: tokio::sync::Mutex<()>,
     pub(crate) slices: Slices,
+    pub(crate) core_events: broadcast::Sender<sc_chat::CoreEvent>,
     pub(crate) state: Mutex<State>,
 }
 
@@ -235,6 +236,7 @@ impl Chat {
             window: app.window().clone(),
             attaching: tokio::sync::Mutex::new(()),
             slices,
+            core_events: broadcast::Sender::new(128),
             state: Mutex::new(State::new(notes, backdrops, alerts)),
         }));
         chat.0.runtime.before_wipe(Arc::new(Wipe(chat.weak())));
@@ -254,6 +256,14 @@ impl Chat {
 
     pub fn media(&self) -> &ChatMedia {
         &self.0.media
+    }
+
+    pub fn subscribe_core(&self) -> broadcast::Receiver<sc_chat::CoreEvent> {
+        self.0.core_events.subscribe()
+    }
+
+    pub fn refresh_rooms(&self) {
+        self.0.refresh.notify_one();
     }
 
     pub(crate) fn weak(&self) -> Weak<Inner> {

@@ -18,7 +18,6 @@ impl Deck {
         if current.duration <= length * 2.0 || self.pos < current.duration - length - LEAD_SEC {
             return;
         }
-        self.crossfade_checked = current.epoch;
         let urn = current.track.urn.clone();
         let player = self.kit.player.clone();
         if !self.can_crossfade() {
@@ -31,6 +30,7 @@ impl Deck {
         if self.kit.cache.get_cache_entry(&file.urn).is_none() {
             return;
         }
+        self.crossfade_checked = current.epoch;
         let seq = player.read(|state| state.play_seq);
         let crossfade = Crossfade {
             ms: (length * 1000.0) as u64,
@@ -52,11 +52,12 @@ impl Deck {
         let fits = player.read(|state| {
             state.playing && state.queue.repeat != RepeatMode::One && state.ab_loop.is_none()
         });
-        fits && player.allowed(Action::Advance)
+        let gated = !player.has_start_gate() || player.room_crossfade();
+        fits && gated && player.allowed(Action::Advance)
     }
 }
 
-fn curve_of(curve: CrossfadeCurve) -> Curve {
+pub(crate) fn curve_of(curve: CrossfadeCurve) -> Curve {
     match curve {
         CrossfadeCurve::EqualPower => Curve::EqualPower,
         CrossfadeCurve::Linear => Curve::Linear,

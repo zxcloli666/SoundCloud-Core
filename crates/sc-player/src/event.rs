@@ -14,9 +14,14 @@ pub enum PlayerEvent {
     Track(TrackStart),
     Playing(bool),
     Seek(f64),
+    Align(f64),
     Volume(u32),
     Speed { rate: f64, pitch: f64 },
+    Nudge(f64),
     AbLoop(Option<AbLoop>),
+    DropCopy,
+    Replay,
+    Clear,
     Ended(EndReason),
 }
 
@@ -26,6 +31,7 @@ pub struct TrackStart {
     pub play_seq: u64,
     pub start: f64,
     pub playing: bool,
+    pub fresh: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]

@@ -9,6 +9,9 @@ const MIN_UP_NEXT: usize = 3;
 
 impl Player {
     pub(crate) fn schedule_top_up(&self) {
+        if self.inputs().director.is_some() {
+            return;
+        }
         let weak = Arc::downgrade(&self.0);
         let delay = self.0.timing.top_up_delay;
         let runtime = self.0.runtime.clone();
@@ -26,6 +29,9 @@ impl Player {
     }
 
     async fn top_up(&self) {
+        if self.inputs().director.is_some() {
+            return;
+        }
         let (seed, remaining, repeat) = self.read(|state| {
             (
                 state.current.clone(),
@@ -55,10 +61,11 @@ impl Player {
             Some(source) => self.next_page(source).await,
             None => Ok(self.continuation(&seed).await),
         };
-        let still = match &source {
-            Some(source) => self.is_source(source),
-            None => self.read(|state| state.current_urn() == Some(&seed.urn)),
-        };
+        let still = self.inputs().director.is_none()
+            && match &source {
+                Some(source) => self.is_source(source),
+                None => self.read(|state| state.current_urn() == Some(&seed.urn)),
+            };
         match candidates {
             Ok(candidates) if still => {
                 let fresh = self.unqueued(candidates);

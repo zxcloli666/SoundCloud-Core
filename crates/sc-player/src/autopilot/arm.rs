@@ -3,10 +3,13 @@ use sc_model::canonical_track_urn;
 use crate::autopilot::fetch::{LIKES_PATH, playlist_path};
 use crate::autopilot::source::{All, LIKES_PAGE, PLAYLIST_PAGE, Source, everything};
 use crate::player::Player;
-use crate::types::{QueueContext, QueueContextKind};
+use crate::types::{Action, QueueContext, QueueContextKind};
 
 impl Player {
     pub fn set_context(&self, context: Option<QueueContext>) {
+        if !self.allowed(Action::Control) {
+            return;
+        }
         let similar_seed = match &context {
             Some(context) if context.kind == QueueContextKind::Similar => {
                 let seed = self.read(|state| state.current_urn().and_then(canonical_track_urn));

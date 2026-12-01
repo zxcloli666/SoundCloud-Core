@@ -26,6 +26,7 @@ async fn playing_a_list_starts_the_track_and_publishes_it() {
             play_seq: 1,
             start,
             playing: true,
+            fresh: true,
         }),
     ] = started.as_slice()
     else {
