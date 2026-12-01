@@ -1,0 +1,149 @@
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+use tokio::task::AbortHandle;
+
+use crate::failure::ImportFailure;
+use crate::matcher::CHUNK_SIZE;
+use crate::types::{
+    ImportDestination, ImportKind, ImportPhase, ImportPrefill, ImportProgress, ImportRequest,
+    ImportResult, ImportRow, ImportStage, ImportState,
+};
+
+pub(crate) struct RuntimeState {
+    pub owner: String,
+    pub epoch: u64,
+    pub run: u64,
+    pub sync_cancel: Option<Arc<AtomicBool>>,
+    pub phase: ImportPhase,
+    pub kind: Option<ImportKind>,
+    pub title: String,
+    pub progress: Option<ImportProgress>,
+    pub started_at: u64,
+    pub rows: Vec<ImportRow>,
+    pub destination: ImportDestination,
+    pub save_done: usize,
+    pub save_total: usize,
+    pub result: Option<ImportResult>,
+    pub failure: Option<ImportFailure>,
+    pub dialog_open: bool,
+    pub prefill: Option<ImportPrefill>,
+    pub stop_requested: bool,
+    pub last_request: Option<ImportRequest>,
+    pub session_ym_token: Option<String>,
+    pub cancel: Option<Arc<AtomicBool>>,
+    pub persist_timer: Option<AbortHandle>,
+    pub sync_running: Option<String>,
+    pub sync_enabling: Option<String>,
+    pub ym_connected: bool,
+    pub premium: bool,
+    pub published_chunks: usize,
+}
+
+impl Default for RuntimeState {
+    fn default() -> Self {
+        Self {
+            owner: String::new(),
+            epoch: 0,
+            run: 0,
+            sync_cancel: None,
+            phase: ImportPhase::Idle,
+            kind: None,
+            title: String::new(),
+            progress: None,
+            started_at: 0,
+            rows: Vec::new(),
+            destination: ImportDestination::default(),
+            save_done: 0,
+            save_total: 0,
+            result: None,
+            failure: None,
+            dialog_open: false,
+            prefill: None,
+            stop_requested: false,
+            last_request: None,
+            session_ym_token: None,
+            cancel: None,
+            persist_timer: None,
+            sync_running: None,
+            sync_enabling: None,
+            ym_connected: false,
+            premium: false,
+            published_chunks: 0,
+        }
+    }
+}
+
+impl RuntimeState {
+    pub fn reset_run(&mut self) {
+        self.phase = ImportPhase::Idle;
+        self.kind = None;
+        self.title.clear();
+        self.progress = None;
+        self.started_at = 0;
+        self.rows.clear();
+        self.destination = ImportDestination::default();
+        self.save_done = 0;
+        self.save_total = 0;
+        self.result = None;
+        self.failure = None;
+        self.prefill = None;
+        self.stop_requested = false;
+    }
+
+    pub fn stage(&self) -> Option<ImportStage> {
+        match self.phase {
+            ImportPhase::Running | ImportPhase::Stopping => Some(
+                self.progress
+                    .as_ref()
+                    .map_or(ImportStage::Reading, |p| p.stage),
+            ),
+            ImportPhase::Review => Some(ImportStage::Review),
+            ImportPhase::Saving => Some(ImportStage::Saving),
+            ImportPhase::Done => Some(ImportStage::Done),
+            ImportPhase::Idle | ImportPhase::Error => None,
+        }
+    }
+
+    pub fn is_busy(&self) -> bool {
+        matches!(
+            self.phase,
+            ImportPhase::Running | ImportPhase::Stopping | ImportPhase::Saving
+        )
+    }
+
+    pub fn view(&self) -> ImportState {
+        let settled = matches!(
+            self.phase,
+            ImportPhase::Review | ImportPhase::Saving | ImportPhase::Done
+        );
+        let matched = self.rows.iter().filter(|row| row.urn.is_some()).count();
+        let (found_count, missed_count) = if settled {
+            (matched, self.rows.len().saturating_sub(matched))
+        } else {
+            (
+                self.progress.as_ref().map_or(0, |p| p.found),
+                self.progress.as_ref().map_or(0, |p| p.not_found),
+            )
+        };
+        ImportState {
+            phase: self.phase,
+            stage: self.stage(),
+            kind: self.kind,
+            title: self.title.clone(),
+            progress: self.progress.clone(),
+            started_at: self.started_at,
+            chunk_count: self.rows.len().div_ceil(CHUNK_SIZE),
+            row_count: self.rows.len(),
+            found_count,
+            missed_count,
+            destination: self.destination.clone(),
+            save_done: self.save_done,
+            save_total: self.save_total,
+            result: self.result.clone(),
+            failure: self.failure.clone(),
+            dialog_open: self.dialog_open,
+            prefill: self.prefill.clone(),
+        }
+    }
+}

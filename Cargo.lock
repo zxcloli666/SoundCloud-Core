@@ -3394,6 +3394,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-import"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "chrono",
+ "futures-util",
+ "percent-encoding",
+ "sc-api",
+ "sc-app",
+ "sc-audio",
+ "sc-auth",
+ "sc-cache",
+ "sc-i18n",
+ "sc-library",
+ "sc-model",
+ "sc-net",
+ "sc-notify",
+ "sc-player",
+ "sc-rpc",
+ "sc-settings",
+ "sc-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "url",
+]
+
+[[package]]
 name = "sc-library"
 version = "0.1.0"
 dependencies = [

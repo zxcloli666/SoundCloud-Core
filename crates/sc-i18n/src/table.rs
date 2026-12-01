@@ -32,6 +32,11 @@ const RAW: &[(Lang, &str, &str)] = &[
     (Lang::En, "local", include_str!("../locales/en/local.json")),
     (Lang::En, "video", include_str!("../locales/en/video.json")),
     (Lang::En, "pay", include_str!("../locales/en/pay.json")),
+    (
+        Lang::En,
+        "import",
+        include_str!("../locales/en/import.json"),
+    ),
     (Lang::Ru, "chat", include_str!("../locales/ru/chat.json")),
     (Lang::Ru, "tray", include_str!("../locales/ru/tray.json")),
     (
@@ -60,6 +65,11 @@ const RAW: &[(Lang, &str, &str)] = &[
     (Lang::Ru, "local", include_str!("../locales/ru/local.json")),
     (Lang::Ru, "video", include_str!("../locales/ru/video.json")),
     (Lang::Ru, "pay", include_str!("../locales/ru/pay.json")),
+    (
+        Lang::Ru,
+        "import",
+        include_str!("../locales/ru/import.json"),
+    ),
     (Lang::Tr, "chat", include_str!("../locales/tr/chat.json")),
     (Lang::Tr, "tray", include_str!("../locales/tr/tray.json")),
     (
@@ -88,6 +98,11 @@ const RAW: &[(Lang, &str, &str)] = &[
     (Lang::Tr, "local", include_str!("../locales/tr/local.json")),
     (Lang::Tr, "video", include_str!("../locales/tr/video.json")),
     (Lang::Tr, "pay", include_str!("../locales/tr/pay.json")),
+    (
+        Lang::Tr,
+        "import",
+        include_str!("../locales/tr/import.json"),
+    ),
     (Lang::Ko, "chat", include_str!("../locales/ko/chat.json")),
     (Lang::Ko, "tray", include_str!("../locales/ko/tray.json")),
     (
@@ -116,6 +131,11 @@ const RAW: &[(Lang, &str, &str)] = &[
     (Lang::Ko, "local", include_str!("../locales/ko/local.json")),
     (Lang::Ko, "video", include_str!("../locales/ko/video.json")),
     (Lang::Ko, "pay", include_str!("../locales/ko/pay.json")),
+    (
+        Lang::Ko,
+        "import",
+        include_str!("../locales/ko/import.json"),
+    ),
     (Lang::Pt, "chat", include_str!("../locales/pt/chat.json")),
     (Lang::Pt, "tray", include_str!("../locales/pt/tray.json")),
     (
@@ -144,6 +164,11 @@ const RAW: &[(Lang, &str, &str)] = &[
     (Lang::Pt, "local", include_str!("../locales/pt/local.json")),
     (Lang::Pt, "video", include_str!("../locales/pt/video.json")),
     (Lang::Pt, "pay", include_str!("../locales/pt/pay.json")),
+    (
+        Lang::Pt,
+        "import",
+        include_str!("../locales/pt/import.json"),
+    ),
     (Lang::Es, "chat", include_str!("../locales/es/chat.json")),
     (Lang::Es, "tray", include_str!("../locales/es/tray.json")),
     (
@@ -172,6 +197,11 @@ const RAW: &[(Lang, &str, &str)] = &[
     (Lang::Es, "local", include_str!("../locales/es/local.json")),
     (Lang::Es, "video", include_str!("../locales/es/video.json")),
     (Lang::Es, "pay", include_str!("../locales/es/pay.json")),
+    (
+        Lang::Es,
+        "import",
+        include_str!("../locales/es/import.json"),
+    ),
     (Lang::Fr, "chat", include_str!("../locales/fr/chat.json")),
     (Lang::Fr, "tray", include_str!("../locales/fr/tray.json")),
     (
@@ -200,6 +230,11 @@ const RAW: &[(Lang, &str, &str)] = &[
     (Lang::Fr, "local", include_str!("../locales/fr/local.json")),
     (Lang::Fr, "video", include_str!("../locales/fr/video.json")),
     (Lang::Fr, "pay", include_str!("../locales/fr/pay.json")),
+    (
+        Lang::Fr,
+        "import",
+        include_str!("../locales/fr/import.json"),
+    ),
 ];
 
 pub(crate) type LangMap = HashMap<Lang, HashMap<String, String>>;
