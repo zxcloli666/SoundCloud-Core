@@ -219,6 +219,34 @@ impl Library {
         Arc::downgrade(&self.0)
     }
 
+    pub fn invalidate_playlists(&self, urns: &[String]) {
+        self.invalidate(|key| match key {
+            crate::keys::ListKey::MyPlaylists => true,
+            crate::keys::ListKey::Playlist { urn }
+            | crate::keys::ListKey::PlaylistHead { urn }
+            | crate::keys::ListKey::PlaylistTracks { urn } => {
+                urns.iter().any(|target| target == urn)
+            }
+            _ => false,
+        });
+        self.note_write("/playlists");
+    }
+
+    pub fn invalidate_likes(&self) {
+        self.drop_all_likes();
+        self.invalidate(|key| *key == crate::keys::ListKey::Likes);
+    }
+
+    pub fn remember_tracks(&self, tracks: &[Track]) {
+        for track in tracks {
+            self.0.entities.put_track(track);
+        }
+    }
+
+    pub fn sync_view(&self) -> SyncView {
+        self.0.sync.get()
+    }
+
     pub(crate) fn later(
         &self,
         wait: Duration,
