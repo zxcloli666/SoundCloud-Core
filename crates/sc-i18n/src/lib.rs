@@ -87,6 +87,15 @@ mod tests {
 
     use super::*;
 
+    const EXTRA_FORMS: [&str; 4] = ["_zero", "_two", "_few", "_many"];
+
+    fn en_twin(key: &str) -> Option<String> {
+        EXTRA_FORMS
+            .iter()
+            .find_map(|suffix| key.strip_suffix(suffix))
+            .map(|stem| format!("{stem}_other"))
+    }
+
     fn placeholders(template: &str) -> BTreeSet<String> {
         let mut found = BTreeSet::new();
         let mut rest = template;
@@ -189,7 +198,9 @@ mod tests {
                 assert!(map.contains_key(key), "missing key {key} in {lang}");
             }
             for key in map.keys() {
-                assert!(en.contains_key(key), "extra key {key} in {lang}");
+                let known =
+                    en.contains_key(key) || en_twin(key).is_some_and(|t| en.contains_key(&t));
+                assert!(known, "extra key {key} in {lang}");
             }
         }
     }
@@ -205,8 +216,13 @@ mod tests {
             }
             let map = all.get(&lang).expect("language table must exist");
             for (key, value) in map {
-                let expected = placeholders(&en[key]);
-                let actual = placeholders(value);
+                let twin = en_twin(key).unwrap_or_else(|| key.clone());
+                let mut expected = placeholders(&en[&twin]);
+                let mut actual = placeholders(value);
+                if key.ends_with("_one") {
+                    expected.remove("count");
+                    actual.remove("count");
+                }
                 assert_eq!(actual, expected, "placeholder mismatch for {key} in {lang}");
             }
         }
