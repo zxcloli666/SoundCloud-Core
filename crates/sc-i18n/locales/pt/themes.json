@@ -1,0 +1,19 @@
+{
+  "updated": "{name} atualizado",
+  "revoked": "Esta versão de {name} foi retirada",
+  "download_failed": "Não foi possível baixar {name}",
+  "check_failed": "{name} não passou na verificação de segurança",
+  "breaks_ui": "{name} quebra o layout, então foi revertido",
+  "crash_off": "{name} foi desativado após um travamento",
+  "safe_mode_off": "CSS personalizado e tema desativados. Pressione as mesmas teclas para reativar",
+  "safe_mode_on": "Os estilos voltaram",
+  "safe_mode_relaunch": "Iniciado com --no-custom-css: CSS personalizado e tema desativados",
+  "css_asset_type": "Só imagens: PNG, JPG, WebP, GIF, SVG ou AVIF",
+  "css_asset_size": "O arquivo é grande demais, o limite é {mb} MB",
+  "css_asset_failed": "Não foi possível salvar o arquivo",
+  "font_upload_failed": "Não foi possível ler esta fonte. Use um arquivo TTF, OTF, WOFF ou WOFF2.",
+  "pick_asset_title": "Adicionar imagem",
+  "pick_asset_label": "Imagens",
+  "pick_font_title": "Enviar arquivo de fonte",
+  "pick_font_label": "Fontes"
+}

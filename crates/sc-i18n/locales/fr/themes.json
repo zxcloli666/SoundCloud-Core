@@ -1,0 +1,19 @@
+{
+  "updated": "{name} mis à jour",
+  "revoked": "Cette version de {name} a été retirée",
+  "download_failed": "Impossible de télécharger {name}",
+  "check_failed": "{name} n'a pas passé le contrôle de sécurité",
+  "breaks_ui": "{name} casse la mise en page, il a donc été annulé",
+  "crash_off": "{name} a été désactivé après un plantage",
+  "safe_mode_off": "Le CSS et le thème personnalisés sont désactivés. Appuyez sur les mêmes touches pour les rétablir",
+  "safe_mode_on": "Les styles sont réactivés",
+  "safe_mode_relaunch": "Lancé avec --no-custom-css : CSS et thème personnalisés désactivés",
+  "css_asset_type": "Images uniquement : PNG, JPG, WebP, GIF, SVG ou AVIF",
+  "css_asset_size": "Fichier trop volumineux, la limite est de {mb} Mo",
+  "css_asset_failed": "Impossible d'enregistrer le fichier",
+  "font_upload_failed": "Impossible de lire cette police. Utilisez un fichier TTF, OTF, WOFF ou WOFF2.",
+  "pick_asset_title": "Ajouter une image",
+  "pick_asset_label": "Images",
+  "pick_font_title": "Importer un fichier de police",
+  "pick_font_label": "Polices"
+}

@@ -1,0 +1,19 @@
+{
+  "updated": "{name} updated",
+  "revoked": "This version of {name} was withdrawn",
+  "download_failed": "Couldn't download {name}",
+  "check_failed": "{name} failed the safety check",
+  "breaks_ui": "{name} breaks the layout, so it was reverted",
+  "crash_off": "{name} was turned off after a crash",
+  "safe_mode_off": "Custom CSS and theme are off. Press the same keys to bring them back",
+  "safe_mode_on": "Styles are back on",
+  "safe_mode_relaunch": "Started with --no-custom-css: custom CSS and theme are off",
+  "css_asset_type": "Images only: PNG, JPG, WebP, GIF, SVG or AVIF",
+  "css_asset_size": "File is too large, the limit is {mb} MB",
+  "css_asset_failed": "Could not save the file",
+  "font_upload_failed": "Could not read this font. Use a TTF, OTF, WOFF or WOFF2 file.",
+  "pick_asset_title": "Add image",
+  "pick_asset_label": "Images",
+  "pick_font_title": "Upload font file",
+  "pick_font_label": "Fonts"
+}

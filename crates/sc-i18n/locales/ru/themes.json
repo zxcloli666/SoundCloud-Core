@@ -1,0 +1,19 @@
+{
+  "updated": "Тема {name} обновлена",
+  "revoked": "Версия темы {name} отозвана",
+  "download_failed": "Не удалось скачать тему {name}",
+  "check_failed": "Тема {name} не прошла проверку",
+  "breaks_ui": "Тема {name} ломает интерфейс, вернули как было",
+  "crash_off": "Тема {name} выключена после сбоя",
+  "safe_mode_off": "Свой CSS и тема выключены. Нажмите те же клавиши, чтобы вернуть",
+  "safe_mode_on": "Стили снова включены",
+  "safe_mode_relaunch": "Запуск с --no-custom-css: свой CSS и тема выключены",
+  "css_asset_type": "Только картинки: PNG, JPG, WebP, GIF, SVG или AVIF",
+  "css_asset_size": "Файл слишком большой, лимит {mb} МБ",
+  "css_asset_failed": "Не удалось сохранить файл",
+  "font_upload_failed": "Не удалось прочитать шрифт. Нужен файл TTF, OTF, WOFF или WOFF2.",
+  "pick_asset_title": "Добавить картинку",
+  "pick_asset_label": "Изображения",
+  "pick_font_title": "Загрузить файл шрифта",
+  "pick_font_label": "Шрифты"
+}

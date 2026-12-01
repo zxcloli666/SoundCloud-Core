@@ -1,0 +1,19 @@
+{
+  "updated": "{name} güncellendi",
+  "revoked": "{name} temasının bu sürümü geri çekildi",
+  "download_failed": "{name} indirilemedi",
+  "check_failed": "{name} güvenlik denetiminden geçemedi",
+  "breaks_ui": "{name} arayüzü bozuyor, geri alındı",
+  "crash_off": "{name} bir çökmeden sonra kapatıldı",
+  "safe_mode_off": "Özel CSS ve tema kapatıldı. Geri açmak için aynı tuşlara basın",
+  "safe_mode_on": "Stiller yeniden açık",
+  "safe_mode_relaunch": "--no-custom-css ile başlatıldı: özel CSS ve tema kapalı",
+  "css_asset_type": "Yalnızca görsel: PNG, JPG, WebP, GIF, SVG veya AVIF",
+  "css_asset_size": "Dosya çok büyük, sınır {mb} MB",
+  "css_asset_failed": "Dosya kaydedilemedi",
+  "font_upload_failed": "Bu yazı tipi okunamadı. TTF, OTF, WOFF veya WOFF2 dosyası kullanın.",
+  "pick_asset_title": "Görsel ekle",
+  "pick_asset_label": "Görseller",
+  "pick_font_title": "Yazı tipi dosyası yükle",
+  "pick_font_label": "Yazı tipleri"
+}
