@@ -1,6 +1,7 @@
 use std::future::Future;
 use std::time::{Duration, Instant};
 
+use bytes::Bytes;
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -37,7 +38,8 @@ pub struct FetchRequest {
     pub url: String,
     pub method: String,
     pub headers: Vec<(String, String)>,
-    pub body: Option<String>,
+    #[ts(type = "Array<number> | null")]
+    pub body: Option<Bytes>,
     #[ts(type = "number | null")]
     pub timeout_ms: Option<u64>,
     pub route: Option<Route>,

@@ -24,7 +24,7 @@ pub async fn send(
         url,
         method: method.into(),
         headers,
-        body,
+        body: body.map(Into::into),
         timeout_ms: Some(TIMEOUT_MS),
         route: None,
         long_poll: false,

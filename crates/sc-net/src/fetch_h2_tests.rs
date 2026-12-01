@@ -66,7 +66,7 @@ fn get(url: &str) -> FetchRequest {
 fn post(url: &str) -> FetchRequest {
     FetchRequest {
         method: "POST".to_string(),
-        body: Some("{}".to_string()),
+        body: Some(bytes::Bytes::from_static(b"{}")),
         ..get(url)
     }
 }
