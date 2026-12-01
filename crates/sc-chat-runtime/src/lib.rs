@@ -32,7 +32,7 @@ mod wipe;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use sc_chat::Clock;
 use sc_chat::api::wire::RegisterDevice;
@@ -42,7 +42,7 @@ use tokio::runtime::Handle;
 use hook::Hooks;
 use login::{Lane, Nodes};
 use sent::Sent;
-use session::Session;
+use session::{Seen, Session};
 use signals::Signals;
 use status::StatusCell;
 use tap::Tap;
@@ -84,6 +84,7 @@ struct Inner {
     session: Session,
     visible: AtomicBool,
     lifecycle: tokio::sync::Mutex<()>,
+    turn: Mutex<Option<Seen>>,
     hooks: Hooks,
     core: RwLock<Option<Arc<Core>>>,
 }

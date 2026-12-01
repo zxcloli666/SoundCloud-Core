@@ -3049,6 +3049,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-chat-app"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "image",
+ "sc-api",
+ "sc-app",
+ "sc-audio",
+ "sc-auth",
+ "sc-cache",
+ "sc-chat",
+ "sc-chat-media",
+ "sc-chat-runtime",
+ "sc-library",
+ "sc-net",
+ "sc-netcheck",
+ "sc-notify",
+ "sc-player",
+ "sc-rpc",
+ "sc-scrobble",
+ "sc-settings",
+ "sc-sound",
+ "sc-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "uuid",
+]
+
+[[package]]
 name = "sc-chat-ffi"
 version = "0.2.12"
 dependencies = [

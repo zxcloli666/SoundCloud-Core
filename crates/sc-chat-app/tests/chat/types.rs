@@ -1,0 +1,199 @@
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use sc_api::Api;
+use sc_api::testing::{Server, app_builder, endpoints, net};
+use sc_app::App;
+use sc_audio::{Engine, EngineConfig};
+use sc_cache::{Bases, Deps as CacheDeps, Prefs};
+use sc_chat::api::wire::RegisterDevice;
+use sc_chat::testkit::START_MS;
+use sc_chat::{
+    ChatConfig, ChatSettings, ChatStatus, ConversationSummary, Device, HistoryPage, LoginPoll,
+    Message, ThreadSnapshot, UserCard,
+};
+use sc_chat_app::{Deps, Origins, register};
+use sc_library::{Deps as LibraryDeps, Timing as LibraryTiming};
+use sc_netcheck::NetCheckConfig;
+use sc_player::Timing as PlayerTiming;
+use sc_scrobble::{Endpoints as ScrobbleEndpoints, ScrobbleConfig};
+use sc_sound::Parts as SoundParts;
+use sc_store::Store;
+use serde::Serialize;
+use tokio::sync::watch;
+use ts_rs::TS;
+
+use crate::support::{Badges, HeldClock, TestVault};
+
+#[derive(Serialize, TS)]
+struct LaterChatTypes {
+    config: ChatConfig,
+    settings: ChatSettings,
+    status: ChatStatus,
+    summary: ConversationSummary,
+    device: Device,
+    history: HistoryPage,
+    login: LoginPoll,
+    message: Message,
+    thread: ThreadSnapshot,
+    card: UserCard,
+}
+
+async fn full_app(root: &Path) -> App {
+    let closed = Server::closed().await;
+    let net = net(root);
+    let api = Api::new(net.clone(), endpoints(&closed, &closed, &closed));
+    let store = Store::new(root.join("state"), tokio::runtime::Handle::current())
+        .with_throttle(Duration::from_millis(20));
+    let mut builder = app_builder(root);
+    sc_net::register(&mut builder, &net);
+    sc_api::register(&mut builder, &api);
+    let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
+    let settings = sc_settings::register(&mut builder, &store).unwrap();
+    let (_prefs, prefs) = watch::channel(Prefs::default());
+    let player = sc_player::register(&mut builder, &store, &api, PlayerTiming::default()).unwrap();
+    let cache = sc_cache::register(
+        &mut builder,
+        CacheDeps {
+            net: net.clone(),
+            api: api.clone(),
+            auth: auth.clone(),
+            store: store.clone(),
+            bases: Bases {
+                api: closed.clone(),
+                api_star: closed.clone(),
+                stream: closed.clone(),
+                stream_star: closed.clone(),
+                storage: closed.clone(),
+                storage_star: closed.clone(),
+            },
+            roots: None,
+            transcoder: None,
+            decryptor: None,
+            prefs,
+            playing: player.playing(),
+        },
+    )
+    .unwrap();
+    let engine = Engine::start(EngineConfig {
+        cache_dir: None,
+        silent: true,
+    });
+    sc_sound::register(
+        &mut builder,
+        &store,
+        SoundParts {
+            player: player.clone(),
+            settings: settings.clone(),
+            engine,
+            auth: auth.clone(),
+        },
+    )
+    .unwrap();
+    sc_library::register(
+        &mut builder,
+        LibraryDeps {
+            store: store.clone(),
+            api: api.clone(),
+            auth: auth.clone(),
+            player: player.clone(),
+            settings: settings.clone(),
+            cache,
+            timing: LibraryTiming::default(),
+        },
+    )
+    .unwrap();
+    sc_scrobble::register(
+        &mut builder,
+        net.clone(),
+        &store,
+        ScrobbleConfig {
+            lastfm: None,
+            endpoints: ScrobbleEndpoints {
+                lastfm_api: closed.clone(),
+                lastfm_auth_page: closed.clone(),
+                listenbrainz_api: closed.clone(),
+                listenbrainz_site: closed.clone(),
+            },
+            timing: Default::default(),
+        },
+    )
+    .unwrap();
+    sc_netcheck::register(&mut builder, net.clone(), NetCheckConfig::default());
+    let chat = Deps {
+        dir: root.join("chat"),
+        device: RegisterDevice {
+            platform: "macos".into(),
+            name: "macOS".into(),
+            app_version: "1.0.0".into(),
+            caps: Vec::new(),
+        },
+        vault: Arc::new(TestVault::default()),
+        clock: Arc::new(HeldClock::at(START_MS)),
+        origins: Origins::edge(&closed, &closed),
+        ock: None,
+        wake: false,
+        public_watch: false,
+        net,
+        auth,
+        badge: Arc::new(Badges::default()),
+    };
+    builder.family::<LaterChatTypes>("chat_later:");
+    builder.module(register(chat)).build()
+}
+
+fn names(ts: &str) -> Vec<String> {
+    ts.lines()
+        .filter_map(|line| line.strip_prefix("export type "))
+        .filter_map(|rest| rest.split_once(" = "))
+        .map(|(name, _)| name.to_owned())
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn chat_types_export_once_beside_every_app_module() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = full_app(dir.path()).await;
+    let ts = app.typescript();
+
+    let mut seen = BTreeSet::new();
+    for name in names(&ts) {
+        assert!(seen.insert(name.clone()), "duplicate TS type {name}");
+    }
+    for name in [
+        "ChatState",
+        "ChatGate",
+        "ChatLogin",
+        "ChatLoginState",
+        "ChatLoginError",
+        "ChatLoginFailure",
+        "ChatNav",
+        "ChatView",
+        "ChatCaps",
+        "ChatMediaCaps",
+        "ChatBadge",
+        "ChatList",
+        "ChatConv",
+        "ChatConvLast",
+        "ChatStatus",
+        "ConversationSummary",
+        "ResetPlan",
+        "DeviceLimit",
+    ] {
+        assert!(seen.contains(name), "missing TS type {name}");
+    }
+    for name in [
+        "\"chat.status\"",
+        "\"chat.config\"",
+        "\"chat.badge\"",
+        "\"chat.list\"",
+        "\"chat_conv:\"",
+        "\"chat.login_begin\"",
+        "\"chat.reset_keys\"",
+        "\"chat.mute\"",
+    ] {
+        assert!(ts.contains(name), "missing {name}");
+    }
+}

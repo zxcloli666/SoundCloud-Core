@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 use sc_chat::ChatPhase;
 
@@ -14,9 +14,8 @@ impl Inner {
     pub(crate) async fn run(self: Arc<Self>) {
         let mut failures = 0;
         loop {
-            let generation = self.signals.generation();
             drop(self.lifecycle.lock().await);
-            let seen = self.session.seen();
+            let (generation, seen) = self.begin();
             let halt = match self.bring_up(&seen, &mut failures).await {
                 Ok(core) => {
                     failures = 0;
@@ -25,6 +24,20 @@ impl Inner {
                 Err(halt) => halt,
             };
             self.settle(halt, generation, &seen).await;
+        }
+    }
+
+    fn begin(&self) -> (u64, Seen) {
+        let mut turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let seen = self.session.seen();
+        *turn = Some(seen.clone());
+        (self.signals.generation(), seen)
+    }
+
+    pub(crate) fn follow(&self) {
+        let turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        if turn.as_ref() != Some(&self.session.seen()) {
+            self.signals.restart();
         }
     }
 

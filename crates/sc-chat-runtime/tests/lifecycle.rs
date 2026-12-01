@@ -1,5 +1,7 @@
 mod support;
 
+use std::sync::{Arc, Mutex};
+
 use sc_chat::testkit::{DEVICE, ME, PEER};
 use sc_chat::{ChatError, ChatPhase, KeyStorage};
 use sc_chat_runtime::{ResetPlan, choose_plan};
@@ -92,6 +94,32 @@ async fn a_restart_the_attempt_already_saw_does_not_cut_it_short() {
         now.chat.device_id == Some(DEVICE)
     })
     .await;
+    assert_eq!(kit.calls("POST", "/chat/devices"), 1);
+}
+
+#[tokio::test]
+async fn a_login_as_the_lifecycle_starts_brings_the_chat_up_once() {
+    let kit = Kit::new();
+    kit.script_ready();
+    let synced = kit.held.hold("GET", "/chat/devices");
+    let runtime = kit.start();
+    let phases = Arc::new(Mutex::new(Vec::new()));
+    let seen = phases.clone();
+    runtime.observe(move |status| {
+        let mut seen = seen.lock().unwrap();
+        if seen.last() != Some(&status.chat.phase) {
+            seen.push(status.chat.phase);
+        }
+    });
+
+    kit.sign_in(TOKEN);
+    synced.reached().await;
+
+    assert_eq!(
+        *phases.lock().unwrap(),
+        [ChatPhase::Off, ChatPhase::Starting, ChatPhase::Ready]
+    );
+    assert_eq!(kit.calls("GET", "/chat/config"), 1);
     assert_eq!(kit.calls("POST", "/chat/devices"), 1);
 }
 
