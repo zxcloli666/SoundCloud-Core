@@ -1,0 +1,10 @@
+pub const EMOJI_MAX_BYTES: usize = 32;
+pub const LIST_MAX: u32 = 200;
+pub const HISTORY_MAX: u32 = 200;
+pub const OPEN_PAGE: u32 = 50;
+pub const SEARCH_MAX: u32 = 100;
+pub const EMBEDS_MAX: u32 = 100;
+pub const LOG_MAX: u32 = 200;
+pub const CARDS_MAX: usize = 24;
+pub const PEOPLE_MAX: usize = 200;
+pub const COMMENT_MAX: usize = 500;

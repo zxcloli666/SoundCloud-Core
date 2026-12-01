@@ -54,6 +54,7 @@ impl Inner {
     pub(crate) async fn wipe_held(&self, keys: Keys) -> ChatResult<()> {
         self.forget_user();
         self.unlimited();
+        self.lane.release_all();
         let core = self.take_core();
         self.api.set_identity(None);
         self.session.wiped();
@@ -74,6 +75,8 @@ impl Inner {
     }
 
     pub(crate) fn forget_user(&self) {
+        self.tap.forget_typing();
+        self.sent.clear();
         if let Some(core) = self.core() {
             core.sync.set_user(None);
         }

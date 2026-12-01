@@ -62,6 +62,8 @@ impl Inner {
         ) {
             self.vault.allow();
             self.signals.ask_retry();
+        } else if self.vault.denied() {
+            self.vault.allow();
         }
     }
 

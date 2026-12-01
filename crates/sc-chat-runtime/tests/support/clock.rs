@@ -23,6 +23,10 @@ impl HeldClock {
         }
     }
 
+    pub fn advance(&self, ms: u64) {
+        self.now.send_modify(|now| *now += ms as Millis);
+    }
+
     pub fn naps(&self) -> Vec<u64> {
         self.naps.borrow().iter().map(|(_, ms)| *ms).collect()
     }
@@ -38,6 +42,18 @@ impl HeldClock {
             .await;
         self.passed.fetch_max(id + 1, Ordering::SeqCst);
         ms
+    }
+
+    pub async fn count(&self, what: &str, ms: u64, wanted: usize) {
+        self.wait(what, |naps| {
+            naps.iter().filter(|(_, nap)| *nap == ms).count() == wanted
+        })
+        .await;
+    }
+
+    pub async fn quiet(&self, what: &str, matches: impl Fn(u64) -> bool) {
+        self.wait(what, |naps| naps.iter().all(|(_, ms)| !matches(*ms)))
+            .await;
     }
 
     async fn find(&self, what: &str, matches: &impl Fn(u64) -> bool) -> (u64, u64) {

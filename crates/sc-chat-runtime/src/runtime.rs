@@ -1,15 +1,18 @@
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, RwLock};
 
 use sc_chat::api::wire::RegisterDevice;
 use sc_chat::api::{Api, Exchange, SealedExchange};
 use sc_chat::channel::Channel;
-use sc_chat::{ChatConfig, ChatError, ChatResult, Clock, ConvId, Events, Transport};
+use sc_chat::{ChatConfig, ChatError, ChatResult, Clock, Events, Transport};
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
+use crate::login::{Lane, Nodes};
+use crate::sent::Sent;
+use crate::watch::PublicWatch;
 use crate::{Core, Inner, Session, Signals, Status, StatusCell, Tap, Vault};
 
 pub struct Parts {
@@ -17,8 +20,11 @@ pub struct Parts {
     pub dir: PathBuf,
     pub device: RegisterDevice,
     pub wake: bool,
+    pub public_watch: bool,
     pub clock: Arc<dyn Clock>,
     pub transport: Arc<dyn Transport>,
+    pub star: Option<Arc<dyn Transport>>,
+    pub channel: Option<Arc<Channel>>,
     pub exchange: Option<Arc<dyn Exchange>>,
     pub vault: Arc<dyn Vault>,
     pub events: Arc<dyn Events>,
@@ -27,12 +33,13 @@ pub struct Parts {
 }
 
 pub struct Runtime {
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
 }
 
 impl Runtime {
     pub fn start(parts: Parts) -> Self {
         let wake = parts.wake;
+        let public_watch = parts.public_watch;
         let session = parts.session.clone();
         let foreground = parts.foreground.clone();
         let inner = Arc::new(Inner::new(parts));
@@ -42,6 +49,9 @@ impl Runtime {
         inner.spawn(inner.clone().park_on_refusal());
         if wake {
             inner.spawn(inner.clone().watch_wake());
+        }
+        if public_watch {
+            inner.spawn(inner.clone().watch_public());
         }
         Self { inner }
     }
@@ -82,12 +92,6 @@ impl Runtime {
         self.inner.log_out().await
     }
 
-    pub fn set_focus(&self, conversation_id: Option<ConvId>) {
-        if let Some(core) = self.inner.core() {
-            core.sync.set_focus(conversation_id);
-        }
-    }
-
     pub fn kick(&self) {
         if let Some(core) = self.inner.core() {
             core.sync.kick();
@@ -111,13 +115,17 @@ impl Drop for Runtime {
 
 impl Inner {
     fn new(parts: Parts) -> Self {
-        let channel = Arc::new(Channel::new(parts.clock.clone()));
+        let channel = parts
+            .channel
+            .unwrap_or_else(|| Arc::new(Channel::new(parts.clock.clone())));
         let exchange = parts.exchange.unwrap_or_else(|| {
             Arc::new(SealedExchange::new(
                 channel.clone(),
                 parts.transport.clone(),
             ))
         });
+        let lane = Lane::new(channel.clone(), parts.clock.clone());
+        let nodes = Nodes::new(parts.transport.clone(), parts.star);
         let api = Api::with_exchange(channel, parts.transport, exchange.clone());
         let status = Arc::new(StatusCell::new(crate::choose_plan(
             false,
@@ -125,16 +133,27 @@ impl Inner {
             parts.vault.storage(),
             parts.vault.reset_lately(),
         )));
+        let tap = Arc::new(Tap::new(
+            parts.events,
+            status.clone(),
+            parts.clock.clone(),
+            parts.runtime.clone(),
+        ));
         Self {
             session: Session::stored_in(&parts.dir, parts.session),
             rt: parts.runtime,
             dir: parts.dir,
             device: parts.device,
             clock: parts.clock,
+            lane,
+            nodes,
+            solving: AtomicUsize::new(0),
+            sent: Sent::default(),
+            public: PublicWatch::default(),
             api: Arc::new(api),
             exchange,
             vault: parts.vault,
-            tap: Arc::new(Tap::new(parts.events, status.clone())),
+            tap,
             status,
             signals: Signals::new(),
             visible: AtomicBool::new(false),
@@ -161,10 +180,13 @@ impl Inner {
         if let Ok(mut current) = self.core.write() {
             *current = core;
         }
+        self.public.poke();
     }
 
     pub(crate) fn take_core(&self) -> Option<Arc<Core>> {
-        self.core.write().ok().and_then(|mut core| core.take())
+        let taken = self.core.write().ok().and_then(|mut core| core.take());
+        self.public.poke();
+        taken
     }
 
     pub(crate) fn network_changed(&self) {

@@ -3065,6 +3065,9 @@ dependencies = [
 name = "sc-chat-runtime"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "hex",
+ "image",
  "sc-chat",
  "serde",
  "serde_json",

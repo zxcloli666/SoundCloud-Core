@@ -2,6 +2,8 @@
 
 mod clock;
 mod held;
+mod origin;
+mod seed;
 mod vault;
 
 use std::path::PathBuf;
@@ -9,9 +11,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sc_chat::api::wire::RegisterDevice;
+use sc_chat::channel::Channel;
 use sc_chat::testkit::fixtures::device;
 use sc_chat::testkit::{DEVICE, ME, Recorder, START_MS, Server, TestClock};
-use sc_chat::{ChatPhase, Tier};
+use sc_chat::{ChatPhase, Tier, Transport};
 use sc_chat_runtime::{Parts, Runtime, Status};
 use serde_json::{Value, json};
 use tokio::runtime::Handle;
@@ -19,6 +22,10 @@ use tokio::sync::watch;
 
 pub use clock::HeldClock;
 pub use held::{Gate, Held};
+pub use origin::{
+    Origin, REQUEST, Reply, SESSION, begun, clock as clock_answer, pending, required, switched_off,
+};
+pub use seed::{post, post_with_track};
 pub use vault::{Os, TestVault};
 
 pub const TOKEN: &str = "session";
@@ -81,19 +88,63 @@ impl Kit {
     }
 
     pub fn start_as(&self, device: RegisterDevice) -> Runtime {
+        self.run(device, self.server.clone(), None, None, false)
+    }
+
+    pub fn start_watching(&self) -> Runtime {
+        self.run(self.device.clone(), self.server.clone(), None, None, true)
+    }
+
+    pub fn start_sealed(&self, main: &Arc<Origin>, star: Option<&Arc<Origin>>) -> Runtime {
+        let channel = Arc::new(Channel::with_pins(self.clock.clone(), main.pins()));
+        let star = star.map(|star| star.clone() as Arc<dyn Transport>);
+        self.run(
+            self.device.clone(),
+            main.clone(),
+            star,
+            Some(channel),
+            false,
+        )
+    }
+
+    fn run(
+        &self,
+        device: RegisterDevice,
+        transport: Arc<dyn Transport>,
+        star: Option<Arc<dyn Transport>>,
+        channel: Option<Arc<Channel>>,
+        public_watch: bool,
+    ) -> Runtime {
         Runtime::start(Parts {
             runtime: Handle::current(),
             dir: self.dir.clone(),
             device,
             wake: false,
+            public_watch,
             clock: self.clock.clone(),
-            transport: self.server.clone(),
+            transport,
+            star,
+            channel,
             exchange: Some(self.held.clone()),
             vault: self.vault.clone(),
             events: self.events.clone(),
             session: self.session.subscribe(),
             foreground: self.foreground.subscribe(),
         })
+    }
+
+    pub async fn ready(&self) -> Runtime {
+        self.script_ready();
+        let runtime = self.start();
+        phase(&mut runtime.status(), ChatPhase::Ready).await;
+        runtime
+    }
+
+    pub async fn ready_watching(&self) -> Runtime {
+        self.script_ready();
+        let runtime = self.start_watching();
+        phase(&mut runtime.status(), ChatPhase::Ready).await;
+        runtime
     }
 
     pub fn script_ready(&self) {

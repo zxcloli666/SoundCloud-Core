@@ -1,6 +1,8 @@
 mod auth;
 mod blocked;
+mod bounds;
 mod bringup;
+mod calls;
 mod caps;
 mod clock;
 mod config;
@@ -11,10 +13,12 @@ mod keys;
 mod lifecycle;
 mod limit;
 mod local;
+mod login;
 mod plain;
 mod reset;
 mod retry;
 mod runtime;
+mod sent;
 mod session;
 mod signals;
 mod status;
@@ -22,10 +26,11 @@ mod tap;
 mod vault;
 mod visible;
 mod wake;
+mod watch;
 mod wipe;
 
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, RwLock};
 
 use sc_chat::Clock;
@@ -33,12 +38,20 @@ use sc_chat::api::wire::RegisterDevice;
 use sc_chat::api::{Api, Exchange};
 use tokio::runtime::Handle;
 
+use login::{Lane, Nodes};
+use sent::Sent;
 use session::Session;
 use signals::Signals;
 use status::StatusCell;
 use tap::Tap;
+use watch::PublicWatch;
 use wipe::Keys;
 
+pub use bounds::{
+    CARDS_MAX, COMMENT_MAX, EMBEDS_MAX, EMOJI_MAX_BYTES, HISTORY_MAX, LIST_MAX, LOG_MAX, OPEN_PAGE,
+    PEOPLE_MAX, SEARCH_MAX,
+};
+pub use calls::{PublicLog, PublicLogEntry};
 pub use clock::SystemClock;
 pub use config::config_of;
 pub use limit::DeviceLimit;
@@ -54,6 +67,11 @@ struct Inner {
     dir: PathBuf,
     device: RegisterDevice,
     clock: Arc<dyn Clock>,
+    lane: Lane,
+    nodes: Nodes,
+    solving: AtomicUsize,
+    sent: Sent,
+    public: PublicWatch,
     api: Arc<Api>,
     exchange: Arc<dyn Exchange>,
     vault: Arc<dyn Vault>,
