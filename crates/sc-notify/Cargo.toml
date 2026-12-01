@@ -1,0 +1,10 @@
+[package]
+name = "sc-notify"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Shared notification ports, alert data, badge counts, body clipping and per-key throttle history"
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }

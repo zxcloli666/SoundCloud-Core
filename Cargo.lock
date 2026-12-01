@@ -3217,6 +3217,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-notify"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "sc-player"
 version = "0.1.0"
 dependencies = [
