@@ -167,18 +167,18 @@ pub(crate) async fn serve(app: App, request: Request) -> Response {
     }
 }
 
-pub(crate) async fn read_cover_safe(dir: &Path, name: &str) -> Option<(&'static str, Vec<u8>)> {
+pub(crate) fn checked_cover(dir: &Path, name: &str) -> Option<(&'static str, PathBuf)> {
     if !valid_cover_name(name) {
         return None;
     }
     let content_type = content_type_for(name)?;
-    let dir_meta = tokio::fs::symlink_metadata(dir).await.ok()?;
+    let dir_meta = fs::symlink_metadata(dir).ok()?;
     if dir_meta.file_type().is_symlink() || !dir_meta.is_dir() {
         return None;
     }
-    let real_dir = tokio::fs::canonicalize(dir).await.ok()?;
+    let real_dir = fs::canonicalize(dir).ok()?;
     let path = real_dir.join(name);
-    let meta = tokio::fs::symlink_metadata(&path).await.ok()?;
+    let meta = fs::symlink_metadata(&path).ok()?;
     if meta.file_type().is_symlink()
         || !meta.is_file()
         || meta.len() == 0
@@ -186,11 +186,18 @@ pub(crate) async fn read_cover_safe(dir: &Path, name: &str) -> Option<(&'static 
     {
         return None;
     }
-    let real_path = tokio::fs::canonicalize(&path).await.ok()?;
-    if !real_path.starts_with(&real_dir) {
-        return None;
-    }
-    let bytes = tokio::fs::read(&real_path).await.ok()?;
+    let real_path = fs::canonicalize(&path).ok()?;
+    real_path
+        .starts_with(&real_dir)
+        .then_some((content_type, real_path))
+}
+
+pub(crate) async fn read_cover_safe(dir: &Path, name: &str) -> Option<(&'static str, Vec<u8>)> {
+    let (dir, name) = (dir.to_path_buf(), name.to_owned());
+    let (content_type, path) = tokio::task::spawn_blocking(move || checked_cover(&dir, &name))
+        .await
+        .ok()??;
+    let bytes = tokio::fs::read(&path).await.ok()?;
     if bytes.is_empty() || bytes.len() > MAX_COVER_BYTES {
         return None;
     }
