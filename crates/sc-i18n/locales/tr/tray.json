@@ -4,5 +4,8 @@
   "play_pause": "Çal / Duraklat",
   "prev": "Önceki",
   "next": "Sonraki",
-  "quit": "Çıkış"
+  "quit": "Çıkış",
+  "play": "Çal",
+  "pause": "Duraklat",
+  "like": "Beğen"
 }

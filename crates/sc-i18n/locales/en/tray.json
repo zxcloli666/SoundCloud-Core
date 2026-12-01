@@ -4,5 +4,8 @@
   "play_pause": "Play / Pause",
   "prev": "Previous",
   "next": "Next",
-  "quit": "Quit"
+  "quit": "Quit",
+  "play": "Play",
+  "pause": "Pause",
+  "like": "Like"
 }

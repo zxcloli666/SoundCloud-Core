@@ -123,6 +123,8 @@ mod tests {
         assert_eq!(text(Lang::En, "chat.new_message"), "New message");
         assert_eq!(text(Lang::Ru, "chat.new_message"), "Новое сообщение");
         assert_eq!(text(Lang::Tr, "tray.play_pause"), "Çal / Duraklat");
+        assert_eq!(text(Lang::Fr, "tray.like"), "J'aime");
+        assert_eq!(text(Lang::Ru, "discord.paused"), "На паузе");
         assert_eq!(
             text(Lang::Ko, "dialog.open_in_browser"),
             "이 링크를 브라우저에서 열까요?"
