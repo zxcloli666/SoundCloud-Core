@@ -3187,6 +3187,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-lyrics"
+version = "0.1.0"
+dependencies = [
+ "percent-encoding",
+ "sc-api",
+ "sc-app",
+ "sc-audio",
+ "sc-auth",
+ "sc-cache",
+ "sc-library",
+ "sc-model",
+ "sc-player",
+ "sc-rpc",
+ "sc-settings",
+ "sc-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+]
+
+[[package]]
 name = "sc-model"
 version = "0.1.0"
 dependencies = [
