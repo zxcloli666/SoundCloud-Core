@@ -1,56 +1,35 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use sc_app::{Event, Opener, Slice};
+use sc_api::Api;
+use sc_app::Opener;
 use sc_auth::Auth;
+use sc_i18n::Lang;
 use sc_net::Net;
+use sc_notify::Notifier;
 use sc_pay_card::{Bundle, Card, Fetch};
+use sc_store::Doc;
 use tokio::runtime::Handle;
 use tokio::task::AbortHandle;
 
+use crate::aura::default_aura;
 use crate::chooser::ChooserState;
 use crate::client::PayClient;
 use crate::clock::Clock;
+use crate::config::PayConfig;
 use crate::link_views::{
     PayBindsView, PayCardLinkView, PayGrowthView, PayNotice, PayRedeemView, PaySbpLinkView,
     PaySharedView,
 };
+use crate::moments_flow::MomentState;
+use crate::profile::{ArtistRaw, ProfileRaw};
 use crate::runner::CardRunner;
+use crate::seen::{SEEN_DOC, Seen};
 use crate::shared_types::PayOfferTerms;
-use crate::views::{PayChooserView, PayOrderView, PayPlansView, PaySubscriptionView};
-use crate::window::PayWindow;
-
-pub const DEFAULT_PAY_BASE: &str = "https://pay.scnative.dev";
-pub const DEFAULT_BOOSTY_URL: &str = "https://boosty.to/lolinamide";
-
-#[derive(Clone)]
-pub struct PayConfig {
-    pub base: String,
-    pub boosty_url: String,
-    pub app_version: String,
-    pub device_id: Option<String>,
-    pub bundle_keys: String,
-    pub language: String,
-    pub tz_offset: i32,
-    pub pay_window: Option<Arc<dyn PayWindow>>,
-    pub card_fetch: Option<Arc<dyn Fetch>>,
-}
-
-impl Default for PayConfig {
-    fn default() -> Self {
-        Self {
-            base: DEFAULT_PAY_BASE.to_string(),
-            boosty_url: DEFAULT_BOOSTY_URL.to_string(),
-            app_version: "9.1.0".to_string(),
-            device_id: None,
-            bundle_keys: String::new(),
-            language: "en-US".to_string(),
-            tz_offset: 0,
-            pay_window: None,
-            card_fetch: None,
-        }
-    }
-}
+use crate::slices::{Live, Slices};
+use crate::views::{PayOrderView, PayPlansView, PaySubscriptionView};
 
 pub(crate) struct ConfirmTarget {
     pub url: String,
@@ -89,6 +68,14 @@ pub(crate) struct PayState {
     pub redeem: PayRedeemView,
     pub growth: PayGrowthView,
     pub offer: Option<PayOfferTerms>,
+    pub moments: MomentState,
+    pub profiles: HashMap<String, ProfileRaw>,
+    pub artists: HashMap<String, ArtistRaw>,
+    pub aura_save_gen: u64,
+    pub sub_at_ms: Option<u64>,
+    pub sub_seq: u64,
+    pub plans_failed_at_ms: Option<u64>,
+    pub driver: Option<AbortHandle>,
     pub tasks: ActiveTasks,
 }
 
@@ -107,29 +94,21 @@ impl ActiveTasks {
     }
 }
 
-pub(crate) struct Slices {
-    pub plans: Slice<PayPlansView>,
-    pub chooser: Slice<PayChooserView>,
-    pub order: Slice<PayOrderView>,
-    pub subscription: Slice<PaySubscriptionView>,
-    pub binds: Slice<PayBindsView>,
-    pub card_link: Slice<PayCardLinkView>,
-    pub sbp_link: Slice<PaySbpLinkView>,
-    pub shared: Slice<PaySharedView>,
-    pub redeem: Slice<PayRedeemView>,
-    pub growth: Slice<PayGrowthView>,
-    pub notice: Event<PayNotice>,
-}
-
 pub(crate) struct Inner {
     pub client: PayClient,
     pub runner: CardRunner,
     pub auth: Auth,
+    pub api: Api,
+    pub seen: Doc<Seen>,
+    pub notifier: Arc<dyn Notifier>,
+    pub live: Mutex<Live>,
     pub opener: Arc<dyn Opener>,
     pub clock: Arc<dyn Clock>,
     pub runtime: Handle,
     pub boosty_url: String,
-    pub tz_offset: i32,
+    pub discord_url: String,
+    pub tz_offset: AtomicI32,
+    pub aura_put: tokio::sync::Mutex<()>,
     pub slices: Slices,
     pub state: Mutex<PayState>,
 }
@@ -138,12 +117,12 @@ pub(crate) struct Owner(Arc<Inner>);
 
 impl Drop for Owner {
     fn drop(&mut self) {
-        self.0
-            .state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .tasks
-            .stop_all();
+        let pay = Pay(self.0.clone(), None);
+        pay.flush_aura();
+        let mut st = self.0.state.lock().unwrap_or_else(PoisonError::into_inner);
+        st.tasks.stop_all();
+        stop(&mut st.driver);
+        drop(st);
         self.0.runner.close();
     }
 }
@@ -159,6 +138,7 @@ impl Pay {
     pub(crate) fn new(
         net: Net,
         auth: Auth,
+        api: Api,
         opener: Arc<dyn Opener>,
         clock: Arc<dyn Clock>,
         runtime: Handle,
@@ -166,6 +146,7 @@ impl Pay {
         config: PayConfig,
         slices: Slices,
     ) -> Self {
+        let data_dir_copy = data_dir.clone();
         let fetch = config.card_fetch.or_else(|| {
             crate::direct_fetch::DirectFetch::from_net(&net, runtime.clone())
                 .map(|f| Arc::new(f) as Arc<dyn Fetch>)
@@ -180,6 +161,8 @@ impl Pay {
             config.tz_offset,
         );
         let tz_offset = config.tz_offset;
+        let seen = Doc::<Seen>::open(&data_dir_copy, SEEN_DOC, runtime.clone())
+            .expect("the moments doc name is valid");
         let runner_supported = runner.supported();
         let client = PayClient::new(
             net,
@@ -195,11 +178,24 @@ impl Pay {
             client,
             runner,
             auth,
+            api,
+            seen,
+            notifier: config
+                .notifier
+                .unwrap_or_else(|| Arc::new(sc_notify::NoopNotifier)),
+            live: Mutex::new(Live {
+                track: None,
+                playing: false,
+                lang: Lang::En,
+                viewer: default_aura(),
+            }),
             opener,
             clock,
             runtime,
             boosty_url: config.boosty_url,
-            tz_offset,
+            discord_url: config.discord_url,
+            tz_offset: AtomicI32::new(tz_offset),
+            aura_put: tokio::sync::Mutex::new(()),
             slices,
             state: Mutex::new(initial),
         });
@@ -221,9 +217,14 @@ impl Pay {
         self.0.runner.supported()
     }
 
-    pub fn set_active_offer(&self, offer: Option<PayOfferTerms>) {
-        self.lock().offer = offer;
-        self.publish_chooser();
+    pub(crate) fn tz(&self) -> i32 {
+        self.0.tz_offset.load(Ordering::Relaxed)
+    }
+
+    pub fn set_tz_offset(&self, minutes: i32) {
+        if self.0.tz_offset.swap(minutes, Ordering::Relaxed) != minutes {
+            self.publish_subscription();
+        }
     }
 
     pub fn subscription_view(&self) -> PaySubscriptionView {
@@ -245,33 +246,6 @@ impl Pay {
 
     pub(crate) fn notify(&self, notice: PayNotice) {
         self.0.slices.notice.emit(&notice);
-    }
-
-    pub(crate) fn reset_account(&self) {
-        {
-            let mut st = self.lock();
-            st.tasks.stop_all();
-            let plans = st.plans.clone();
-            let mut next = PayState {
-                plans,
-                ..PayState::default()
-            };
-            next.tasks.order_gen = st.tasks.order_gen + 1;
-            next.tasks.card_gen = st.tasks.card_gen + 1;
-            next.tasks.sbp_gen = st.tasks.sbp_gen + 1;
-            next.tasks.account_gen = st.tasks.account_gen + 1;
-            *st = next;
-        }
-        self.0.runner.close();
-        self.publish_chooser();
-        self.publish_order();
-        self.publish_subscription();
-        self.publish_binds();
-        self.publish_card_link();
-        self.publish_sbp_link();
-        self.publish_shared();
-        self.publish_redeem();
-        self.publish_growth();
     }
 }
 

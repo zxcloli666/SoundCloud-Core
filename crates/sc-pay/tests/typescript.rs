@@ -17,7 +17,7 @@ async fn typescript_exports_pay_without_duplicate_type_names() {
     let mut builder = app_builder(dir.path());
     sc_api::register(&mut builder, &api);
     let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
-    sc_pay::register(&mut builder, &net, &auth, PayConfig::default());
+    sc_pay::register(&mut builder, &net, &auth, &api, PayConfig::default());
     let app = builder.build();
 
     let ts = app.typescript();
@@ -51,6 +51,32 @@ async fn typescript_exports_pay_without_duplicate_type_names() {
         "PaySharedFailure",
         "PayStarStatus",
         "PayNotice",
+        "\"pay.offer\"",
+        "\"pay.moment\"",
+        "\"pay.winback\"",
+        "\"pay.discord\"",
+        "\"pay.viewer_aura\"",
+        "\"pay.aura_presets\"",
+        "\"pay_profile:\"",
+        "\"pay_artist:\"",
+        "\"pay.offer_dismiss\"",
+        "\"pay.offer_take\"",
+        "\"pay.refresh_offer\"",
+        "\"pay.moment_dismiss\"",
+        "\"pay.discord_open\"",
+        "\"pay.profile_load\"",
+        "\"pay.artist_load\"",
+        "\"pay.aura_pick\"",
+        "\"pay.aura_pick_custom\"",
+        "\"pay.set_viewer_accent\"",
+        "\"pay.set_tz_offset\"",
+        "PayMoment",
+        "PayOfferView",
+        "PayAura",
+        "PayTenure",
+        "PayText",
+        "PayProfileView",
+        "PayArtistView",
     ] {
         assert!(ts.contains(marker), "missing {marker} in generated TS");
     }

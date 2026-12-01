@@ -198,7 +198,7 @@ impl PayClient {
     }
 }
 
-fn with_device(path: &str, device_id: Option<&str>) -> String {
+pub(crate) fn with_device(path: &str, device_id: Option<&str>) -> String {
     match device_id {
         Some(id) if !id.is_empty() => {
             let query = url::form_urlencoded::Serializer::new(String::new())
@@ -210,6 +210,6 @@ fn with_device(path: &str, device_id: Option<&str>) -> String {
     }
 }
 
-fn encode_segment(raw: &str) -> String {
+pub(crate) fn encode_segment(raw: &str) -> String {
     url::form_urlencoded::byte_serialize(raw.as_bytes()).collect()
 }

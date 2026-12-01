@@ -33,6 +33,12 @@ impl Clock for SystemClock {
     }
 }
 
+pub fn ymd_from_secs(secs: i64, tz_offset: i32) -> (i32, u32, u32) {
+    DateTime::from_timestamp(secs - i64::from(tz_offset) * 60, 0)
+        .map(|dt| (dt.year(), dt.month(), dt.day()))
+        .unwrap_or((1970, 1, 1))
+}
+
 pub fn ym_from_secs(secs: i64, tz_offset: i32) -> (i32, u32) {
     DateTime::from_timestamp(secs - i64::from(tz_offset) * 60, 0)
         .map(|dt| (dt.year(), dt.month()))

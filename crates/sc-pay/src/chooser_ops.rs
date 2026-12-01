@@ -18,8 +18,10 @@ impl Pay {
         {
             let mut st = self.lock();
             st.chooser = ChooserState::open(intent, plan, offer_id, premium);
+            st.moments.page_open = true;
         }
         self.publish_chooser();
+        self.publish_moment();
         self.refresh_plans().await;
         if self.0.auth.logged_in() {
             tokio::join!(
@@ -42,6 +44,7 @@ impl Pay {
             st.tasks.opened_checkout_url = None;
             st.tasks.held_card = None;
             st.chooser = ChooserState::default();
+            st.moments.page_open = false;
             st.order = PayOrderView::default();
             st.card_link = PayCardLinkView::default();
             st.sbp_link = PaySbpLinkView::default();
@@ -52,6 +55,7 @@ impl Pay {
         };
         self.0.runner.close();
         self.publish_chooser();
+        self.publish_moment();
         self.publish_order();
         self.publish_card_link();
         self.publish_sbp_link();

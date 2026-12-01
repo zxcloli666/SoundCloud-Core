@@ -8,9 +8,9 @@ use common::{Rig, route};
 use sc_api::testing::Reply;
 use sc_pay::testing::FakeWindowAction;
 use sc_pay::{
-    CHOOSER_KEY, ORDER_KEY, ORDER_POLL_MS, PLANS_KEY, PayChooserView, PayCurrency, PayMethodId,
-    PayOfferTerms, PayOrderActionView, PayOrderFailure, PayOrderPhase, PayOrderStatus,
-    PayOrderView, PayPlansView, PayPrice, PaySubscriptionView, SUBSCRIPTION_KEY,
+    CHOOSER_KEY, OFFER_KEY, ORDER_KEY, ORDER_POLL_MS, PLANS_KEY, PayChooserView, PayMethodId,
+    PayOfferSlice, PayOrderActionView, PayOrderFailure, PayOrderPhase, PayOrderStatus,
+    PayOrderView, PayPlansView, PaySubscriptionView, SUBSCRIPTION_KEY,
 };
 use serde_json::{Value, json};
 
@@ -168,30 +168,25 @@ async fn alt_links_survive_a_poll_that_omits_them() {
 #[tokio::test]
 async fn stars_are_hidden_while_an_offer_is_active() {
     let rig = Rig::start(
-        |hit| standard(route(hit)).unwrap_or_else(not_found),
+        |hit| match route(hit) {
+            "/api/me/offer" => Reply::json(
+                200,
+                r#"{"api":2,"offer":{"id":"off1","plan_id":"m1","price":{"RUB":99,"USD":149},"list_price":null,"currency":"RUB","requires_bind":false,"grant_days":30,"renews_at_price":null,"ends_at":1800100000,"proof":{"plays":0,"days":0}}}"#,
+            ),
+            other => standard(other).unwrap_or_else(not_found),
+        },
         vec![],
         None,
     )
     .await;
     rig.sign_in().await;
+    rig.wait_slice::<PayOfferSlice>(OFFER_KEY, |v| v.offer.is_some())
+        .await;
     rig.call("pay.open", json!({})).await;
     let plain: PayChooserView = rig.slice(CHOOSER_KEY);
+    assert_eq!(plain.offer_id, None);
     assert!(plain.methods.iter().any(|m| m.id == PayMethodId::Stars));
 
-    rig.pay.set_active_offer(Some(PayOfferTerms {
-        id: "off1".to_string(),
-        plan_id: "m1".to_string(),
-        price: PayPrice {
-            rub: 99,
-            usd: 149,
-            xtr: None,
-        },
-        list_price: None,
-        currency: PayCurrency::RUB,
-        requires_bind: false,
-        grant_days: 30,
-        renews_at_price: None,
-    }));
     rig.call("pay.open", json!({ "offer_id": "off1" })).await;
     let offered: PayChooserView = rig.slice(CHOOSER_KEY);
     assert_eq!(offered.offer_id.as_deref(), Some("off1"));
