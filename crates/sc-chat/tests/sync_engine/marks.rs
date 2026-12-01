@@ -2,9 +2,9 @@ use sc_chat::ConversationKind;
 use sc_chat::sync::{Local, SyncOutcome};
 use serde_json::json;
 
-use crate::sync_support::fixtures::{answer, card, entry, post, summary, view};
-use crate::sync_support::{self, ME, PEER, START_MS, rig};
 use crate::{A, B, C, INC, plan, synced};
+use sc_chat::testkit::fixtures::{answer, card, entry, post, summary, view};
+use sc_chat::testkit::{ME, PEER, START_MS, rig};
 
 #[tokio::test]
 async fn read_marks_ride_the_next_sync_once() {
@@ -12,10 +12,16 @@ async fn read_marks_ride_the_next_sync_once() {
     synced(&rig);
     rig.local.put_conversations(&[summary(A, 5)]).unwrap();
     rig.engine.queue_read(A, 5);
-    rig.server
-        .on("POST", "/chat/sync", sync_support::Step::Empty(204, vec![]));
-    rig.server
-        .on("POST", "/chat/sync", sync_support::Step::Empty(204, vec![]));
+    rig.server.on(
+        "POST",
+        "/chat/sync",
+        sc_chat::testkit::Step::Empty(204, vec![]),
+    );
+    rig.server.on(
+        "POST",
+        "/chat/sync",
+        sc_chat::testkit::Step::Empty(204, vec![]),
+    );
 
     assert_eq!(rig.engine.step(plan(&rig)).await, Ok(SyncOutcome::Idle));
     assert_eq!(rig.engine.step(plan(&rig)).await, Ok(SyncOutcome::Idle));
@@ -32,7 +38,7 @@ async fn received_messages_are_marked_delivered_and_typing_reaches_the_focus() {
     let rig = rig();
     synced(&rig);
     rig.local.put_conversations(&[summary(A, 1)]).unwrap();
-    rig.local.add_key(A, 1, sync_support::ck_bytes(A, 1));
+    rig.local.add_key(A, 1, sc_chat::testkit::ck_bytes(A, 1));
     rig.engine.set_visible(true);
     rig.engine.set_focus(Some(A));
     let mut live = entry(A, 2, vec![post(A, 2, 1, "hey")]);
@@ -40,8 +46,11 @@ async fn received_messages_are_marked_delivered_and_typing_reaches_the_focus() {
     live["marks"] = json!([{"user_id": PEER, "read_seq": 1, "delivered_seq": 2}]);
     rig.server
         .json("POST", "/chat/sync", answer(2, INC, vec![live]));
-    rig.server
-        .on("POST", "/chat/sync", sync_support::Step::Empty(204, vec![]));
+    rig.server.on(
+        "POST",
+        "/chat/sync",
+        sc_chat::testkit::Step::Empty(204, vec![]),
+    );
 
     rig.engine.step(plan(&rig)).await.unwrap();
     rig.engine.step(plan(&rig)).await.unwrap();
@@ -74,7 +83,7 @@ async fn the_badge_counts_loud_unread_chats_and_every_mention() {
     room.kind = ConversationKind::Room;
     room.unread = 2;
     rig.local.put_conversations(&[loud, muted, room]).unwrap();
-    rig.local.add_key(A, 1, sync_support::ck_bytes(A, 1));
+    rig.local.add_key(A, 1, sc_chat::testkit::ck_bytes(A, 1));
 
     rig.engine.load_tally().unwrap();
     let status = rig.engine.status();
@@ -158,7 +167,7 @@ async fn a_view_rev_rereads_the_chat_once_per_value_even_under_messages() {
     let rig = rig();
     synced(&rig);
     rig.local.put_conversations(&[summary(A, 1)]).unwrap();
-    rig.local.add_key(A, 1, sync_support::ck_bytes(A, 1));
+    rig.local.add_key(A, 1, sc_chat::testkit::ck_bytes(A, 1));
     let path = format!("/chat/conversations/{A}");
     rig.server
         .json("GET", "/chat/users/200/card", card(PEER, "peer"));

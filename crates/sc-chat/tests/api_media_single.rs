@@ -1,11 +1,9 @@
-mod sync_support;
-
 use sc_chat::media::queue;
 use sc_chat::sc_chat_wire::proto::{Attachment, Thumb};
 use sc_chat::store::{MediaUpload, NewUpload, Store, UploadObject, UploadState};
+use sc_chat::testkit::{START_MS, Step, rig};
 use sc_chat::{ChatError, MediaKind};
 use serde_json::{Value, json};
-use sync_support::{START_MS, Step, rig};
 use uuid::Uuid;
 
 const CONVERSATION: Uuid = Uuid::from_u128(0xc0);

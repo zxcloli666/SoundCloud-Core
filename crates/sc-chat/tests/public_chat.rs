@@ -1,17 +1,15 @@
-mod sync_support;
-
 use sc_chat::api::wire::{ConversationList, LogPage, PublicView};
 use sc_chat::envelope::post_body_len;
 use sc_chat::outbox::{Outbox, OutboxItem};
 use sc_chat::sc_chat_wire::prost::Message as _;
+use sc_chat::testkit::fixtures::{answer, entry, post, post_from, summary, text, view};
+use sc_chat::testkit::real::{INC, direct_plan, real};
+use sc_chat::testkit::{ME, START_MS, Step, rig};
 use sc_chat::{
     CAP_PUBLIC_CHAT, ChatError, ConversationKind, MessageClass, ModeratorMute, Newcomer,
     caps_with_public_chat,
 };
 use serde_json::json;
-use sync_support::fixtures::{answer, entry, post, post_from, summary, text, view};
-use sync_support::real::{INC, direct_plan, real};
-use sync_support::{ME, START_MS, Step, rig};
 use uuid::Uuid;
 
 const PUBLIC: Uuid = Uuid::from_u128(0x7075626c6963);
@@ -68,10 +66,10 @@ async fn an_unknown_kind_in_a_view_and_in_a_sync_answer_does_not_break_the_engin
     let stored = rig.engine.store().conversation(id).unwrap().unwrap();
     assert_eq!(stored.kind, ConversationKind::Unknown);
 
-    let answer = sync_support::fixtures::answer(
+    let answer = sc_chat::testkit::fixtures::answer(
         2,
         Uuid::nil(),
-        vec![sync_support::fixtures::entry(id, 2, Vec::new())],
+        vec![sc_chat::testkit::fixtures::entry(id, 2, Vec::new())],
     );
     let parsed: sc_chat::api::wire::SyncAnswer = serde_json::from_value(answer).unwrap();
     assert_eq!(parsed.convs[0].id, id);
@@ -234,7 +232,7 @@ async fn a_device_refresh_sends_the_version_and_every_cap() {
     rig.server.json(
         "PUT",
         "/chat/devices/me",
-        sync_support::fixtures::device(Uuid::from_u128(1), START_MS, true, true),
+        sc_chat::testkit::fixtures::device(Uuid::from_u128(1), START_MS, true, true),
     );
 
     rig.engine

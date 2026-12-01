@@ -1,8 +1,8 @@
-use sc_chat::crypto::Ck;
-use sc_chat::outbox::OutboxItem;
-use sc_chat::store::{StoredContent, StoredMessage, SyncState};
-use sc_chat::sync::Local;
-use sc_chat::{
+use crate::crypto::Ck;
+use crate::outbox::OutboxItem;
+use crate::store::{StoredContent, StoredMessage, SyncState};
+use crate::sync::Local;
+use crate::{
     ChatError, ChatResult, ClientId, ConvId, ConversationKind, ConversationMeta,
     ConversationSummary, GoneMessage, HistoryPage, HistoryQuery, MemberState, Message, Millis,
     PeerMark, Seq, UserId, UserRef,

@@ -1,18 +1,16 @@
-mod sync_support;
-
 use sc_chat::store::{StoredContent, SyncState};
 use sc_chat::sync::{Local, SyncOutcome};
+use sc_chat::testkit::fixtures::{answer, device, entry, keys, post, summary};
+use sc_chat::testkit::{DEVICE, START_MS, ck_bytes, rig};
 use sc_chat::{DEVICE_AGE_RULE_MS, MessagesOrigin, Tier};
 use serde_json::json;
-use sync_support::fixtures::{answer, device, entry, keys, post, summary};
-use sync_support::{DEVICE, START_MS, ck_bytes, rig};
 use uuid::Uuid;
 
 const INC: Uuid = Uuid::from_u128(0x1c);
 const A: Uuid = Uuid::from_u128(0xa);
 const OTHER: Uuid = Uuid::from_u128(0xd9);
 
-fn synced(rig: &sync_support::Rig) {
+fn synced(rig: &sc_chat::testkit::Rig) {
     rig.local
         .set_sync_state(SyncState {
             pos: 1,

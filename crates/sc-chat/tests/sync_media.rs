@@ -1,6 +1,4 @@
 mod store_support;
-mod sync_support;
-
 use sc_chat::api::wire::{ConversationView, b64};
 use sc_chat::crypto::{self, Ck, MessageAt};
 use sc_chat::envelope::{self, Content};
@@ -9,18 +7,18 @@ use sc_chat::sc_chat_wire::prost::Message as _;
 use sc_chat::sc_chat_wire::proto::Envelope;
 use sc_chat::store::{NewUpload, UploadState};
 use sc_chat::sync::PollPlan;
+use sc_chat::testkit::fixtures::{answer, entry, summary, text, view};
+use sc_chat::testkit::real::{CK, INC, Real, direct_plan};
+use sc_chat::testkit::{PEER, PEER_DEVICE, START_MS};
 use sc_chat::{ConversationMeta, HistoryQuery, MediaKind, MessageClass};
 use serde_json::{Value, json};
 use store_support::{avatar, image};
-use sync_support::fixtures::{answer, entry, summary, text, view};
-use sync_support::real::{CK, INC, Real, direct_plan};
-use sync_support::{PEER, PEER_DEVICE, START_MS};
 use uuid::Uuid;
 
 const A: Uuid = Uuid::from_u128(0xa);
 
 fn real() -> Real {
-    let rig = sync_support::real::real(&[summary(A, 0)]);
+    let rig = sc_chat::testkit::real::real(&[summary(A, 0)]);
     rig.serve_keys(A, &[1]);
     rig
 }

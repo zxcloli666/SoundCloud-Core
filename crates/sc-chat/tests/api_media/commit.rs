@@ -6,8 +6,8 @@ use sc_chat::{ChatError, CoreEvent, Events};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::sync_support::{START_MS, Step, rig};
 use super::{IMAGE, QUOTA, THUMB, queued, reserve_answer};
+use sc_chat::testkit::{START_MS, Step, rig};
 
 fn uploaded(store: &Store, id: Uuid) {
     for object in [UploadObject::Image, UploadObject::Thumb] {

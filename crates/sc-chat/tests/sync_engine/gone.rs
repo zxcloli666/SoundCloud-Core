@@ -2,9 +2,9 @@ use sc_chat::sync::{Local, SyncOutcome};
 use sc_chat::{GoneMessage, MessagesOrigin};
 use serde_json::json;
 
-use crate::sync_support::fixtures::{answer, entry, post, summary};
-use crate::sync_support::{self, START_MS, rig};
 use crate::{A, B, INC, open, plan, synced};
+use sc_chat::testkit::fixtures::{answer, entry, post, summary};
+use sc_chat::testkit::{START_MS, rig};
 
 #[tokio::test]
 async fn gone_purges_conversations_and_expired_messages() {
@@ -55,7 +55,7 @@ async fn expiring_messages_keep_their_deadline() {
     let rig = rig();
     synced(&rig);
     rig.local.put_conversations(&[summary(A, 1)]).unwrap();
-    rig.local.add_key(A, 1, sync_support::ck_bytes(A, 1));
+    rig.local.add_key(A, 1, sc_chat::testkit::ck_bytes(A, 1));
     let mut expiring = post(A, 2, 1, "soon gone");
     expiring["expires_at"] = json!(START_MS + 3_600_000);
     rig.server.json(

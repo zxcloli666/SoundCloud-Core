@@ -8,6 +8,7 @@ use super::message::{GoneMessage, Message, PeerMark};
 use super::status::ChatStatus;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum MessagesOrigin {
     Sync,
@@ -16,6 +17,7 @@ pub enum MessagesOrigin {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct MessagesEvent {
     pub conversation_id: ConvId,
@@ -24,6 +26,7 @@ pub struct MessagesEvent {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationMarks {
     pub conversation_id: ConvId,
@@ -31,6 +34,7 @@ pub struct ConversationMarks {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SyncEvent {
     pub reset: bool,
@@ -40,6 +44,7 @@ pub struct SyncEvent {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TypingEvent {
     pub conversation_id: ConvId,
@@ -47,6 +52,7 @@ pub struct TypingEvent {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct GoneEvent {
     pub conversations: Vec<ConvId>,
@@ -54,6 +60,7 @@ pub struct GoneEvent {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceAddedEvent {
     pub device: Device,

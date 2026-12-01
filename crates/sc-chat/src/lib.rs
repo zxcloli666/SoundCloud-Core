@@ -10,6 +10,8 @@ pub mod outbox;
 pub mod search;
 pub mod store;
 pub mod sync;
+#[cfg(feature = "test-support")]
+pub mod testkit;
 
 pub use async_trait::async_trait;
 pub use contracts::*;

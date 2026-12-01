@@ -6,6 +6,7 @@ use super::embed::Embed;
 use super::ids::{ConvId, Millis, Seq};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum ReportReason {
     Spam,
@@ -16,6 +17,7 @@ pub enum ReportReason {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ReportInput {
     pub conversation_id: ConvId,
@@ -26,6 +28,7 @@ pub struct ReportInput {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct BackdropReport {
     pub conversation_id: ConvId,
@@ -35,6 +38,7 @@ pub struct BackdropReport {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum DmPolicy {
     Everyone,
@@ -43,6 +47,7 @@ pub enum DmPolicy {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ChatSettings {
     pub dm_policy: DmPolicy,
@@ -53,6 +58,7 @@ pub struct ChatSettings {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ChatSettingsPatch"))]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsPatch {
     pub dm_policy: Option<DmPolicy>,
@@ -62,6 +68,7 @@ pub struct SettingsPatch {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Presence {
     pub online: bool,
@@ -70,6 +77,7 @@ pub struct Presence {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct UserCard {
     pub user: UserRef,

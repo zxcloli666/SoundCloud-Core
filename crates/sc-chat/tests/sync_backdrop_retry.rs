@@ -1,18 +1,16 @@
 mod room_support;
 mod store_support;
-mod sync_support;
-
 use room_support::{
     R, X, Y, backdrop, carried_backdrop, conversation_gets, conversation_path, joined, live,
     meta_message, resolves, room_meta, room_view,
 };
 use sc_chat::sync::ROOM_META_RETRY_MS;
 use sc_chat::sync::SyncOutcome;
+use sc_chat::testkit::Step;
+use sc_chat::testkit::fixtures::{answer, post, summary};
+use sc_chat::testkit::real::{INC, direct_plan, real};
 use sc_chat::{ChatError, ConversationKind};
 use serde_json::json;
-use sync_support::Step;
-use sync_support::fixtures::{answer, post, summary};
-use sync_support::real::{INC, direct_plan, real};
 use uuid::Uuid;
 
 #[tokio::test]

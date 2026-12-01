@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use sc_chat::{Clock, async_trait};
+use crate::{Clock, async_trait};
 
 pub struct TestClock {
     now: AtomicI64,

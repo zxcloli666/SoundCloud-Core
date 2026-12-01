@@ -1,9 +1,7 @@
-mod sync_support;
-
 use sc_chat::api::wire::FileBackdropReport;
+use sc_chat::testkit::{Step, rig};
 use sc_chat::{BackdropReport, ChatError, ReportReason};
 use serde_json::json;
-use sync_support::{Step, rig};
 use uuid::Uuid;
 
 const ROOM: Uuid = Uuid::from_u128(0x7e);

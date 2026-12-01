@@ -1,9 +1,10 @@
-use sc_chat::embeds::wire::from_proto;
-use sc_chat::outbox::OutboxItem;
-use sc_chat::sc_chat_wire::prost::Message as _;
-use sc_chat::sc_chat_wire::proto::{Envelope, envelope::Body};
-use sc_chat::store::{StoredContent, StoredMessage};
-use sc_chat::{DeliveryState, Message, MessageBody, MessageClass, RichText};
+use sc_chat_wire::prost::Message as _;
+use sc_chat_wire::proto::{Envelope, envelope::Body};
+
+use crate::embeds::wire::from_proto;
+use crate::outbox::OutboxItem;
+use crate::store::{StoredContent, StoredMessage};
+use crate::{DeliveryState, Message, MessageBody, MessageClass, RichText};
 
 use super::MemoryLocal;
 

@@ -1,15 +1,13 @@
 mod room_support;
 mod store_support;
-mod sync_support;
-
 use room_support::{
     R, X, Y, backdrop, carried_backdrop, conversation_gets, conversation_path, joined, keys_gets,
     live, meta_message, resolves, room_meta, room_view,
 };
 use sc_chat::ConversationKind;
+use sc_chat::testkit::fixtures::{post, summary};
+use sc_chat::testkit::real::real;
 use serde_json::json;
-use sync_support::fixtures::{post, summary};
-use sync_support::real::real;
 use uuid::Uuid;
 
 const ELSEWHERE: Uuid = Uuid::from_u128(0x7f);

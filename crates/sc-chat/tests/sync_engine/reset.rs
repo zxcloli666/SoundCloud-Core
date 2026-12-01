@@ -4,9 +4,9 @@ use sc_chat::{MessageBody, PreviewKind};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::sync_support::fixtures::{answer, card, entry, keys, post, summary, view};
-use crate::sync_support::{self, PEER, rig};
 use crate::{A, B, INC, open, plan, synced};
+use sc_chat::testkit::fixtures::{answer, card, entry, keys, post, summary, view};
+use sc_chat::testkit::{PEER, rig};
 
 #[tokio::test]
 async fn first_sync_resets_and_reconciles_the_list() {
@@ -163,7 +163,7 @@ async fn an_unknown_conversation_loads_its_view_and_newest_page() {
 }
 
 struct SavedProbe {
-    local: std::sync::Arc<sync_support::MemoryLocal>,
+    local: std::sync::Arc<sc_chat::testkit::MemoryLocal>,
     saved: std::sync::Mutex<Vec<bool>>,
 }
 
@@ -187,7 +187,7 @@ async fn a_reset_shows_messages_of_a_new_chat_only_after_the_chat_is_saved() {
         rig.engine.api().clone(),
         rig.local.clone(),
         probe.clone(),
-        std::sync::Arc::new(sync_support::TestCipher),
+        std::sync::Arc::new(sc_chat::testkit::TestCipher),
     );
     rig.server
         .json("POST", "/chat/sync", answer(5, INC, vec![]));
@@ -238,8 +238,11 @@ async fn a_new_chat_caught_up_from_history_is_marked_delivered() {
         &format!("/chat/conversations/{A}/keys"),
         keys(A, &[1]),
     );
-    rig.server
-        .on("POST", "/chat/sync", sync_support::Step::Empty(204, vec![]));
+    rig.server.on(
+        "POST",
+        "/chat/sync",
+        sc_chat::testkit::Step::Empty(204, vec![]),
+    );
 
     rig.engine.step(plan(&rig)).await.unwrap();
     rig.engine.step(plan(&rig)).await.unwrap();

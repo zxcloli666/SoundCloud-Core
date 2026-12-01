@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use sc_chat::{
+use crate::{
     ChatStatus, CoreEvent, DeviceAddedEvent, Events, GoneEvent, MediaUploadsEvent, MessagesEvent,
     SyncEvent, TypingEvent,
 };

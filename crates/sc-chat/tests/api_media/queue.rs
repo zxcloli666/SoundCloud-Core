@@ -5,8 +5,8 @@ use sc_chat::store::{Store, UploadObject, UploadState};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::sync_support::{START_MS, rig};
 use super::{IMAGE, QUOTA, THUMB, error, queued, reserve_answer};
+use sc_chat::testkit::{START_MS, rig};
 
 #[tokio::test]
 async fn the_queue_reserves_commits_and_keeps_its_ids_across_a_fresh_presign() {

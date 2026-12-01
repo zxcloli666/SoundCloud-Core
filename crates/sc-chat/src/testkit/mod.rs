@@ -1,5 +1,3 @@
-#![allow(dead_code, unused_imports)]
-
 mod cipher;
 mod clock;
 mod events;
@@ -10,18 +8,19 @@ mod server;
 
 use std::sync::Arc;
 
-use sc_chat::Tier;
-use sc_chat::api::{Api, Identity};
-use sc_chat::channel::Channel;
-use sc_chat::crypto::DeviceKeys;
-use sc_chat::sync::SyncEngine;
 use uuid::Uuid;
 
-pub use cipher::{TestCipher, ck_bytes};
+use crate::Tier;
+use crate::api::{Api, Identity};
+use crate::channel::Channel;
+use crate::crypto::DeviceKeys;
+use crate::sync::SyncEngine;
+
+pub use cipher::{TestCipher, ck_bytes, seal_body, sealed_ck};
 pub use clock::TestClock;
 pub use events::Recorder;
 pub use local::MemoryLocal;
-pub use server::{Call, Server, Step};
+pub use server::{Call, Hook, Server, Step};
 
 pub const ME: &str = "100";
 pub const PEER: &str = "200";

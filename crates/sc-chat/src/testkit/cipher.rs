@@ -1,8 +1,9 @@
-use sc_chat::crypto::{Ck, MessageAt};
-use sc_chat::sc_chat_wire::prost::Message as _;
-use sc_chat::sc_chat_wire::proto::Envelope;
-use sc_chat::sync::Cipher;
-use sc_chat::{ChatError, ChatResult, ConvId};
+use sc_chat_wire::prost::Message as _;
+use sc_chat_wire::proto::Envelope;
+
+use crate::crypto::{Ck, MessageAt};
+use crate::sync::Cipher;
+use crate::{ChatError, ChatResult, ConvId};
 
 pub struct TestCipher;
 

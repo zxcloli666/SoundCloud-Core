@@ -10,6 +10,7 @@ use super::traits::TransportError;
 pub type ChatResult<T> = Result<T, ChatError>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(
     tag = "code",
     rename_all = "snake_case",

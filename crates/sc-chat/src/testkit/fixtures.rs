@@ -1,10 +1,9 @@
-use sc_chat::api::wire::b64;
-use sc_chat::sc_chat_wire::proto::{Envelope, Text, envelope::Body};
-use sc_chat::{
-    ConvId, ConversationKind, ConversationSummary, MemberRole, MemberState, NotifyLevel,
-};
+use sc_chat_wire::proto::{Envelope, Text, envelope::Body};
 use serde_json::{Value, json};
 use uuid::Uuid;
+
+use crate::api::wire::b64;
+use crate::{ConvId, ConversationKind, ConversationSummary, MemberRole, MemberState, NotifyLevel};
 
 use super::cipher::{seal_body, sealed_ck};
 use super::{ME, PEER, PEER_DEVICE, START_MS};

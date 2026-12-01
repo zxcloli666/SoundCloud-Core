@@ -1,7 +1,5 @@
 mod room_support;
 mod store_support;
-mod sync_support;
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,11 +8,11 @@ use room_support::{
     room_view,
 };
 use sc_chat::sync::{Local, ROOM_META_ATTEMPTS_MAX, ROOM_META_TICK_MAX};
+use sc_chat::testkit::fixtures::{summary, view};
+use sc_chat::testkit::real::real;
+use sc_chat::testkit::{Step, rig};
 use sc_chat::{ChatError, ConversationKind, ConversationMeta, ConversationSummary};
 use serde_json::json;
-use sync_support::fixtures::{summary, view};
-use sync_support::real::real;
-use sync_support::{Step, rig};
 use uuid::Uuid;
 
 fn quiet_room(id: Uuid, last_at: i64) -> ConversationSummary {

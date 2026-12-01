@@ -9,9 +9,9 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::store_support::avatar;
-use crate::sync_support::fixtures::{answer, entry, view};
-use crate::sync_support::real::{CK, INC, Real, direct_plan};
-use crate::sync_support::{PEER, PEER_DEVICE, START_MS};
+use sc_chat::testkit::fixtures::{answer, entry, view};
+use sc_chat::testkit::real::{CK, INC, Real, direct_plan};
+use sc_chat::testkit::{PEER, PEER_DEVICE, START_MS};
 
 pub const R: Uuid = Uuid::from_u128(0x7e);
 pub const X: u128 = 0x61;

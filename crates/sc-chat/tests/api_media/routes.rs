@@ -5,8 +5,8 @@ use sc_chat::{ChatError, MineOrder, MineQuery};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::sync_support::{START_MS, rig};
 use super::{CONVERSATION, IMAGE, QUOTA, THUMB, error, reserve_answer};
+use sc_chat::testkit::{START_MS, rig};
 
 #[tokio::test]
 async fn every_media_route_keeps_its_contract_shape() {

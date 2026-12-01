@@ -6,6 +6,7 @@ pub const EMBED_BYTES_MAX: usize = 3 * 1024;
 pub const EMBED_ARTWORK_HOST_SUFFIX: &str = ".sndcdn.com";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum EmbedKind {
     Track,
@@ -15,6 +16,7 @@ pub enum EmbedKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct EmbedTrack {
     pub urn: String,
@@ -25,6 +27,7 @@ pub struct EmbedTrack {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct RoomInvite {
     pub code: String,
@@ -33,6 +36,7 @@ pub struct RoomInvite {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Embed {
     pub kind: EmbedKind,
@@ -50,6 +54,7 @@ pub struct Embed {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct EmbedsQuery {
     pub kinds: Vec<EmbedKind>,
@@ -58,6 +63,7 @@ pub struct EmbedsQuery {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct EmbedHit {
     pub seq: Seq,
@@ -67,6 +73,7 @@ pub struct EmbedHit {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct EmbedPage {
     pub items: Vec<EmbedHit>,
