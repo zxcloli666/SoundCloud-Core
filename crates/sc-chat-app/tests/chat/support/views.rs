@@ -1,12 +1,10 @@
-use std::time::Duration;
-
 use sc_chat::ConvId;
 use sc_chat::testkit::PEER;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use super::{Rig, Seed, direct, entry_of, id, posts, user};
+use super::{Rig, Seed, WAIT, direct, entry_of, id, posts, user};
 
 impl Rig {
     pub async fn talking(last: i64) -> Self {
@@ -65,7 +63,7 @@ impl Rig {
 
     pub async fn absent(&self, key: &str, what: &str) {
         let mut changes = self.app.store().bus().subscribe();
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + WAIT;
         while self.app.store().get(key).is_some() {
             if tokio::time::timeout_at(deadline, changes.recv())
                 .await

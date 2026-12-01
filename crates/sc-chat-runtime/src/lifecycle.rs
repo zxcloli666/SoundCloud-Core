@@ -52,7 +52,7 @@ impl Inner {
                         status.chat.phase = ChatPhase::Starting;
                     }
                 });
-                self.pause(pause, generation).await;
+                self.wait_turn(pause, generation).await;
             }
             Halt::Wait(phase, pause) => {
                 self.status.update(|status| {
@@ -60,9 +60,9 @@ impl Inner {
                     status.chat.online = false;
                 });
                 let floor = pause.min(FLOOR_MS);
-                self.pause(floor, generation).await;
+                self.wait_turn(floor, generation).await;
                 self.signals
-                    .retried_or(self.pause(pause - floor, generation))
+                    .retried_or(self.wait_turn(pause - floor, generation))
                     .await;
             }
             Halt::Phase(phase) => self.park(phase, generation, seen).await,
@@ -76,6 +76,9 @@ impl Inner {
             }
             _ => generation,
         };
+        if phase == ChatPhase::KeychainDenied && !self.vault.denied() {
+            return;
+        }
         if signed_out(phase) {
             self.forget_user();
         }
@@ -98,7 +101,7 @@ impl Inner {
         match phase {
             ChatPhase::Off => {
                 let recheck = OFF_RECHECK_MS + jitter(OFF_SPREAD_MS);
-                self.pause(recheck, generation).await;
+                self.wait_turn(recheck, generation).await;
             }
             ChatPhase::KeychainDenied => {
                 self.signals
@@ -114,6 +117,17 @@ impl Inner {
             self.signals.generation()
         } else {
             generation
+        }
+    }
+
+    async fn wait_turn(&self, pause_ms: u64, generation: u64) {
+        if pause_ms == 0 {
+            return;
+        }
+        tokio::select! {
+            () = self.clock.sleep(pause_ms) => {}
+            () = self.signals.restarted(generation) => {}
+            () = self.refused() => {}
         }
     }
 

@@ -230,11 +230,15 @@ async fn gated_headers_stay_loading_until_released_and_enforce_limit_rpc_evicts(
     assert_eq!(ready.status, VideoStatus::Ready);
 
     let cache = h.video.cache();
-    let mb = 1024 * 1024;
+    let active_name = file_name(&url);
+    wait_disk(&cache, |dir| dir.join(&active_name).is_file()).await;
+    let active = cache.dir().join(&active_name);
+
+    let chunk = 600 * 1024;
     let old = cache.dir().join(format!("{}.mp4", "1".repeat(64)));
     let newer = cache.dir().join(format!("{}.mp4", "2".repeat(64)));
-    std::fs::write(&old, vec![0u8; mb]).unwrap();
-    std::fs::write(&newer, vec![0u8; mb]).unwrap();
+    std::fs::write(&old, vec![0u8; chunk]).unwrap();
+    std::fs::write(&newer, vec![0u8; chunk]).unwrap();
     let past = std::time::SystemTime::now() - Duration::from_secs(600);
     let times = std::fs::FileTimes::new()
         .set_accessed(past)
@@ -253,7 +257,8 @@ async fn gated_headers_stay_loading_until_released_and_enforce_limit_rpc_evicts(
             .unwrap(),
     )
     .unwrap();
-    assert_eq!(freed, mb as u64);
+    assert_eq!(freed, chunk as u64);
     assert!(!old.exists());
     assert!(newer.exists());
+    assert!(active.exists());
 }

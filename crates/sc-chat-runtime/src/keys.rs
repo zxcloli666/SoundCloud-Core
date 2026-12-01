@@ -59,18 +59,22 @@ impl Inner {
         if matches!(
             phase,
             ChatPhase::KeychainDenied | ChatPhase::KeychainUnavailable
-        ) {
+        ) || self.vault.denied()
+        {
             self.vault.allow();
             self.signals.ask_retry();
-        } else if self.vault.denied() {
-            self.vault.allow();
         }
     }
 
-    pub(crate) async fn park_on_refusal(self: Arc<Self>) {
+    pub(crate) async fn refused(&self) {
         loop {
-            self.vault.refusals().notified().await;
-            self.signals.restart();
+            let refused = self.vault.refusals().notified();
+            tokio::pin!(refused);
+            refused.as_mut().enable();
+            if self.vault.denied() {
+                return;
+            }
+            refused.await;
         }
     }
 

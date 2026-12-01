@@ -47,7 +47,6 @@ impl Runtime {
         inner.spawn(inner.clone().run());
         inner.spawn(inner.clone().watch_session(session));
         inner.spawn(inner.clone().watch_foreground(foreground));
-        inner.spawn(inner.clone().park_on_refusal());
         if wake {
             inner.spawn(inner.clone().watch_wake());
         }
