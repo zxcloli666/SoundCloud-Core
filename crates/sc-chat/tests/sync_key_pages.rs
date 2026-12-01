@@ -1,13 +1,11 @@
-mod sync_support;
-
 use std::time::Duration;
 
 use sc_chat::store::{StoredContent, SyncState};
 use sc_chat::sync::Local;
+use sc_chat::testkit::fixtures::{answer, entry, keys, post, summary};
+use sc_chat::testkit::{Rig, Step, rig};
 use sc_chat::{ChatError, Tier};
 use serde_json::json;
-use sync_support::fixtures::{answer, entry, keys, post, summary};
-use sync_support::{Rig, Step, rig};
 use uuid::Uuid;
 
 const INC: Uuid = Uuid::from_u128(0x1c);

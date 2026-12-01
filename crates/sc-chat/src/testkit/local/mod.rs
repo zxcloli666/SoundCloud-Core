@@ -5,9 +5,9 @@ mod store;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Mutex;
 
-use sc_chat::outbox::OutboxItem;
-use sc_chat::store::{StoredMessage, SyncState};
-use sc_chat::{ConvId, ConversationMeta, ConversationSummary, PeerMark, Seq, UserId, UserRef};
+use crate::outbox::OutboxItem;
+use crate::store::{StoredMessage, SyncState};
+use crate::{ConvId, ConversationMeta, ConversationSummary, PeerMark, Seq, UserId, UserRef};
 
 #[derive(Default)]
 struct Data {

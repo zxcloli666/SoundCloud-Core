@@ -1,12 +1,10 @@
 mod store_support;
-mod sync_support;
-
 use sc_chat::api::wire::{ConversationList, ConversationView};
+use sc_chat::testkit::fixtures::view;
+use sc_chat::testkit::real::real;
 use sc_chat::{ChatError, ConversationBackdrop, ConversationSummary, RoomBackdrop};
 use serde_json::{Value, json};
 use store_support::summary;
-use sync_support::fixtures::view;
-use sync_support::real::real;
 use uuid::Uuid;
 
 const A: Uuid = Uuid::from_u128(0xa);

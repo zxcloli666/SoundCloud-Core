@@ -1,13 +1,14 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use sc_chat::api::{CallOptions, Exchange, Signer};
-use sc_chat::channel::{InnerAnswer, InnerCall};
-use sc_chat::{
+use serde_json::Value;
+
+use crate::api::{CallOptions, Exchange, Signer};
+use crate::channel::{InnerAnswer, InnerCall};
+use crate::{
     ChatError, ChatResult, Tier, Transport, TransportError, TransportRequest, TransportResponse,
     async_trait,
 };
-use serde_json::Value;
 
 use super::TestClock;
 
@@ -32,7 +33,7 @@ pub struct Call {
     pub bound: bool,
 }
 
-type Hook = Box<dyn Fn() + Send + Sync>;
+pub type Hook = Box<dyn Fn() + Send + Sync>;
 
 pub struct Server {
     tiers: Mutex<Vec<Tier>>,

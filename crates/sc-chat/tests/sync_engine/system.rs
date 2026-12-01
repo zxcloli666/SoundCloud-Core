@@ -3,9 +3,9 @@ use sc_chat::store::StoredContent;
 use sc_chat::sync::Local;
 use serde_json::json;
 
-use crate::sync_support::fixtures::{answer, card, entry, summary, system, view};
-use crate::sync_support::{ME, PEER, rig};
 use crate::{A, INC, plan, synced};
+use sc_chat::testkit::fixtures::{answer, card, entry, summary, system, view};
+use sc_chat::testkit::{ME, PEER, rig};
 
 #[tokio::test]
 async fn system_rows_of_both_shapes_are_parsed() {

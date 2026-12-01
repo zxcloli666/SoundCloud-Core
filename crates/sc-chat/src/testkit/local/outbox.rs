@@ -1,6 +1,6 @@
-use sc_chat::outbox::OutboxItem;
-use sc_chat::store::{StoredContent, StoredMessage};
-use sc_chat::{ClientId, ConvId, Message, Millis, Seq};
+use crate::outbox::OutboxItem;
+use crate::store::{StoredContent, StoredMessage};
+use crate::{ClientId, ConvId, Message, Millis, Seq};
 
 use super::MemoryLocal;
 

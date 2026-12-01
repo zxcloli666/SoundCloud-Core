@@ -13,6 +13,7 @@ pub const HIDDEN_SYNC_EVERY_MS: u64 = 60_000;
 pub const DISAPPEARING_TTLS: [u32; 3] = [3_600, 86_400, 604_800];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ChatTier"))]
 #[serde(rename_all = "lowercase")]
 pub enum Tier {
     Direct,
@@ -49,6 +50,7 @@ pub fn is_disappearing_ttl(ttl_s: u32) -> bool {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum ChatPhase {
     Off,
@@ -63,6 +65,7 @@ pub enum ChatPhase {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum KeyStorage {
     Os,
@@ -70,6 +73,7 @@ pub enum KeyStorage {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryGate {
     pub locked: bool,
@@ -77,6 +81,7 @@ pub struct HistoryGate {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ChatStatus {
     pub phase: ChatPhase,
@@ -113,6 +118,7 @@ impl ChatStatus {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ChatAccess"))]
 #[serde(rename_all = "lowercase")]
 pub enum Access {
     Beta,
@@ -120,6 +126,7 @@ pub enum Access {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ChatLimits {
     pub text_max: u32,
@@ -131,6 +138,7 @@ pub struct ChatLimits {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ChatConfig {
     pub enabled: bool,

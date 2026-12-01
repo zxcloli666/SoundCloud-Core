@@ -1,5 +1,3 @@
-mod sync_support;
-
 use std::sync::Arc;
 
 use sc_chat::api::wire::b64;
@@ -10,10 +8,12 @@ use sc_chat::outbox::{Outbox, OutboxItem};
 use sc_chat::sc_chat_wire::prost::Message as _;
 use sc_chat::store::{Store, SyncState};
 use sc_chat::sync::{SyncEngine, SyncOutcome};
+use sc_chat::testkit::fixtures::{answer, entry, summary, text};
+use sc_chat::testkit::{
+    DEVICE, ME, PEER, PEER_DEVICE, Recorder, START_MS, Server, Step, TestClock,
+};
 use sc_chat::{ChatError, HistoryQuery, MessageBody, MessageClass, Tier};
 use serde_json::{Value, json};
-use sync_support::fixtures::{answer, entry, summary, text};
-use sync_support::{DEVICE, ME, PEER, PEER_DEVICE, Recorder, START_MS, Server, Step, TestClock};
 use uuid::Uuid;
 
 const INC: Uuid = Uuid::from_u128(0x1c);

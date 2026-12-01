@@ -2,9 +2,9 @@ use sc_chat::ConversationKind;
 use sc_chat::sync::{Local, SyncOutcome};
 use serde_json::{Value, json};
 
-use crate::sync_support::fixtures::{answer, entry, keys, post, summary, system, view};
-use crate::sync_support::{self, PEER, rig};
 use crate::{INC, ROOM, plan, synced};
+use sc_chat::testkit::fixtures::{answer, entry, keys, post, summary, system, view};
+use sc_chat::testkit::{PEER, rig};
 
 #[tokio::test]
 async fn a_room_chat_is_adopted_from_its_seat_and_asks_for_its_view_only_for_the_meta() {
@@ -114,7 +114,7 @@ async fn a_reset_purges_a_room_chat_whose_room_ended_while_away() {
     rig.server.on(
         "GET",
         &format!("/chat/conversations/{ROOM}/messages"),
-        sync_support::Step::Json(403, json!({"error": "chat_not_member"})),
+        sc_chat::testkit::Step::Json(403, json!({"error": "chat_not_member"})),
     );
 
     rig.engine.reconcile().await.unwrap();

@@ -1,6 +1,3 @@
-#[path = "../sync_support/mod.rs"]
-mod sync_support;
-
 mod gone;
 mod marks;
 mod polls;
@@ -11,9 +8,9 @@ mod system;
 use sc_chat::sc_chat_wire::prost::Message as _;
 use sc_chat::store::{StoredContent, StoredMessage, SyncState};
 use sc_chat::sync::{Local, PollPlan};
+use sc_chat::testkit::fixtures::text;
+use sc_chat::testkit::{PEER, PEER_DEVICE, START_MS};
 use sc_chat::{MessageClass, Tier};
-use sync_support::fixtures::text;
-use sync_support::{PEER, PEER_DEVICE, START_MS};
 use uuid::Uuid;
 
 const INC: Uuid = Uuid::from_u128(0x1c);
@@ -22,7 +19,7 @@ const B: Uuid = Uuid::from_u128(0xb);
 const C: Uuid = Uuid::from_u128(0xc);
 const ROOM: Uuid = Uuid::from_u128(0xe);
 
-fn synced(rig: &sync_support::Rig) {
+fn synced(rig: &sc_chat::testkit::Rig) {
     rig.local
         .set_sync_state(SyncState {
             pos: 1,
@@ -48,6 +45,6 @@ fn open(conversation_id: Uuid, seq: i64, body: &str) -> StoredMessage {
     }
 }
 
-fn plan(rig: &sync_support::Rig) -> PollPlan {
+fn plan(rig: &sc_chat::testkit::Rig) -> PollPlan {
     rig.engine.plan(Tier::Direct)
 }

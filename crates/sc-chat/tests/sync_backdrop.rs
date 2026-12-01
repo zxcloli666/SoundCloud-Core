@@ -1,7 +1,5 @@
 mod room_support;
 mod store_support;
-mod sync_support;
-
 use room_support::{
     R, X, Y, backdrop, carried_backdrop, conversation_gets, conversation_path, joined, keys_gets,
     live, meta_message, resolves, room_meta, room_view,
@@ -13,10 +11,10 @@ use sc_chat::envelope::{self, Content};
 use sc_chat::outbox::{Outbox, OutboxItem};
 use sc_chat::sc_chat_wire::prost::Message as _;
 use sc_chat::sc_chat_wire::proto::Envelope;
+use sc_chat::testkit::START_MS;
+use sc_chat::testkit::fixtures::post;
+use sc_chat::testkit::real::{CK, real};
 use serde_json::json;
-use sync_support::START_MS;
-use sync_support::fixtures::post;
-use sync_support::real::{CK, real};
 use uuid::Uuid;
 
 #[tokio::test]
@@ -147,7 +145,7 @@ async fn the_outbox_names_the_backdrop_a_room_meta_carries() {
         &MessageAt {
             conversation_id: R,
             epoch: 1,
-            sender_device: sync_support::DEVICE,
+            sender_device: sc_chat::testkit::DEVICE,
             client_id: Uuid::from_u128(0xc1),
             class: MessageClass::Meta,
         },

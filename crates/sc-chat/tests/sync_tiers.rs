@@ -1,15 +1,13 @@
-mod sync_support;
-
 use sc_chat::store::SyncState;
 use sc_chat::sync::{BACKOFF_MAX_MS, Local, SyncOutcome};
+use sc_chat::testkit::{Step, rig, rig_on};
 use sc_chat::{ChatError, Tier};
 use serde_json::json;
-use sync_support::{Step, rig, rig_on};
 use uuid::Uuid;
 
 const INC: Uuid = Uuid::from_u128(0x1c);
 
-fn synced(rig: &sync_support::Rig) {
+fn synced(rig: &sc_chat::testkit::Rig) {
     rig.local
         .set_sync_state(SyncState {
             pos: 1,
@@ -18,7 +16,7 @@ fn synced(rig: &sync_support::Rig) {
         .unwrap();
 }
 
-async fn step(rig: &sync_support::Rig) -> (Tier, u64, SyncOutcome) {
+async fn step(rig: &sc_chat::testkit::Rig) -> (Tier, u64, SyncOutcome) {
     let plan = rig.engine.next_plan().unwrap();
     let outcome = rig.engine.step(plan).await.unwrap();
     (plan.tier, plan.hold_ms, outcome)
@@ -209,7 +207,7 @@ async fn stop_ends_the_wait_before_a_reset_at_once() {
     let rig = rig();
     rig.clock.block_sleeps_from(1);
     rig.server.json("GET", "/chat/devices", json!([]));
-    let mut reset = sync_support::fixtures::answer(9, INC, vec![]);
+    let mut reset = sc_chat::testkit::fixtures::answer(9, INC, vec![]);
     reset["reset"] = json!(true);
     rig.server.json("POST", "/chat/sync", reset);
     rig.server.json(
@@ -239,7 +237,7 @@ async fn stop_ends_the_wait_before_a_reset_at_once() {
 async fn a_reset_waits_up_to_ten_seconds_before_paging_the_list() {
     let rig = rig();
     rig.server.json("GET", "/chat/devices", json!([]));
-    let mut reset = sync_support::fixtures::answer(9, INC, vec![]);
+    let mut reset = sc_chat::testkit::fixtures::answer(9, INC, vec![]);
     reset["reset"] = json!(true);
     rig.server.json("POST", "/chat/sync", reset);
     rig.server.json(

@@ -1,6 +1,3 @@
-#[path = "../sync_support/mod.rs"]
-mod sync_support;
-
 mod commit;
 mod queue;
 mod routes;
@@ -8,8 +5,8 @@ mod routes;
 use sc_chat::api::wire::MediaKind;
 use sc_chat::sc_chat_wire::proto::{Attachment, Thumb};
 use sc_chat::store::{NewUpload, Store};
+use sc_chat::testkit::{START_MS, Step};
 use serde_json::{Value, json};
-use sync_support::{START_MS, Step};
 use uuid::Uuid;
 
 const CONVERSATION: Uuid = Uuid::from_u128(0xc0);

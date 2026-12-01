@@ -1,15 +1,13 @@
-mod sync_support;
-
 use std::sync::Arc;
 
 use sc_chat::api::wire::{MyChange, SyncRequest};
 use sc_chat::api::{BindSigner, SyncReply};
 use sc_chat::crypto::DeviceKeys;
+use sc_chat::testkit::{DEVICE, START_MS, Step, rig};
 use sc_chat::{
     ChatError, HistoryQuery, LinkMode, LinkState, LoginState, LoginStep, Mute, MyPatch, Tier,
 };
 use serde_json::json;
-use sync_support::{DEVICE, START_MS, Step, rig};
 use uuid::Uuid;
 
 fn config() -> serde_json::Value {
@@ -186,7 +184,7 @@ async fn paths_and_queries_are_encoded() {
     rig.server.json(
         "GET",
         "/chat/users/a%20b%2Fc/card",
-        sync_support::fixtures::card("a b/c", "x"),
+        sc_chat::testkit::fixtures::card("a b/c", "x"),
     );
     rig.server.json(
         "GET",
@@ -316,7 +314,7 @@ fn wire_views_turn_into_what_the_webview_shows() {
     assert_eq!(Invite::from(&invite).url, "scd://invite?token=tok-1");
 
     let card: CardView =
-        serde_json::from_value(sync_support::fixtures::card("7", "seven")).unwrap();
+        serde_json::from_value(sc_chat::testkit::fixtures::card("7", "seven")).unwrap();
     let mut closed = card.clone();
     closed.can_message = "unavailable".into();
     assert!(UserCard::from(&card).can_message);

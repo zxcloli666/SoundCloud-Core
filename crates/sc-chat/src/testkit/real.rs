@@ -1,14 +1,15 @@
 use std::sync::Arc;
 
-use sc_chat::api::wire::b64;
-use sc_chat::api::{Api, Identity};
-use sc_chat::channel::Channel;
-use sc_chat::crypto::DeviceKeys;
-use sc_chat::store::{Store, SyncState};
-use sc_chat::sync::{PollPlan, SyncEngine};
-use sc_chat::{ConvId, ConversationSummary, Tier};
 use serde_json::{Value, json};
 use uuid::Uuid;
+
+use crate::api::wire::b64;
+use crate::api::{Api, Identity};
+use crate::channel::Channel;
+use crate::crypto::DeviceKeys;
+use crate::store::{Store, SyncState};
+use crate::sync::{PollPlan, SyncEngine};
+use crate::{ConvId, ConversationSummary, Tier};
 
 use super::{DEVICE, ME, Recorder, START_MS, Server, TestClock};
 
@@ -63,7 +64,7 @@ impl Real {
         let sealed: Vec<Value> = epochs
             .iter()
             .map(|epoch| {
-                let sealed = sc_chat::sc_chat_wire::ck::seal_for_device(
+                let sealed = sc_chat_wire::ck::seal_for_device(
                     &self.keys.box_public().unwrap(),
                     conversation_id.as_bytes(),
                     *epoch,

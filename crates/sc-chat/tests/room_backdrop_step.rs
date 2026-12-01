@@ -1,12 +1,10 @@
 mod store_support;
-mod sync_support;
-
 use sc_chat::media::BackdropStep;
 use sc_chat::store::{NewUpload, Reserved, Store, UploadObject};
+use sc_chat::testkit::{Step, rig};
 use sc_chat::{BackdropChange, ChatError, ConversationKind, ConversationMeta, MediaKind};
 use serde_json::json;
 use store_support::{avatar, conv, store, summary};
-use sync_support::{Step, rig};
 use uuid::Uuid;
 
 const MEDIA: Uuid = Uuid::from_u128(0x61);

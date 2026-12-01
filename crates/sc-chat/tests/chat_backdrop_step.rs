@@ -1,13 +1,11 @@
 mod store_support;
-mod sync_support;
-
 use sc_chat::media::BackdropStep;
 use sc_chat::store::Store;
+use sc_chat::testkit::fixtures::view;
+use sc_chat::testkit::{Rig, Step, rig};
 use sc_chat::{BackdropChange, ChatError, ConversationKind, ConversationMeta};
 use serde_json::{Value, json};
 use store_support::{backdrop, committed_backdrop, conv, store, summary};
-use sync_support::fixtures::view;
-use sync_support::{Rig, Step, rig};
 use uuid::Uuid;
 
 const MEDIA: u128 = 0x61;

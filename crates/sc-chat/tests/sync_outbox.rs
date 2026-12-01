@@ -1,20 +1,18 @@
-mod sync_support;
-
 use sc_chat::outbox::OutboxItem;
 use sc_chat::sc_chat_wire::prost::Message as _;
 use sc_chat::store::SyncState;
 use sc_chat::sync::Local;
+use sc_chat::testkit::fixtures::{answer, entry, keys, summary, text};
+use sc_chat::testkit::{DEVICE, ME, START_MS, Step, ck_bytes, rig, rig_on};
 use sc_chat::{ChatError, DeliveryState, MessageClass, MessagesOrigin, Tier};
 use serde_json::json;
-use sync_support::fixtures::{answer, entry, keys, summary, text};
-use sync_support::{DEVICE, ME, START_MS, Step, ck_bytes, rig, rig_on};
 use uuid::Uuid;
 
 const INC: Uuid = Uuid::from_u128(0x1c);
 const A: Uuid = Uuid::from_u128(0xa);
 const CLIENT: Uuid = Uuid::from_u128(0xc1);
 
-fn queued(rig: &sync_support::Rig) {
+fn queued(rig: &sc_chat::testkit::Rig) {
     rig.local.put_conversations(&[summary(A, 6)]).unwrap();
     rig.local.queue(OutboxItem {
         client_id: CLIENT,
@@ -28,7 +26,7 @@ fn queued(rig: &sync_support::Rig) {
     });
 }
 
-fn sends(rig: &sync_support::Rig) -> Vec<sync_support::Call> {
+fn sends(rig: &sc_chat::testkit::Rig) -> Vec<sc_chat::testkit::Call> {
     rig.server
         .calls_to("POST", &format!("/chat/conversations/{A}/messages"))
 }
@@ -120,7 +118,7 @@ async fn the_echo_of_a_sent_message_through_sync_stays_one_message() {
         keys(A, &[1]),
     );
     rig.server.on("POST", &send, Step::Fail(ChatError::Offline));
-    let mut echo = sync_support::fixtures::post_from(A, 7, 1, ME, "hello");
+    let mut echo = sc_chat::testkit::fixtures::post_from(A, 7, 1, ME, "hello");
     echo["client_id"] = json!(CLIENT);
     echo["sender_device"] = json!(DEVICE);
     rig.server.json(
