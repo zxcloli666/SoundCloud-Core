@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use sc_chat::{ChatConfig, ChatStatus, ConvId, UserId};
 use tokio::sync::watch;
@@ -16,35 +17,59 @@ pub struct Status {
     pub checking: bool,
 }
 
-pub(crate) struct StatusCell(watch::Sender<Status>);
+type Observer = Arc<dyn Fn(&Status) + Send + Sync>;
+
+pub(crate) struct StatusCell {
+    status: watch::Sender<Status>,
+    observer: Mutex<Option<Observer>>,
+}
 
 impl StatusCell {
     pub(crate) fn new(reset_plan: ResetPlan) -> Self {
-        Self(watch::Sender::new(Status {
-            chat: ChatStatus::off(),
-            config: None,
-            device_limit: None,
-            reset_plan,
-            blocked: BTreeSet::new(),
-            typing: BTreeMap::new(),
-            checking: false,
-        }))
+        Self {
+            status: watch::Sender::new(Status {
+                chat: ChatStatus::off(),
+                config: None,
+                device_limit: None,
+                reset_plan,
+                blocked: BTreeSet::new(),
+                typing: BTreeMap::new(),
+                checking: false,
+            }),
+            observer: Mutex::new(None),
+        }
     }
 
     pub(crate) fn subscribe(&self) -> watch::Receiver<Status> {
-        self.0.subscribe()
+        self.status.subscribe()
     }
 
     pub(crate) fn read<T>(&self, pick: impl FnOnce(&Status) -> T) -> T {
-        pick(&self.0.borrow())
+        pick(&self.status.borrow())
     }
 
     pub(crate) fn update(&self, change: impl FnOnce(&mut Status)) {
-        self.0.send_if_modified(|status| {
+        let observer = self.locked();
+        let modified = self.status.send_if_modified(|status| {
             let before = status.clone();
             change(status);
             *status != before
         });
+        if modified && let Some(observe) = observer.as_ref() {
+            let now = self.status.borrow().clone();
+            observe(&now);
+        }
+    }
+
+    pub(crate) fn observe(&self, observe: Observer) {
+        let mut observer = self.locked();
+        let now = self.status.borrow().clone();
+        observe(&now);
+        *observer = Some(observe);
+    }
+
+    fn locked(&self) -> MutexGuard<'_, Option<Observer>> {
+        self.observer.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

@@ -16,9 +16,11 @@ required-features = ["bindgen"]
 
 [features]
 bindgen = ["uniffi/cli"]
+testing = []
 
 [dependencies]
 sc-chat = { version = "=0.2.12", path = "../sc-chat" }
+sc-chat-runtime = { path = "../sc-chat-runtime" }
 uniffi = "0.32"
 async-trait = "0.1"
 thiserror = "2"
@@ -26,4 +28,9 @@ tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+sc-chat-ffi = { path = ".", features = ["testing"] }
+sc-chat = { version = "=0.2.12", path = "../sc-chat", features = ["test-support"] }
+sc-chat-wire = { path = "../sc-chat-wire" }
+base64 = "0.22"
+serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }

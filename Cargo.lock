@@ -3053,8 +3053,13 @@ name = "sc-chat-ffi"
 version = "0.2.12"
 dependencies = [
  "async-trait",
+ "base64",
  "image",
  "sc-chat",
+ "sc-chat-ffi",
+ "sc-chat-runtime",
+ "sc-chat-wire",
+ "serde_json",
  "thiserror 2.0.21",
  "tokio",
  "uniffi",
@@ -3093,6 +3098,7 @@ dependencies = [
  "sc-chat",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
  "tracing",

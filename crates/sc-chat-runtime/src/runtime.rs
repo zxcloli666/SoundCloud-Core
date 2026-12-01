@@ -61,6 +61,10 @@ impl Runtime {
         self.inner.status.subscribe()
     }
 
+    pub fn observe(&self, observe: impl Fn(&Status) + Send + Sync + 'static) {
+        self.inner.status.observe(Arc::new(observe));
+    }
+
     pub fn api(&self) -> &Arc<Api> {
         &self.inner.api
     }
@@ -75,6 +79,14 @@ impl Runtime {
 
     pub fn config(&self) -> Option<ChatConfig> {
         self.inner.config()
+    }
+
+    pub async fn blocking<T, F>(&self, work: F) -> ChatResult<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Core) -> ChatResult<T> + Send + 'static,
+    {
+        self.inner.blocking(work).await
     }
 
     pub fn restart(&self) {

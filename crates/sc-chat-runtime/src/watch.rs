@@ -68,11 +68,10 @@ impl Inner {
     pub(crate) async fn watch_public(self: Arc<Self>) {
         let mut active = false;
         loop {
-            let open = self.core().is_some();
-            if !open {
+            if self.core().is_none() {
                 active = false;
             }
-            let want = open && self.public.wanted() && self.visible.load(Ordering::Relaxed);
+            let want = self.wants();
             if !want && !active {
                 self.public.changed.notified().await;
                 continue;
@@ -92,10 +91,22 @@ impl Inner {
                 }
             }
             let pause = if sent.is_ok() { REFRESH_MS } else { RETRY_MS };
-            tokio::select! {
-                () = self.public.changed.notified() => {}
-                () = self.clock.sleep(pause) => {}
+            let due = self.clock.sleep(pause);
+            tokio::pin!(due);
+            loop {
+                tokio::select! {
+                    () = &mut due => break,
+                    () = self.public.changed.notified() => {
+                        if self.wants() != want {
+                            break;
+                        }
+                    }
+                }
             }
         }
+    }
+
+    fn wants(&self) -> bool {
+        self.core().is_some() && self.public.wanted() && self.visible.load(Ordering::Relaxed)
     }
 }

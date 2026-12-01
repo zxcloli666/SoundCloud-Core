@@ -1,9 +1,11 @@
+mod fake;
 mod support;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use fake::{Phone, TOKEN, World};
 use sc_chat::{ChatPhase, KeyName, Tier};
 use sc_chat_ffi::ChatKeys;
 use support::{Rig, until};
@@ -45,33 +47,54 @@ async fn the_phase_stays_unavailable_across_attempts() {
     assert_eq!(rig.client.status().phase, ChatPhase::KeychainUnavailable);
 }
 
+async fn held_unavailable(world: &World) -> Phone {
+    world.keys.break_down(true);
+    let phone = world.phone();
+    phone.sign_in(TOKEN).await;
+    world
+        .clock
+        .pass("the quiet first retry", |ms| (1_600..=2_400).contains(&ms))
+        .await;
+    phone.phases.phase(ChatPhase::KeychainUnavailable).await;
+    phone
+}
+
 #[tokio::test]
 async fn an_app_that_retries_in_a_loop_reaches_the_keychain_once_per_floor() {
-    let rig = unavailable().await;
-    let asked = rig.keys.calls();
-    let started = Instant::now();
-    while started.elapsed() < Duration::from_millis(2_500) {
-        rig.client.retry_keychain();
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    let world = World::new(Vec::new());
+    let phone = held_unavailable(&world).await;
+    world.clock.napping("the floor", |ms| ms == 2_000).await;
+    let asked = world.keys.calls();
 
-    let attempts = rig.keys.calls() - asked;
-    assert!((1..=2).contains(&attempts), "{attempts}");
+    for _ in 0..50 {
+        phone.client.retry_keychain();
+    }
+    assert_eq!(world.keys.calls(), asked);
+
+    world.clock.pass("the floor", |ms| ms == 2_000).await;
+    world
+        .clock
+        .napping("the next floor", |ms| ms == 2_000)
+        .await;
+    assert_eq!(world.keys.calls(), asked + 1);
 }
 
 #[tokio::test]
 async fn retry_keychain_cuts_a_long_wait_down_to_the_floor() {
-    let rig = unavailable().await;
-    let asked = rig.keys.calls();
-    until("the second attempt", || rig.keys.calls() > asked).await;
-    let second = rig.keys.calls();
-    rig.keys.break_down(false);
-    let retried = Instant::now();
-    rig.client.retry_keychain();
+    let world = World::new(Vec::new());
+    let phone = held_unavailable(&world).await;
+    world.clock.pass("the floor", |ms| ms == 2_000).await;
+    world
+        .clock
+        .napping("the long part of the wait", |_| true)
+        .await;
+    let asked = world.keys.calls();
+    world.keys.break_down(false);
 
-    until("the third attempt", || rig.keys.calls() > second).await;
-    assert!(retried.elapsed() < Duration::from_millis(3_000));
-    until("the store opens", || rig.dir.join("chat.db").exists()).await;
+    phone.client.retry_keychain();
+
+    until("the store opens", || world.dir.join("chat.db").exists()).await;
+    assert!(world.keys.calls() > asked);
 }
 
 #[tokio::test]

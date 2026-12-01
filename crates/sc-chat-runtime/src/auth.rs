@@ -18,6 +18,9 @@ impl Inner {
         let phase = self.status.read(|status| status.chat.phase);
         match auth_move(was_signed_in, token.is_some(), changed, phase) {
             AuthMove::DropDevice => self.drop_device().await,
+            AuthMove::Restart if !was_signed_in && self.session.kept_out(token) => {
+                self.signals.restart();
+            }
             AuthMove::Restart => {
                 self.session.log_in();
                 self.signals.restart();
