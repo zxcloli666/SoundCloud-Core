@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::chat::Chat;
+use crate::saved;
+
+pub(crate) const QUIET_FILE: &str = "devices.json";
 
 const REMIND_EVERY_MS: Millis = 24 * 3_600_000;
 
@@ -29,13 +32,25 @@ pub struct ChatDevices {
     pub alerts: Vec<ChatDeviceAlert>,
 }
 
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Quiet {
+    pub(crate) quiet: HashMap<DeviceId, Millis>,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Alerts {
     shown: Vec<Device>,
-    quiet: HashMap<DeviceId, Millis>,
+    pub(crate) quiet: HashMap<DeviceId, Millis>,
     turn: u64,
     asked: u64,
     applied: u64,
+}
+
+impl Alerts {
+    pub(crate) fn quiet_until(&self, id: DeviceId) -> Millis {
+        self.quiet.get(&id).copied().unwrap_or(0)
+    }
 }
 
 fn waiting(device: &Device, now: Millis) -> bool {
@@ -72,12 +87,19 @@ impl Chat {
     }
 
     pub(crate) fn device_added(&self, device: Device) {
-        let mut state = self.state();
-        let alerts = &mut state.alerts;
-        alerts.asked += 1;
-        alerts.applied = alerts.asked;
-        self.note_alert(alerts, device);
-        self.publish_alerts(alerts);
+        let alert = {
+            let mut state = self.state();
+            let alert = self.device_alert(&mut state, &device);
+            let alerts = &mut state.alerts;
+            alerts.asked += 1;
+            alerts.applied = alerts.asked;
+            self.note_alert(alerts, device);
+            self.publish_alerts(alerts);
+            alert
+        };
+        if let Some(alert) = alert {
+            self.0.notifier.show(alert);
+        }
     }
 
     fn remind(&self, id: DeviceId) {
@@ -117,6 +139,7 @@ impl Chat {
         let end = device.created_at + DEVICE_AGE_RULE_MS;
         let until = if later && next < end { next } else { end };
         alerts.quiet.insert(id, until);
+        self.save_quiet(alerts);
         if later && next < end {
             self.wake_alert(alerts, id, next);
         }
@@ -128,9 +151,10 @@ impl Chat {
         let turn = alerts.turn;
         let weak = self.weak();
         let clock = self.0.clock.clone();
-        let wait = u64::try_from(at - clock.now_ms()).unwrap_or(0);
         self.0.handle.spawn(async move {
-            clock.sleep(wait).await;
+            clock
+                .sleep(u64::try_from(at - clock.now_ms()).unwrap_or(0))
+                .await;
             let Some(inner) = weak.upgrade() else {
                 return;
             };
@@ -139,6 +163,19 @@ impl Chat {
                 chat.remind(id);
             }
         });
+    }
+
+    fn save_quiet(&self, alerts: &Alerts) {
+        let now = self.0.clock.now_ms();
+        let quiet = Quiet {
+            quiet: alerts
+                .quiet
+                .iter()
+                .filter(|(_, until)| **until > now)
+                .map(|(id, until)| (*id, *until))
+                .collect(),
+        };
+        saved::write(&self.0.dir.join(QUIET_FILE), &quiet);
     }
 
     fn publish_alerts(&self, alerts: &Alerts) {
@@ -187,6 +224,7 @@ impl Chat {
         let alerts = &mut state.alerts;
         alerts.shown.clear();
         alerts.quiet.clear();
+        self.save_quiet(alerts);
         alerts.turn += 1;
         alerts.asked += 1;
         alerts.applied = alerts.asked;

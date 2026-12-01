@@ -9,7 +9,7 @@ use crate::chat::Chat;
 use crate::error::rpc_error;
 
 enum Ask {
-    Send(SendInput),
+    Send(SendInput, Option<Uuid>),
     Edit(Seq, RichText),
 }
 
@@ -30,25 +30,37 @@ impl Chat {
             let rich = compose_rich(&compose.text, &compose.picks);
             match (compose.mode, compose.target_seq) {
                 (ComposeMode::Edit, Some(seq)) => Ask::Edit(seq, rich),
-                (mode, target) => Ask::Send(SendInput {
-                    conversation_id: conv,
-                    client_id: Some(Uuid::new_v4()),
-                    text: rich,
-                    reply_to: target.filter(|_| mode == ComposeMode::Reply),
-                    embeds: compose.embeds(),
-                    forward: None,
-                }),
+                (mode, target) => Ask::Send(
+                    SendInput {
+                        conversation_id: conv,
+                        client_id: Some(Uuid::new_v4()),
+                        text: rich,
+                        reply_to: target.filter(|_| mode == ComposeMode::Reply),
+                        embeds: compose.embeds(),
+                        forward: None,
+                    },
+                    compose.album.filter(|_| !compose.attached.is_empty()),
+                ),
             }
         };
         match ask {
-            Ask::Send(input) => self.send_post(conv, input).await,
+            Ask::Send(input, album) => self.send_post(conv, input, album).await,
             Ask::Edit(seq, rich) => self.send_edit(conv, seq, rich).await,
         }
     }
 
-    async fn send_post(&self, conv: ConvId, input: SendInput) -> Result<(), RpcError> {
+    async fn send_post(
+        &self,
+        conv: ConvId,
+        input: SendInput,
+        album: Option<Uuid>,
+    ) -> Result<(), RpcError> {
         self.reattach(conv).await?;
-        let message = self.0.runtime.send(input).await.map_err(rpc_error)?;
+        let sent = match album {
+            Some(album) => self.0.media.uploads().send_album(input, album).await,
+            None => self.0.runtime.send(input).await,
+        };
+        let message = sent.map_err(rpc_error)?;
         let now = self.0.clock.now_ms();
         {
             let mut state = self.state();
@@ -74,6 +86,8 @@ impl Chat {
                 compose.replace(String::new(), Vec::new());
                 compose.saved = String::new();
                 compose.turn += 1;
+                compose.album = None;
+                compose.attached.clear();
             }
         }
         self.arm_public(conv);

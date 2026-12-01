@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "The chat module of the SoundCloud apps on sc-app: status, config, badge, list and conversation slices, login and life rpc, the chat transport on sc-net and the chatmedia route"
+description = "The chat module of the SoundCloud apps on sc-app: status, list, threads, compose, notify and toast rules, uploads, media, backdrop, storage, gallery, the chat transport on sc-net and the chatmedia route"
 
 [dependencies]
 sc-app = { version = "0.1.0", path = "../sc-app" }
@@ -13,9 +13,12 @@ sc-chat = { version = "=0.2.12", path = "../sc-chat", features = ["ts"] }
 sc-chat-media = { version = "0.1.0", path = "../sc-chat-media" }
 sc-link = { version = "0.1.0", path = "../sc-link" }
 sc-chat-runtime = { version = "0.1.0", path = "../sc-chat-runtime", features = ["ts"] }
+sc-i18n = { version = "0.1.0", path = "../sc-i18n" }
+sc-library = { version = "0.1.0", path = "../sc-library" }
 sc-net = { version = "0.1.0", path = "../sc-net" }
 sc-notify = { version = "0.1.0", path = "../sc-notify" }
 sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
+sc-store = { version = "0.1.0", path = "../sc-store" }
 bytes = "1.12.1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 serde = { version = "1.0.229", features = ["derive"] }

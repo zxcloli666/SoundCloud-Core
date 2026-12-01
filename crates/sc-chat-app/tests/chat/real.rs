@@ -15,9 +15,10 @@ use sc_store::Store;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::real_photo::photo_round_trip;
 use crate::support::{Badges, TestVault, ids, text, until};
 
-const LIMIT: Duration = Duration::from_secs(30);
+pub const LIMIT: Duration = Duration::from_secs(30);
 
 fn need(name: &str) -> String {
     std::env::var(name)
@@ -58,6 +59,9 @@ fn bound_session(vault: &TestVault, user_id: &str) -> Uuid {
     sql(&format!(
         "INSERT INTO soundcloud_connections (id, soundcloud_user_id, username, access_token, refresh_token, expires_at, scope) VALUES ('{connection}', '{user_id}', 'app-it', 'it', 'it', now() + interval '30 days', 'non-expiring')"
     ));
+    sql(&format!(
+        "INSERT INTO subscriptions (user_urn, exp_date) VALUES ('soundcloud:users:{user_id}', extract(epoch FROM now())::bigint + 86400)"
+    ));
     let session = Uuid::new_v4();
     sql(&format!(
         "INSERT INTO sessions (id, soundcloud_connection_id, chat_bind) VALUES ('{session}', '{connection}', decode('{}', 'hex'))",
@@ -66,7 +70,7 @@ fn bound_session(vault: &TestVault, user_id: &str) -> Uuid {
     session
 }
 
-fn read(app: &App, key: &str) -> Option<Value> {
+pub fn read(app: &App, key: &str) -> Option<Value> {
     app.store().get(key).map(|found| (*found.value).clone())
 }
 
@@ -206,6 +210,8 @@ async fn the_module_comes_up_on_the_dev_stack() {
         net,
         auth: auth.clone(),
         badge: Arc::new(Badges::default()),
+        notifier: Arc::new(sc_notify::NoopNotifier),
+        library: None,
     };
     let mut builder = builder.module(register(deps));
     let sealed = builder.state::<Chat>().unwrap().runtime().clone();
@@ -244,6 +250,7 @@ async fn the_module_comes_up_on_the_dev_stack() {
     )
     .await;
     saved_round_trip(&app, saved).await;
+    photo_round_trip(&app, saved).await;
     let unknown = Request {
         path: format!("{}/image", Uuid::new_v4()),
         ..Request::default()

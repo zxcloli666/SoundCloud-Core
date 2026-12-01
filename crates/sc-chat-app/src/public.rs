@@ -158,9 +158,10 @@ impl Chat {
         };
         let weak = self.weak();
         let clock = self.0.clock.clone();
-        let wait = u64::try_from(next - now).unwrap_or(0);
         self.0.handle.spawn(async move {
-            clock.sleep(wait).await;
+            clock
+                .sleep(u64::try_from(next - clock.now_ms()).unwrap_or(0))
+                .await;
             let Some(inner) = weak.upgrade() else {
                 return;
             };

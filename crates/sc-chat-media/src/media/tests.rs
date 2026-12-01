@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use sc_chat::{ChatError, ConversationKind};
 use sc_chat_runtime::BeforeWipe;
 use uuid::Uuid;
@@ -44,8 +46,8 @@ async fn a_wipe_stops_work_in_flight_and_empties_the_cache() {
     }
 
     let wiper = Wiper {
-        uploads: rig.uploads.clone(),
-        downloads: shelf.downloads.clone(),
+        uploads: Arc::downgrade(&rig.uploads),
+        downloads: Arc::downgrade(&shelf.downloads),
         cache: rig.cache.clone(),
     };
     wiper.before_wipe().await;

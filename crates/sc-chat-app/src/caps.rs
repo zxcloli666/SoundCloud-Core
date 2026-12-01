@@ -2,6 +2,9 @@ use sc_chat::{Access, ChatConfig};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::attach::album_cap;
+use crate::storage::undo_window;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatCaps {
@@ -47,9 +50,9 @@ impl ChatCaps {
                 quota: config.media.quota,
                 used: config.media.used,
                 image_max_bytes: limits.image_max_bytes,
-                album_max: limits.album_max,
-                room_album_max: limits.room_album_max,
-                restore_window_s: limits.restore_window_s,
+                album_max: album_cap(limits.album_max, false),
+                room_album_max: album_cap(limits.room_album_max, true),
+                restore_window_s: undo_window(limits.restore_window_s),
             },
         }
     }

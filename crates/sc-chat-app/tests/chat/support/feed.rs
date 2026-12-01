@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sc_chat::api::wire::b64;
 use sc_chat::crypto::{Ck, MessageAt, seal_message};
-use sc_chat::envelope::{self, Content};
+use sc_chat::envelope::{self, Content, Post};
 use sc_chat::sc_chat_wire::proto::Envelope;
 use sc_chat::store::SyncState;
 use sc_chat::testkit::fixtures::{answer, text};
@@ -67,6 +67,25 @@ fn sealed(
 
 pub fn post_from(conv: ConvId, seq: i64, sender: &str, body: &str) -> Value {
     sealed(conv, seq, MessageClass::Post, None, &text(body), sender)
+}
+
+pub fn post_with(conv: ConvId, seq: i64, sender: &str, post: Post) -> Value {
+    let envelope = envelope::encode(&Content::Post(post)).unwrap();
+    sealed(conv, seq, MessageClass::Post, None, &envelope, sender)
+}
+
+pub fn said(body: &str) -> Post {
+    Post {
+        text: RichText {
+            text: body.to_owned(),
+            spans: Vec::new(),
+        },
+        reply_to: None,
+        mentions: Vec::new(),
+        embeds: Vec::new(),
+        attachments: Vec::new(),
+        forwarded_from: None,
+    }
 }
 
 pub fn edit_from(conv: ConvId, seq: i64, target: i64, body: &str) -> Value {
