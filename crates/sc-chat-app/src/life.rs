@@ -17,7 +17,6 @@ impl Chat {
     }
 
     pub(crate) async fn logout(&self) -> Result<(), RpcError> {
-        self.login_cancel();
         self.0.runtime.log_out().await.map_err(rpc_error)
     }
 }

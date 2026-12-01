@@ -11,6 +11,7 @@ sc-app = { version = "0.1.0", path = "../sc-app" }
 sc-auth = { version = "0.1.0", path = "../sc-auth" }
 sc-chat = { version = "=0.2.12", path = "../sc-chat", features = ["ts"] }
 sc-chat-media = { version = "0.1.0", path = "../sc-chat-media" }
+sc-link = { version = "0.1.0", path = "../sc-link" }
 sc-chat-runtime = { version = "0.1.0", path = "../sc-chat-runtime", features = ["ts"] }
 sc-net = { version = "0.1.0", path = "../sc-net" }
 sc-notify = { version = "0.1.0", path = "../sc-notify" }
@@ -31,6 +32,7 @@ sc-audio = { version = "0.1.0", path = "../sc-audio" }
 sc-cache = { version = "0.1.0", path = "../sc-cache" }
 sc-chat = { version = "=0.2.12", path = "../sc-chat", features = ["ts", "test-support"] }
 sc-library = { version = "0.1.0", path = "../sc-library" }
+sc-link = { version = "0.1.0", path = "../sc-link", features = ["testing"] }
 sc-netcheck = { version = "0.1.0", path = "../sc-netcheck" }
 sc-player = { version = "0.1.0", path = "../sc-player" }
 sc-scrobble = { version = "0.1.0", path = "../sc-scrobble" }

@@ -22,6 +22,7 @@ use sc_chat::testkit::fixtures::device;
 use sc_chat::testkit::{DEVICE, ME, START_MS, Server, TestClock};
 use sc_chat::{ConvId, ConversationMeta, ConversationSummary, Tier, UserRef};
 use sc_chat_app::{Chat, Deps, Origins, register};
+use sc_link::testing::HeldClock as LinkClock;
 use sc_store::Store;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -58,6 +59,7 @@ pub struct Rig {
     pub server: Arc<Server>,
     pub origin: Origin,
     pub clock: Arc<HeldClock>,
+    pub link_clock: LinkClock,
     pub vault: Arc<TestVault>,
     pub badge: Arc<Badges>,
     pub opened: Arc<Opened>,
@@ -129,13 +131,26 @@ impl Rig {
             auth: auth.clone(),
             badge: badge.clone(),
         };
-        let app = builder.module(register(deps)).build();
+        let mut builder = builder.module(register(deps));
+        let sealed = builder.state::<Chat>().unwrap().runtime().clone();
+        let link_clock = LinkClock::new(START_MS as u64);
+        sc_link::register_with_clock(
+            &mut builder,
+            &store,
+            &api,
+            &auth,
+            Some(sealed),
+            Arc::new(link_clock.clone()),
+        )
+        .unwrap();
+        let app = builder.build();
         Self {
             app,
             auth,
             server,
             origin,
             clock,
+            link_clock,
             vault,
             badge,
             opened,

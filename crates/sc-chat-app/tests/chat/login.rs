@@ -1,10 +1,12 @@
+use std::time::Duration;
+
+use sc_chat::testkit::Step;
 use serde_json::{Value, json};
 
-use crate::support::Rig;
+use crate::support::{Rig, TestVault};
 
 const REQUEST: &str = "7c0c5f7e-0000-4000-8000-000000000001";
 const PAGE: &str = "https://secure.soundcloud.com/authorize";
-const POLL_MS: u64 = 700;
 
 fn script_login(rig: &Rig) {
     rig.server.json(
@@ -20,7 +22,13 @@ fn script_login(rig: &Rig) {
 }
 
 async fn login(rig: &Rig, what: &str, done: impl Fn(&Value) -> bool) -> Value {
-    rig.status(what, |status| done(&status["login"])).await["login"].clone()
+    rig.until("login.state", what, done).await
+}
+
+async fn poll(rig: &Rig) {
+    tokio::time::timeout(Duration::from_secs(10), rig.link_clock.fire())
+        .await
+        .expect("nobody is waiting on the clock");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -38,17 +46,18 @@ async fn a_chat_login_opens_the_browser_and_signs_the_app_in() {
     rig.call("chat.login_begin", Value::Null).await;
 
     let waiting = login(&rig, "waiting for the browser", |login| {
-        login["state"] == "waiting"
+        login["phase"] == "waiting"
     })
     .await;
     assert_eq!(waiting["url"], PAGE);
     assert_eq!(waiting["browserFailed"], false);
+    assert_eq!(waiting["sealed"], true);
     assert_eq!(rig.opened.urls(), vec![PAGE.to_owned()]);
 
-    rig.clock.pass("the first poll", POLL_MS).await;
-    login(&rig, "the token step", |login| login["step"] == "token").await;
-    rig.clock.pass("the second poll", POLL_MS).await;
-    login(&rig, "the login is done", |login| login["state"] == "done").await;
+    poll(&rig).await;
+    login(&rig, "the token step", |login| login["stage"] == "token").await;
+    poll(&rig).await;
+    login(&rig, "the login is done", |login| login["phase"] == "done").await;
     assert_eq!(rig.auth.token().borrow().as_deref(), Some("chat-session"));
     rig.phase("ready").await;
 
@@ -74,13 +83,41 @@ async fn a_cancelled_login_stops_polling() {
     script_login(&rig);
 
     rig.call("chat.login_begin", Value::Null).await;
-    login(&rig, "waiting", |login| login["state"] == "waiting").await;
-    rig.clock.napping("the poll pause", POLL_MS).await;
+    login(&rig, "waiting", |login| login["phase"] == "waiting").await;
 
     rig.call("chat.login_cancel", Value::Null).await;
-    let idle = login(&rig, "idle again", |login| login["state"] == "idle").await;
+    let idle = login(&rig, "idle again", |login| login["phase"] == "idle").await;
     assert_eq!(idle["url"], Value::Null);
-    rig.clock.pass("the poll pause ends", POLL_MS).await;
+    rig.link_clock.advance(700);
     assert_eq!(rig.server.calls_to("GET", "/auth/login/status").len(), 0);
     assert_eq!(rig.server.left("GET", "/auth/login/status"), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_chat_logout_ends_a_running_chat_login() {
+    let rig = Rig::start().await;
+    rig.phase("signed_out").await;
+    script_login(&rig);
+    rig.call("chat.login_begin", Value::Null).await;
+    login(&rig, "waiting", |login| login["phase"] == "waiting").await;
+    rig.server
+        .on("DELETE", "/chat/devices/me", Step::Empty(204, Vec::new()));
+
+    rig.call("chat.logout", Value::Null).await;
+
+    login(&rig, "idle again", |login| login["phase"] == "idle").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_chat_login_keeps_its_keychain_refusal_visible() {
+    let rig = Rig::with(TestVault::denying()).await;
+    rig.phase("signed_out").await;
+
+    rig.call("chat.login_begin", Value::Null).await;
+
+    let shown = login(&rig, "the keychain phase", |login| {
+        login["phase"] == "keychain"
+    })
+    .await;
+    assert_eq!(shown["keychain"], "denied");
 }

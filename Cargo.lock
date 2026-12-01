@@ -2623,6 +2623,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "edecfcd5d755a5e5d98e24cf43113e7cdaec5a070edd0f6b250c03a573da30fa"
 
 [[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
+
+[[package]]
 name = "quick-error"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3064,6 +3070,7 @@ dependencies = [
  "sc-chat-media",
  "sc-chat-runtime",
  "sc-library",
+ "sc-link",
  "sc-net",
  "sc-netcheck",
  "sc-notify",
@@ -3224,6 +3231,31 @@ dependencies = [
  "tracing",
  "ts-rs",
  "unicode-normalization",
+]
+
+[[package]]
+name = "sc-link"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "qrcode",
+ "sc-api",
+ "sc-app",
+ "sc-auth",
+ "sc-chat",
+ "sc-chat-runtime",
+ "sc-i18n",
+ "sc-link",
+ "sc-rpc",
+ "sc-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "uuid",
 ]
 
 [[package]]
