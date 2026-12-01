@@ -126,7 +126,7 @@ async fn the_module_comes_up_on_the_dev_stack() {
     let created = app
         .dispatch(
             "chat.create",
-            json!({"kind": "saved", "members": [], "title": null}),
+            json!({"kind": "self", "members": [], "title": null}),
         )
         .await
         .unwrap();
