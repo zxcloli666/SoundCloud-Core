@@ -27,7 +27,6 @@ use sc_store::Store;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::runtime::Handle;
-use tokio::sync::watch;
 use tokio::time::Instant;
 use uuid::Uuid;
 
@@ -63,8 +62,6 @@ pub struct Rig {
     pub vault: Arc<TestVault>,
     pub badge: Arc<Badges>,
     pub opened: Arc<Opened>,
-    pub synced: Arc<watch::Sender<bool>>,
-    pub polls: Arc<watch::Sender<u64>>,
     _api: ApiServer,
     _root: tempfile::TempDir,
 }
@@ -154,8 +151,6 @@ impl Rig {
             vault,
             badge,
             opened,
-            synced: Arc::new(watch::Sender::new(false)),
-            polls: Arc::new(watch::Sender::new(0)),
             _api: api_server,
             _root: root,
         }

@@ -1,8 +1,7 @@
 use std::sync::{Arc, Mutex};
 
-use sc_chat::Tier;
 use sc_chat::api::{BindSigner, CallOptions, Exchange, Identity, Signer};
-use sc_chat::channel::{InnerCall, OckPin};
+use sc_chat::channel::{InnerAnswer, InnerCall, OckPin};
 use sc_chat::crypto::DeviceKeys;
 use sc_chat::sc_chat_wire::ock::OckSecret;
 use sc_chat::sc_chat_wire::prost::Message;
@@ -10,8 +9,10 @@ use sc_chat::sc_chat_wire::proto::{Header, Inner, InnerResponse};
 use sc_chat::sc_chat_wire::random_bytes;
 use sc_chat::sc_chat_wire::seal::open_request;
 use sc_chat::testkit::Server;
+use sc_chat::{ChatResult, Tier};
 use uuid::Uuid;
 
+use super::feed::Feed;
 use super::http::{self, Answer, Hit};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +23,7 @@ pub struct Lane {
 
 pub struct Origin {
     pub base: String,
+    pub feed: Arc<Feed>,
     sealer: Arc<Sealer>,
 }
 
@@ -29,16 +31,19 @@ struct Sealer {
     secret: OckSecret,
     keys: Arc<DeviceKeys>,
     server: Arc<Server>,
+    feed: Arc<Feed>,
     lanes: Mutex<Vec<Lane>>,
 }
 
 impl Origin {
     pub async fn start(server: Arc<Server>) -> Self {
         let seed = random_bytes::<32>().unwrap();
+        let feed = Arc::new(Feed::default());
         let sealer = Arc::new(Sealer {
             secret: OckSecret::from_bytes(&seed).unwrap(),
             keys: Arc::new(DeviceKeys::generate().unwrap()),
             server,
+            feed: feed.clone(),
             lanes: Mutex::new(Vec::new()),
         });
         let serving = sealer.clone();
@@ -47,7 +52,7 @@ impl Origin {
             async move { sealer.answer(hit).await }
         })
         .await;
-        Self { base, sealer }
+        Self { base, feed, sealer }
     }
 
     pub fn pin(&self) -> OckPin {
@@ -69,21 +74,14 @@ impl Sealer {
             outer: hit.path,
             path: inner.path.clone(),
         });
-        let signer = self.signer(&inner);
-        let call = InnerCall {
-            method: inner.method,
-            path: inner.path,
-            query: inner.query,
-            body: inner.body,
+        let answered = match self.feed.takes(&inner.method, &inner.path) {
+            true => Ok(InnerAnswer {
+                status: 200,
+                headers: Vec::new(),
+                body: self.feed.answer(&inner.body).await,
+            }),
+            false => self.forward(inner).await,
         };
-        let answered = Exchange::exchange(
-            self.server.as_ref(),
-            &call,
-            &signer,
-            Tier::Direct,
-            &CallOptions::default(),
-        )
-        .await;
         let Ok(answer) = answered else {
             return Answer::status(502);
         };
@@ -110,6 +108,24 @@ impl Sealer {
             )
             .unwrap();
         Answer::bytes(sealed)
+    }
+
+    async fn forward(&self, inner: Inner) -> ChatResult<InnerAnswer> {
+        let signer = self.signer(&inner);
+        let call = InnerCall {
+            method: inner.method,
+            path: inner.path,
+            query: inner.query,
+            body: inner.body,
+        };
+        Exchange::exchange(
+            self.server.as_ref(),
+            &call,
+            &signer,
+            Tier::Direct,
+            &CallOptions::default(),
+        )
+        .await
     }
 
     fn signer(&self, inner: &Inner) -> Signer {

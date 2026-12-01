@@ -46,19 +46,16 @@ impl Chat {
     }
 
     pub(crate) fn refocus(&self) {
+        let mut state = self.state();
         let foreground = *self.0.foreground.borrow();
-        let focus = {
-            let mut state = self.state();
-            let focus = match state.nav.view {
-                ChatView::Thread if foreground => state.nav.conv,
-                _ => None,
-            };
-            if state.focus == focus {
-                return;
-            }
-            state.focus = focus;
-            focus
+        let focus = match state.nav.view {
+            ChatView::Thread if foreground => state.nav.conv,
+            _ => None,
         };
+        if state.focus == focus {
+            return;
+        }
+        state.focus = focus;
         self.0.runtime.set_focus(focus);
     }
 }

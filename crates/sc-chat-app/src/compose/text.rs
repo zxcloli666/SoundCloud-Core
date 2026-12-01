@@ -5,7 +5,7 @@ use super::links::find_links;
 use super::mention::{ChatMention, candidates, people, query_at};
 use super::rich::{MentionPick, compose_rich};
 use super::{ChatCompose, ComposeMode, Gates};
-use crate::chat::Chat;
+use crate::chat::{Chat, State};
 
 const DRAFT_MS: u64 = 800;
 const LINKS_MS: u64 = 350;
@@ -96,13 +96,12 @@ impl Chat {
         Ok(())
     }
 
-    pub(crate) fn compose_view(&self, conv: ConvId) -> Option<ChatCompose> {
+    pub(crate) fn compose_view(&self, state: &State, conv: ConvId) -> Option<ChatCompose> {
         let now = self.0.clock.now_ms();
         let (paused, blocked) = {
             let status = self.0.status.borrow();
             (status.chat.send_paused, status.blocked.clone())
         };
-        let state = self.state();
         let thread = state.threads.get(&conv)?;
         let public = state.public_room.as_ref().filter(|room| room.id == conv);
         Some(thread.compose.view(&Gates {
@@ -115,7 +114,8 @@ impl Chat {
     }
 
     pub(crate) fn publish_compose(&self, conv: ConvId) {
-        let Some(view) = self.compose_view(conv) else {
+        let state = self.state();
+        let Some(view) = self.compose_view(&state, conv) else {
             return;
         };
         let family = &self.0.slices.compose;

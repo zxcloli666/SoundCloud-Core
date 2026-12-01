@@ -116,12 +116,10 @@ impl Chat {
             let mut state = self.state();
             if let Some(thread) = state.threads.get_mut(&conv) {
                 thread.stamp += 1;
-                let made = thread.stamp;
                 thread.overlay.push(Overlay {
                     item,
                     target,
                     change,
-                    made,
                 });
             }
         }
@@ -202,6 +200,7 @@ impl Chat {
         {
             let mut state = self.state();
             if let Some(thread) = state.threads.get_mut(&conv) {
+                thread.stamp += 1;
                 if let Some(message) = thread.window.find_mut(id) {
                     message.state = DeliveryState::Pending;
                 }

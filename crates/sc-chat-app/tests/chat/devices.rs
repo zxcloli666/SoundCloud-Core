@@ -23,9 +23,9 @@ fn alerts(devices: &Value) -> usize {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_new_device_alerts_reminds_and_is_confirmed_or_removed() {
     let rig = Rig::prepared(Seed::default(), false).await;
-    for _ in 0..3 {
-        rig.server.json("GET", "/chat/devices", list(false));
-    }
+    let loads: Vec<_> = (0..3)
+        .map(|_| rig.script("GET", "/chat/devices", Step::Json(200, list(false))))
+        .collect();
     rig.go().await;
     let devices: Value = rig
         .until("chat.devices", "the alert", |devices: &Value| {
@@ -52,6 +52,9 @@ async fn a_new_device_alerts_reminds_and_is_confirmed_or_removed() {
     })
     .await;
 
+    for load in loads {
+        rig.taken(load).await;
+    }
     let confirm = format!("/chat/devices/{OTHER}/confirm");
     rig.server
         .on("POST", &confirm, Step::Empty(204, Vec::new()));

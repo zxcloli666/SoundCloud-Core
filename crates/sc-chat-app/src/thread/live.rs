@@ -9,46 +9,52 @@ use crate::chat::Chat;
 
 impl Chat {
     pub(crate) async fn settle_thread(&self, conv: ConvId) {
-        let (missing, seen) = match self.state().threads.get(&conv) {
-            Some(thread) => (thread.missing_quotes(), thread.stamp),
-            None => return,
-        };
-        let runtime = &self.0.runtime;
-        let outbox = runtime.outbox(conv).await.ok();
-        let pins = runtime
-            .blocking(move |core| core.store.pins(conv))
-            .await
-            .ok();
-        let quoted = runtime
-            .blocking(move |core| quotes(core, conv, &missing))
-            .await
-            .unwrap_or_default();
-        let finished = {
-            let mut state = self.state();
-            let Some(thread) = state.threads.get_mut(&conv) else {
-                return;
+        loop {
+            let (missing, seen) = match self.state().threads.get(&conv) {
+                Some(thread) => (thread.missing_quotes(), thread.stamp),
+                None => return,
             };
-            if let Some(outbox) = outbox {
-                thread.overlay.retain(|overlay| {
-                    overlay.made > seen
-                        || outbox
+            let runtime = &self.0.runtime;
+            let outbox = runtime.outbox(conv).await.ok();
+            let pins = runtime
+                .blocking(move |core| core.store.pins(conv))
+                .await
+                .ok();
+            let quoted = runtime
+                .blocking(move |core| quotes(core, conv, &missing))
+                .await
+                .unwrap_or_default();
+            let finished = {
+                let mut state = self.state();
+                let Some(thread) = state.threads.get_mut(&conv) else {
+                    return;
+                };
+                if thread.stamp != seen {
+                    continue;
+                }
+                thread.stamp += 1;
+                if let Some(outbox) = outbox {
+                    thread.overlay.retain(|overlay| {
+                        outbox
                             .iter()
                             .any(|entry| entry.client_id == overlay.item && !entry.failed)
-                });
-                thread.outbox = outbox;
+                    });
+                    thread.outbox = outbox;
+                }
+                if let Some(pins) = pins {
+                    thread.pins = pins;
+                }
+                thread.quoted.extend(quoted);
+                let outbox = thread.outbox.clone();
+                thread.compose.settle(&outbox)
+            };
+            if finished {
+                self.compose_changed(conv);
             }
-            if let Some(pins) = pins {
-                thread.pins = pins;
-            }
-            thread.quoted.extend(quoted);
-            let outbox = thread.outbox.clone();
-            thread.compose.settle(&outbox)
-        };
-        if finished {
-            self.compose_changed(conv);
+            self.publish_thread(conv);
+            self.publish_compose(conv);
+            return;
         }
-        self.publish_thread(conv);
-        self.publish_compose(conv);
     }
 
     pub(crate) async fn on_messages(&self, event: MessagesEvent) {

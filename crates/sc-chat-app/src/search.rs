@@ -50,6 +50,7 @@ pub(crate) struct Asked {
 
 impl Chat {
     pub(crate) fn search(&self, query: String, conv: Option<ConvId>) {
+        let short = query.trim().chars().count() < SEARCH_MIN;
         let turn = {
             let mut state = self.state();
             let asked = &mut state.search;
@@ -60,21 +61,20 @@ impl Chat {
             asked.query = query.clone();
             asked.conv = conv;
             asked.limit = SEARCH_PAGE;
+            let shown = if short {
+                ChatSearchState::Idle
+            } else {
+                ChatSearchState::Searching
+            };
+            self.set_search(ChatSearch {
+                query,
+                conv,
+                state: shown,
+                hits: Vec::new(),
+                more: false,
+            });
             asked.turn
         };
-        let short = query.trim().chars().count() < SEARCH_MIN;
-        let state = if short {
-            ChatSearchState::Idle
-        } else {
-            ChatSearchState::Searching
-        };
-        self.set_search(ChatSearch {
-            query,
-            conv,
-            state,
-            hits: Vec::new(),
-            more: false,
-        });
         if short {
             return;
         }
@@ -98,12 +98,12 @@ impl Chat {
             }
             asked.limit = (asked.limit + SEARCH_PAGE).min(SEARCH_MAX);
             asked.turn += 1;
+            self.0
+                .slices
+                .search
+                .update(|search| search.state = ChatSearchState::Searching);
             asked.turn
         };
-        self.0
-            .slices
-            .search
-            .update(|search| search.state = ChatSearchState::Searching);
         self.run_search(turn).await;
     }
 
@@ -125,9 +125,6 @@ impl Chat {
                 limit,
             })
             .await;
-        if self.state().search.turn != turn {
-            return;
-        }
         let view = match found {
             Ok(hits) => ChatSearch {
                 query: text,
@@ -156,7 +153,10 @@ impl Chat {
                 }
             }
         };
-        self.set_search(view);
+        let state = self.state();
+        if state.search.turn == turn {
+            self.set_search(view);
+        }
     }
 
     fn set_search(&self, view: ChatSearch) {
@@ -167,7 +167,12 @@ impl Chat {
     }
 
     pub(crate) fn forget_search(&self) {
-        self.state().search = Asked::default();
+        let mut state = self.state();
+        let turn = state.search.turn + 1;
+        state.search = Asked {
+            turn,
+            ..Asked::default()
+        };
         self.set_search(ChatSearch::default());
     }
 }

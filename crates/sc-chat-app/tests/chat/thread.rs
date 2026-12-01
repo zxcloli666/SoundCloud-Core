@@ -129,21 +129,16 @@ async fn reads_only_move_forward() {
     let conv = id(1);
     rig.open(conv).await;
 
-    for seq in [5, 3, 5, 6, 4] {
+    for (pos, seq) in (10..).zip([5, 3, 5, 6, 4]) {
         rig.call("chat.seen", json!({"conv": conv, "seq": seq}))
             .await;
-        rig.deliver(seq as u64 + 10, Vec::new()).await;
+        rig.deliver(pos, Vec::new()).await;
     }
     rig.call("chat.seen", json!({"conv": conv, "seq": 99}))
         .await;
     rig.deliver(30, Vec::new()).await;
 
-    let mut sent: Vec<i64> = rig
-        .server
-        .calls_to("POST", "/chat/sync")
-        .iter()
-        .flat_map(|call| reads_in(&call.body))
-        .collect();
+    let mut sent: Vec<i64> = rig.origin.feed.asked().iter().flat_map(reads_in).collect();
     sent.dedup();
     assert_eq!(sent, [5, 6]);
 }
