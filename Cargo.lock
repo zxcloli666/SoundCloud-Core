@@ -3516,6 +3516,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-video"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "futures-util",
+ "hex",
+ "sc-api",
+ "sc-app",
+ "sc-i18n",
+ "sc-model",
+ "sc-net",
+ "sc-player",
+ "sc-rpc",
+ "sc-settings",
+ "sc-store",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "url",
+]
+
+[[package]]
 name = "schemars"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

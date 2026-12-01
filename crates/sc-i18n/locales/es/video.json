@@ -1,0 +1,23 @@
+{
+  "title": "Vídeo",
+  "loading": "Cargando vídeo",
+  "failed": "El vídeo no se cargó",
+  "none": "Esta pista no tiene vídeo",
+  "order": "Orden",
+  "place": "Dónde se reproduce el vídeo",
+  "place_cover": "Portada",
+  "place_background": "Fondo",
+  "cover_opacity": "Portada sobre el vídeo",
+  "clip": "Clip",
+  "loop": "Bucle",
+  "generated": "Generado",
+  "generated_hint": "Hecho con IA",
+  "no_codec": "Sin H.264",
+  "cache_size": "Vídeo",
+  "cache_limit": "Límite de la caché de vídeo",
+  "cache_limit_desc": "Se eliminan primero los clips que llevas más tiempo sin ver",
+  "badge": "hay un vídeo: {kind}",
+  "badge_clip": "clip",
+  "badge_loop": "bucle",
+  "badge_generated": "IA"
+}
