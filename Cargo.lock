@@ -3062,6 +3062,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-chat-runtime"
+version = "0.1.0"
+dependencies = [
+ "sc-chat",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "uuid",
+]
+
+[[package]]
 name = "sc-chat-wire"
 version = "0.1.5"
 dependencies = [

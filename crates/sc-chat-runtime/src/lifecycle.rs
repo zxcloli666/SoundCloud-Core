@@ -1,0 +1,123 @@
+use std::sync::Arc;
+
+use sc_chat::ChatPhase;
+
+use crate::halt::Halt;
+use crate::retry::{FLOOR_MS, jitter};
+use crate::session::Seen;
+use crate::{Inner, Keys};
+
+const OFF_RECHECK_MS: u64 = 3_600_000;
+const OFF_SPREAD_MS: u64 = 600_000;
+
+impl Inner {
+    pub(crate) async fn run(self: Arc<Self>) {
+        let mut failures = 0;
+        loop {
+            let generation = self.signals.generation();
+            drop(self.lifecycle.lock().await);
+            let seen = self.session.seen();
+            let halt = match self.bring_up(&seen, &mut failures).await {
+                Ok(core) => {
+                    failures = 0;
+                    self.drive(core, generation).await
+                }
+                Err(halt) => halt,
+            };
+            self.settle(halt, generation, &seen).await;
+        }
+    }
+
+    async fn settle(&self, halt: Halt, generation: u64, seen: &Seen) {
+        self.signals.forget_retry();
+        match halt {
+            Halt::Restart => {}
+            Halt::Retry(pause) => {
+                self.status.update(|status| {
+                    status.chat.online = false;
+                    if status.chat.phase == ChatPhase::KeychainUnavailable {
+                        status.chat.phase = ChatPhase::Starting;
+                    }
+                });
+                self.pause(pause, generation).await;
+            }
+            Halt::Wait(phase, pause) => {
+                self.status.update(|status| {
+                    status.chat.phase = phase;
+                    status.chat.online = false;
+                });
+                let floor = pause.min(FLOOR_MS);
+                self.pause(floor, generation).await;
+                self.signals
+                    .retried_or(self.pause(pause - floor, generation))
+                    .await;
+            }
+            Halt::Phase(phase) => self.park(phase, generation, seen).await,
+        }
+    }
+
+    async fn park(&self, phase: ChatPhase, generation: u64, seen: &Seen) {
+        let generation = match phase {
+            ChatPhase::KeychainDenied | ChatPhase::Revoked | ChatPhase::BoundOther => {
+                self.answered(generation, seen)
+            }
+            _ => generation,
+        };
+        if signed_out(phase) {
+            self.forget_user();
+        }
+        tracing::info!(?phase, "chat parked");
+        self.status.update(|status| {
+            status.chat.phase = phase;
+            status.chat.online = false;
+        });
+        let generation = match phase {
+            ChatPhase::Revoked => {
+                let _ = self.wipe(Keys::Wipe).await;
+                generation + 1
+            }
+            ChatPhase::BoundOther => {
+                let _ = self.log_out().await;
+                generation + 1
+            }
+            _ => generation,
+        };
+        match phase {
+            ChatPhase::Off => {
+                let recheck = OFF_RECHECK_MS + jitter(OFF_SPREAD_MS);
+                self.pause(recheck, generation).await;
+            }
+            ChatPhase::KeychainDenied => {
+                self.signals
+                    .retried_or(self.signals.restarted(generation))
+                    .await;
+            }
+            _ => self.signals.restarted(generation).await,
+        }
+    }
+
+    fn answered(&self, generation: u64, seen: &Seen) -> u64 {
+        if self.session.seen() == *seen {
+            self.signals.generation()
+        } else {
+            generation
+        }
+    }
+
+    pub(crate) async fn pause(&self, pause_ms: u64, generation: u64) {
+        if pause_ms == 0 {
+            return;
+        }
+        tokio::select! {
+            () = self.clock.sleep(pause_ms) => {}
+            () = self.signals.restarted(generation) => {}
+        }
+    }
+}
+
+pub(crate) fn signed_out(phase: ChatPhase) -> bool {
+    matches!(
+        phase,
+        ChatPhase::SignedOut | ChatPhase::Unbound | ChatPhase::BoundOther | ChatPhase::Revoked
+    )
+}
