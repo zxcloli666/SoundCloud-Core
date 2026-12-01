@@ -1,16 +1,16 @@
 use std::any::{Any, TypeId};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::PathBuf;
 
-use sc_rpc::{Router, RpcError, is_segment};
+use sc_rpc::{Raw, Router, RpcError, is_segment};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::runtime::Handle;
 use ts_rs::TS;
 
 use crate::app::App;
-use crate::builtin;
+use crate::builtin::{self, WindowState};
 use crate::event::Event;
 use crate::family::Family;
 use crate::ports::Ports;
@@ -35,18 +35,25 @@ pub struct Builder {
     pub(crate) router: Router<App>,
     pub(crate) routes: HashMap<String, Handler>,
     pub(crate) states: HashMap<TypeId, Box<dyn Any + Send + Sync>>,
+    pub(crate) window: Slice<WindowState>,
+    pub(crate) shares: HashSet<String>,
 }
 
 impl Builder {
     pub(crate) fn new(config: Config, runtime: Handle, ports: Ports) -> Self {
+        let store = Store::new(BUS_CAPACITY);
+        let mut router = Router::new();
+        let window = builtin::window_slice(&mut router, &store);
         let builder = Self {
             config,
             runtime,
             ports,
-            store: Store::new(BUS_CAPACITY),
-            router: Router::new(),
+            store,
+            router,
             routes: HashMap::new(),
             states: HashMap::new(),
+            window,
+            shares: HashSet::new(),
         };
         builder.module(builtin::register)
     }
@@ -64,6 +71,22 @@ impl Builder {
         Fut: Future<Output = Result<O, RpcError>> + Send + 'static,
     {
         self.router.method(name, handler);
+        self
+    }
+
+    pub fn method_bytes<O, F, Fut>(
+        &mut self,
+        name: &str,
+        limit: usize,
+        headers: &[&str],
+        handler: F,
+    ) -> &mut Self
+    where
+        O: Serialize + TS + 'static,
+        F: Fn(App, Raw) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<O, RpcError>> + Send + 'static,
+    {
+        self.router.method_bytes(name, limit, headers, handler);
         self
     }
 
@@ -97,6 +120,15 @@ impl Builder {
         Event::new(name, self.store.bus().clone())
     }
 
+    pub fn share(&mut self, name: &str) -> &mut Self {
+        assert!(
+            self.router.knows(name) || self.routes.contains_key(name),
+            "{name} is shared before it is registered"
+        );
+        self.shares.insert(name.to_owned());
+        self
+    }
+
     pub fn provide<T: Send + Sync + 'static>(&mut self, state: T) -> &mut Self {
         let old = self.states.insert(TypeId::of::<T>(), Box::new(state));
         assert!(
@@ -121,6 +153,10 @@ impl Builder {
 
     pub fn store(&self) -> &Store {
         &self.store
+    }
+
+    pub fn window(&self) -> &Slice<WindowState> {
+        &self.window
     }
 
     pub fn build(self) -> App {

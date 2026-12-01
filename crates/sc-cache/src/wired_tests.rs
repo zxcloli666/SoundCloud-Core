@@ -23,7 +23,7 @@ use crate::types::TranscoderState;
 const URN: &str = "soundcloud:tracks:1";
 
 struct Wired {
-    dir: TempDir,
+    _dir: TempDir,
     app: App,
     cache: Cache,
     prefs: watch::Sender<Prefs>,
@@ -78,7 +78,7 @@ fn wire(
     )
     .unwrap();
     Wired {
-        dir,
+        _dir: dir,
         app: builder.build(),
         cache,
         prefs: prefs_tx,
@@ -138,7 +138,6 @@ async fn every_method_of_the_brief_is_registered() {
         "bulk_cancel",
         "transcode_status",
         "mp3_supported",
-        "set_visible",
         "offline_kept",
     ] {
         assert!(
@@ -358,21 +357,32 @@ async fn a_limit_change_settles_and_then_trims() {
 }
 
 #[tokio::test]
-async fn a_hidden_window_stops_the_minute_tick() {
-    let wired = wire(None, Prefs::default(), None, |_| {});
-    wired
-        .app
-        .dispatch("cache.set_visible", json!({"visible": false}))
-        .await
-        .unwrap();
-    assert!(!*wired.cache.visible.borrow());
-    wired
-        .app
-        .dispatch("cache.set_visible", json!({"visible": true}))
-        .await
-        .unwrap();
-    assert!(*wired.cache.visible.borrow());
-    let _ = &wired.dir;
+async fn a_window_that_comes_back_runs_a_maintenance_pass() {
+    let prefs = Prefs {
+        audio_limit_mb: 2,
+        ..Prefs::default()
+    };
+    let big = vec![0u8; 1024 * 1024 + 10];
+    let wired = wire(None, prefs, None, |roots| {
+        for id in 1..=3 {
+            let path = roots.audio.join(format!("soundcloud_tracks_{id}.audio"));
+            std::fs::write(path, &big).unwrap();
+        }
+    });
+    let cache = &wired.cache;
+    let kept = |ids: std::ops::RangeInclusive<u32>| {
+        ids.filter(|id| cache.file_path(&format!("soundcloud:tracks:{id}")).exists())
+            .count()
+    };
+    until("the startup trim", || kept(1..=3) == 1).await;
+    for id in 4..=5 {
+        std::fs::write(cache.file_path(&format!("soundcloud:tracks:{id}")), &big).unwrap();
+    }
+    let window = wired.app.window();
+    window.update(|state| state.focused = true);
+    window.update(|state| state.visible = false);
+    window.update(|state| state.visible = true);
+    until("the trim after the window came back", || kept(1..=5) == 1).await;
 }
 
 #[tokio::test]

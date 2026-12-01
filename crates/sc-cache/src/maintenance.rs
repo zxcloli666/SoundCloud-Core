@@ -1,6 +1,10 @@
 use std::time::Duration;
 
+use sc_app::{Change, Slice, WINDOW_KEY, WindowState};
+use serde_json::Value;
 use tokio::runtime::Handle;
+use tokio::sync::broadcast::Receiver;
+use tokio::sync::broadcast::error::RecvError;
 use tokio::time::{MissedTickBehavior, interval, sleep, timeout};
 
 use crate::blocking::blocking;
@@ -12,14 +16,19 @@ const SETTLE: Duration = Duration::from_millis(800);
 const IMAGES_FIRST: Duration = Duration::from_secs(30);
 const IMAGES_EVERY: Duration = Duration::from_secs(15 * 60);
 
-pub(crate) fn start(cache: &Cache, runtime: &Handle) {
-    runtime.spawn(audio_loop(cache.clone()));
+pub(crate) fn start(
+    cache: &Cache,
+    runtime: &Handle,
+    window: &Slice<WindowState>,
+    changes: Receiver<Change>,
+) {
+    runtime.spawn(audio_loop(cache.clone(), window.clone(), changes));
     runtime.spawn(image_loop(cache.clone()));
 }
 
-async fn audio_loop(cache: Cache) {
+async fn audio_loop(cache: Cache, window: Slice<WindowState>, mut changes: Receiver<Change>) {
     let mut prefs = cache.prefs.clone();
-    let mut visible = cache.visible.subscribe();
+    let mut visible = window.read(|state| state.visible);
     let mut tick = interval(TICK);
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     tick.tick().await;
@@ -34,18 +43,26 @@ async fn audio_loop(cache: Cache) {
                 cache.maintenance_pass().await;
                 tick.reset();
             }
-            _ = tick.tick(), if *visible.borrow() => cache.maintenance_pass().await,
-            changed = visible.changed() => {
-                if changed.is_err() {
-                    return;
-                }
-                if *visible.borrow_and_update() {
+            _ = tick.tick(), if visible => cache.maintenance_pass().await,
+            change = changes.recv() => {
+                let shown = match change {
+                    Ok(Change::Slice(slice)) if &*slice.key == WINDOW_KEY => is_visible(&slice.value),
+                    Ok(_) => continue,
+                    Err(RecvError::Lagged(_)) => window.read(|state| state.visible),
+                    Err(RecvError::Closed) => return,
+                };
+                if shown && !visible {
                     cache.maintenance_pass().await;
                     tick.reset();
                 }
+                visible = shown;
             }
         }
     }
+}
+
+fn is_visible(value: &Value) -> bool {
+    serde_json::from_value::<WindowState>(value.clone()).is_ok_and(|state| state.visible)
 }
 
 async fn image_loop(cache: Cache) {

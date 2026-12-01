@@ -7,16 +7,18 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use ts_rs::TS;
 
+use crate::bytes::BytesMethod;
 use crate::error::RpcError;
 use crate::names::{is_family, is_name};
 use crate::types::Types;
 use crate::wire::{ClientMsg, ServerMsg};
 
-type Reply = Pin<Box<dyn Future<Output = Result<Value, RpcError>> + Send>>;
+pub(crate) type Reply = Pin<Box<dyn Future<Output = Result<Value, RpcError>> + Send>>;
 type Handler<S> = Box<dyn Fn(S, Value) -> Reply + Send + Sync>;
 
 pub struct Router<S> {
     pub(crate) methods: BTreeMap<String, Method<S>>,
+    pub(crate) bytes: BTreeMap<String, BytesMethod<S>>,
     pub(crate) slices: BTreeMap<String, String>,
     pub(crate) families: BTreeMap<String, String>,
     pub(crate) events: BTreeMap<String, String>,
@@ -37,6 +39,7 @@ impl<S: Send + 'static> Router<S> {
         types.add::<RpcError>();
         Self {
             methods: BTreeMap::new(),
+            bytes: BTreeMap::new(),
             slices: BTreeMap::new(),
             families: BTreeMap::new(),
             events: BTreeMap::new(),
@@ -51,18 +54,11 @@ impl<S: Send + 'static> Router<S> {
         F: Fn(S, A) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<O, RpcError>> + Send + 'static,
     {
-        assert!(is_name(name), "bad method name {name}");
-        assert!(
-            !self.methods.contains_key(name),
-            "method {name} registered twice"
-        );
+        self.claim_method(name);
         let handler: Handler<S> = Box::new(move |state, args| match serde_json::from_value(args) {
             Ok(args) => {
                 let reply = handler(state, args);
-                Box::pin(async move {
-                    let out = reply.await?;
-                    serde_json::to_value(out).map_err(|e| RpcError::internal(e.to_string()))
-                })
+                Box::pin(async move { to_json(reply.await?) })
             }
             Err(error) => Box::pin(async move { Err(RpcError::bad_args(error)) }),
         });
@@ -110,12 +106,30 @@ impl<S: Send + 'static> Router<S> {
         self.methods.contains_key(name)
     }
 
+    pub fn knows(&self, name: &str) -> bool {
+        self.methods.contains_key(name)
+            || self.bytes.contains_key(name)
+            || self.slices.contains_key(name)
+            || self.families.contains_key(name)
+            || self.events.contains_key(name)
+    }
+
+    pub(crate) fn claim_method(&self, name: &str) {
+        assert!(is_name(name), "bad method name {name}");
+        let taken = self.methods.contains_key(name) || self.bytes.contains_key(name);
+        assert!(!taken, "method {name} registered twice");
+    }
+
     fn claim_push_key(&self, key: &str) {
         let taken = self.slices.contains_key(key)
             || self.families.contains_key(key)
             || self.events.contains_key(key);
         assert!(!taken, "push key {key} registered twice");
     }
+}
+
+pub(crate) fn to_json<O: Serialize>(out: O) -> Result<Value, RpcError> {
+    serde_json::to_value(out).map_err(|e| RpcError::internal(e.to_string()))
 }
 
 impl<S: Send + 'static> Default for Router<S> {

@@ -56,7 +56,6 @@ pub struct Inner {
     pub(crate) decryptor: Option<Arc<dyn Decryptor>>,
     pub(crate) prefs: watch::Receiver<Prefs>,
     pub(crate) playing: watch::Receiver<Option<String>>,
-    pub(crate) visible: watch::Sender<bool>,
     pub(crate) saved: Slice<Saved>,
     pub(crate) downloads: Family<DownloadProgress>,
     pub(crate) bulk_view: Slice<BulkView>,
@@ -111,7 +110,6 @@ impl Cache {
             decryptor: parts.decryptor,
             prefs: parts.prefs,
             playing: parts.playing,
-            visible: watch::Sender::new(true),
             saved: parts.saved,
             downloads: parts.downloads,
             bulk_view: parts.bulk_view,
@@ -142,10 +140,6 @@ impl Cache {
 
     pub(crate) fn premium(&self) -> bool {
         self.api.session().is_some_and(|session| session.premium)
-    }
-
-    pub fn visible(&self) -> watch::Receiver<bool> {
-        self.visible.subscribe()
     }
 }
 

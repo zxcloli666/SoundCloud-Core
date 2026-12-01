@@ -13,6 +13,7 @@ impl RpcError {
     pub const UNKNOWN_METHOD: &str = "unknown_method";
     pub const BAD_ARGS: &str = "bad_args";
     pub const INTERNAL: &str = "internal";
+    pub const TOO_LARGE: &str = "too_large";
 
     pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
         Self {
@@ -31,6 +32,10 @@ impl RpcError {
 
     pub fn internal(message: impl Into<String>) -> Self {
         Self::new(Self::INTERNAL, message)
+    }
+
+    pub fn too_large(limit: usize) -> Self {
+        Self::new(Self::TOO_LARGE, format!("the body is over {limit} bytes"))
     }
 }
 

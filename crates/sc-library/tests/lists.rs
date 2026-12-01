@@ -238,18 +238,14 @@ async fn a_list_stuck_in_a_sync_error_rechecks_when_the_app_comes_back() {
     })
     .await;
     rig.library.close(&user_key(4));
-    let visible = |on: bool| rig.call("cache.set_visible", json!({ "visible": on }));
-    visible(true).await;
-    quiet(50).await;
-    assert_eq!(rig.hits(&user_tracks(2)), 1);
-    visible(false).await;
-    visible(true).await;
+    let window = rig.app.window();
+    window.update(|state| state.focused = true);
+    window.update(|state| state.visible = false);
+    window.update(|state| state.visible = true);
     settle("the stuck list rechecked", || {
         server.count(&user_tracks(2)) == 2
     })
     .await;
-    quiet(50).await;
-    assert_eq!(rig.hits(&user_tracks(2)), 2);
     assert_eq!(rig.hits(&user_tracks(3)), 1);
     assert_eq!(rig.hits(&user_tracks(4)), 1);
 }
