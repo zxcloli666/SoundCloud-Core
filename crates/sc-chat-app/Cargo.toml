@@ -1,0 +1,41 @@
+[package]
+name = "sc-chat-app"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The chat module of the SoundCloud apps on sc-app: status, config, badge, list and conversation slices, login and life rpc, the chat transport on sc-net and the chatmedia route"
+
+[dependencies]
+sc-app = { version = "0.1.0", path = "../sc-app" }
+sc-auth = { version = "0.1.0", path = "../sc-auth" }
+sc-chat = { version = "=0.2.12", path = "../sc-chat", features = ["ts"] }
+sc-chat-media = { version = "0.1.0", path = "../sc-chat-media" }
+sc-chat-runtime = { version = "0.1.0", path = "../sc-chat-runtime", features = ["ts"] }
+sc-net = { version = "0.1.0", path = "../sc-net" }
+sc-notify = { version = "0.1.0", path = "../sc-notify" }
+sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
+bytes = "1.12.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["rt", "sync", "macros", "time"] }
+tracing = "0.1.44"
+ts-rs = { version = "12.0.1", features = ["uuid-impl", "no-serde-warnings"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+sc-api = { version = "0.1.0", path = "../sc-api", features = ["testing"] }
+sc-app = { version = "0.1.0", path = "../sc-app" }
+sc-audio = { version = "0.1.0", path = "../sc-audio" }
+sc-cache = { version = "0.1.0", path = "../sc-cache" }
+sc-chat = { version = "=0.2.12", path = "../sc-chat", features = ["ts", "test-support"] }
+sc-library = { version = "0.1.0", path = "../sc-library" }
+sc-netcheck = { version = "0.1.0", path = "../sc-netcheck" }
+sc-player = { version = "0.1.0", path = "../sc-player" }
+sc-scrobble = { version = "0.1.0", path = "../sc-scrobble" }
+sc-settings = { version = "0.1.0", path = "../sc-settings" }
+sc-sound = { version = "0.1.0", path = "../sc-sound" }
+sc-store = { version = "0.1.0", path = "../sc-store" }
+image = { version = "0.25", default-features = false, features = ["png"] }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "net", "io-util"] }
