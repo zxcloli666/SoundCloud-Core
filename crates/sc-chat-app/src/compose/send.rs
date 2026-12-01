@@ -15,7 +15,7 @@ enum Ask {
 
 impl Chat {
     pub(crate) async fn compose_send(&self, conv: ConvId) -> Result<(), RpcError> {
-        let view = self.compose_view(conv).ok_or_else(closed)?;
+        let view = self.compose_view(&self.state(), conv).ok_or_else(closed)?;
         if !view.can_send {
             let code = view
                 .hint
@@ -64,7 +64,9 @@ impl Chat {
                 room.next_send_at = Some(now + slow);
             }
             if let Some(thread) = state.threads.get_mut(&conv) {
-                thread.window.absorb_live(vec![message]);
+                if thread.window.find(message.client_id).is_none() {
+                    thread.window.absorb_live(vec![message]);
+                }
                 let compose = &mut thread.compose;
                 compose.mode = ComposeMode::New;
                 compose.target = None;
@@ -93,6 +95,7 @@ impl Chat {
         {
             let mut state = self.state();
             if let Some(thread) = state.threads.get_mut(&conv) {
+                thread.stamp += 1;
                 thread.compose.item = Some(queued.client_id);
                 thread.compose.failed = false;
             }
@@ -138,7 +141,11 @@ impl Chat {
                 state
                     .threads
                     .get_mut(&to)
-                    .map(|thread| thread.window.absorb_live(vec![message]))
+                    .map(|thread| {
+                        if thread.window.find(message.client_id).is_none() {
+                            thread.window.absorb_live(vec![message]);
+                        }
+                    })
                     .is_some()
             };
             if open {

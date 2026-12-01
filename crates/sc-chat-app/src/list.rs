@@ -5,7 +5,7 @@ use sc_chat_runtime::LIST_MAX;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::chat::Chat;
+use crate::chat::{Chat, State};
 use crate::conv::{ChatConv, avatar_media};
 use crate::mute::next_lapse;
 
@@ -90,10 +90,6 @@ impl Chat {
                 return;
             }
         };
-        if self.state().filter != filter {
-            self.0.refresh.notify_one();
-            return;
-        }
         self.publish_loaded(filter, loaded);
     }
 
@@ -139,20 +135,22 @@ impl Chat {
 
     fn publish_loaded(&self, filter: ListFilter, loaded: Loaded) {
         let now = self.0.clock.now_ms();
+        let mut state = self.state();
+        if state.filter != filter {
+            self.0.refresh.notify_one();
+            return;
+        }
         let me = self.0.status.borrow().chat.user_id.clone();
-        let public = {
-            let mut state = self.state();
-            if let Some(found) = loaded
-                .items
-                .iter()
-                .chain(&loaded.requests)
-                .find(|summary| summary.kind == ConversationKind::Public)
-            {
-                state.public = Some(found.clone());
-            }
-            state.loading = false;
-            state.public.clone()
-        };
+        if let Some(found) = loaded
+            .items
+            .iter()
+            .chain(&loaded.requests)
+            .find(|summary| summary.kind == ConversationKind::Public)
+        {
+            state.public = Some(found.clone());
+        }
+        state.loading = false;
+        let public = state.public.clone();
         let listed: Vec<&ConversationSummary> = loaded
             .items
             .iter()
@@ -169,7 +167,7 @@ impl Chat {
             .copied()
             .chain(public.as_ref())
             .collect();
-        self.publish_convs(&shown, me.as_deref(), now);
+        self.publish_convs(&mut state, &shown, me.as_deref(), now);
         let list = ChatList {
             filter,
             ids: listed.iter().map(|summary| summary.id).collect(),
@@ -182,10 +180,17 @@ impl Chat {
         if slice.read(|current| *current != list) {
             slice.set(list);
         }
+        drop(state);
         self.arm_lapse(next_lapse(shown.iter().copied(), now));
     }
 
-    fn publish_convs(&self, shown: &[&ConversationSummary], me: Option<&str>, now: i64) {
+    fn publish_convs(
+        &self,
+        state: &mut State,
+        shown: &[&ConversationSummary],
+        me: Option<&str>,
+        now: i64,
+    ) {
         let convs = &self.0.slices.convs;
         let mut kept = HashSet::new();
         for summary in shown {
@@ -193,7 +198,7 @@ impl Chat {
                 continue;
             }
             if let Some(media_id) = avatar_media(summary) {
-                self.know_media(media_id, summary.id);
+                state.media.insert(media_id, summary.id);
             }
             let view = ChatConv::of(summary, me, now);
             let id = summary.id.to_string();
@@ -209,10 +214,8 @@ impl Chat {
     }
 
     fn publish_list_head(&self) {
-        let (filter, loading) = {
-            let state = self.state();
-            (state.filter, state.loading)
-        };
+        let state = self.state();
+        let (filter, loading) = (state.filter, state.loading);
         let slice = &self.0.slices.list;
         if slice.read(|list| list.filter != filter || list.loading != loading) {
             slice.update(|list| {
@@ -227,22 +230,19 @@ impl Chat {
     }
 
     fn clear_list(&self) {
-        {
-            let mut state = self.state();
-            state.public = None;
-            state.media.clear();
-            state.loading = false;
-            if let Some(lapse) = state.lapse.take() {
-                lapse.timer.abort();
-            }
+        let mut state = self.state();
+        state.public = None;
+        state.media.clear();
+        state.loading = false;
+        if let Some(lapse) = state.lapse.take() {
+            lapse.timer.abort();
         }
         let convs = &self.0.slices.convs;
         for id in convs.ids() {
             convs.remove(&id);
         }
-        let filter = self.state().filter;
         let empty = ChatList {
-            filter,
+            filter: state.filter,
             ..ChatList::default()
         };
         let slice = &self.0.slices.list;

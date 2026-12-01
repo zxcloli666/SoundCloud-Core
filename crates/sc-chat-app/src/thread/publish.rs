@@ -6,22 +6,20 @@ use crate::chat::Chat;
 
 impl Chat {
     pub(crate) fn publish_thread(&self, conv: ConvId) {
+        let mut state = self.state();
         let (me, blocked) = {
             let status = self.0.status.borrow();
             (status.chat.user_id.clone(), status.blocked.clone())
         };
-        let built = {
-            let state = self.state();
-            state
-                .threads
-                .get(&conv)
-                .map(|thread| thread.build(me.as_deref(), &blocked))
-        };
+        let built = state
+            .threads
+            .get(&conv)
+            .map(|thread| thread.build(me.as_deref(), &blocked));
         let Some(built) = built else {
             return;
         };
         for media in built.media {
-            self.know_media(media, conv);
+            state.media.insert(media, conv);
         }
         let msgs = &self.0.slices.msgs;
         let prefix = format!("{conv}:");

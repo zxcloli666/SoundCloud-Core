@@ -118,8 +118,8 @@ impl Chat {
     }
 
     pub(crate) fn publish_members(&self, conv: ConvId) {
+        let state = self.state();
         let view = {
-            let state = self.state();
             let Some(thread) = state.threads.get(&conv) else {
                 return;
             };

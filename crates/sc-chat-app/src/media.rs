@@ -1,5 +1,5 @@
 use sc_app::Response;
-use sc_chat::{ChatError, ConvId};
+use sc_chat::ChatError;
 use sc_chat_media::{Fetched, MediaKey, Variant};
 use uuid::Uuid;
 
@@ -8,10 +8,6 @@ use crate::chat::Chat;
 const NO_STORE: &str = "no-store";
 
 impl Chat {
-    pub(crate) fn know_media(&self, media_id: Uuid, conversation_id: ConvId) {
-        self.state().media.insert(media_id, conversation_id);
-    }
-
     pub(crate) async fn serve_media(&self, media_id: Uuid, variant: Variant) -> Response {
         if self.0.runtime.core().is_none() {
             return refused(503);

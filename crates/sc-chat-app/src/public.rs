@@ -174,29 +174,27 @@ impl Chat {
     }
 
     pub(crate) fn publish_public(&self) {
-        let view = {
-            let state = self.state();
-            match &state.public_room {
-                Some(room) => {
-                    let summary = state
-                        .threads
-                        .get(&room.id)
-                        .and_then(|thread| thread.summary.as_ref())
-                        .or(state.public.as_ref());
-                    ChatPublic {
-                        id: Some(room.id),
-                        online: room.online,
-                        role: summary.map(|summary| summary.role),
-                        slow_mode_s: summary.map_or(0, |summary| summary.slow_mode_s),
-                        muted_until: room.muted_until,
-                        mute_reason: room.mute_reason.clone(),
-                        newcomer_until: room.newcomer_until,
-                        newcomer_body_max: room.newcomer_max,
-                        next_send_at: room.next_send_at,
-                    }
+        let state = self.state();
+        let view = match &state.public_room {
+            Some(room) => {
+                let summary = state
+                    .threads
+                    .get(&room.id)
+                    .and_then(|thread| thread.summary.as_ref())
+                    .or(state.public.as_ref());
+                ChatPublic {
+                    id: Some(room.id),
+                    online: room.online,
+                    role: summary.map(|summary| summary.role),
+                    slow_mode_s: summary.map_or(0, |summary| summary.slow_mode_s),
+                    muted_until: room.muted_until,
+                    mute_reason: room.mute_reason.clone(),
+                    newcomer_until: room.newcomer_until,
+                    newcomer_body_max: room.newcomer_max,
+                    next_send_at: room.next_send_at,
                 }
-                None => ChatPublic::default(),
             }
+            None => ChatPublic::default(),
         };
         let slice = &self.0.slices.public;
         if slice.read(|current| *current != view) {

@@ -83,6 +83,7 @@ impl Chat {
     }
 
     pub(crate) fn publish_user(&self, user: &UserRef, mutual: Option<bool>) {
+        let _state = self.state();
         let family = &self.0.slices.users;
         let named = family.read(&user.id, |known| known.name != known.id);
         if user.name == user.id && named == Some(true) {
@@ -108,6 +109,7 @@ impl Chat {
     }
 
     pub(crate) fn blocked_changed(&self, status: &Status) {
+        let _state = self.state();
         let family = &self.0.slices.users;
         for id in family.ids() {
             let blocked = status.blocked.contains(&id);
@@ -121,6 +123,7 @@ impl Chat {
     }
 
     pub(crate) fn publish_typing(&self) {
+        let _state = self.state();
         let status = self.0.status.borrow().clone();
         let family = &self.0.slices.typing;
         let mut kept = HashSet::new();

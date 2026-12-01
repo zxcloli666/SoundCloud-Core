@@ -34,6 +34,8 @@ pub(crate) struct Alerts {
     shown: Vec<Device>,
     quiet: HashMap<DeviceId, Millis>,
     turn: u64,
+    asked: u64,
+    applied: u64,
 }
 
 fn waiting(device: &Device, now: Millis) -> bool {
@@ -45,77 +47,85 @@ fn waiting(device: &Device, now: Millis) -> bool {
 
 impl Chat {
     pub(crate) async fn load_devices(&self) -> ChatResult<()> {
+        let ask = {
+            let mut state = self.state();
+            state.alerts.asked += 1;
+            state.alerts.asked
+        };
         let list = self.0.runtime.devices().await?;
         let now = self.0.clock.now_ms();
-        {
-            let mut state = self.state();
-            let alerts = &mut state.alerts;
-            alerts.shown = alerts
-                .shown
-                .iter()
-                .filter_map(|shown| list.iter().find(|device| device.id == shown.id))
-                .filter(|device| waiting(device, now))
-                .cloned()
-                .collect();
+        let mut state = self.state();
+        let alerts = &mut state.alerts;
+        if ask <= alerts.applied {
+            return Ok(());
         }
-        let slice = &self.0.slices.devices;
-        if slice.read(|current| current.list != list) {
-            slice.update(|devices| devices.list = list);
-        }
-        self.publish_alerts();
+        alerts.applied = ask;
+        alerts.shown = alerts
+            .shown
+            .iter()
+            .filter_map(|shown| list.iter().find(|device| device.id == shown.id))
+            .filter(|device| waiting(device, now))
+            .cloned()
+            .collect();
+        self.publish_devices(alerts, list);
         Ok(())
     }
 
     pub(crate) fn device_added(&self, device: Device) {
-        let now = self.0.clock.now_ms();
-        let wake = {
-            let mut state = self.state();
-            let alerts = &mut state.alerts;
-            alerts.shown.retain(|shown| shown.id != device.id);
-            let quiet = alerts.quiet.get(&device.id).copied().unwrap_or(0);
-            if !waiting(&device, now) {
-                None
-            } else if quiet <= now {
-                alerts.shown.push(device);
-                None
-            } else {
-                (quiet < device.created_at + DEVICE_AGE_RULE_MS).then_some((device, quiet))
-            }
+        let mut state = self.state();
+        let alerts = &mut state.alerts;
+        alerts.asked += 1;
+        alerts.applied = alerts.asked;
+        self.note_alert(alerts, device);
+        self.publish_alerts(alerts);
+    }
+
+    fn remind(&self, id: DeviceId) {
+        let mut state = self.state();
+        let list = self.0.slices.devices.read(|devices| devices.list.clone());
+        let Some(device) = list.iter().find(|device| device.id == id).cloned() else {
+            return;
         };
-        if let Some((device, at)) = wake {
-            self.wake_alert(device, at);
+        self.note_alert(&mut state.alerts, device);
+        self.publish_devices(&state.alerts, list);
+    }
+
+    fn note_alert(&self, alerts: &mut Alerts, device: Device) {
+        let now = self.0.clock.now_ms();
+        alerts.shown.retain(|shown| shown.id != device.id);
+        let quiet = alerts.quiet.get(&device.id).copied().unwrap_or(0);
+        if !waiting(&device, now) {
+            return;
         }
-        self.publish_alerts();
+        if quiet <= now {
+            alerts.shown.push(device);
+        } else if quiet < device.created_at + DEVICE_AGE_RULE_MS {
+            self.wake_alert(alerts, device.id, quiet);
+        }
     }
 
     pub(crate) fn alert_seen(&self, id: DeviceId, later: bool) {
         let now = self.0.clock.now_ms();
-        let wake = {
-            let mut state = self.state();
-            let alerts = &mut state.alerts;
-            let Some(at) = alerts.shown.iter().position(|device| device.id == id) else {
-                return;
-            };
-            let device = alerts.shown.remove(at);
-            let days = (now - device.created_at) / REMIND_EVERY_MS + 1;
-            let next = device.created_at + days * REMIND_EVERY_MS;
-            let end = device.created_at + DEVICE_AGE_RULE_MS;
-            let until = if later && next < end { next } else { end };
-            alerts.quiet.insert(id, until);
-            (later && next < end).then_some((device, next))
+        let mut state = self.state();
+        let alerts = &mut state.alerts;
+        let Some(at) = alerts.shown.iter().position(|device| device.id == id) else {
+            return;
         };
-        if let Some((device, at)) = wake {
-            self.wake_alert(device, at);
+        let device = alerts.shown.remove(at);
+        let days = (now - device.created_at) / REMIND_EVERY_MS + 1;
+        let next = device.created_at + days * REMIND_EVERY_MS;
+        let end = device.created_at + DEVICE_AGE_RULE_MS;
+        let until = if later && next < end { next } else { end };
+        alerts.quiet.insert(id, until);
+        if later && next < end {
+            self.wake_alert(alerts, id, next);
         }
-        self.publish_alerts();
+        self.publish_alerts(alerts);
     }
 
-    fn wake_alert(&self, device: Device, at: Millis) {
-        let turn = {
-            let mut state = self.state();
-            state.alerts.turn += 1;
-            state.alerts.turn
-        };
+    fn wake_alert(&self, alerts: &mut Alerts, id: DeviceId, at: Millis) {
+        alerts.turn += 1;
+        let turn = alerts.turn;
         let weak = self.weak();
         let clock = self.0.clock.clone();
         let wait = u64::try_from(at - clock.now_ms()).unwrap_or(0);
@@ -125,28 +135,32 @@ impl Chat {
                 return;
             };
             let chat = Chat(inner);
-            if chat.state().alerts.turn != turn {
-                return;
+            if chat.state().alerts.turn == turn {
+                chat.remind(id);
             }
-            chat.device_added(device);
         });
     }
 
-    fn publish_alerts(&self) {
-        let alerts: Vec<ChatDeviceAlert> = self
-            .state()
-            .alerts
+    fn publish_alerts(&self, alerts: &Alerts) {
+        let list = self.0.slices.devices.read(|devices| devices.list.clone());
+        self.publish_devices(alerts, list);
+    }
+
+    fn publish_devices(&self, alerts: &Alerts, list: Vec<Device>) {
+        let alerts = alerts
             .shown
             .iter()
+            .filter(|device| list.iter().any(|known| known.id == device.id))
             .map(|device| ChatDeviceAlert {
                 id: device.id,
                 kind: ChatAlertKind::Added,
                 at: device.created_at,
             })
             .collect();
+        let view = ChatDevices { list, alerts };
         let slice = &self.0.slices.devices;
-        if slice.read(|current| current.alerts != alerts) {
-            slice.update(|devices| devices.alerts = alerts);
+        if slice.read(|current| *current != view) {
+            slice.set(view);
         }
     }
 
@@ -160,8 +174,8 @@ impl Chat {
         {
             let mut state = self.state();
             state.alerts.shown.retain(|device| device.id != id);
+            self.publish_alerts(&state.alerts);
         }
-        self.publish_alerts();
         if action != DeviceAction::Remove || self.0.runtime.core().is_some() {
             let _ = self.load_devices().await;
         }
@@ -169,11 +183,14 @@ impl Chat {
     }
 
     pub(crate) fn forget_devices(&self) {
-        self.state().alerts = Alerts::default();
-        let slice = &self.0.slices.devices;
-        if slice.read(|current| *current != ChatDevices::default()) {
-            slice.set(ChatDevices::default());
-        }
+        let mut state = self.state();
+        let alerts = &mut state.alerts;
+        alerts.shown.clear();
+        alerts.quiet.clear();
+        alerts.turn += 1;
+        alerts.asked += 1;
+        alerts.applied = alerts.asked;
+        self.publish_devices(alerts, Vec::new());
     }
 }
 

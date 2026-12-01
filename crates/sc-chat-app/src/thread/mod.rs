@@ -29,7 +29,6 @@ pub(crate) struct Overlay {
     pub(crate) item: ClientId,
     pub(crate) target: Seq,
     pub(crate) change: Change,
-    pub(crate) made: u64,
 }
 
 pub(crate) struct Thread {
