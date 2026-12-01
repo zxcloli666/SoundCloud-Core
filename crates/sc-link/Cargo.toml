@@ -1,0 +1,36 @@
+[package]
+name = "sc-link"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Ways into and out of an account and the app links: browser login, QR link both ways, phone link, sc:// and https links with their routing intent"
+
+[features]
+testing = []
+
+[dependencies]
+sc-api = { version = "0.1.0", path = "../sc-api" }
+sc-app = { version = "0.1.0", path = "../sc-app" }
+sc-auth = { version = "0.1.0", path = "../sc-auth" }
+sc-chat = { version = "=0.2.12", path = "../sc-chat" }
+sc-chat-runtime = { version = "0.1.0", path = "../sc-chat-runtime" }
+sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
+sc-store = { version = "0.1.0", path = "../sc-store" }
+async-trait = "0.1"
+chrono = { version = "0.4.45", default-features = false, features = ["alloc"] }
+qrcode = { version = "0.14", default-features = false }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["rt", "sync", "time", "macros"] }
+tracing = "0.1.44"
+ts-rs = { version = "12.0.1", features = ["no-serde-warnings"] }
+
+[dev-dependencies]
+sc-api = { version = "0.1.0", path = "../sc-api", features = ["testing"] }
+sc-app = { version = "0.1.0", path = "../sc-app", features = ["testing"] }
+sc-i18n = { version = "0.1.0", path = "../sc-i18n" }
+sc-link = { path = ".", features = ["testing"] }
+uuid = { version = "1", features = ["v4"] }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time"] }

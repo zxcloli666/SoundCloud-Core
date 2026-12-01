@@ -1,8 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
-use sc_app::{Builder, Family, Opener, Slice};
-use sc_auth::Auth;
+use sc_app::{Builder, Family, Slice};
 use sc_chat::api::SealedExchange;
 use sc_chat::channel::Channel;
 use sc_chat::{ChatSettings, Clock, ConvId, ConversationSummary, ListFilter, Transport, UserId};
@@ -20,7 +19,6 @@ use crate::conv::ChatConv;
 use crate::devices::{Alerts, ChatDevices};
 use crate::events::Sink;
 use crate::list::ChatList;
-use crate::login::ChatLogin;
 use crate::members::ChatMembers;
 use crate::message::ChatMsg;
 use crate::mute::Lapse;
@@ -43,9 +41,7 @@ pub struct Chat(pub(crate) Arc<Inner>);
 pub(crate) struct Inner {
     pub(crate) runtime: Arc<Runtime>,
     pub(crate) media: ChatMedia,
-    pub(crate) auth: Auth,
     pub(crate) clock: Arc<dyn Clock>,
-    pub(crate) opener: Arc<dyn Opener>,
     pub(crate) badge_port: Arc<dyn Badge>,
     pub(crate) handle: Handle,
     pub(crate) status: watch::Receiver<Status>,
@@ -75,8 +71,6 @@ pub(crate) struct Slices {
 }
 
 pub(crate) struct State {
-    pub(crate) login: ChatLogin,
-    pub(crate) login_turn: u64,
     pub(crate) nav: ChatNav,
     pub(crate) focus: Option<ConvId>,
     pub(crate) solving: bool,
@@ -101,8 +95,6 @@ pub(crate) struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
-            login: ChatLogin::default(),
-            login_turn: 0,
             nav: ChatNav::default(),
             focus: None,
             solving: false,
@@ -169,9 +161,7 @@ impl Chat {
             runtime,
             media,
             token: deps.auth.token(),
-            auth: deps.auth,
             clock: deps.clock,
-            opener: app.ports().opener.clone(),
             badge_port: deps.badge,
             handle,
             foreground,

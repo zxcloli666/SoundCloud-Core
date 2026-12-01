@@ -165,10 +165,6 @@ async fn chat_types_export_once_beside_every_app_module() {
     for name in [
         "ChatState",
         "ChatGate",
-        "ChatLogin",
-        "ChatLoginState",
-        "ChatLoginError",
-        "ChatLoginFailure",
         "ChatNav",
         "ChatView",
         "ChatCaps",

@@ -139,6 +139,12 @@ impl Builder {
         self
     }
 
+    pub fn state<T: Send + Sync + 'static>(&self) -> Option<&T> {
+        self.states
+            .get(&TypeId::of::<T>())
+            .and_then(|state| state.downcast_ref())
+    }
+
     pub fn config(&self) -> &Config {
         &self.config
     }

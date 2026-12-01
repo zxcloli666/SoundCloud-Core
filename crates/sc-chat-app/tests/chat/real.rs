@@ -9,7 +9,7 @@ use sc_chat::api::wire::RegisterDevice;
 use sc_chat::channel::DEV_OCK_ENV;
 use sc_chat::crypto::DeviceKeys;
 use sc_chat::sc_chat_wire::prost::Message;
-use sc_chat_app::{Deps, Origins, register};
+use sc_chat_app::{Chat, Deps, Origins, register};
 use sc_chat_runtime::SystemClock;
 use sc_store::Store;
 use serde_json::{Value, json};
@@ -207,7 +207,10 @@ async fn the_module_comes_up_on_the_dev_stack() {
         auth: auth.clone(),
         badge: Arc::new(Badges::default()),
     };
-    let app = builder.module(register(deps)).build();
+    let mut builder = builder.module(register(deps));
+    let sealed = builder.state::<Chat>().unwrap().runtime().clone();
+    sc_link::register(&mut builder, &store, &api, &auth, Some(sealed)).unwrap();
+    let app = builder.build();
     status(&app, "signed out first", "signed_out").await;
 
     auth.set_session(&session.to_string()).await.unwrap();

@@ -7,7 +7,6 @@ use crate::badge::{ChatBadge, state_of};
 use crate::caps::ChatCaps;
 use crate::chat::{Chat, State};
 use crate::gate::{ChatGate, gate_of, shown};
-use crate::login::ChatLogin;
 use crate::nav::ChatNav;
 
 const CHECKING_AFTER_MS: u64 = 1_000;
@@ -18,7 +17,6 @@ pub struct ChatState {
     pub phase: ChatPhase,
     pub gate: ChatGate,
     pub shown: bool,
-    pub login: ChatLogin,
     pub user: Option<UserId>,
     pub device: Option<DeviceId>,
     pub tier: Option<Tier>,
@@ -38,7 +36,6 @@ impl Default for ChatState {
             phase: ChatPhase::Off,
             gate: ChatGate::Off,
             shown: false,
-            login: ChatLogin::default(),
             user: None,
             device: None,
             tier: None,
@@ -69,7 +66,6 @@ impl ChatState {
                 signed_in,
             ),
             shown: shown(enabled, known, chat.phase, signed_in),
-            login: state.login.clone(),
             user: chat.user_id.clone(),
             device: chat.device_id,
             tier: chat.tier,

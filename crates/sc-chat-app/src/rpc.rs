@@ -1,5 +1,6 @@
 use sc_app::{App, Builder};
-use sc_chat::{ConvId, ConversationPatch, CreateConversation, MyPatch};
+use sc_chat::{ChatPhase, ConvId, ConversationPatch, CreateConversation, MyPatch};
+use sc_link::{Link, LoginStart};
 use sc_rpc::RpcError;
 
 use crate::args::{
@@ -29,6 +30,10 @@ fn register_life(app: &mut Builder) {
         app.state::<Chat>().reset_keys(args.plan).await
     })
     .method("chat.logout", |app: App, _: ()| async move {
+        let login = app.state::<Link>().login();
+        if login.view().sealed {
+            login.cancel();
+        }
         app.state::<Chat>().logout().await
     })
     .method("chat.show", |app: App, args: ChatShowArg| async move {
@@ -39,11 +44,18 @@ fn register_life(app: &mut Builder) {
 
 fn register_login(app: &mut Builder) {
     app.method("chat.login_begin", |app: App, _: ()| async move {
-        app.state::<Chat>().login_begin();
+        let chat = app.state::<Chat>();
+        if chat.0.status.borrow().chat.phase == ChatPhase::BoundOther {
+            chat.0.runtime.log_out().await.map_err(rpc_error)?;
+        }
+        app.state::<Link>().login().start(LoginStart {
+            plain: false,
+            sealed_only: true,
+        });
         Done::Ok(())
     })
     .method("chat.login_cancel", |app: App, _: ()| async move {
-        app.state::<Chat>().login_cancel();
+        app.state::<Link>().login().cancel();
         Done::Ok(())
     });
 }
