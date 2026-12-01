@@ -2,7 +2,7 @@ mod common;
 
 use sc_api::testing::{Gate, Server};
 use sc_api::{REFRESH_PATH, Session};
-use sc_app::Feed;
+use sc_app::{Feed, Scope};
 use sc_auth::{AuthSession, SLICE_KEY};
 use sc_rpc::ServerMsg;
 use serde_json::{Value, json};
@@ -40,7 +40,7 @@ async fn watch_tracks_sign_in_and_sign_out_and_renew_keeps_the_token() {
         .await;
     let star = Server::start(|_| ok("{}")).await;
     let rig = rig(dir.path(), &main, &star).await;
-    let mut feed = rig.app.feed();
+    let mut feed = rig.app.feed(Scope::Main);
     feed.subscribe(vec![SLICE_KEY.to_string()]);
     let mut tokens = rig.auth.token();
 
@@ -102,7 +102,7 @@ async fn watch_starts_with_persisted_token_and_drops_stale_refresh_after_logout(
     drop(first);
 
     let second = rig(dir.path(), &main, &star).await;
-    let mut feed = second.app.feed();
+    let mut feed = second.app.feed(Scope::Main);
     let ServerMsg::Snapshot(snapshot) = feed.subscribe(vec![SLICE_KEY.to_string()]) else {
         panic!("expected snapshot");
     };
