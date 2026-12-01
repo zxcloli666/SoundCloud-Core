@@ -10,6 +10,7 @@ use tokio::sync::{Semaphore, watch};
 
 pub struct Gate {
     reached: watch::Sender<bool>,
+    finished: watch::Sender<bool>,
     open: Semaphore,
 }
 
@@ -22,6 +23,17 @@ impl Gate {
         )
         .await
         .expect("the held call goes out")
+        .unwrap();
+    }
+
+    pub async fn finished(&self) {
+        let mut finished = self.finished.subscribe();
+        tokio::time::timeout(
+            Duration::from_secs(10),
+            finished.wait_for(|finished| *finished),
+        )
+        .await
+        .expect("the held call ends")
         .unwrap();
     }
 
@@ -46,6 +58,7 @@ impl Held {
     pub fn hold(&self, method: &str, path: &str) -> Arc<Gate> {
         let gate = Arc::new(Gate {
             reached: watch::Sender::new(false),
+            finished: watch::Sender::new(false),
             open: Semaphore::new(0),
         });
         self.gates
@@ -73,12 +86,17 @@ impl Exchange for Held {
             .unwrap()
             .get_mut(&format!("{} {}", call.method, call.path))
             .and_then(VecDeque::pop_front);
-        if let Some(gate) = gate {
+        if let Some(gate) = &gate {
             gate.reached.send_replace(true);
             if let Ok(permit) = gate.open.acquire().await {
                 permit.forget();
             }
         }
-        Exchange::exchange(self.server.as_ref(), call, signer, tier, options).await
+        let held = gate;
+        let answer = Exchange::exchange(self.server.as_ref(), call, signer, tier, options).await;
+        if let Some(gate) = held {
+            gate.finished.send_replace(true);
+        }
+        answer
     }
 }

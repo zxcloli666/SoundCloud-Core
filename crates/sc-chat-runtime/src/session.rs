@@ -51,6 +51,10 @@ impl Session {
         }
     }
 
+    pub(crate) fn token(&self) -> Option<String> {
+        self.token.borrow().clone()
+    }
+
     pub(crate) fn moved(&self, token: Option<&str>) -> (bool, bool) {
         let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
         let was_signed_in = last.is_some();

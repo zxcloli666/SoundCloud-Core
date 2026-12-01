@@ -21,6 +21,7 @@ impl Inner {
             return;
         }
         self.status.update(|status| status.chat.visible = visible);
+        self.public.poke();
         if let Some(core) = self.core() {
             core.sync.set_visible(visible);
         }

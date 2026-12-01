@@ -26,6 +26,7 @@ struct State {
     asks: usize,
     fallback_asks: usize,
     allows: usize,
+    sweeps: usize,
     resets: Vec<ResetPlan>,
 }
 
@@ -49,6 +50,7 @@ impl Default for TestVault {
                 asks: 0,
                 fallback_asks: 0,
                 allows: 0,
+                sweeps: 0,
                 resets: Vec::new(),
             }),
             changes: watch::Sender::new(0),
@@ -100,6 +102,10 @@ impl TestVault {
 
     pub fn allows(&self) -> usize {
         self.state().allows
+    }
+
+    pub fn sweeps(&self) -> usize {
+        self.state().sweeps
     }
 
     pub fn resets(&self) -> Vec<ResetPlan> {
@@ -215,6 +221,7 @@ impl Vault for TestVault {
     }
 
     fn sweep(&self) -> ChatResult<()> {
+        self.state().sweeps += 1;
         Ok(())
     }
 
@@ -228,7 +235,7 @@ impl Vault for TestVault {
             state.resets.push(plan);
             state.os.clear();
             state.denied = false;
-            if plan == ResetPlan::File {
+            if plan == ResetPlan::File || !matches!(state.mode, Os::Works) {
                 state.file = Some(HashMap::new());
                 state.storage = KeyStorage::File;
             } else {

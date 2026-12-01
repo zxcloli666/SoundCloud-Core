@@ -51,14 +51,19 @@ fn the_engine_owns_delivery_and_counts_and_the_runtime_owns_the_rest() {
     assert_eq!((status.unread, status.mentions, status.requests), (4, 1, 2));
 }
 
-#[test]
-fn engine_statuses_reach_the_host_only_through_the_runtime_status() {
+#[tokio::test]
+async fn engine_statuses_reach_the_host_only_through_the_runtime_status() {
     let host = Arc::new(Host::default());
     let cell = Arc::new(StatusCell::new(ResetPlan::File));
     cell.update(|status| status.chat.phase = ChatPhase::Ready);
     let mut status = cell.subscribe();
     status.mark_unchanged();
-    let tap = Tap::new(host.clone(), cell.clone());
+    let tap = Tap::new(
+        host.clone(),
+        cell.clone(),
+        Arc::new(crate::SystemClock),
+        tokio::runtime::Handle::current(),
+    );
 
     tap.emit(CoreEvent::Status(engine_status()));
     assert!(status.has_changed().unwrap());
