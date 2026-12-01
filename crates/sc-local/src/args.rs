@@ -1,0 +1,90 @@
+use serde::Deserialize;
+use ts_rs::TS;
+
+use crate::types::{LocalFilter, LocalSort};
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalIdArg {
+    pub id: String,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalIdsArg {
+    pub ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalPlaylistCreateArg {
+    pub title: String,
+    #[serde(default)]
+    pub track_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalPlaylistRenameArg {
+    pub id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalPlaylistTracksArg {
+    pub id: String,
+    pub track_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalQueryArg {
+    pub query: String,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalSortArg {
+    pub sort: LocalSort,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalFilterArg {
+    pub filter: LocalFilter,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalOpenPlaylistArg {
+    #[serde(default)]
+    #[ts(optional)]
+    pub id: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum LocalPlayScope {
+    #[default]
+    View,
+    Library,
+    Playlist,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalPlayArg {
+    #[serde(default)]
+    #[ts(optional)]
+    pub id: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub scope: Option<LocalPlayScope>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub playlist_id: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub urns: Option<Vec<String>>,
+}
