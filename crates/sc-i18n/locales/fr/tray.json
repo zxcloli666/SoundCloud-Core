@@ -4,5 +4,8 @@
   "play_pause": "Lecture / Pause",
   "prev": "Précédent",
   "next": "Suivant",
-  "quit": "Quitter"
+  "quit": "Quitter",
+  "play": "Lire",
+  "pause": "Pause",
+  "like": "J'aime"
 }

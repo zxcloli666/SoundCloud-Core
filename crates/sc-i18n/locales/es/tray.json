@@ -4,5 +4,8 @@
   "play_pause": "Reproducir / Pausar",
   "prev": "Anterior",
   "next": "Siguiente",
-  "quit": "Salir"
+  "quit": "Salir",
+  "play": "Reproducir",
+  "pause": "Pausa",
+  "like": "Me gusta"
 }
