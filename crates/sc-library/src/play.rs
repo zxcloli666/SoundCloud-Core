@@ -1,7 +1,8 @@
-use sc_model::{Track, track_id};
+use sc_model::{Track, TrackAvailability, track_id};
 use sc_player::{QueueContext, QueueContextKind};
 use sc_settings::{SearchPlayback, TrackSort};
 use serde_json::json;
+use tokio::time::Instant;
 
 use crate::keys::ListKey;
 use crate::kinds::SearchMode;
@@ -32,6 +33,11 @@ impl Library {
                 }
                 Err(error) => tracing::warn!("[Library] liked tracks failed: {error}"),
             }
+        } else if rows.is_empty() {
+            rows = self.opened_tracks(key).await;
+        }
+        if matches!(key, ListKey::Album { .. }) {
+            rows.retain(|(_, track)| !wanted(track));
         }
         let at = match start {
             Some(id) => rows
@@ -63,6 +69,45 @@ impl Library {
         }
         player.play(tracks[at].clone(), Some(tracks), context);
         true
+    }
+
+    async fn opened_tracks(&self, key: &ListKey) -> Vec<(String, Track)> {
+        if !self.0.auth.logged_in() {
+            return Vec::new();
+        }
+        let key = key.clone().normal();
+        self.open(key.clone());
+        let ready = self.first_page(&key).await;
+        self.close(&key);
+        if ready {
+            self.list_tracks(&key)
+        } else {
+            tracing::warn!(list = %key.id(), "[Library] the first page did not come, nothing to play");
+            Vec::new()
+        }
+    }
+
+    async fn first_page(&self, key: &ListKey) -> bool {
+        let deadline = Instant::now() + self.0.timing.play_wait;
+        loop {
+            let landed = self.0.landed.notified();
+            tokio::pin!(landed);
+            landed.as_mut().enable();
+            let state = self.queries().map.get(key).map(|query| {
+                (
+                    query.loaded_at.is_some(),
+                    query.error.is_some() && query.run.is_none(),
+                )
+            });
+            match state {
+                Some((true, _)) => return true,
+                Some((false, true)) | None => return false,
+                Some((false, false)) => {}
+            }
+            if tokio::time::timeout_at(deadline, landed).await.is_err() {
+                return false;
+            }
+        }
     }
 
     fn search_similar(&self, key: &ListKey) -> bool {
@@ -161,4 +206,12 @@ impl Library {
         });
         serde_json::from_value(value).ok()
     }
+}
+
+fn wanted(track: &Track) -> bool {
+    track
+        .enrichment
+        .as_ref()
+        .and_then(|enrichment| enrichment.availability)
+        == Some(TrackAvailability::Wanted)
 }

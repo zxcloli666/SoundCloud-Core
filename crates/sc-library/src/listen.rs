@@ -134,6 +134,7 @@ impl Library {
         self.forget_talk();
         self.forget_sync();
         self.drop_all_likes();
+        self.forget_owned();
         *self.orders() = Orders::default();
         self.forget_edits();
         self.cancel_comment_deletes();

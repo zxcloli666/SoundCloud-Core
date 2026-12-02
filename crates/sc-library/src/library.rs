@@ -8,7 +8,7 @@ use sc_app::{Event, Family, FilePicker, Slice};
 use sc_auth::Auth;
 use sc_cache::Cache;
 use sc_i18n::Lang;
-use sc_model::Track;
+use sc_model::{Track, User};
 use sc_player::Player;
 use sc_settings::{Language, SettingsHandle, TrackSort};
 use sc_store::Doc;
@@ -33,8 +33,9 @@ use crate::reactions::comments::CommentLike;
 use crate::reactions::likes::AllLikes;
 use crate::reactions::moments::Moments;
 use crate::reactions::order::Orders;
+use crate::reactions::owned::Walked;
 use crate::reactions::talk::Talk;
-use crate::reactions::{Marks, Reaction, ReactionCounts};
+use crate::reactions::{Marks, Owned, Reaction, ReactionCounts};
 use crate::status::{StatusState, SyncView};
 use crate::upload::{Upload, UploadDraft, Uploads};
 use crate::view::ListView;
@@ -68,6 +69,7 @@ pub struct Timing {
     pub search_debounce: Duration,
     pub discover_debounce: Duration,
     pub comment_delete_undo: Duration,
+    pub play_wait: Duration,
 }
 
 impl Default for Timing {
@@ -104,6 +106,7 @@ impl Default for Timing {
             search_debounce: Duration::from_millis(350),
             discover_debounce: Duration::from_millis(220),
             comment_delete_undo: Duration::from_secs(5),
+            play_wait: Duration::from_secs(20),
         }
     }
 }
@@ -136,6 +139,11 @@ pub(crate) struct Inner {
     pub generation: AtomicU64,
     pub likes_epoch: AtomicU64,
     pub all_likes: tokio::sync::Mutex<Option<AllLikes>>,
+    pub all_superlikes: tokio::sync::Mutex<Option<Walked<Track>>>,
+    pub all_followings: tokio::sync::Mutex<Option<Walked<User>>>,
+    pub owned_epoch: AtomicU64,
+    pub owned: Slice<Owned>,
+    pub landed: Notify,
     pub queries: Mutex<Queries>,
     pub marks: Mutex<Marks>,
     pub talk: Mutex<Talk>,

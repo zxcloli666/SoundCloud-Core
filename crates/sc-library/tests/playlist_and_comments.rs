@@ -209,7 +209,7 @@ async fn comment_delete_hides_at_once_undoes_commits_and_restores_on_error() {
             .on(&format!("DELETE {c1}"), [ok("{}")])
             .on(&format!("DELETE {c2}"), [status(403, "mobile_not_linked")]),
         Timing {
-            comment_delete_undo: Duration::from_millis(80),
+            comment_delete_undo: Duration::from_secs(3),
             ..timing()
         },
         |_| {},

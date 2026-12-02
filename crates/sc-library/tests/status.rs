@@ -91,6 +91,8 @@ async fn the_typescript_names_every_family_slice_and_method() {
         "comment_like:",
         "moments:",
         "library.counts",
+        "library.owned",
+        "Owned",
         "library.blocked",
         "library.sync",
         "library.notice",

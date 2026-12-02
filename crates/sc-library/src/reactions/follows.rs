@@ -32,6 +32,7 @@ impl Library {
         match self.write(call).await {
             Ok(()) => {
                 self.invalidate(|key| *key == ListKey::Followings || key.urn() == Some(urn));
+                self.owned_changed();
                 true
             }
             Err(error) => {
