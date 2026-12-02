@@ -96,18 +96,25 @@ impl Chat {
             shelf.view.more = true;
             shelf.turn
         };
-        let usage = self.0.runtime.api().media_usage().await;
+        let usage = self.0.runtime.api().media_usage();
         let cache = self.0.media.cache().clone();
-        let bytes = tokio::task::spawn_blocking(move || cache.size().unwrap_or(0))
-            .await
-            .unwrap_or(0);
+        let size = async {
+            let bytes = tokio::task::spawn_blocking(move || cache.size().unwrap_or(0))
+                .await
+                .unwrap_or(0);
+            let mut state = self.state();
+            if state.shelf.turn == turn {
+                state.shelf.view.cache_bytes = bytes;
+                self.publish_storage(&state);
+            }
+        };
+        let (usage, ()) = tokio::join!(usage, size);
         {
             let mut state = self.state();
             let shelf = &mut state.shelf;
             if shelf.turn != turn {
                 return;
             }
-            shelf.view.cache_bytes = bytes;
             match usage {
                 Ok(usage) => {
                     shelf.view.used = usage.bytes;
@@ -196,6 +203,19 @@ impl Chat {
             };
         }
         self.publish_storage(&state);
+    }
+
+    pub(crate) async fn cache_size(&self) -> Result<u64, ChatError> {
+        let cache = self.0.media.cache().clone();
+        let bytes = tokio::task::spawn_blocking(move || cache.size())
+            .await
+            .map_err(|_| ChatError::Store)??;
+        let mut state = self.state();
+        if state.shelf.view.cache_bytes != bytes {
+            state.shelf.view.cache_bytes = bytes;
+            self.publish_storage(&state);
+        }
+        Ok(bytes)
     }
 
     pub(crate) async fn cache_clear(&self) -> Result<u64, ChatError> {

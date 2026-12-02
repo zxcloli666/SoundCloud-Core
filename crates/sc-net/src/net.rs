@@ -125,6 +125,7 @@ struct NetInner {
     health_probe: wreq::Client,
     inflight: InflightMap,
     next_seq: AtomicU64,
+    cache_lock: tokio::sync::Mutex<()>,
 }
 
 #[derive(Clone)]
@@ -217,6 +218,7 @@ impl Net {
             health_probe,
             inflight: Arc::new(Mutex::new(HashMap::new())),
             next_seq: AtomicU64::new(1),
+            cache_lock: tokio::sync::Mutex::new(()),
         })))
     }
 
@@ -340,11 +342,16 @@ impl Net {
     }
 
     pub async fn clear_cache(&self) -> Result<(), String> {
+        let _guard = self.0.cache_lock.lock().await;
         let dirs = self.cache_dirs();
         maintenance::clear_cache(&dirs).await
     }
 
     pub async fn enforce_cache_limit(&self, limit_mb: u64) -> Result<u64, String> {
+        if limit_mb == 0 {
+            return Ok(0);
+        }
+        let _guard = self.0.cache_lock.lock().await;
         maintenance::enforce_limit(self.cache_dirs(), limit_mb).await
     }
 

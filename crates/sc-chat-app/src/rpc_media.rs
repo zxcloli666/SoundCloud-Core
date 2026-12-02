@@ -74,6 +74,9 @@ fn register_uploads(app: &mut Builder) {
             Done::Ok(())
         },
     )
+    .method("chat.cache_size", |app: App, _: ()| async move {
+        app.state::<Chat>().cache_size().await.map_err(rpc_error)
+    })
     .method("chat.cache_clear", |app: App, _: ()| async move {
         app.state::<Chat>().cache_clear().await.map_err(rpc_error)
     })

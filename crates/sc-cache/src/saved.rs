@@ -32,7 +32,7 @@ impl Cache {
         urns.into_iter().collect()
     }
 
-    pub(crate) fn refresh_saved(&self) {
+    pub fn refresh_saved(&self) {
         let urns = self.saved_urns();
         if self.saved.read(|saved| saved.urns != urns) {
             self.saved.set(Saved { urns });
