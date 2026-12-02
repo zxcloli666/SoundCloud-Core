@@ -70,6 +70,19 @@ impl Api {
             && reportable(call, error)
         {
             tracing::error!(trace = %trip.trace, path = %call.path, "[Api] request failed: {error}");
+            let path = call
+                .path
+                .split('?')
+                .next()
+                .unwrap_or(&call.path)
+                .to_string();
+            self.emit(ApiEvent::RequestFailed {
+                service: "api".to_string(),
+                path,
+                class: error_class(error).to_string(),
+                message: error.to_string(),
+                trace: trip.trace.clone(),
+            });
         }
         result
     }
@@ -322,7 +335,24 @@ fn reportable(call: &Call, error: &ApiError) -> bool {
         ApiError::Net { kind, .. } => *kind != NetKind::Aborted,
         ApiError::Decode(_) => false,
     };
-    serious && !call.path.starts_with("/diag/")
+    serious && !call.path.starts_with("/diag/") && call.path != "/diag"
+}
+
+fn error_class(error: &ApiError) -> &'static str {
+    match error {
+        ApiError::Status { .. } => "ApiError",
+        ApiError::Net { kind, .. } => match kind {
+            NetKind::Timeout => "TimeoutError",
+            NetKind::Dns => "DnsError",
+            NetKind::Connect => "ConnectError",
+            NetKind::Tls => "TlsError",
+            NetKind::Reset => "ResetError",
+            NetKind::Body => "BodyError",
+            NetKind::Aborted => "AbortError",
+            NetKind::Other => "NetError",
+        },
+        ApiError::Decode(_) => "DecodeError",
+    }
 }
 
 fn short(text: &str) -> &str {
