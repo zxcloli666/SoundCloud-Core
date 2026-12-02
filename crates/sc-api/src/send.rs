@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use sc_net::trace::new_trace;
-use sc_net::{FetchRequest, Head, NetFailure, NetKind};
+use sc_net::{FetchRequest, NetFailure, NetKind};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::time::Instant;
@@ -13,14 +13,16 @@ use crate::event::{ApiEvent, Refusal};
 use crate::hosts::HostVerdict;
 use crate::pacing;
 use crate::route::{self, DOWN_HOST_BUDGET, Host, SUBSCRIPTION_PATH};
+use crate::stream::Live;
 
 const SESSION_HEADER: &str = "x-session-id";
 const LOGGED_BODY: usize = 300;
 
-type Done = Option<Result<Vec<u8>, ApiError>>;
+type Done = Option<Result<Answer, ApiError>>;
 
-struct Trip<'a> {
-    call: &'a Call,
+pub(crate) struct Trip<'a> {
+    pub(crate) call: &'a Call,
+    pub(crate) stall: Option<Duration>,
     trace: String,
     token: Option<String>,
     premium: bool,
@@ -29,20 +31,25 @@ struct Trip<'a> {
     rejection: Option<ApiError>,
 }
 
-struct Answer {
-    status: u16,
-    headers: Vec<(String, String)>,
-    body: Vec<u8>,
-    took: Duration,
+pub(crate) struct Answer {
+    pub(crate) status: u16,
+    pub(crate) headers: Vec<(String, String)>,
+    pub(crate) body: Vec<u8>,
+    pub(crate) took: Duration,
+    pub(crate) live: Option<Live>,
 }
 
 impl Api {
     pub async fn call<T: DeserializeOwned>(&self, call: Call) -> Result<T, ApiError> {
-        let body = self.send(&call).await?;
-        decode(&body)
+        let answer = self.send(&call, None).await?;
+        decode(&answer.body)
     }
 
-    async fn send(&self, call: &Call) -> Result<Vec<u8>, ApiError> {
+    pub(crate) async fn send(
+        &self,
+        call: &Call,
+        stall: Option<Duration>,
+    ) -> Result<Answer, ApiError> {
         let session = self.session();
         let hosts = self
             .book()
@@ -50,6 +57,7 @@ impl Api {
             .hosts(&call.path);
         let mut trip = Trip {
             call,
+            stall,
             trace: new_trace(),
             token: session.as_ref().map(|session| session.token.clone()),
             premium: session.as_ref().is_some_and(|session| session.premium),
@@ -66,7 +74,7 @@ impl Api {
         result
     }
 
-    async fn across(&self, trip: &mut Trip<'_>, hosts: &[Host]) -> Result<Vec<u8>, ApiError> {
+    async fn across(&self, trip: &mut Trip<'_>, hosts: &[Host]) -> Result<Answer, ApiError> {
         let budget = trip
             .call
             .timeout
@@ -80,21 +88,11 @@ impl Api {
                 budget
             };
             let started = Instant::now();
-            let response = self.0.net.fetch(self.request(trip, host, limit)).await;
+            let tried = self.attempt(trip, host, limit).await;
             let took = started.elapsed();
-            let done = match response.head {
-                Head::Answer {
-                    status, headers, ..
-                } => {
-                    let answer = Answer {
-                        status,
-                        headers,
-                        body: response.body,
-                        took,
-                    };
-                    self.answered(trip, host, last, answer)
-                }
-                Head::Failed { error } => self.failed(trip, host, last, error, took),
+            let done = match tried {
+                Ok(answer) => self.answered(trip, host, last, Answer { took, ..answer }),
+                Err(error) => self.failed(trip, host, last, error, took),
             };
             if let Some(result) = done {
                 return result;
@@ -106,7 +104,7 @@ impl Api {
         }))
     }
 
-    fn request(&self, trip: &Trip<'_>, host: Host, limit: Duration) -> FetchRequest {
+    pub(crate) fn request(&self, trip: &Trip<'_>, host: Host, limit: Duration) -> FetchRequest {
         let call = trip.call;
         let mut headers = call.headers.clone();
         if let Some(token) = &trip.token
@@ -168,7 +166,7 @@ impl Api {
                 self.mark_main_degraded();
             }
             self.note_success(trip.token.is_some());
-            return Some(Ok(answer.body));
+            return Some(Ok(answer));
         };
         self.refused(trip, host, last, error)
     }

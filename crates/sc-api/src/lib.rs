@@ -7,6 +7,7 @@ pub mod pacing;
 mod register;
 mod route;
 mod send;
+mod stream;
 mod trouble;
 mod window;
 
@@ -20,3 +21,4 @@ pub use event::{ApiEvent, Refusal};
 pub use hosts::{Failover, HostVerdict, Hosts, NetVerdict};
 pub use register::{HOSTS_KEY, ProbeArgs, REFUSED_EVENT, register};
 pub use route::{Host, REFRESH_PATH, SUBSCRIPTION_PATH};
+pub use stream::{Reply, Streaming};
