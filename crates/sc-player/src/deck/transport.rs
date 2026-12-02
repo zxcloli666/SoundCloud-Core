@@ -11,7 +11,7 @@ impl Deck {
             PlayerEvent::Playing(playing) => self.on_playing(playing),
             PlayerEvent::Seek(pos) => self.on_seek(pos, true),
             PlayerEvent::Align(pos) => self.on_seek(pos, false),
-            PlayerEvent::Volume(volume) => self.kit.engine.set_volume(gain(volume)),
+            PlayerEvent::Volume(_) | PlayerEvent::Fade(_) => self.push_volume(),
             PlayerEvent::Speed { .. } | PlayerEvent::Nudge(_) => self.push_speed(),
             PlayerEvent::AbLoop(ab) => self.push_ab(ab),
             PlayerEvent::DropCopy => self.on_drop_copy(),
@@ -58,10 +58,15 @@ impl Deck {
     }
 
     pub(crate) fn push_knobs(&self) {
-        let (volume, ab) = self.kit.player.read(|state| (state.volume, state.ab_loop));
-        self.kit.engine.set_volume(gain(volume));
+        let ab = self.kit.player.read(|state| state.ab_loop);
+        self.push_volume();
         self.push_speed();
         self.push_ab(ab);
+    }
+
+    fn push_volume(&self) {
+        let (volume, fade) = self.kit.player.read(|state| (state.volume, state.fade));
+        self.kit.engine.set_volume(gain(volume) * fade);
     }
 
     fn on_playing(&mut self, playing: bool) {

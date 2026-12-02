@@ -16,6 +16,7 @@ pub enum PlayerEvent {
     Seek(f64),
     Align(f64),
     Volume(u32),
+    Fade(f64),
     Speed { rate: f64, pitch: f64 },
     Nudge(f64),
     AbLoop(Option<AbLoop>),

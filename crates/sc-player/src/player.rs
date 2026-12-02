@@ -14,7 +14,7 @@ use crate::inputs::Inputs;
 use crate::state::{Marks, State};
 use crate::stored::Stored;
 use crate::taste::TasteNote;
-use crate::view::{PlayerClock, PlayerNow, PlayerQueue};
+use crate::view::{PlayerClock, PlayerNow, PlayerQueue, PlayerSleep};
 
 pub(crate) const EVENTS: usize = 256;
 
@@ -48,6 +48,7 @@ pub(crate) struct Inner {
     pub now: Slice<PlayerNow>,
     pub queue: Slice<PlayerQueue>,
     pub clock: Slice<PlayerClock>,
+    pub sleep: Slice<PlayerSleep>,
     pub ended: Event<QueueEnded>,
     pub skipped: Event<TrackSkipped>,
     pub events: broadcast::Sender<PlayerEvent>,
@@ -162,6 +163,9 @@ impl Player {
         }
         if before.volume != state.volume {
             self.emit(PlayerEvent::Volume(state.volume));
+        }
+        if before.fade != state.fade {
+            self.emit(PlayerEvent::Fade(state.fade));
         }
         let pitch = state.pitch_effective();
         if before.rate != state.rate || before.pitch != pitch {

@@ -95,3 +95,10 @@ pub enum Action {
     Seek,
     Control,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum SleepKind {
+    Time,
+    Track,
+}

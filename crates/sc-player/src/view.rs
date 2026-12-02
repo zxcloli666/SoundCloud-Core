@@ -6,11 +6,13 @@ use ts_rs::TS;
 use crate::state::State;
 use crate::types::{
     AbLoop, PitchMode, PlaybackQuality, PlaybackSource, QueueContext, QueueOrigin, RepeatMode,
+    SleepKind,
 };
 
 pub const NOW_KEY: &str = "player.now";
 pub const QUEUE_KEY: &str = "player.queue";
 pub const CLOCK_KEY: &str = "player.clock";
+pub const SLEEP_KEY: &str = "player.sleep";
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +51,13 @@ pub struct PlayerClock {
     pub at: u64,
     pub rate: f64,
     pub playing: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerSleep {
+    pub kind: Option<SleepKind>,
+    pub ends_at: Option<u64>,
 }
 
 impl PlayerNow {

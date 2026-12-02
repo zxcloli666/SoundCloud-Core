@@ -114,7 +114,7 @@ impl State {
 }
 
 impl Sound {
-    pub fn set_sleep(&self, on: bool) {
+    pub(crate) fn set_sleep(&self, on: bool) {
         self.change(|state| state.sleep = on);
     }
 

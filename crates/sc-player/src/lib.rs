@@ -16,6 +16,7 @@ mod reads;
 mod recommend;
 mod room;
 mod rpc;
+mod sleep;
 mod sound;
 mod state;
 mod stored;
@@ -27,6 +28,8 @@ mod view;
 mod fixtures;
 #[cfg(test)]
 mod queue_tests;
+#[cfg(test)]
+mod sleep_tests;
 #[cfg(test)]
 mod sound_tests;
 #[cfg(test)]
@@ -47,7 +50,7 @@ pub use ab::AB_MIN_GAP;
 pub use args::{
     PlayerAbCycle, PlayerAbNudge, PlayerAccess, PlayerAdd, PlayerContext, PlayerIndex, PlayerMove,
     PlayerOrigin, PlayerPitch, PlayerPitchMode, PlayerPlay, PlayerPlayAt, PlayerRate, PlayerRepeat,
-    PlayerSeek, PlayerShuffle, PlayerTrack, PlayerTracks, PlayerVolume,
+    PlayerSeek, PlayerShuffle, PlayerSleepStart, PlayerTrack, PlayerTracks, PlayerVolume,
 };
 pub use deck::{
     DECK_KEY, LocalFiles, NOTICE_EVENT, NoticeKind, Pace, Parts, PlayerDeck, PlayerNotice, bind,
@@ -60,6 +63,7 @@ pub use inputs::{Director, LikesFeed, StartGate, TrackFilter};
 pub use player::{Player, Timing};
 pub use recommend::{WaveAsk, WaveBatch, WaveSeed};
 pub use room::SavedQueue;
+pub use sleep::SLEEP_MOST;
 pub use sound::{
     PITCH_MAX, PITCH_MIN, RATE_DEFAULT, RATE_MAX, RATE_MIN, VOLUME_DEFAULT, VOLUME_MAX,
     VOLUME_START, clamp_pitch, clamp_rate, effective_pitch, restarts_on_prev,
@@ -68,9 +72,11 @@ pub use stored::{QUEUE_BEHIND, QUEUE_WINDOW};
 pub use taste::{TasteKind, TasteNote};
 pub use types::{
     AbBound, AbLoop, Action, PitchMode, PlaybackQuality, PlaybackSource, QueueContext,
-    QueueContextKind, QueueOrigin, RepeatMode,
+    QueueContextKind, QueueOrigin, RepeatMode, SleepKind,
 };
-pub use view::{CLOCK_KEY, NOW_KEY, PlayerClock, PlayerNow, PlayerQueue, QUEUE_KEY};
+pub use view::{
+    CLOCK_KEY, NOW_KEY, PlayerClock, PlayerNow, PlayerQueue, PlayerSleep, QUEUE_KEY, SLEEP_KEY,
+};
 
 pub fn register(
     app: &mut Builder,
@@ -84,6 +90,7 @@ pub fn register(
         now: app.slice(NOW_KEY, view::PlayerNow::of(&state)),
         queue: app.slice(QUEUE_KEY, view::PlayerQueue::of(&state)),
         clock: app.slice(CLOCK_KEY, view::PlayerClock::of(&state)),
+        sleep: app.slice(SLEEP_KEY, view::PlayerSleep::default()),
         ended: app.event(ENDED_EVENT),
         skipped: app.event(SKIPPED_EVENT),
         state: Mutex::new(state),

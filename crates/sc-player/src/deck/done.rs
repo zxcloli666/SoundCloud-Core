@@ -41,6 +41,7 @@ impl Deck {
             .filter(|duration| *duration > 0.0)
             .unwrap_or_else(|| f64::from(super::copy::length(&file)) / 1000.0);
         let player = self.kit.player.clone();
+        player.set_duration(plan.seq, duration);
         player.set_transport(entry.quality.map(quality_of), entry.source.map(source_of));
         self.kit.cache.mark_played(&file.urn);
         player.0.playing.send_replace(Some(file.urn.clone()));

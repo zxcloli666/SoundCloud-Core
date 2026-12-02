@@ -59,6 +59,12 @@ pub struct PlayerPitchMode {
     pub mode: PitchMode,
 }
 
+#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlayerSleepStart {
+    pub minutes: u32,
+}
+
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlayerTracks {
