@@ -1,21 +1,29 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Barrier};
+use std::sync::{Arc, Barrier, mpsc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::{MediaError, MediaWorker};
 
 #[test]
 fn a_slow_job_times_out_and_keeps_its_slot() {
     let worker = MediaWorker::new(1, Duration::from_millis(60));
-    let slow = worker.run(|| {
-        thread::sleep(Duration::from_millis(400));
+    let (release, hold) = mpsc::channel::<()>();
+    let slow = worker.run(move || {
+        let _ = hold.recv();
         Ok(())
     });
     assert_eq!(slow, Err(MediaError::TimedOut));
     assert_eq!(worker.run(|| Ok(1)), Err(MediaError::Busy));
-    thread::sleep(Duration::from_millis(500));
-    assert_eq!(worker.run(|| Ok(1)), Ok(1));
+    release.send(()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let freed = loop {
+        match worker.run(|| Ok(1)) {
+            Err(MediaError::Busy) if Instant::now() < deadline => continue,
+            other => break other,
+        }
+    };
+    assert_eq!(freed, Ok(1));
 }
 
 #[test]
