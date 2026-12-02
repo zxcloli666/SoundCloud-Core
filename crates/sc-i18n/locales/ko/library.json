@@ -3,5 +3,9 @@
   "dupes_removed": "중복 삭제됨",
   "reordered": "트랙 순서를 저장했어요",
   "comment_deleted": "삭제됨",
-  "undo": "실행 취소"
+  "undo": "실행 취소",
+  "releases_title": "새 릴리스",
+  "releases_open": "열기",
+  "releases_notify_body_one": "새 릴리스 {count}개: {artists}",
+  "releases_notify_body_other": "새 릴리스 {count}개: {artists}"
 }

@@ -3,5 +3,10 @@
   "dupes_removed": "Duplicadas quitadas",
   "reordered": "Orden de las pistas guardado",
   "comment_deleted": "Eliminado",
-  "undo": "Deshacer"
+  "undo": "Deshacer",
+  "releases_title": "Lanzamientos nuevos",
+  "releases_open": "Abrir",
+  "releases_notify_body_one": "{count} lanzamiento nuevo: {artists}",
+  "releases_notify_body_other": "{count} lanzamientos nuevos: {artists}",
+  "releases_notify_body_many": "{count} lanzamientos nuevos: {artists}"
 }

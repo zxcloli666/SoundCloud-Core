@@ -1,0 +1,24 @@
+[package]
+name = "sc-news"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "In-app news toasts state, legacy news.json migration, and localized rendering"
+
+[dependencies]
+sc-app = { version = "0.1.0", path = "../sc-app" }
+sc-i18n = { version = "0.1.0", path = "../sc-i18n" }
+sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
+sc-settings = { version = "0.1.0", path = "../sc-settings" }
+sc-store = { version = "0.1.0", path = "../sc-store" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["rt", "sync"] }
+tracing = "0.1.44"
+ts-rs = { version = "12.0.1", features = ["no-serde-warnings"] }
+
+[dev-dependencies]
+sc-app = { version = "0.1.0", path = "../sc-app", features = ["testing"] }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread", "macros", "time"] }

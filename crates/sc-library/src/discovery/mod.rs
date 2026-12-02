@@ -4,6 +4,7 @@ pub(crate) mod genre;
 pub(crate) mod home;
 pub(crate) mod play;
 pub(crate) mod releases;
+pub(crate) mod releases_notify;
 pub(crate) mod search;
 pub(crate) mod session;
 pub(crate) mod typing;

@@ -35,6 +35,7 @@ use sc_api::Api;
 use sc_app::Builder;
 use sc_auth::Auth;
 use sc_cache::Cache;
+use sc_notify::{NoopNotifier, Notifier};
 use sc_player::Player;
 use sc_settings::SettingsHandle;
 use sc_store::{Error as StoreError, Store};
@@ -63,6 +64,7 @@ pub use discovery::genre::{
 pub use discovery::home::{HOME_KEY, HomeState};
 pub use discovery::play::RandomKind;
 pub use discovery::releases::{Announcement, RELEASES_EVENT};
+pub use discovery::releases_notify::RELEASES_OPEN_EVENT;
 pub use discovery::search::{
     SEARCH_KEY, SearchLayout, SearchPrefs, SearchState, SearchView, matches_terms, query_terms,
     track_matches,
@@ -164,6 +166,12 @@ pub enum LibraryNotice {
         #[ts(rename = "durationMs")]
         duration_ms: u32,
     },
+    ReleasesReady {
+        body: String,
+        #[serde(rename = "openLabel")]
+        #[ts(rename = "openLabel")]
+        open_label: String,
+    },
 }
 
 pub struct Deps {
@@ -174,6 +182,7 @@ pub struct Deps {
     pub settings: SettingsHandle,
     pub cache: Cache,
     pub timing: Timing,
+    pub notifier: Option<Arc<dyn Notifier>>,
 }
 
 pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
@@ -185,7 +194,9 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         settings,
         cache,
         timing,
+        notifier,
     } = deps;
+    let notifier = notifier.unwrap_or_else(|| Arc::new(NoopNotifier));
     let data_dir = app.config().data_dir.clone();
     let blocklist = filters::blocked::open(&store, &data_dir)?;
     let search = open_doc(&store, search::DOC_NAME, search::DOC_VERSION, || {
@@ -257,7 +268,12 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         resolved: Mutex::default(),
         releases_seen,
         releases: app.event(releases::RELEASES_EVENT),
+        releases_open: app.event(RELEASES_OPEN_EVENT),
         release_watch: Mutex::default(),
+        release_notify_seq: AtomicU64::new(0),
+        pending_release_toast: Mutex::default(),
+        notifier,
+        window: app.window().clone(),
         waves: Mutex::default(),
         taste_prefs: Mutex::default(),
         typing: Mutex::default(),
@@ -269,10 +285,17 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         picker: app.ports().picker.clone(),
     };
     let library = Library(Arc::new(inner));
+    let weak = library.weak();
+    library.0.notifier.on_click(Arc::new(move |id: &str| {
+        if let Some(inner) = weak.upgrade() {
+            Library(inner).on_release_clicked(id);
+        }
+    }));
     library.refilter();
     library.hold_player_tracks();
     library.feed_all_likes();
     library.me_changed();
+    library.release_watch_changed();
     library.publish_search();
     library.publish_home();
     library.taste_changed();

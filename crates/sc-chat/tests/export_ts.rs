@@ -226,6 +226,7 @@ async fn full_app(root: &std::path::Path) -> App {
             settings: settings.clone(),
             cache,
             timing: LibraryTiming::default(),
+            notifier: None,
         },
     )
     .unwrap();

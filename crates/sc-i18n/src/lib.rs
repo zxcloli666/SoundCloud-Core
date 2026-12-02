@@ -199,6 +199,45 @@ mod tests {
     }
 
     #[test]
+    fn formats_release_plurals_and_news_across_languages() {
+        let cases = [
+            (Lang::En, 1, "1 new release: A"),
+            (Lang::En, 2, "2 new releases: A"),
+            (Lang::Ru, 1, "1 новый релиз: A"),
+            (Lang::Ru, 2, "2 новых релиза: A"),
+            (Lang::Ru, 5, "5 новых релизов: A"),
+            (Lang::Fr, 0, "0 nouveauté : A"),
+            (Lang::Fr, 1, "1 nouveauté : A"),
+            (Lang::Fr, 2, "2 nouveautés : A"),
+            (Lang::Ko, 1, "새 릴리스 1개: A"),
+            (Lang::Ko, 3, "새 릴리스 3개: A"),
+            (Lang::Tr, 1, "1 yeni çıkış: A"),
+            (Lang::Tr, 3, "3 yeni çıkış: A"),
+            (Lang::Pt, 1, "1 novo lançamento: A"),
+            (Lang::Pt, 2, "2 novos lançamentos: A"),
+            (Lang::Es, 1, "1 lanzamiento nuevo: A"),
+            (Lang::Es, 2, "2 lanzamientos nuevos: A"),
+        ];
+        for (lang, count, expected) in cases {
+            let key = format!(
+                "library.releases_notify_body_{}",
+                plural_suffix(lang, count)
+            );
+            let count_str = count.to_string();
+            assert_eq!(
+                text_with(lang, &key, &[("count", &count_str), ("artists", "A")]),
+                expected,
+                "{lang:?} {count}"
+            );
+        }
+        assert_eq!(text(Lang::En, "news.close"), "Close");
+        assert_eq!(
+            text(Lang::Ru, "news.discord_title"),
+            "У нас появился Discord!"
+        );
+    }
+
+    #[test]
     fn falls_back_to_en_for_missing_language_entry() {
         let mut partial: table::LangMap = HashMap::new();
         partial.insert(

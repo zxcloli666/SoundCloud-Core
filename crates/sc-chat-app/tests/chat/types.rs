@@ -102,6 +102,7 @@ async fn full_app(root: &Path) -> App {
             settings: settings.clone(),
             cache,
             timing: LibraryTiming::default(),
+            notifier: None,
         },
     )
     .unwrap();
