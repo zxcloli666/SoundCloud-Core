@@ -87,9 +87,27 @@ GET /m/<prefix>/<path>?<query>
 | `img` | `sc-net` | images fetched through the edge and kept in `<data_dir>/images`; path is `base64(json [url, upstream...])` |
 | `asset` | `sc-net` | the asset proxy, cached in `<cache_dir>/assets`; same path format |
 
-## Binary frames (reserved)
+## Binary frames
 
-Not built yet. Binary frames will carry hot streams (FFT, meters) only while a client subscribes to them. Layout: one byte stream id, then the stream's own payload; ids are given in the subscribe answer. Text frames stay JSON.
+Hot streams (the spectrum, meters) are not slices: a frame is dropped when nobody listens and never stored. A module registers one with `Builder::stream("player.spectrum")`, publishes `Bytes` into it and reads `Stream::listening()` or `Stream::listeners()` (a `watch` of the listener count) to compute only while someone listens. A transport opens one `App::listen(scope, name)` per client and stream; the `Listener` counts as a listener until it is dropped. A slow client skips frames.
+
+Names share the namespace with slices, families, events and routes; a stream is shared with `Builder::share` like the others.
+
+The wire, for the transport (`scd-http`), is on the same `/ws`:
+
+```json
+{ "type": "listen", "streams": ["player.spectrum"] }
+{ "type": "unlisten", "streams": ["player.spectrum"] }
+{ "type": "streams", "ids": { "player.spectrum": 1 } }
+```
+
+- `listen` and `unlisten` come from the client, `streams` is the server answer to a `listen` with the id of every stream it opened; a name the scope does not allow or that does not exist is left out. The transport gives each client its own ids, `1` to `255`, and keeps the `Listener` while the id lives.
+- A binary frame is one byte, the stream id, then the payload exactly as the module published it. Text frames stay JSON.
+- Closing the socket drops every listener of the client.
+
+| Stream | Module | Payload |
+|---|---|---|
+| `player.spectrum` | `sc-player` | 64 `f32` little endian (256 bytes): magnitudes of log spaced bands from 50 Hz to the Nyquist frequency, about 30 frames a second while sound plays, one frame of zeros when it goes silent |
 
 ## TypeScript
 

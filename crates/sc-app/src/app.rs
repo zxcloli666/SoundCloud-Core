@@ -16,6 +16,7 @@ use crate::route::{Handler, Request, Response};
 use crate::scope::{self, Scope};
 use crate::slice::Slice;
 use crate::store::{Snapshot, Store};
+use crate::stream::{Listener, Stream};
 
 #[derive(Clone)]
 pub struct App {
@@ -32,6 +33,7 @@ struct Inner {
     states: HashMap<TypeId, Box<dyn Any + Send + Sync>>,
     window: Slice<WindowState>,
     shares: Arc<HashSet<String>>,
+    streams: HashMap<String, Stream>,
 }
 
 impl App {
@@ -50,6 +52,7 @@ impl App {
             states: builder.states,
             window: builder.window,
             shares: Arc::new(builder.shares),
+            streams: builder.streams,
         };
         Self {
             inner: Arc::new(inner),
@@ -95,6 +98,13 @@ impl App {
 
     pub fn feed(&self, scope: Scope) -> Feed {
         Feed::new(self.inner.store.clone(), scope, self.inner.shares.clone())
+    }
+
+    pub fn listen(&self, scope: Scope, name: &str) -> Option<Listener> {
+        if !scope::allows(&self.inner.shares, scope, name) {
+            return None;
+        }
+        self.inner.streams.get(name).map(Stream::listen)
     }
 
     pub fn snapshot(&self, keys: &[String]) -> Snapshot {

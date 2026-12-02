@@ -26,6 +26,7 @@ mod request;
 mod resolve;
 mod roots;
 mod rpc;
+mod rpc_args;
 mod saved;
 mod sources;
 mod storage;
@@ -54,7 +55,7 @@ pub use prefs::{AUDIO_CACHE_OFF, CACHE_UNLIMITED, Prefs, StreamMode};
 pub use register::{BULK_KEY, DOWNLOAD_PREFIX, Deps, OFFLINE_KEY, SAVED_KEY, register};
 pub use request::{Ask, Entry, Priority, Request};
 pub use roots::Roots;
-pub use rpc::{
+pub use rpc_args::{
     BulkStartArgs, CollectionArgs, EnsureArgs, LimitArgs, PreloadArgs, PurgeArgs, SaveOfflineArgs,
     ScopeArgs, UrnArgs, UrnsArgs,
 };

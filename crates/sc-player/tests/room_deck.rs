@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+#[path = "deck/answers.rs"]
+mod answers;
 #[path = "deck/rig.rs"]
 mod rig;
 #[path = "deck/server.rs"]

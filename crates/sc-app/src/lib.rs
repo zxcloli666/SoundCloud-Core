@@ -11,6 +11,7 @@ mod route;
 mod scope;
 mod slice;
 mod store;
+mod stream;
 #[cfg(feature = "testing")]
 pub mod testing;
 
@@ -29,3 +30,4 @@ pub use route::{Body, Chunks, Request, Response, Span};
 pub use scope::Scope;
 pub use slice::Slice;
 pub use store::{Snapshot, Store};
+pub use stream::{Listener, Stream};

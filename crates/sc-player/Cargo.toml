@@ -17,6 +17,7 @@ sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
 sc-scrobble = { version = "0.1.0", path = "../sc-scrobble" }
 sc-settings = { version = "0.1.0", path = "../sc-settings" }
 sc-store = { version = "0.1.0", path = "../sc-store" }
+bytes = "1.12.1"
 fastrand = "2.5.0"
 percent-encoding = "2.3.2"
 regex = { version = "1.13.2", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }

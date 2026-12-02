@@ -38,6 +38,10 @@ impl Cache {
         })
     }
 
+    pub fn hover_preload(&self) -> bool {
+        self.prefs.borrow().hover_preload_on()
+    }
+
     pub fn is_cached(&self, urn: &str) -> bool {
         self.resolve_path(urn).is_some()
     }

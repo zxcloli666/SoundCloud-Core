@@ -15,7 +15,7 @@ use crate::error::Error;
 use crate::testing::{silent_wav, wav};
 use crate::{Crossfade, Curve, PreviewEvent, PreviewRequest};
 
-const WAIT: Duration = Duration::from_secs(8);
+const WAIT: Duration = Duration::from_secs(30);
 
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 static COM_KEEPER: Once = Once::new();

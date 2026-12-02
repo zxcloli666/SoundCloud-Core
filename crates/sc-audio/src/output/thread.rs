@@ -77,7 +77,8 @@ impl OutputThread {
 
     fn switch_device(&mut self, name: Option<String>) -> Result<(), String> {
         if self.handles.silent {
-            return Err("the engine plays silently and opens no device".into());
+            *self.handles.active_output.lock().unwrap() = name;
+            return Ok(());
         }
         self.output = Output::silent();
         let opened = match open_device_sink(name.as_deref(), &self.handles) {

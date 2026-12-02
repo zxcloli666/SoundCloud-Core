@@ -17,6 +17,7 @@ pub struct Prefs {
     pub audio_limit_mb: i32,
     pub image_limit_mb: i32,
     pub stream_mode: StreamMode,
+    pub hover_preload: bool,
 }
 
 impl Default for Prefs {
@@ -25,6 +26,7 @@ impl Default for Prefs {
             audio_limit_mb: 1024,
             image_limit_mb: 1024,
             stream_mode: StreamMode::Auto,
+            hover_preload: true,
         }
     }
 }
@@ -37,6 +39,10 @@ impl Prefs {
             StreamMode::Auto | StreamMode::Uq if !premium => PlaybackQuality::Hq,
             StreamMode::Auto | StreamMode::Uq => PlaybackQuality::Uq,
         }
+    }
+
+    pub fn hover_preload_on(&self) -> bool {
+        self.hover_preload && self.audio_limit_mb != AUDIO_CACHE_OFF
     }
 
     pub fn wants_upgrade(&self) -> bool {
@@ -107,6 +113,19 @@ mod tests {
             mode(StreamMode::Uq).requested_quality(true),
             PlaybackQuality::Uq
         );
+    }
+
+    #[test]
+    fn hovering_preloads_only_with_the_setting_on_and_the_cache_not_off() {
+        let prefs = |hover_preload, audio_limit_mb| Prefs {
+            hover_preload,
+            audio_limit_mb,
+            ..Prefs::default()
+        };
+        assert!(prefs(true, 1024).hover_preload_on());
+        assert!(prefs(true, CACHE_UNLIMITED).hover_preload_on());
+        assert!(!prefs(false, 1024).hover_preload_on());
+        assert!(!prefs(true, AUDIO_CACHE_OFF).hover_preload_on());
     }
 
     #[test]

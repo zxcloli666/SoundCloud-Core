@@ -1,96 +1,15 @@
 use sc_app::{App, Builder};
 use sc_model::{Track, canonical_track_urn};
 use sc_rpc::RpcError;
-use serde::Deserialize;
-use ts_rs::TS;
 
 use crate::blocking::blocking;
 use crate::cache::Cache;
-use crate::offline::CollectionMeta;
 use crate::request::{Entry, Priority};
+use crate::rpc_args::{
+    BulkStartArgs, CollectionArgs, EnsureArgs, LimitArgs, PreloadArgs, PurgeArgs, SaveOfflineArgs,
+    ScopeArgs, UrnArgs, UrnsArgs,
+};
 use crate::types::{BulkPhase, CacheInventoryEntry, TrackCacheEntry, TranscodeStatus};
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct UrnArgs {
-    pub urn: String,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct UrnsArgs {
-    pub urns: Vec<String>,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct EnsureArgs {
-    #[serde(flatten)]
-    #[ts(flatten)]
-    pub entry: Entry,
-    #[serde(default)]
-    pub background: bool,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct SaveOfflineArgs {
-    #[serde(flatten)]
-    #[ts(flatten)]
-    pub entry: Entry,
-    #[serde(default)]
-    pub refetch: bool,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct PreloadArgs {
-    pub entries: Vec<Entry>,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct LimitArgs {
-    #[ts(type = "number")]
-    pub limit_mb: u64,
-}
-
-#[derive(Clone, Debug, Default, Deserialize, TS)]
-#[serde(rename_all = "camelCase", default)]
-#[ts(rename_all = "camelCase")]
-pub struct PurgeArgs {
-    pub keep_urn: Option<String>,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct BulkStartArgs {
-    pub scope: String,
-    pub entries: Vec<Entry>,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct CollectionArgs {
-    pub scope: String,
-    pub meta: CollectionMeta,
-    pub tracks: Vec<Track>,
-}
-
-#[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
-pub struct ScopeArgs {
-    pub scope: String,
-}
 
 pub(crate) fn register_methods(app: &mut Builder) {
     app.method("cache.ensure", ensure)
@@ -202,6 +121,9 @@ async fn path(app: App, args: UrnArgs) -> Result<Option<String>, RpcError> {
 }
 
 async fn preload(app: App, args: PreloadArgs) -> Result<(), RpcError> {
+    if args.hover && !app.state::<Cache>().hover_preload() {
+        return Ok(());
+    }
     let entries = args
         .entries
         .into_iter()

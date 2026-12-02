@@ -6,7 +6,7 @@ use std::time::Duration;
 use tokio::task;
 
 use super::Engine;
-use super::core::Core;
+use super::core::{Core, Simulated};
 use crate::error::Error;
 use crate::event::Event;
 use crate::output::{self, Command, OutputDevice};
@@ -15,8 +15,8 @@ const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
 impl Engine {
     pub async fn output_devices(&self) -> Result<Vec<OutputDevice>, Error> {
-        let active = self.core.active_output.lock().unwrap().clone();
-        task::spawn_blocking(move || output::list_devices(active.as_deref()))
+        let engine = self.clone();
+        task::spawn_blocking(move || engine.list_outputs())
             .await
             .map_err(|error| Error::Task(error.to_string()))
     }
@@ -32,16 +32,84 @@ impl Engine {
         let core = &self.core;
         core.follow_default_output.store(follow, Ordering::Relaxed);
         if follow {
-            *core.last_known_default_output.lock().unwrap() = output::current_default_output();
+            *core.last_known_default_output.lock().unwrap() = self.default_output();
+        }
+    }
+
+    pub fn simulate_outputs(&self, names: &[&str]) {
+        let simulated = names.first().map(|first| Simulated {
+            names: names.iter().map(|name| (*name).to_owned()).collect(),
+            default: (*first).to_owned(),
+        });
+        *self.core.simulated.lock().unwrap() = simulated;
+        *self.core.last_known_default_output.lock().unwrap() = self.default_output();
+    }
+
+    pub async fn simulate_default_output(&self, name: &str) {
+        if let Some(simulated) = self.core.simulated.lock().unwrap().as_mut() {
+            name.clone_into(&mut simulated.default);
+        }
+        let engine = self.clone();
+        task::spawn_blocking(move || engine.follow_default_change())
+            .await
+            .ok();
+    }
+
+    fn list_outputs(&self) -> Vec<OutputDevice> {
+        let core = &self.core;
+        let active = core.active_output.lock().unwrap().clone();
+        if let Some(simulated) = core.simulated.lock().unwrap().as_ref() {
+            return simulated
+                .names
+                .iter()
+                .map(|name| OutputDevice {
+                    name: name.clone(),
+                    description: name.clone(),
+                    is_default: *name == simulated.default,
+                    is_active: active.as_ref() == Some(name),
+                })
+                .collect();
+        }
+        if core.silent {
+            return Vec::new();
+        }
+        let follows = core.follow_default_output.load(Ordering::Relaxed);
+        output::list_devices(active.as_deref(), follows)
+    }
+
+    fn default_output(&self) -> Option<String> {
+        let core = &self.core;
+        match core.simulated.lock().unwrap().as_ref() {
+            Some(simulated) => Some(simulated.default.clone()),
+            None if core.silent => None,
+            None => output::current_default_output(),
+        }
+    }
+
+    fn route(&self, name: Option<String>) -> Result<Option<String>, Error> {
+        let core = &self.core;
+        if !core.silent {
+            return output::route(name).map_err(Error::Device);
+        }
+        let simulated = core.simulated.lock().unwrap();
+        match (&name, simulated.as_ref()) {
+            (Some(name), Some(simulated)) if !simulated.names.contains(name) => {
+                Err(Error::Device(format!("Device '{name}' not found")))
+            }
+            (_, None) => Err(Error::Device(
+                "the engine plays silently and opens no device".into(),
+            )),
+            _ => Ok(name),
         }
     }
 
     fn switch_output(&self, name: Option<String>) -> Result<(), Error> {
         let known_default = match name {
             Some(_) => None,
-            None => output::current_default_output(),
+            None => self.default_output(),
         };
-        self.swap_output(name)?;
+        let target = self.route(name)?;
+        self.swap_output(target)?;
         if known_default.is_some() {
             *self.core.last_known_default_output.lock().unwrap() = known_default;
         }
@@ -67,7 +135,7 @@ impl Engine {
         if !core.follow_default_output.load(Ordering::Relaxed) {
             return;
         }
-        let Some(current) = output::current_default_output() else {
+        let Some(current) = self.default_output() else {
             return;
         };
         {
@@ -93,15 +161,36 @@ pub fn watch_default_output(core: Weak<Core>) {
         .name("audio-default-output".into())
         .spawn(move || {
             if let Some(core) = core.upgrade() {
-                *core.last_known_default_output.lock().unwrap() = output::current_default_output();
+                let engine = Engine { core };
+                *engine.core.last_known_default_output.lock().unwrap() = engine.default_output();
             }
-            loop {
+            #[cfg(target_os = "linux")]
+            if !core.upgrade().is_some_and(|core| core.silent) {
+                loop {
+                    let alive = || follow_once(&core);
+                    match output::watch(alive) {
+                        Ok(true) => std::thread::sleep(POLL_INTERVAL),
+                        Ok(false) => return,
+                        Err(()) => {
+                            tracing::warn!(
+                                "pactl subscribe is not available, polling the default output"
+                            );
+                            break;
+                        }
+                    }
+                }
+            }
+            while follow_once(&core) {
                 std::thread::sleep(POLL_INTERVAL);
-                let Some(core) = core.upgrade() else {
-                    return;
-                };
-                Engine { core }.follow_default_change();
             }
         })
         .ok();
+}
+
+fn follow_once(core: &Weak<Core>) -> bool {
+    let Some(core) = core.upgrade() else {
+        return false;
+    };
+    Engine { core }.follow_default_change();
+    true
 }

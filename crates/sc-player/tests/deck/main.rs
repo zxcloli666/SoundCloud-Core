@@ -1,8 +1,12 @@
+mod answers;
 mod faults;
 mod fresh;
 mod local;
+mod output;
 mod play;
+mod preview;
 mod rig;
 mod server;
 mod sleep;
 mod sound;
+mod spectrum;

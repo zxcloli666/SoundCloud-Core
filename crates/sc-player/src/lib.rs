@@ -9,8 +9,10 @@ mod event;
 mod inputs;
 mod knobs;
 mod legacy;
+mod output;
 mod player;
 mod prefs;
+mod preview;
 mod queue;
 mod reads;
 mod recommend;
@@ -18,6 +20,7 @@ mod room;
 mod rpc;
 mod sleep;
 mod sound;
+mod spectrum;
 mod state;
 mod stored;
 mod taste;
@@ -60,7 +63,13 @@ pub use event::{
     TrackStart,
 };
 pub use inputs::{Director, LikesFeed, StartGate, TrackFilter};
+pub use output::{OUTPUT_KEY, PlayerOutput, PlayerSink};
 pub use player::{Player, Timing};
+pub use preview::{
+    PREVIEW_ENDED_EVENT, PREVIEW_KEY, PlayerPreview, PlayerPreviewEnded, PlayerPreviewKind,
+    PlayerPreviewPause, PlayerPreviewPhase, PlayerPreviewPlay, PlayerPreviewStarted,
+    PlayerPreviewStop, PlayerPreviewVolume,
+};
 pub use recommend::{WaveAsk, WaveBatch, WaveSeed};
 pub use room::SavedQueue;
 pub use sleep::SLEEP_MOST;
@@ -68,6 +77,7 @@ pub use sound::{
     PITCH_MAX, PITCH_MIN, RATE_DEFAULT, RATE_MAX, RATE_MIN, VOLUME_DEFAULT, VOLUME_MAX,
     VOLUME_START, clamp_pitch, clamp_rate, effective_pitch, restarts_on_prev,
 };
+pub use spectrum::SPECTRUM_STREAM;
 pub use stored::{QUEUE_BEHIND, QUEUE_WINDOW};
 pub use taste::{TasteKind, TasteNote};
 pub use types::{
@@ -103,6 +113,7 @@ pub fn register(
         doc,
         api: api.clone(),
         app_store: app.store().clone(),
+        store: store.clone(),
         runtime: app.runtime().clone(),
         timing,
     };

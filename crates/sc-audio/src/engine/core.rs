@@ -19,6 +19,11 @@ use crate::sound::Sound;
 
 pub const EVENT_BACKLOG: usize = 64;
 
+pub struct Simulated {
+    pub names: Vec<String>,
+    pub default: String,
+}
+
 pub struct Core {
     pub player: Mutex<Option<Player>>,
     pub mixer: Arc<Mutex<Mixer>>,
@@ -51,6 +56,8 @@ pub struct Core {
     pub events: broadcast::Sender<Event>,
     pub preview_events: broadcast::Sender<PreviewEvent>,
     pub cache_dir: Option<PathBuf>,
+    pub silent: bool,
+    pub simulated: Mutex<Option<Simulated>>,
 }
 
 pub struct Parts {
@@ -63,6 +70,7 @@ pub struct Parts {
     pub active_output: Arc<Mutex<Option<String>>>,
     pub master: Arc<Master>,
     pub cache_dir: Option<PathBuf>,
+    pub silent: bool,
 }
 
 impl Core {
@@ -100,6 +108,8 @@ impl Core {
             events: parts.events,
             preview_events: broadcast::channel(EVENT_BACKLOG).0,
             cache_dir: parts.cache_dir,
+            silent: parts.silent,
+            simulated: Mutex::new(None),
         }
     }
 

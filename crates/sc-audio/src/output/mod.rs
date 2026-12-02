@@ -1,4 +1,7 @@
+mod devices;
 mod open;
+#[cfg(target_os = "linux")]
+mod pactl;
 mod silent;
 mod sink;
 mod thread;
@@ -12,7 +15,9 @@ use tokio::sync::broadcast;
 use crate::event::Event;
 use crate::master::Master;
 
-pub use open::{OutputDevice, current_default_output, list_devices};
+pub use devices::{OutputDevice, current_default_output, list_devices, route};
+#[cfg(target_os = "linux")]
+pub use pactl::watch;
 pub use thread::spawn;
 
 pub enum Command {
