@@ -22,7 +22,13 @@ impl Pay {
         self.set_confirm_state(generation, &url, PayConfirmState::Opening);
         let pay = self.detached();
         let handle = self.0.runtime.spawn(async move {
-            if pay.0.runner.open(bundle, json!({})).await.is_err() {
+            if pay
+                .0
+                .runner
+                .open(bundle, json!({}), pay.card_env())
+                .await
+                .is_err()
+            {
                 pay.set_confirm_state(generation, &url, PayConfirmState::Failed);
                 return;
             }

@@ -146,7 +146,6 @@ impl StarRig {
             base: pay_server.base.clone(),
             device_id: Some("dev-test-1".to_string()),
             notifier: Some(notifier),
-            language: "en-US".to_string(),
             ..PayConfig::default()
         };
         let pay = register_with_clock(&mut builder, &net, &auth, &api, pay_config, clock.clone());

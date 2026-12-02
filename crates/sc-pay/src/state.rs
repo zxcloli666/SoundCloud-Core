@@ -9,7 +9,7 @@ use sc_auth::Auth;
 use sc_i18n::Lang;
 use sc_net::Net;
 use sc_notify::Notifier;
-use sc_pay_card::{Bundle, Card, Fetch};
+use sc_pay_card::{Bundle, Card, Env, Fetch};
 use sc_store::Doc;
 use tokio::runtime::Handle;
 use tokio::task::AbortHandle;
@@ -157,8 +157,6 @@ impl Pay {
             fetch,
             config.pay_window,
             clock.clone(),
-            config.language,
-            config.tz_offset,
         );
         let tz_offset = config.tz_offset;
         let seen = Doc::<Seen>::open(&data_dir_copy, SEEN_DOC, runtime.clone())
@@ -221,6 +219,19 @@ impl Pay {
         self.0.tz_offset.load(Ordering::Relaxed)
     }
 
+    pub fn card_env(&self) -> Env {
+        let lang = self
+            .0
+            .live
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .lang;
+        Env {
+            language: language_tag(lang).to_string(),
+            tz_offset: self.tz(),
+        }
+    }
+
     pub fn set_tz_offset(&self, minutes: i32) {
         if self.0.tz_offset.swap(minutes, Ordering::Relaxed) != minutes {
             self.publish_subscription();
@@ -246,6 +257,18 @@ impl Pay {
 
     pub(crate) fn notify(&self, notice: PayNotice) {
         self.0.slices.notice.emit(&notice);
+    }
+}
+
+fn language_tag(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "en-US",
+        Lang::Ru => "ru-RU",
+        Lang::Tr => "tr-TR",
+        Lang::Ko => "ko-KR",
+        Lang::Pt => "pt-BR",
+        Lang::Es => "es-ES",
+        Lang::Fr => "fr-FR",
     }
 }
 

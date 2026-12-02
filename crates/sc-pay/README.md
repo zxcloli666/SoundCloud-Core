@@ -7,7 +7,6 @@ let pay = sc_pay::register(&mut builder, &net, &auth, &api, PayConfig {
     app_version: env!("CARGO_PKG_VERSION").into(),
     device_id: Some(device_id),
     bundle_keys: bundle_keys_csv,
-    language: "ru-RU".into(),
     tz_offset: -180,
     pay_window: Some(Arc::new(host_pay_window)),
     notifier: Some(notifier),
@@ -59,7 +58,7 @@ Personal offers and moments: `pay.offer_dismiss`, `pay.offer_take`, `pay.refresh
 
 Profiles and aura: `pay.profile_load {urn}`, `pay.artist_load {id}`, `pay.aura_pick {id}`, `pay.aura_pick_custom {hex}` (strict `#rrggbb`, error `bad_hex`; `star_required` without STAR), `pay.set_viewer_accent {hex}`.
 
-Time zone: `pay.set_tz_offset {minutes}` (host pushes changes; dates in lines, moments and the recap window follow it).
+Time zone: `pay.set_tz_offset {minutes}` (host pushes changes, JS `getTimezoneOffset` sign; dates in lines, moments and the recap window follow it). Language comes from `settings.core` only (`PayConfig` has no language). Every card bundle session reads both values when it opens: `Pay::card_env()` gives `language` as a BCP 47 tag (`en-US`, `ru-RU`, `tr-TR`, `ko-KR`, `pt-BR`, `es-ES`, `fr-FR`), which is what the Yuno bundles send as the browser `language` and `accept-language`, and `tz_offset`.
 
 ## Driver
 

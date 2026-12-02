@@ -28,6 +28,7 @@ pub(crate) struct RuntimeState {
     pub failure: Option<ImportFailure>,
     pub dialog_open: bool,
     pub prefill: Option<ImportPrefill>,
+    pub dropping: bool,
     pub stop_requested: bool,
     pub last_request: Option<ImportRequest>,
     pub session_ym_token: Option<String>,
@@ -60,6 +61,7 @@ impl Default for RuntimeState {
             failure: None,
             dialog_open: false,
             prefill: None,
+            dropping: false,
             stop_requested: false,
             last_request: None,
             session_ym_token: None,
@@ -144,6 +146,7 @@ impl RuntimeState {
             failure: self.failure.clone(),
             dialog_open: self.dialog_open,
             prefill: self.prefill.clone(),
+            dropping: self.dropping,
         }
     }
 }

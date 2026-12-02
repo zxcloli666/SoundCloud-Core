@@ -44,8 +44,6 @@ pub(crate) struct CardRunner {
     fetch: Option<Arc<dyn Fetch>>,
     window: Option<Arc<dyn PayWindow>>,
     clock: Arc<dyn Clock>,
-    language: String,
-    tz_offset: i32,
     session: Mutex<Option<Session>>,
     abort: Notify,
     busy: AtomicBool,
@@ -59,8 +57,6 @@ impl CardRunner {
         fetch: Option<Arc<dyn Fetch>>,
         window: Option<Arc<dyn PayWindow>>,
         clock: Arc<dyn Clock>,
-        language: String,
-        tz_offset: i32,
     ) -> Self {
         Self {
             keys: Keys::parse(keys_csv),
@@ -68,8 +64,6 @@ impl CardRunner {
             fetch,
             window,
             clock,
-            language,
-            tz_offset,
             session: Mutex::new(None),
             abort: Notify::new(),
             busy: AtomicBool::new(false),
@@ -81,7 +75,12 @@ impl CardRunner {
         !self.keys.is_empty() && self.fetch.is_some() && self.window.is_some()
     }
 
-    pub(crate) async fn open(&self, bundle: Bundle, params: Value) -> Result<Flow, &'static str> {
+    pub(crate) async fn open(
+        &self,
+        bundle: Bundle,
+        params: Value,
+        env: Env,
+    ) -> Result<Flow, &'static str> {
         let fetch = self.fetch.clone().ok_or("unsupported")?;
         if self.keys.is_empty() || self.window.is_none() {
             return Err("unsupported");
@@ -90,10 +89,6 @@ impl CardRunner {
             return Err("entry");
         }
         let (serial, entry) = (bundle.serial, bundle.entry.clone());
-        let env = Env {
-            language: self.language.clone(),
-            tz_offset: self.tz_offset,
-        };
         let serials = serial_store(&self.data_dir, &entry);
         let now = self.clock.now_secs();
         let keys = self.keys.clone();
@@ -117,13 +112,17 @@ impl CardRunner {
         }
     }
 
-    pub(crate) async fn submit(&self, mut card: Card) -> Result<Outcome, &'static str> {
+    pub(crate) async fn submit(
+        &self,
+        mut card: Card,
+        tz_offset: i32,
+    ) -> Result<Outcome, &'static str> {
         if self.busy.swap(true, Ordering::SeqCst) {
             return Err("busy");
         }
         let _guard = BusyGuard(&self.busy);
         let session = self.current()?;
-        let (year, month) = self.clock.now_ym(self.tz_offset);
+        let (year, month) = self.clock.now_ym(tz_offset);
         if let Err(invalid) = card.tidy(year, month) {
             return Ok(Outcome::Invalid {
                 field: invalid.field().into(),
