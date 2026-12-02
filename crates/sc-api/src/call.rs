@@ -15,6 +15,7 @@ pub struct Call {
     pub quiet: bool,
     pub long_poll: bool,
     pub timeout: Option<Duration>,
+    pub pro_timeout: Option<Duration>,
     pub stall: Option<Duration>,
 }
 
@@ -30,6 +31,7 @@ impl Call {
             quiet: false,
             long_poll: false,
             timeout: None,
+            pro_timeout: None,
             stall: None,
         }
     }
@@ -87,6 +89,11 @@ impl Call {
 
     pub fn timeout(mut self, timeout: Duration) -> Self {
         self.timeout = Some(timeout);
+        self
+    }
+
+    pub fn pro_timeout(mut self, timeout: Duration) -> Self {
+        self.pro_timeout = Some(timeout);
         self
     }
 
