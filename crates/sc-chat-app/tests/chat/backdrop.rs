@@ -8,7 +8,7 @@ use crate::support::{Bucket, Rig, Seed, committed, direct, id, png, user};
 
 const IMAGE: Uuid = Uuid::from_u128(0xbd);
 
-fn seed() -> Seed {
+pub(crate) fn seed() -> Seed {
     let peer = user(PEER, "Peer");
     let dusk = ConversationBackdrop {
         look: RoomBackdrop::Preset { id: "dusk".into() },
@@ -100,4 +100,8 @@ async fn a_backdrop_hides_uploads_and_waits_out_the_rate_limit() {
         look["limitedUntil"].is_null()
     })
     .await;
+
+    let asked = rig.picks.asked();
+    let filter = asked[0].filter.as_ref().unwrap();
+    assert_eq!(filter.extensions, vec!["png", "jpg", "jpeg", "webp"]);
 }

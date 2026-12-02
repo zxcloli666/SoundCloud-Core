@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sc_app::{Builder, Event, Slice, Store as AppStore};
 use sc_audio::Engine;
 use sc_cache::Cache;
+use tokio::task::AbortHandle;
 
 use crate::clock::now_ms;
 use crate::player::Player;
@@ -49,7 +50,12 @@ struct Live {
     end_ms: Option<u64>,
 }
 
-pub(crate) fn bind(app: &mut Builder, player: &Player, engine: &Engine, cache: &Cache) {
+pub(crate) fn bind(
+    app: &mut Builder,
+    player: &Player,
+    engine: &Engine,
+    cache: &Cache,
+) -> AbortHandle {
     let channel = Channel(Arc::new(Shared {
         engine: engine.clone(),
         cache: cache.clone(),
@@ -65,7 +71,8 @@ pub(crate) fn bind(app: &mut Builder, player: &Player, engine: &Engine, cache: &
         player: player.subscribe(),
         preview: engine.preview().subscribe(),
     };
-    app.runtime().spawn(run::run(channel, inbox));
+    let weak = Arc::downgrade(&channel.0);
+    app.runtime().spawn(run::run(weak, inbox)).abort_handle()
 }
 
 impl Channel {

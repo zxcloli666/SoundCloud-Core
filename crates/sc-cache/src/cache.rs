@@ -2,12 +2,13 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use sc_api::Api;
 use sc_app::{Family, Slice};
 use sc_net::Net;
 use tokio::sync::{Mutex as AsyncMutex, Notify, OnceCell, Semaphore, broadcast, watch};
+use tokio::task::AbortHandle;
 
 use crate::background::BackgroundQueue;
 use crate::bases::Bases;
@@ -89,11 +90,27 @@ pub struct Inner {
     pub(crate) storage_cooldowns: Mutex<HashMap<String, StorageCooldown>>,
     pub(crate) upgrades: Mutex<HashSet<String>>,
     pub(crate) refusal: Mutex<Option<Refusal>>,
+    pub(crate) preloads: Arc<Mutex<Vec<AbortHandle>>>,
     events: broadcast::Sender<CacheEvent>,
 }
 
 #[derive(Clone)]
 pub struct Cache(Arc<Inner>);
+
+#[derive(Clone)]
+pub struct CacheWeak(Weak<Inner>);
+
+impl CacheWeak {
+    pub fn upgrade(&self) -> Option<Cache> {
+        self.0.upgrade().map(Cache)
+    }
+}
+
+impl From<Cache> for CacheWeak {
+    fn from(cache: Cache) -> Self {
+        cache.downgrade()
+    }
+}
 
 impl Deref for Cache {
     type Target = Inner;
@@ -145,8 +162,13 @@ impl Cache {
             storage_cooldowns: Mutex::default(),
             upgrades: Mutex::default(),
             refusal: Mutex::default(),
+            preloads: Arc::new(Mutex::new(Vec::new())),
             events,
         }))
+    }
+
+    pub fn downgrade(&self) -> CacheWeak {
+        CacheWeak(Arc::downgrade(&self.0))
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<CacheEvent> {

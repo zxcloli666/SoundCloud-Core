@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use sc_api::Api;
@@ -66,7 +66,20 @@ pub(crate) struct Inner {
 #[derive(Clone)]
 pub struct Player(pub(crate) Arc<Inner>);
 
+#[derive(Clone)]
+pub(crate) struct PlayerWeak(Weak<Inner>);
+
+impl PlayerWeak {
+    pub(crate) fn upgrade(&self) -> Option<Player> {
+        self.0.upgrade().map(Player)
+    }
+}
+
 impl Player {
+    pub(crate) fn downgrade(&self) -> PlayerWeak {
+        PlayerWeak(Arc::downgrade(&self.0))
+    }
+
     pub fn subscribe(&self) -> broadcast::Receiver<PlayerEvent> {
         self.0.events.subscribe()
     }

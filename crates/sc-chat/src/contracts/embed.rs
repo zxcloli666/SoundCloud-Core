@@ -59,6 +59,8 @@ pub struct Embed {
 pub struct EmbedsQuery {
     pub kinds: Vec<EmbedKind>,
     pub before: Option<Seq>,
+    #[serde(default)]
+    pub before_position: Option<u32>,
     pub limit: u32,
 }
 
@@ -67,6 +69,8 @@ pub struct EmbedsQuery {
 #[serde(rename_all = "camelCase")]
 pub struct EmbedHit {
     pub seq: Seq,
+    #[serde(default)]
+    pub position: u32,
     pub ts: Millis,
     pub sender: UserId,
     pub embed: Embed,

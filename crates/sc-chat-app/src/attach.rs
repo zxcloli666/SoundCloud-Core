@@ -1,13 +1,14 @@
 use std::path::{Path, PathBuf};
 
 use sc_app::{FileFilter, OpenSpec, PickKind};
-use sc_chat::{ChatError, ConvId, ConversationKind, MediaKind};
+use sc_chat::{ChatError, ConvId, MediaKind};
 use sc_chat_media::{Source, parked};
 use sc_rpc::RpcError;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::backdrop::BACKDROP_KINDS;
 use crate::chat::Chat;
 use crate::compose::closed;
 use crate::error::rpc_error;
@@ -47,6 +48,16 @@ pub(crate) fn album_cap(configured: u32, room: bool) -> u32 {
     }
 }
 
+pub(crate) fn is_image_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            IMAGE_KINDS
+                .iter()
+                .any(|kind| ext.eq_ignore_ascii_case(kind))
+        })
+}
+
 fn image_named(name: &str) -> bool {
     let ext = Path::new(name)
         .extension()
@@ -57,6 +68,19 @@ fn image_named(name: &str) -> bool {
 
 fn skip(name: String, reason: ChatSkipReason) -> ChatSkip {
     ChatSkip { name, reason }
+}
+
+fn path_items(paths: Vec<PathBuf>) -> Vec<(String, Source)> {
+    paths
+        .into_iter()
+        .map(|path| {
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            (name, Source::Path(path))
+        })
+        .collect()
 }
 
 impl Chat {
@@ -74,20 +98,28 @@ impl Chat {
         Ok(self.0.picker.open(spec).await?)
     }
 
+    pub(crate) async fn pick_backdrop(&self) -> Result<Option<PathBuf>, RpcError> {
+        let spec = OpenSpec {
+            kind: PickKind::File,
+            title: None,
+            filter: Some(FileFilter::new(None, &BACKDROP_KINDS)),
+            directory: None,
+        };
+        Ok(self.0.picker.open(spec).await?.into_iter().next())
+    }
+
     pub(crate) async fn attach_pick(&self, conv: ConvId) -> Result<ChatAttached, RpcError> {
         self.attach_gate(conv)?;
         let paths = self.pick_image(true).await?;
-        let items = paths
-            .into_iter()
-            .map(|path| {
-                let name = path
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                (name, Source::Path(path))
-            })
-            .collect();
-        self.attach(conv, items).await
+        self.attach_paths(conv, paths).await
+    }
+
+    pub(crate) async fn attach_paths(
+        &self,
+        conv: ConvId,
+        paths: Vec<PathBuf>,
+    ) -> Result<ChatAttached, RpcError> {
+        self.attach(conv, path_items(paths)).await
     }
 
     pub(crate) async fn attach_data(
@@ -104,49 +136,27 @@ impl Chat {
         self.attach(conv, vec![(name, source)]).await
     }
 
-    fn attach_gate(&self, conv: ConvId) -> Result<(), RpcError> {
-        let media = self.0.runtime.config().map(|config| config.media);
-        let Some(media) = media else {
-            return Err(rpc_error(ChatError::NotReady));
-        };
-        if !media.uploads {
-            return Err(rpc_error(ChatError::MediaUploadsPaused));
-        }
-        if !media.star {
-            return Err(rpc_error(ChatError::MediaStarRequired));
-        }
-        let state = self.state();
-        let thread = state.threads.get(&conv).ok_or_else(closed)?;
-        if thread.compose.mode == crate::compose::ComposeMode::Edit {
-            return Err(RpcError::new("editing", "attachments can not join an edit"));
-        }
-        Ok(())
-    }
-
     async fn attach(
         &self,
         conv: ConvId,
         items: Vec<(String, Source)>,
     ) -> Result<ChatAttached, RpcError> {
         let _attaching = self.0.attaching.lock().await;
-        let limits = self.0.runtime.config().map(|config| config.media.limits);
-        let (mut album, taken, room) = {
+        let (mut album, mut left) = {
             let state = self.state();
             let thread = state.threads.get(&conv).ok_or_else(closed)?;
-            let room = thread
-                .summary
-                .as_ref()
-                .is_some_and(|summary| summary.kind == ConversationKind::Room);
-            (thread.compose.album, thread.compose.attached.len(), room)
+            (
+                thread.compose.album,
+                self.attach_left(&state, conv) as usize,
+            )
         };
-        let configured = limits.map_or(0, |limits| match room {
-            true => limits.room_album_max,
-            false => limits.album_max,
-        });
-        let mut left = (album_cap(configured, room) as usize).saturating_sub(taken);
         let mut done = ChatAttached::default();
         for (name, source) in items {
-            if !image_named(&name) {
+            let valid_type = match &source {
+                Source::Path(path) => is_image_path(path),
+                Source::Data { name, .. } => image_named(name),
+            };
+            if !valid_type {
                 done.skipped.push(skip(name, ChatSkipReason::Type));
                 continue;
             }

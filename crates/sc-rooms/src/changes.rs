@@ -186,6 +186,13 @@ pub fn chat_error_kind(error: &ChatError) -> RoomError {
         ChatError::Disabled => RoomError::Disabled,
         ChatError::Invalid => RoomError::Invalid,
         ChatError::RoomStarRequired => RoomError::StarRequired,
+        ChatError::MediaStarRequired => RoomError::MediaStarRequired,
+        ChatError::BackdropStarRequired => RoomError::BackdropStarRequired,
+        ChatError::MediaUploadsPaused => RoomError::MediaUploadsPaused,
+        ChatError::QuotaExceeded { .. } => RoomError::QuotaExceeded,
+        ChatError::MediaMissing { .. } => RoomError::MediaMissing,
+        ChatError::BackdropCooldown { .. } => RoomError::BackdropCooldown,
+        ChatError::NotReady => RoomError::NotReady,
         ChatError::RequestLimit => RoomError::RequestLimit,
         _ => RoomError::Generic,
     }

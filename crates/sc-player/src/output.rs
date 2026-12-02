@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use sc_app::{App, Builder, Slice};
 use sc_audio::{Engine, Event, OutputDevice};
@@ -6,6 +6,7 @@ use sc_rpc::RpcError;
 use sc_store::Doc;
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast::error::RecvError;
+use tokio::task::AbortHandle;
 use ts_rs::TS;
 
 use crate::player::Player;
@@ -55,7 +56,7 @@ pub(crate) fn bind(
     app: &mut Builder,
     player: &Player,
     engine: &Engine,
-) -> Result<(), sc_store::Error> {
+) -> Result<AbortHandle, sc_store::Error> {
     let doc = player.0.store.doc::<Chosen>(DOC_NAME)?;
     let output = Output(Arc::new(Inner {
         engine: engine.clone(),
@@ -72,11 +73,33 @@ pub(crate) fn bind(
         app.state::<Output>().set(args.device).await
     });
     let events = engine.subscribe();
-    app.runtime().spawn(async move {
-        output.restore().await;
-        output.watch(events).await;
-    });
-    Ok(())
+    let weak = Arc::downgrade(&output.0);
+    let task = app
+        .runtime()
+        .spawn(async move {
+            if let Some(output) = weak.upgrade().map(Output) {
+                output.restore().await;
+            }
+            watch(weak, events).await;
+        })
+        .abort_handle();
+    Ok(task)
+}
+
+async fn watch(weak: Weak<Inner>, mut events: tokio::sync::broadcast::Receiver<Event>) {
+    loop {
+        match events.recv().await {
+            Ok(Event::DeviceLost | Event::DeviceRestored | Event::DefaultOutputChanged { .. })
+            | Err(RecvError::Lagged(_)) => {
+                let Some(output) = weak.upgrade().map(Output) else {
+                    return;
+                };
+                output.refresh().await;
+            }
+            Ok(_) => {}
+            Err(RecvError::Closed) => return,
+        }
+    }
 }
 
 impl Output {
@@ -90,19 +113,6 @@ impl Output {
         self.refresh().await;
         let pinned = self.0.view.read(|view| view.selected.is_some());
         self.0.engine.follow_default_output(!pinned);
-    }
-
-    async fn watch(&self, mut events: tokio::sync::broadcast::Receiver<Event>) {
-        loop {
-            match events.recv().await {
-                Ok(
-                    Event::DeviceLost | Event::DeviceRestored | Event::DefaultOutputChanged { .. },
-                )
-                | Err(RecvError::Lagged(_)) => self.refresh().await,
-                Ok(_) => {}
-                Err(RecvError::Closed) => return,
-            }
-        }
     }
 
     async fn set(&self, device: Option<String>) -> Result<(), RpcError> {

@@ -23,11 +23,11 @@ use crate::types::TranscoderState;
 const URN: &str = "soundcloud:tracks:1";
 
 struct Wired {
-    _dir: TempDir,
     app: App,
     cache: Cache,
     prefs: watch::Sender<Prefs>,
     playing: watch::Sender<Option<String>>,
+    _dir: TempDir,
 }
 
 fn route(hit: &Hit) -> Reply {
@@ -78,11 +78,11 @@ fn wire(
     )
     .unwrap();
     Wired {
-        _dir: dir,
         app: builder.build(),
         cache,
         prefs: prefs_tx,
         playing: playing_tx,
+        _dir: dir,
     }
 }
 

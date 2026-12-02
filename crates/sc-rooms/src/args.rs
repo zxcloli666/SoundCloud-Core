@@ -1,8 +1,9 @@
-use sc_chat::{RoomCover, RoomImages};
+use sc_chat::{ConvId, ReportReason, RoomCover, RoomImages};
 use sc_model::Track;
 use sc_settings::RoomCrossfade;
 use serde::Deserialize;
 use ts_rs::TS;
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Default, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -77,6 +78,22 @@ pub struct RoomCoverArgs {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RoomBackdropArgs {
     pub preset: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RoomBackdropStoredArg {
+    pub source: ConvId,
+    pub media_id: Uuid,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RoomBackdropReportArg {
+    pub media_id: Uuid,
+    pub reason: ReportReason,
+    #[serde(default)]
+    pub comment: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]

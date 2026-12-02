@@ -15,7 +15,7 @@ use sc_chat::ConvId;
 use uuid::Uuid;
 
 pub use self::engine::Downloads;
-pub use self::known::{MediaRef, keyed};
+pub use self::known::{KNOWN_MAX, MediaRef, keyed};
 pub use self::state::{DownloadStates, MediaPhase, MediaStatus};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

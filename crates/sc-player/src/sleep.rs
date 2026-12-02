@@ -3,7 +3,7 @@ use std::time::Duration;
 use tokio::time::sleep;
 
 use crate::clock::now_ms;
-use crate::player::Player;
+use crate::player::{Player, PlayerWeak};
 use crate::state::State;
 use crate::types::SleepKind;
 use crate::view::PlayerSleep;
@@ -100,7 +100,7 @@ impl Player {
             sleep.id
         });
         tracing::info!(?kind, "[Player] sleep timer started");
-        self.0.runtime.spawn(watch(self.clone(), id));
+        self.0.runtime.spawn(watch(self.downgrade(), id));
     }
 
     fn finish_sleep(&self, state: &mut State) {
@@ -139,8 +139,8 @@ impl Player {
     }
 }
 
-async fn watch(player: Player, id: u64) {
-    while let Some(wait) = player.sleep_step(id) {
+async fn watch(weak: PlayerWeak, id: u64) {
+    while let Some(wait) = weak.upgrade().and_then(|player| player.sleep_step(id)) {
         sleep(wait).await;
     }
 }

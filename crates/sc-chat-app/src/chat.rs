@@ -3,14 +3,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use sc_app::{Builder, Event, Family, FilePicker, Slice, Store, WindowState};
-use sc_chat::api::SealedExchange;
-use sc_chat::channel::Channel;
 use sc_chat::{
-    ChatSettings, Clock, ConvId, ConversationSummary, Embed, ListFilter, NotifyPrefs, Transport,
-    UserId,
+    ChatSettings, Clock, ConvId, ConversationSummary, Embed, ListFilter, NotifyPrefs, UserId,
 };
 use sc_chat_media::ChatMedia;
-use sc_chat_runtime::{Parts, Runtime, Status};
+use sc_chat_runtime::{Runtime, Status};
 use sc_library::Library;
 use sc_notify::{Badge, BadgeState, Notifier};
 use tokio::runtime::Handle;
@@ -23,6 +20,8 @@ use crate::caps::ChatCaps;
 use crate::compose::ChatCompose;
 use crate::conv::ChatConv;
 use crate::devices::{Alerts, ChatDevices};
+use crate::drop::{ChatDrop, ChatDropNotice};
+use crate::embeds_tab::{ChatEmbeds, EmbedTab};
 use crate::events::Sink;
 use crate::gallery::{ChatGallery, Gallery};
 use crate::list::ChatList;
@@ -31,21 +30,23 @@ use crate::message::ChatMsg;
 use crate::mute::Lapse;
 use crate::nav::ChatNav;
 use crate::notify::{ChatOpened, ChatToast, Notes};
+use crate::origins::runtime_parts;
 use crate::people::{ChatTyping, ChatUser};
 use crate::pictures::ChatPicture;
 use crate::public::{ChatPublic, PublicRoom};
+use crate::room_sync::RoomAttachGate;
 use crate::search::{Asked, ChatSearch};
 use crate::status::ChatState;
 use crate::storage::{ChatStorage, Shelf};
 use crate::thread::{ChatThread, Thread};
-use crate::transport::NetTransport;
 use crate::uploads::ChatUpload;
 use crate::wipe::Wipe;
 use crate::{
-    BACKDROP_FAMILY, BADGE_KEY, COMPOSE_FAMILY, CONFIG_KEY, CONV_FAMILY, DEVICES_KEY, Deps,
-    GALLERY_FAMILY, LIST_KEY, MEDIA_FAMILY, MEMBERS_FAMILY, MSG_FAMILY, NOTIFY_KEY, OPEN_EVENT,
-    PUBLIC_KEY, SEARCH_KEY, SETTINGS_KEY, STATUS_KEY, STORAGE_KEY, THREAD_FAMILY, TOASTS_KEY,
-    TYPING_FAMILY, UPLOAD_FAMILY, USER_FAMILY, legacy, listen, notify,
+    BACKDROP_FAMILY, BADGE_KEY, COMPOSE_FAMILY, CONFIG_KEY, CONV_FAMILY, DEVICES_KEY, DROP_EVENT,
+    DROP_KEY, Deps, EMBEDS_FAMILY, GALLERY_FAMILY, LIST_KEY, MEDIA_FAMILY, MEMBERS_FAMILY,
+    MSG_FAMILY, NOTIFY_KEY, OPEN_EVENT, PUBLIC_KEY, SEARCH_KEY, SETTINGS_KEY, STATUS_KEY,
+    STORAGE_KEY, THREAD_FAMILY, TOASTS_KEY, TYPING_FAMILY, UPLOAD_FAMILY, USER_FAMILY, legacy,
+    listen, notify,
 };
 
 #[derive(Clone)]
@@ -95,7 +96,10 @@ pub(crate) struct Slices {
     pub(crate) pictures: Family<ChatPicture>,
     pub(crate) backdrops: Family<ChatBackdrop>,
     pub(crate) galleries: Family<ChatGallery>,
+    pub(crate) embed_tabs: Family<ChatEmbeds>,
     pub(crate) storage: Slice<ChatStorage>,
+    pub(crate) drop: Slice<ChatDrop>,
+    pub(crate) drop_notice: Event<ChatDropNotice>,
     pub(crate) opened: Event<ChatOpened>,
 }
 
@@ -123,8 +127,11 @@ pub(crate) struct State {
     pub(crate) backdrops: Backdrops,
     pub(crate) shelf: Shelf,
     pub(crate) galleries: HashMap<ConvId, Gallery>,
+    pub(crate) embed_tabs: HashMap<ConvId, EmbedTab>,
     pub(crate) pictures: HashMap<Uuid, ConvId>,
     pub(crate) embeds: HashMap<String, Option<Embed>>,
+    pub(crate) room_gates: HashMap<ConvId, RoomAttachGate>,
+    pub(crate) drop: ChatDrop,
 }
 
 impl State {
@@ -153,8 +160,11 @@ impl State {
             backdrops,
             shelf: Shelf::default(),
             galleries: HashMap::new(),
+            embed_tabs: HashMap::new(),
             pictures: HashMap::new(),
             embeds: HashMap::new(),
+            room_gates: HashMap::new(),
+            drop: ChatDrop::default(),
         }
     }
 }
@@ -173,7 +183,7 @@ impl Chat {
         let window = app.window().get();
         let foreground = watch::Sender::new(window.visible || window.focused);
         let (sink, events) = Sink::new();
-        let runtime = Arc::new(Runtime::start(parts(
+        let runtime = Arc::new(Runtime::start(runtime_parts(
             &deps,
             handle.clone(),
             sink,
@@ -203,7 +213,10 @@ impl Chat {
             pictures: app.family(MEDIA_FAMILY),
             backdrops: app.family(BACKDROP_FAMILY),
             galleries: app.family(GALLERY_FAMILY),
+            embed_tabs: app.family(EMBEDS_FAMILY),
             storage: app.slice(STORAGE_KEY, ChatStorage::default()),
+            drop: app.slice(DROP_KEY, ChatDrop::default()),
+            drop_notice: app.event(DROP_EVENT),
             opened: app.event(OPEN_EVENT),
         };
         let now = deps.clock.now_ms();
@@ -278,34 +291,5 @@ impl Chat {
 impl Inner {
     pub(crate) fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-fn parts(deps: &Deps, handle: Handle, sink: Sink, foreground: &watch::Sender<bool>) -> Parts {
-    let channel = Arc::new(match deps.ock {
-        Some(pin) => Channel::with_pins(deps.clock.clone(), vec![pin]),
-        None => Channel::new(deps.clock.clone()),
-    });
-    let chat = Arc::new(NetTransport::new(deps.net.clone(), &deps.origins.chat));
-    let star = deps
-        .origins
-        .auth_star
-        .as_ref()
-        .map(|url| Arc::new(NetTransport::new(deps.net.clone(), url)) as Arc<dyn Transport>);
-    Parts {
-        runtime: handle,
-        dir: deps.dir.clone(),
-        device: deps.device.clone(),
-        wake: deps.wake,
-        public_watch: deps.public_watch,
-        clock: deps.clock.clone(),
-        transport: Arc::new(NetTransport::new(deps.net.clone(), &deps.origins.auth)),
-        star,
-        exchange: Some(Arc::new(SealedExchange::new(channel.clone(), chat))),
-        channel: Some(channel),
-        vault: deps.vault.clone(),
-        events: Arc::new(sink),
-        session: deps.auth.token(),
-        foreground: foreground.subscribe(),
     }
 }

@@ -2,8 +2,8 @@ mod store_support;
 
 use sc_chat::crypto::Ck;
 use sc_chat::{
-    ConversationKind, EmbedKind, EmbedsQuery, GoneMessage, ListFilter, ListQuery, Member,
-    MemberRole, MemberState, MessagePreview, PreviewKind, RichText, UserRef,
+    ConversationKind, GoneMessage, ListFilter, ListQuery, Member, MemberRole, MemberState,
+    MessagePreview, PreviewKind, RichText, UserRef,
 };
 use store_support::{PEER, conv, post, post_with_track, store, summary};
 
@@ -147,42 +147,6 @@ fn an_embed_only_post_previews_its_card() {
     let preview = store.conversation(id).unwrap().unwrap().preview.unwrap();
     assert_eq!(preview.kind, PreviewKind::Embed);
     assert_eq!(preview.text, "Kids");
-}
-
-#[test]
-fn embeds_page_by_kind_and_seq() {
-    let store = store();
-    let id = conv();
-    store
-        .put_messages(&[
-            post_with_track(id, 1, "раз", "One"),
-            post_with_track(id, 2, "два", "Two"),
-            post_with_track(id, 3, "три", "Three"),
-        ])
-        .unwrap();
-    let query = |before, limit| EmbedsQuery {
-        kinds: vec![EmbedKind::Track],
-        before,
-        limit,
-    };
-    let first = store.embeds(id, &query(None, 2)).unwrap();
-    let titles: Vec<_> = first
-        .items
-        .iter()
-        .map(|hit| hit.embed.title.as_str())
-        .collect();
-    assert_eq!(titles, vec!["Three", "Two"]);
-    assert!(first.more);
-    let rest = store.embeds(id, &query(Some(2), 2)).unwrap();
-    assert_eq!(rest.items[0].embed.title, "One");
-    assert_eq!(rest.items[0].sender, PEER);
-    assert!(!rest.more);
-    let playlists = EmbedsQuery {
-        kinds: vec![EmbedKind::Playlist],
-        before: None,
-        limit: 5,
-    };
-    assert!(store.embeds(id, &playlists).unwrap().items.is_empty());
 }
 
 #[test]

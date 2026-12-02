@@ -4,6 +4,7 @@ mod args;
 mod args_media;
 mod args_thread;
 mod attach;
+mod attach_gate;
 mod backdrop;
 mod badge;
 mod caps;
@@ -11,7 +12,9 @@ mod chat;
 mod compose;
 mod conv;
 mod devices;
+mod drop;
 mod embeds;
+mod embeds_tab;
 mod error;
 mod events;
 mod gallery;
@@ -31,6 +34,7 @@ mod origins;
 mod people;
 mod pictures;
 mod public;
+mod room_sync;
 mod route;
 mod rpc;
 mod rpc_media;
@@ -66,8 +70,8 @@ pub use args::{
     ChatUpdateArg,
 };
 pub use args_media::{
-    ChatBackdropArg, ChatHideArg, ChatHoldArg, ChatIdsArg, ChatMediaArg, ChatNotifyArg,
-    ChatSelectArg, ChatStorageArg, ChatUploadArg,
+    ChatBackdropArg, ChatBackdropReportArg, ChatBackdropStoredArg, ChatHideArg, ChatHoldArg,
+    ChatIdsArg, ChatMediaArg, ChatNotifyArg, ChatSelectArg, ChatStorageArg, ChatUploadArg,
 };
 pub use args_thread::{
     ChatAlertArg, ChatDeleteArg, ChatDeviceArg, ChatForwardArg, ChatInviteArg, ChatInviteTokenArg,
@@ -83,6 +87,8 @@ pub use chat::Chat;
 pub use compose::{ChatCompose, ChatLink, ChatMention, ComposeMode, SendHint};
 pub use conv::{ChatConv, ChatConvLast};
 pub use devices::{ChatAlertKind, ChatDeviceAlert, ChatDevices};
+pub use drop::{ChatDrop, ChatDropLook, ChatDropNotice, ChatDropNoticeKind};
+pub use embeds_tab::ChatEmbeds;
 pub use gallery::ChatGallery;
 pub use gate::ChatGate;
 pub use legacy::{ChatDock, LEGACY_PREFS, legacy_dock};
@@ -96,6 +102,7 @@ pub use origins::Origins;
 pub use people::{ChatTyping, ChatUser};
 pub use pictures::{ChatPicture, ChatPictureState};
 pub use public::{ChatPublic, PublicAction};
+pub use room_sync::{RoomAttachAccess, RoomAttachGate};
 pub use search::{ChatHit, ChatSearch, ChatSearchState};
 pub use segments::ChatSegment;
 pub use status::ChatState;
@@ -126,6 +133,9 @@ pub const UPLOAD_FAMILY: &str = "chat_upload:";
 pub const MEDIA_FAMILY: &str = "chat_media:";
 pub const BACKDROP_FAMILY: &str = "chat_backdrop:";
 pub const GALLERY_FAMILY: &str = "chat_gallery:";
+pub const EMBEDS_FAMILY: &str = "chat_embeds:";
+pub const DROP_KEY: &str = "chat.drop";
+pub const DROP_EVENT: &str = "chat.drop_notice";
 pub const OPEN_EVENT: &str = "chat.open";
 pub const MEDIA_ROUTE: &str = "chatmedia";
 pub const ATTACH_MAX_BYTES: usize = 48 * 1024 * 1024;

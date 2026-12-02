@@ -10,10 +10,11 @@ use sc_chat::Tier;
 use sc_chat::api::wire::RegisterDevice;
 use sc_chat::testkit::{START_MS, Server, TestClock};
 use sc_chat_app::{Chat, Deps, Origins, register};
+use sc_chat_runtime::Status;
 use sc_library::{Deps as LibraryDeps, Library, Timing as LibraryTiming};
 use sc_link::testing::HeldClock as LinkClock;
 use sc_store::Store;
-use tokio::runtime::Handle;
+use tokio::runtime::{Handle, RuntimeFlavor};
 use tokio::sync::watch;
 
 use super::{Alerts, Badges, HeldClock, Opened, Origin, Picks, Rig, TestVault, ports};
@@ -72,6 +73,32 @@ impl Shared {
     }
 }
 
+pub struct Stop {
+    pub status: Option<watch::Receiver<Status>>,
+    _prefs: Option<watch::Sender<Prefs>>,
+}
+
+impl Drop for Stop {
+    fn drop(&mut self) {
+        self._prefs = None;
+        let Some(mut status) = self.status.take() else {
+            return;
+        };
+        if let Ok(handle) = Handle::try_current()
+            && handle.runtime_flavor() == RuntimeFlavor::MultiThread
+        {
+            tokio::task::block_in_place(|| {
+                handle.block_on(async {
+                    let _ = tokio::time::timeout(Duration::from_secs(5), async {
+                        while status.changed().await.is_ok() {}
+                    })
+                    .await;
+                });
+            });
+        }
+    }
+}
+
 pub fn assemble(shared: Shared, public_watch: bool, with_library: bool) -> Rig {
     let root = shared.root.path();
     let closed = shared.closed.clone();
@@ -93,7 +120,13 @@ pub fn assemble(shared: Shared, public_watch: bool, with_library: bool) -> Rig {
     };
     let mut builder = App::builder(config, Handle::current(), ports);
     let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
-    let library = with_library.then(|| library(&mut builder, &store, &api, &auth, &net, &closed));
+    let (library, prefs) = match with_library {
+        true => {
+            let (library, prefs) = library(&mut builder, &store, &api, &auth, &net, &closed);
+            (Some(library), Some(prefs))
+        }
+        false => (None, None),
+    };
     let deps = Deps {
         dir: root.join("chat"),
         device: RegisterDevice {
@@ -116,6 +149,7 @@ pub fn assemble(shared: Shared, public_watch: bool, with_library: bool) -> Rig {
     };
     let mut builder = builder.module(register(deps));
     let sealed = builder.state::<Chat>().unwrap().runtime().clone();
+    let status = sealed.status();
     let link_clock = LinkClock::new(START_MS as u64);
     sc_link::register_with_clock(
         &mut builder,
@@ -141,6 +175,10 @@ pub fn assemble(shared: Shared, public_watch: bool, with_library: bool) -> Rig {
         library,
         api: shared.api,
         closed: shared.closed,
+        stop: Stop {
+            status: Some(status),
+            _prefs: prefs,
+        },
         root: shared.root,
     }
 }
@@ -152,7 +190,7 @@ fn library(
     auth: &Auth,
     net: &sc_net::Net,
     closed: &str,
-) -> Library {
+) -> (Library, watch::Sender<Prefs>) {
     let settings = sc_settings::register(builder, store, None).unwrap();
     let player = sc_player::register(
         builder,
@@ -167,7 +205,6 @@ fn library(
     )
     .unwrap();
     let (prefs, watched) = watch::channel(Prefs::default());
-    std::mem::forget(prefs);
     let cache = sc_cache::register(
         builder,
         sc_cache::Deps {
@@ -191,7 +228,7 @@ fn library(
         },
     )
     .unwrap();
-    sc_library::register(
+    let library = sc_library::register(
         builder,
         LibraryDeps {
             store: store.clone(),
@@ -209,5 +246,6 @@ fn library(
             notifier: None,
         },
     )
-    .unwrap()
+    .unwrap();
+    (library, prefs)
 }

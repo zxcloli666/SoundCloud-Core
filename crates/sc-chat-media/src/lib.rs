@@ -10,8 +10,8 @@ mod wire;
 pub use cache::{CAP, MediaCache};
 pub use chat::Chat;
 pub use download::{
-    DownloadStates, Downloads, Fetched, Gone, MediaKey, MediaPhase, MediaRef, MediaStatus, Part,
-    Picture, Variant, keyed,
+    DownloadStates, Downloads, Fetched, Gone, KNOWN_MAX, MediaKey, MediaPhase, MediaRef,
+    MediaStatus, Part, Picture, Variant, keyed,
 };
 pub use media::{ChatMedia, Parts};
 pub use upload::{

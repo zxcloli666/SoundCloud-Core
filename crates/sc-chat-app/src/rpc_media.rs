@@ -4,8 +4,8 @@ use sc_rpc::{Raw, RpcError};
 use crate::ATTACH_MAX_BYTES;
 use crate::args::ChatConvArg;
 use crate::args_media::{
-    ChatBackdropArg, ChatHideArg, ChatHoldArg, ChatIdsArg, ChatMediaArg, ChatNotifyArg,
-    ChatSelectArg, ChatStorageArg, ChatUploadArg,
+    ChatBackdropArg, ChatBackdropReportArg, ChatBackdropStoredArg, ChatHideArg, ChatHoldArg,
+    ChatIdsArg, ChatMediaArg, ChatNotifyArg, ChatSelectArg, ChatStorageArg, ChatUploadArg,
 };
 use crate::attach::ChatAttached;
 use crate::chat::Chat;
@@ -100,6 +100,27 @@ fn register_uploads(app: &mut Builder) {
             app.state::<Chat>().gallery_close(args.conv);
             Done::Ok(())
         },
+    )
+    .method(
+        "chat.embeds_open",
+        |app: App, args: ChatConvArg| async move {
+            app.state::<Chat>().embeds_open(args.conv).await;
+            Done::Ok(())
+        },
+    )
+    .method(
+        "chat.embeds_more",
+        |app: App, args: ChatConvArg| async move {
+            app.state::<Chat>().embeds_more(args.conv).await;
+            Done::Ok(())
+        },
+    )
+    .method(
+        "chat.embeds_close",
+        |app: App, args: ChatConvArg| async move {
+            app.state::<Chat>().embeds_close(args.conv);
+            Done::Ok(())
+        },
     );
 }
 
@@ -116,6 +137,33 @@ fn register_backdrop(app: &mut Builder) {
             .await
             .map_err(rpc_error)
     })
+    .method(
+        "chat.backdrop_stored",
+        |app: App, args: ChatBackdropStoredArg| async move {
+            app.state::<Chat>()
+                .backdrop_stored(args.conv, args.source, args.media_id)
+                .await
+                .map_err(rpc_error)
+        },
+    )
+    .method(
+        "chat.backdrop_stop",
+        |app: App, args: ChatConvArg| async move {
+            app.state::<Chat>()
+                .backdrop_stop(args.conv)
+                .await
+                .map_err(rpc_error)
+        },
+    )
+    .method(
+        "chat.backdrop_report",
+        |app: App, args: ChatBackdropReportArg| async move {
+            app.state::<Chat>()
+                .backdrop_report(args.conv, args.media_id, args.reason, args.comment)
+                .await
+                .map_err(rpc_error)
+        },
+    )
     .method("chat.backdrop_hide", |app: App, args: ChatHideArg| async move {
         app.state::<Chat>().backdrop_hide(args.conv, args.hidden);
         Done::Ok(())

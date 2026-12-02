@@ -19,7 +19,8 @@ impl Deck {
             return;
         }
         let api = self.kit.player.0.api.clone();
-        let kit = self.kit.clone();
+        let cache = self.kit.cache.downgrade();
+        let tx = self.kit.tx.clone();
         let mut track = track.clone();
         tokio::spawn(async move {
             let mut patches = Vec::new();
@@ -31,8 +32,10 @@ impl Deck {
                 }
                 Err(error) => tracing::warn!(urn = %track.urn, "[Deck] fresh metadata: {error}"),
             }
-            if let Some(url) = preview_url(&track) {
-                match kit.cache.resolve_track(&url).await {
+            if let Some(url) = preview_url(&track)
+                && let Some(cache) = cache.upgrade()
+            {
+                match cache.resolve_track(&url).await {
                     Some(patch) => patches.push(patch),
                     None => {
                         tracing::warn!(urn = %track.urn, "[Deck] the full duration did not resolve")
@@ -40,7 +43,7 @@ impl Deck {
                 }
             }
             if !patches.is_empty() {
-                kit.send(Msg::Fresh {
+                let _ = tx.send(Msg::Fresh {
                     urn: track.urn,
                     patches,
                 });

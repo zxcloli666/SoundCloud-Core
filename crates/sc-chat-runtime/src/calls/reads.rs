@@ -5,7 +5,7 @@ use sc_chat::{
 
 use super::snapshot::snapshot;
 use crate::Runtime;
-use crate::bounds::{EMBEDS_MAX, HISTORY_MAX, LIST_MAX, SEARCH_MAX};
+use crate::bounds::{EMBEDS_DEFAULT, EMBEDS_MAX, HISTORY_MAX, LIST_MAX, SEARCH_MAX};
 
 impl Runtime {
     pub async fn conversations(&self, query: ListQuery) -> ChatResult<ConversationPage> {
@@ -94,7 +94,10 @@ impl Runtime {
         query: EmbedsQuery,
     ) -> ChatResult<EmbedPage> {
         let query = EmbedsQuery {
-            limit: query.limit.clamp(1, EMBEDS_MAX),
+            limit: match query.limit {
+                0 => EMBEDS_DEFAULT,
+                limit => limit.clamp(1, EMBEDS_MAX),
+            },
             ..query
         };
         self.inner

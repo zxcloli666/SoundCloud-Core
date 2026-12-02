@@ -7,7 +7,8 @@ use sc_model::{StorageState, Track};
 use tokio::sync::Notify;
 use tokio::task::{JoinError, JoinHandle};
 
-use super::job::{Fetched, Job, Kit};
+use super::copy::Copies;
+use super::job::{Fetched, Job, Loader, SUPERSEDED};
 use super::run::Msg;
 use super::text::no_stream;
 
@@ -35,14 +36,14 @@ struct Copied {
 type CopyTask = JoinHandle<Result<Copied, String>>;
 
 impl Race {
-    pub(crate) fn may_start(&self, kit: &Kit, track: &Track) -> bool {
+    pub(crate) fn may_start(&self, copies: &Copies, track: &Track) -> bool {
         !self.storage.load(Ordering::Relaxed)
             && !stored(track)
-            && kit.copies.may_use(track, self.allowed)
+            && copies.may_use(track, self.allowed)
     }
 }
 
-impl Kit {
+impl Loader {
     pub(crate) async fn race(&self, job: &Job, race: &Race) -> Result<Fetched, String> {
         let track = &job.track;
         let mut original = self.spawn_ensure(track);
@@ -95,7 +96,7 @@ impl Kit {
     }
 
     fn start_copy(&self, job: &Job, race: &Race) -> Option<CopyTask> {
-        if !self.current(job.epoch) || !race.may_start(self, &job.track) {
+        if !self.current(job.epoch) || !race.may_start(&self.copies, &job.track) {
             self.send(Msg::Race {
                 epoch: job.epoch,
                 stage: Stage::Lost,
@@ -106,22 +107,29 @@ impl Kit {
             epoch: job.epoch,
             stage: Stage::Searching,
         });
-        let kit = self.clone();
+        let loader = self.clone();
         let track = job.track.clone();
         let epoch = job.epoch;
         Some(tokio::spawn(async move {
-            let copy = kit
+            let Some(player) = loader.player.upgrade() else {
+                return Err(SUPERSEDED.into());
+            };
+            let copy = loader
                 .copies
-                .find(&kit.player, &track)
+                .find(&player, &track)
                 .await
                 .ok_or_else(|| "no other upload of this song".to_string())?;
+            drop(player);
             tracing::info!(urn = %track.urn, copy = %copy.urn, "[Deck] racing a copy");
-            kit.send(Msg::Race {
+            loader.send(Msg::Race {
                 epoch,
                 stage: Stage::Copy(copy.urn.clone()),
             });
-            let existed = kit.cache.get_cache_entry(&copy.urn).is_some();
-            let entry: TrackCacheEntry = kit.ensure(&copy).await?;
+            let existed = loader
+                .cache
+                .upgrade()
+                .is_some_and(|cache| cache.get_cache_entry(&copy.urn).is_some());
+            let entry: TrackCacheEntry = loader.ensure(&copy).await?;
             Ok(Copied {
                 fetched: Fetched {
                     file: copy,
@@ -138,6 +146,7 @@ impl Kit {
         tokio::spawn(async move {
             if let Ok(Ok(copied)) = task.await
                 && !copied.existed
+                && let Some(cache) = cache.upgrade()
             {
                 cache.remove_cached(&copied.fetched.file.urn);
             }

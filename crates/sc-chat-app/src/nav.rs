@@ -32,6 +32,7 @@ impl Chat {
         };
         if changed {
             self.republish();
+            self.clear_stale_drop();
         }
         self.refocus();
     }

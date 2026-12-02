@@ -1,10 +1,14 @@
 mod support;
 
 mod backdrop;
+mod backdrop_stored;
 mod badge;
 mod compose;
 mod devices;
+mod drop;
+mod drop_dock;
 mod embeds;
+mod embeds_tab;
 mod gallery;
 mod keychain;
 mod legacy;

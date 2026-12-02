@@ -51,6 +51,13 @@ impl Bucket {
         self.open.send_replace(true);
     }
 
+    pub fn put(&self, id: Uuid, bytes: Vec<u8>) {
+        self.objects
+            .lock()
+            .unwrap()
+            .insert(format!("/obj/{id}"), bytes);
+    }
+
     pub fn object(&self, id: Uuid) -> Option<Vec<u8>> {
         self.objects
             .lock()

@@ -26,16 +26,17 @@ impl Store {
         } else {
             format!("AND e.kind IN ({kinds})")
         };
+        let before = query.before.unwrap_or(i64::MAX);
+        let before_position = match (query.before, query.before_position) {
+            (Some(_), Some(position)) => i64::from(position),
+            _ => i64::MAX,
+        };
         let mut stmt = conn.prepare(&format!(
-            "SELECT e.message_id, e.position, e.nonce, e.body, m.seq, m.ts, m.sender FROM message_embeds e JOIN messages m ON m.id = e.message_id WHERE e.conversation_id = ?1 AND m.seq < ?2 {kind_filter} ORDER BY m.seq DESC, e.position LIMIT ?3"
+            "SELECT e.message_id, e.position, e.nonce, e.body, m.seq, m.ts, m.sender FROM message_embeds e JOIN messages m ON m.id = e.message_id WHERE e.conversation_id = ?1 AND (m.seq < ?2 OR (m.seq = ?2 AND e.position > ?3)) {kind_filter} ORDER BY m.seq DESC, e.position LIMIT ?4"
         ))?;
         let rows = stmt
             .query_map(
-                params![
-                    id.as_bytes(),
-                    query.before.unwrap_or(i64::MAX),
-                    limit as i64 + 1
-                ],
+                params![id.as_bytes(), before, before_position, limit as i64 + 1],
                 |row| {
                     Ok((
                         row.get::<_, i64>(0)?,
@@ -59,6 +60,7 @@ impl Store {
                 let embed = from_json::<Embed>(&plain).ok()?;
                 Some(EmbedHit {
                     seq,
+                    position,
                     ts,
                     sender,
                     embed,

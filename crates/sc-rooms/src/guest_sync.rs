@@ -108,12 +108,12 @@ impl Rooms {
         let code = self.data().room.as_ref().map(|room| room.code.clone());
         if let Some(code) = code {
             let weak = self.downgrade();
+            let api = self.0.api.clone();
             let urn_ready = urn.clone();
             self.0.runtime.spawn(async move {
-                let Some(rooms) = weak.upgrade() else {
-                    return;
-                };
-                if let Ok(timed) = rooms.0.api.ready(&code, &urn_ready).await {
+                if let Ok(timed) = api.ready(&code, &urn_ready).await
+                    && let Some(rooms) = weak.upgrade()
+                {
                     rooms.accept_timed(turn, timed, true, false);
                 }
             });

@@ -25,12 +25,12 @@ use crate::sync::lock;
 use crate::types::{BulkView, DownloadProgress, Saved, TranscoderState};
 
 pub(crate) struct Rig {
-    pub dir: TempDir,
     pub cache: Cache,
     pub api: Api,
     _prefs: watch::Sender<Prefs>,
     _playing: watch::Sender<Option<String>>,
     _builder: Builder,
+    pub dir: TempDir,
 }
 
 impl Rig {
@@ -102,12 +102,12 @@ pub(crate) fn fixture_with(
         offline: Offline::new(doc, offline_slice),
     });
     Rig {
-        dir,
         cache,
         api,
         _prefs: prefs,
         _playing: playing,
         _builder: builder,
+        dir,
     }
 }
 

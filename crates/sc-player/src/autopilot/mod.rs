@@ -12,9 +12,9 @@ use tokio::sync::Mutex as AsyncMutex;
 use tokio::task::AbortHandle;
 
 use crate::event::EndReason;
-use crate::player::Player;
+use crate::player::{Player, PlayerWeak};
 use crate::prefs::prefs;
-use crate::recommend::{WaveAsk, WaveSeed};
+use crate::recommend::{WaveAsk, WaveSeed, wave_weak};
 use crate::types::QueueOrigin;
 
 pub(crate) use fetch::segment;
@@ -56,9 +56,12 @@ impl Player {
             pilot.in_flight = Some(pilot.session);
             pilot.session
         };
-        let player = self.clone();
+        let weak = self.downgrade();
         self.0.runtime.spawn(async move {
-            let ended = player.continue_from(&seed, session).await;
+            let ended = continue_from(&weak, &seed, session).await;
+            let Some(player) = weak.upgrade() else {
+                return;
+            };
             {
                 let mut pilot = player.pilot();
                 if pilot.in_flight == Some(session) {
@@ -69,36 +72,6 @@ impl Player {
                 player.stop(reason);
             }
         });
-    }
-
-    async fn continue_from(&self, seed: &Arc<Track>, session: u64) -> Option<EndReason> {
-        if self.inputs().director.is_some()
-            || self.play_context(seed, session).await
-            || self.stale(seed, session)
-        {
-            return None;
-        }
-        let prefs = prefs(&self.0.app_store);
-        if !prefs.autoplay {
-            return Some(EndReason::AutoplayOff);
-        }
-        if is_local(&seed.urn) {
-            return Some(EndReason::Local);
-        }
-        tracing::debug!(urn = %seed.urn, "[Player] autopilot continues with the wave");
-        let fresh = self.continuation(seed).await;
-        if self.inputs().director.is_some() || self.stale(seed, session) {
-            return None;
-        }
-        if fresh.is_empty() {
-            return Some(EndReason::NoContinuation);
-        }
-        self.add(fresh, Some(QueueOrigin::Auto));
-        if self.step_on() {
-            None
-        } else {
-            Some(EndReason::NoContinuation)
-        }
     }
 
     async fn play_context(&self, seed: &Arc<Track>, session: u64) -> bool {
@@ -161,28 +134,6 @@ impl Player {
         source.lock().await.next(self).await
     }
 
-    pub(crate) async fn continuation(&self, seed: &Track) -> Vec<Track> {
-        let ask = WaveAsk {
-            seed: WaveSeed::Track(seed.urn.clone()),
-            cursor: None,
-            limit: WAVE_LIMIT,
-            moments: false,
-        };
-        let fresh = self.unqueued(self.wave(ask).await.tracks);
-        if !fresh.is_empty() {
-            return fresh;
-        }
-        tracing::debug!("[Player] wave is empty, related next");
-        let related = match self.related(&seed.urn, RELATED_LIMIT).await {
-            Ok(related) => related,
-            Err(error) => {
-                tracing::debug!(%error, "[Player] related failed");
-                Vec::new()
-            }
-        };
-        self.unqueued(self.shown(related))
-    }
-
     fn stale(&self, seed: &Track, session: u64) -> bool {
         let live = self.pilot().session;
         live != session || self.read(|state| state.current_urn() != Some(seed.urn.as_str()))
@@ -243,4 +194,68 @@ fn holds(pilot: &Pilot, source: &Shared) -> bool {
 
 pub(crate) fn is_local(urn: &str) -> bool {
     urn.starts_with(LOCAL_PREFIX)
+}
+
+async fn continue_from(weak: &PlayerWeak, seed: &Arc<Track>, session: u64) -> Option<EndReason> {
+    let player = weak.upgrade()?;
+    if player.inputs().director.is_some()
+        || player.play_context(seed, session).await
+        || player.stale(seed, session)
+    {
+        return None;
+    }
+    let prefs = prefs(&player.0.app_store);
+    if !prefs.autoplay {
+        return Some(EndReason::AutoplayOff);
+    }
+    if is_local(&seed.urn) {
+        return Some(EndReason::Local);
+    }
+    drop(player);
+    tracing::debug!(urn = %seed.urn, "[Player] autopilot continues with the wave");
+    let fresh = continuation(weak, seed).await;
+    let player = weak.upgrade()?;
+    if player.inputs().director.is_some() || player.stale(seed, session) {
+        return None;
+    }
+    if fresh.is_empty() {
+        return Some(EndReason::NoContinuation);
+    }
+    player.add(fresh, Some(QueueOrigin::Auto));
+    if player.step_on() {
+        None
+    } else {
+        Some(EndReason::NoContinuation)
+    }
+}
+
+pub(crate) async fn continuation(weak: &PlayerWeak, seed: &Track) -> Vec<Track> {
+    let ask = WaveAsk {
+        seed: WaveSeed::Track(seed.urn.clone()),
+        cursor: None,
+        limit: WAVE_LIMIT,
+        moments: false,
+    };
+    let batch = wave_weak(weak, ask).await;
+    let Some((fresh, api)) = weak
+        .upgrade()
+        .map(|player| (player.unqueued(batch.tracks), player.0.api.clone()))
+    else {
+        return Vec::new();
+    };
+    if !fresh.is_empty() {
+        return fresh;
+    }
+    tracing::debug!("[Player] wave is empty, related next");
+    let related = match fetch::related(&api, &seed.urn, RELATED_LIMIT).await {
+        Ok(related) => related,
+        Err(error) => {
+            tracing::debug!(%error, "[Player] related failed");
+            Vec::new()
+        }
+    };
+    let Some(player) = weak.upgrade() else {
+        return Vec::new();
+    };
+    player.unqueued(player.shown(related))
 }

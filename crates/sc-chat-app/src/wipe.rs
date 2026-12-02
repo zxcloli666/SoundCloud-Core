@@ -28,6 +28,11 @@ impl Chat {
             state.embeds.clear();
             state.backdrops.limited.clear();
             state.backdrops.hidden.clear();
+            state.backdrops.preparing.clear();
+            state.backdrops.stored_errors.clear();
+            state.backdrops.rooms.clear();
+            state.room_gates.clear();
+            state.drop = Default::default();
             saved::write(&self.0.dir.join(HIDDEN_FILE), &Hidden::default());
             for thread in state.threads.values_mut() {
                 thread.compose.album = None;
@@ -36,8 +41,12 @@ impl Chat {
             self.forget_toasts(state);
             self.forget_storage(state);
             let slices = &self.0.slices;
+            slices.drop.set(Default::default());
             for (conv, _) in state.galleries.drain() {
                 slices.galleries.remove(&conv.to_string());
+            }
+            for (conv, _) in state.embed_tabs.drain() {
+                slices.embed_tabs.remove(&conv.to_string());
             }
             for (id, _) in state.pictures.drain() {
                 slices.pictures.remove(&id.to_string());

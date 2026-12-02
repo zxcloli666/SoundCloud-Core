@@ -46,7 +46,7 @@ mod testing;
 mod wired_tests;
 
 pub use bases::Bases;
-pub use cache::{Cache, CacheEvent};
+pub use cache::{Cache, CacheEvent, CacheWeak};
 pub use meta::{DownloadSource, PlaybackQuality};
 pub use numbering::renumber;
 pub use offline::{CollectionKind, CollectionMeta, OfflineCollection, OfflineView, Place};

@@ -136,10 +136,15 @@ impl Deck {
             loading: true,
             duration: None,
         });
-        let kit = self.kit.clone();
+        let copies = self.kit.copies.clone();
+        let player = self.kit.player.downgrade();
+        let tx = self.kit.tx.clone();
         tokio::spawn(async move {
-            let found = kit.copies.find(&kit.player, &plan.track).await.is_some();
-            kit.send(Msg::Searched { epoch, plan, found });
+            let Some(player) = player.upgrade() else {
+                return;
+            };
+            let found = copies.find(&player, &plan.track).await.is_some();
+            let _ = tx.send(Msg::Searched { epoch, plan, found });
         });
     }
 
@@ -169,11 +174,13 @@ impl Deck {
         ) {
             return;
         }
-        let cache = self.kit.cache.clone();
+        let cache = self.kit.cache.downgrade();
         let urn = file.urn.clone();
         let ask = ask_of(file);
         tokio::spawn(async move {
-            if cache.upgrade(&urn, &ask).await {
+            if let Some(cache) = cache.upgrade()
+                && cache.upgrade(&urn, &ask).await
+            {
                 tracing::info!(%urn, "[Deck] cached file upgraded");
             }
         });

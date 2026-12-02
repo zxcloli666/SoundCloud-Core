@@ -32,6 +32,8 @@ pub struct RoomRecord {
     pub banned: Vec<String>,
     pub playback: Value,
     pub capacity: usize,
+    pub star_host: bool,
+    pub backdrop: Option<Value>,
 }
 
 #[derive(Clone)]

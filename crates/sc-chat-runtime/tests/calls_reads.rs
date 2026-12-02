@@ -6,7 +6,7 @@ use sc_chat::{
     ChatError, ConversationKind, EmbedsQuery, HistoryQuery, ListFilter, ListQuery, RichText,
     SearchQuery,
 };
-use sc_chat_runtime::{EMBEDS_MAX, HISTORY_MAX, LIST_MAX, OPEN_PAGE, SEARCH_MAX};
+use sc_chat_runtime::{EMBEDS_DEFAULT, EMBEDS_MAX, HISTORY_MAX, LIST_MAX, OPEN_PAGE, SEARCH_MAX};
 use support::{Kit, post, post_with_track};
 use uuid::Uuid;
 
@@ -194,14 +194,15 @@ async fn the_link_page_is_capped_at_one_hundred() {
     let query = |limit| EmbedsQuery {
         kinds: Vec::new(),
         before: None,
+        before_position: None,
         limit,
     };
 
     let capped = runtime.embeds(CHAT, query(u32::MAX)).await.unwrap();
-    let floored = runtime.embeds(CHAT, query(0)).await.unwrap();
+    let defaulted = runtime.embeds(CHAT, query(0)).await.unwrap();
 
     assert_eq!(capped.items.len(), EMBEDS_MAX as usize);
-    assert_eq!(floored.items.len(), 1);
+    assert_eq!(defaulted.items.len(), EMBEDS_DEFAULT as usize);
 }
 
 #[tokio::test]

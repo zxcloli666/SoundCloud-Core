@@ -12,10 +12,12 @@ mod guest;
 mod guest_sync;
 mod host;
 mod host_gate;
+mod host_publish;
 mod lifecycle;
 mod links;
 mod poll;
 mod rpc;
+mod rpc_settings;
 pub mod rules;
 mod session;
 mod state;
@@ -41,10 +43,11 @@ use crate::clock::WallClock;
 use crate::state::{Inner, SessionData, Slices};
 
 pub use args::{
-    RoomBackdropArgs, RoomBoolArgs, RoomCodeArgs, RoomCoverArgs, RoomCreateArgs, RoomCrossfadeArgs,
-    RoomImagesArgs, RoomJoinArgs, RoomJoinOpenArgs, RoomLinkCheckArgs, RoomMemberArgs,
-    RoomModeratorArgs, RoomMuteArgs, RoomQueueArgs, RoomSlowModeArgs, RoomSuggestArgs,
-    RoomTitleArgs, RoomVisibilityArgs, RoomWatchArgs,
+    RoomBackdropArgs, RoomBackdropReportArg, RoomBackdropStoredArg, RoomBoolArgs, RoomCodeArgs,
+    RoomCoverArgs, RoomCreateArgs, RoomCrossfadeArgs, RoomImagesArgs, RoomJoinArgs,
+    RoomJoinOpenArgs, RoomLinkCheckArgs, RoomMemberArgs, RoomModeratorArgs, RoomMuteArgs,
+    RoomQueueArgs, RoomSlowModeArgs, RoomSuggestArgs, RoomTitleArgs, RoomVisibilityArgs,
+    RoomWatchArgs,
 };
 pub use clock::{ClockCalibrator, ClockSample, SAMPLE_LIMIT, clock_sample, position_at};
 pub use drift::{
@@ -115,7 +118,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Rooms {
         data: Mutex::new(SessionData::default()),
         room_notify: Arc::new(Notify::new()),
         view_tx,
-        publish_lock: tokio::sync::Mutex::new(()),
+        publish_lock: Arc::new(tokio::sync::Mutex::new(())),
     }));
     app.provide(rooms.clone());
     rpc::register(app);

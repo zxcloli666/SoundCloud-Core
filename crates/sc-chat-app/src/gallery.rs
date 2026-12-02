@@ -25,6 +25,8 @@ pub(crate) struct Gallery {
     seen: HashSet<Uuid>,
     cursor: Option<Seq>,
     top: Option<Seq>,
+    loaded: bool,
+    pending: Vec<Vec<Message>>,
     turn: u64,
 }
 
@@ -65,6 +67,9 @@ impl Chat {
             if gallery.view.loading || !gallery.view.more {
                 return;
             }
+            if !gallery.loaded {
+                gallery.pending.clear();
+            }
             gallery.view.loading = true;
             let asked = (gallery.cursor, gallery.turn);
             self.publish_gallery(&state, conv);
@@ -78,6 +83,7 @@ impl Chat {
         };
         gallery.view.loading = false;
         let Ok(found) = found else {
+            gallery.pending.clear();
             self.publish_gallery(state, conv);
             return;
         };
@@ -86,7 +92,7 @@ impl Chat {
         gallery.top = gallery
             .top
             .max(found.messages.first().and_then(|message| message.seq));
-        let attachments: Vec<_> = found
+        let mut attachments: Vec<_> = found
             .messages
             .iter()
             .flat_map(|message| message.attachments.iter().cloned())
@@ -96,6 +102,12 @@ impl Chat {
             .view
             .ids
             .extend(attachments.iter().map(|attachment| attachment.media_id));
+        if !gallery.loaded {
+            gallery.loaded = true;
+            for batch in std::mem::take(&mut gallery.pending) {
+                attachments.extend(apply_gallery_live(gallery, &batch));
+            }
+        }
         self.publish_pictures(state, conv, &attachments);
         self.publish_gallery(state, conv);
     }
@@ -144,28 +156,16 @@ impl Chat {
         let Some(gallery) = state.galleries.get_mut(&conv) else {
             return;
         };
-        let top = gallery.top;
-        let mut fresh: Vec<&Message> = messages
-            .iter()
-            .filter(|message| !message.attachments.is_empty() && !message.local_only)
-            .filter(|message| {
-                message
-                    .seq
-                    .is_some_and(|seq| top.is_none_or(|top| seq > top))
-            })
-            .collect();
-        if fresh.is_empty() {
+        if !gallery.loaded {
+            if gallery.view.loading {
+                gallery.pending.push(messages.to_vec());
+            }
             return;
         }
-        fresh.sort_by_key(|message| std::cmp::Reverse(message.seq));
-        gallery.top = fresh[0].seq;
-        let attachments: Vec<_> = fresh
-            .iter()
-            .flat_map(|message| message.attachments.iter().cloned())
-            .filter(|attachment| gallery.seen.insert(attachment.media_id))
-            .collect();
-        let ids: Vec<Uuid> = attachments.iter().map(|a| a.media_id).collect();
-        gallery.view.ids.splice(0..0, ids);
+        let attachments = apply_gallery_live(gallery, messages);
+        if attachments.is_empty() {
+            return;
+        }
         self.publish_pictures(state, conv, &attachments);
         self.publish_gallery(state, conv);
     }
@@ -192,4 +192,33 @@ impl Chat {
             family.set(&key, gallery.view.clone());
         }
     }
+}
+
+fn apply_gallery_live(
+    gallery: &mut Gallery,
+    messages: &[Message],
+) -> Vec<sc_chat::MessageAttachment> {
+    let top = gallery.top;
+    let mut fresh: Vec<&Message> = messages
+        .iter()
+        .filter(|message| !message.attachments.is_empty() && !message.local_only)
+        .filter(|message| {
+            message
+                .seq
+                .is_some_and(|seq| top.is_none_or(|top| seq > top))
+        })
+        .collect();
+    if fresh.is_empty() {
+        return Vec::new();
+    }
+    fresh.sort_by_key(|message| std::cmp::Reverse(message.seq));
+    gallery.top = gallery.top.max(fresh[0].seq);
+    let attachments: Vec<_> = fresh
+        .iter()
+        .flat_map(|message| message.attachments.iter().cloned())
+        .filter(|attachment| gallery.seen.insert(attachment.media_id))
+        .collect();
+    let ids: Vec<Uuid> = attachments.iter().map(|a| a.media_id).collect();
+    gallery.view.ids.splice(0..0, ids);
+    attachments
 }

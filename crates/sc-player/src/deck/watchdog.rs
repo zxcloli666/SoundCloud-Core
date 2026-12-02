@@ -67,7 +67,7 @@ impl Deck {
             Stage::Searching | Stage::Copy(_) => true,
             Stage::Lost => false,
             Stage::Idle => match &loading.race {
-                Some(race) if original && race.may_start(&self.kit, &track) => {
+                Some(race) if original && race.may_start(&self.kit.copies, &track) => {
                     race.now.notify_one();
                     loading.stage = Stage::Searching;
                     true
@@ -114,11 +114,11 @@ impl Deck {
 
     fn check_servers(&self, track: &Track) {
         let api = self.kit.player.0.api.clone();
-        let kit = self.kit.clone();
+        let tx = self.kit.tx.clone();
         let urn = track.urn.clone();
         tokio::spawn(async move {
             if api.playback_down().await {
-                kit.send(Msg::ServersDown { urn });
+                let _ = tx.send(Msg::ServersDown { urn });
             }
         });
     }
