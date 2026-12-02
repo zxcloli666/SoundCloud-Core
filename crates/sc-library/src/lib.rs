@@ -3,6 +3,7 @@ mod collection;
 mod comments;
 mod discovery;
 mod edits;
+mod enqueue;
 mod entities;
 mod export;
 mod fetch;

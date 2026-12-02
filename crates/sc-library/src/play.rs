@@ -21,24 +21,7 @@ struct Stub<'a> {
 
 impl Library {
     pub async fn play(&self, key: &ListKey, start: Option<&str>, shuffle: bool) -> bool {
-        let mut rows = self.list_tracks(key);
-        if rows.is_empty() && *key == ListKey::Likes {
-            match self.all_liked().await {
-                Ok(liked) => {
-                    rows = liked
-                        .tracks
-                        .iter()
-                        .map(|track| (track.urn.clone(), track.clone()))
-                        .collect();
-                }
-                Err(error) => tracing::warn!("[Library] liked tracks failed: {error}"),
-            }
-        } else if rows.is_empty() {
-            rows = self.opened_tracks(key).await;
-        }
-        if matches!(key, ListKey::Album { .. }) {
-            rows.retain(|(_, track)| !wanted(track));
-        }
+        let rows = self.rows_of(key).await;
         let at = match start {
             Some(id) => rows
                 .iter()
@@ -69,6 +52,28 @@ impl Library {
         }
         player.play(tracks[at].clone(), Some(tracks), context);
         true
+    }
+
+    pub(crate) async fn rows_of(&self, key: &ListKey) -> Vec<(String, Track)> {
+        let mut rows = self.list_tracks(key);
+        if rows.is_empty() && *key == ListKey::Likes {
+            match self.all_liked().await {
+                Ok(liked) => {
+                    rows = liked
+                        .tracks
+                        .iter()
+                        .map(|track| (track.urn.clone(), track.clone()))
+                        .collect();
+                }
+                Err(error) => tracing::warn!("[Library] liked tracks failed: {error}"),
+            }
+        } else if rows.is_empty() {
+            rows = self.opened_tracks(key).await;
+        }
+        if matches!(key, ListKey::Album { .. }) {
+            rows.retain(|(_, track)| !wanted(track));
+        }
+        rows
     }
 
     async fn opened_tracks(&self, key: &ListKey) -> Vec<(String, Track)> {

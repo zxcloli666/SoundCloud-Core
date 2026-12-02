@@ -55,6 +55,9 @@ fn register_lists(app: &mut Builder) {
                 .await,
         )
     })
+    .method("library.queue", |app: App, args: LibraryList| async move {
+        Answer::Ok(app.state::<Library>().queue(&args.key.normal()).await)
+    })
     .method("library.clear_history", |app: App, _: ()| async move {
         Answer::Ok(app.state::<Library>().clear_history().await)
     })
