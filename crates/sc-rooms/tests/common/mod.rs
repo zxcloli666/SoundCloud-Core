@@ -80,8 +80,8 @@ pub async fn client_with_timing(
     let store = Store::new(dir.path().join("state"), tokio::runtime::Handle::current())
         .with_throttle(Duration::from_millis(20));
     let mut builder = app_builder(dir.path());
-    let settings = sc_settings::register(&mut builder, &store).unwrap();
-    sc_api::register(&mut builder, &api);
+    let settings = sc_settings::register(&mut builder, &store, None).unwrap();
+    sc_api::register(&mut builder, &store, &api).unwrap();
     let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
     let link = sc_link::register(&mut builder, &store, &api, &auth, None).unwrap();
     let player_timing = PlayerTiming {

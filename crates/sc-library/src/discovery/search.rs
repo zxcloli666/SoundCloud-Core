@@ -140,12 +140,13 @@ impl Library {
 
     pub fn filter(&self, key: &ListKey, query: &str) -> Vec<String> {
         let terms = query_terms(query);
-        let items = self
+        let mut items = self
             .queries()
             .map
             .get(key)
             .map(|query| query.items.clone())
             .unwrap_or_default();
+        crate::sort::sort_urns(&mut items, self.sort_for(key), &self.0.entities);
         items
             .into_iter()
             .filter(|urn| {

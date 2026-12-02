@@ -7,9 +7,9 @@ pub use discovery::{
     LibrarySearchFrom, LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibraryType,
 };
 pub use edits::{
-    LibraryAura, LibraryComment, LibraryCover, LibraryDropCopies, LibraryPlaylistCreate,
-    LibraryPlaylistDetails, LibraryPlaylistOrder, LibraryPlaylistTrack, LibrarySharing,
-    LibraryText, LibraryTrackDetails,
+    LibraryAura, LibraryComment, LibraryCommentDelete, LibraryCommentUndo, LibraryCover,
+    LibraryDropCopies, LibraryPlaylistArrange, LibraryPlaylistCreate, LibraryPlaylistDetails,
+    LibraryPlaylistOrder, LibraryPlaylistTrack, LibrarySharing, LibraryText, LibraryTrackDetails,
 };
 pub use files::{LibraryExportPick, LibraryId, LibraryPick, LibrarySavePick};
 

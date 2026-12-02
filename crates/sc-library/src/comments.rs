@@ -1,13 +1,30 @@
+use std::collections::{HashMap, HashSet};
+
 use sc_api::Call;
+use sc_i18n::text;
 use sc_model::Comment;
 use sc_rpc::RpcError;
+use serde::de::IgnoredAny;
 use serde_json::json;
+use tokio::task::AbortHandle;
 
+use crate::LibraryNotice;
 use crate::items::Item;
 use crate::keys::{ListKey, segment};
-use crate::library::{Library, now_ms};
+use crate::library::{Library, lock, now_ms};
 
 const PENDING: &str = "pending:comment:";
+
+#[derive(Default)]
+pub(crate) struct CommentDeletes {
+    pending: HashMap<String, PendingCommentDelete>,
+    hidden: HashSet<String>,
+}
+
+struct PendingCommentDelete {
+    track: String,
+    task: AbortHandle,
+}
 
 impl Library {
     pub async fn post_comment(
@@ -87,6 +104,123 @@ impl Library {
             _ => false,
         });
         Ok(urn.unwrap_or_default())
+    }
+
+    pub fn delete_comment(&self, track: &str, comment: &str) -> bool {
+        if comment.trim().is_empty() {
+            return false;
+        }
+        let wait = self.0.timing.comment_delete_undo;
+        let generation = self.generation();
+        {
+            let mut deletes = lock(&self.0.comment_deletes);
+            if deletes.hidden.contains(comment) {
+                return false;
+            }
+            deletes.hidden.insert(comment.to_string());
+            let weak = self.weak();
+            let track_urn = track.to_string();
+            let comment_urn = comment.to_string();
+            let task = self.0.runtime.spawn(async move {
+                tokio::time::sleep(wait).await;
+                if let Some(inner) = weak.upgrade() {
+                    Library(inner)
+                        .finish_comment_delete(track_urn, comment_urn, generation)
+                        .await;
+                }
+            });
+            deletes.pending.insert(
+                comment.to_string(),
+                PendingCommentDelete {
+                    track: track.to_string(),
+                    task: task.abort_handle(),
+                },
+            );
+        }
+        self.publish_comments(track);
+        let lang = self.lang();
+        self.0.notice.emit(&LibraryNotice::CommentDeleted {
+            track: track.to_string(),
+            comment: comment.to_string(),
+            message: text(lang, "library.comment_deleted"),
+            undo_label: text(lang, "library.undo"),
+            duration_ms: wait.as_millis().min(u128::from(u32::MAX)) as u32,
+        });
+        true
+    }
+
+    pub fn undo_comment_delete(&self, comment: &str) -> bool {
+        let track = {
+            let mut deletes = lock(&self.0.comment_deletes);
+            let Some(pending) = deletes.pending.remove(comment) else {
+                return false;
+            };
+            pending.task.abort();
+            deletes.hidden.remove(comment);
+            pending.track
+        };
+        self.publish_comments(&track);
+        true
+    }
+
+    pub(crate) fn hidden_comments(&self) -> HashSet<String> {
+        lock(&self.0.comment_deletes).hidden.clone()
+    }
+
+    pub(crate) fn cancel_comment_deletes(&self) {
+        let mut deletes = lock(&self.0.comment_deletes);
+        for (_, pending) in deletes.pending.drain() {
+            pending.task.abort();
+        }
+        deletes.hidden.clear();
+    }
+
+    async fn finish_comment_delete(&self, track: String, comment: String, generation: u64) {
+        if generation != self.generation() {
+            return;
+        }
+        {
+            let mut deletes = lock(&self.0.comment_deletes);
+            if deletes.pending.remove(&comment).is_none() {
+                return;
+            }
+        }
+        let path = format!("/comments/{}", segment(&comment));
+        let result = self.0.api.call::<IgnoredAny>(Call::delete(path)).await;
+        if generation != self.generation() {
+            return;
+        }
+        lock(&self.0.comment_deletes).hidden.remove(&comment);
+        match result {
+            Ok(_) => {
+                for key in [
+                    ListKey::Comments { urn: track.clone() },
+                    ListKey::TimedComments { urn: track.clone() },
+                ] {
+                    self.patch_list(&key, |query| {
+                        let before = query.items.len();
+                        query.items.retain(|urn| urn != &comment);
+                        query.items.len() != before
+                    });
+                }
+                self.count_comment(&track, false);
+                self.0.entities.comments.remove(&comment);
+            }
+            Err(error) => {
+                tracing::warn!("[Library] comment delete failed, restoring: {error}");
+                self.refused(&error, true);
+                self.publish_comments(&track);
+            }
+        }
+    }
+
+    fn publish_comments(&self, track: &str) {
+        self.publish(&ListKey::Comments {
+            urn: track.to_string(),
+        });
+        self.publish(&ListKey::TimedComments {
+            urn: track.to_string(),
+        });
     }
 
     fn count_comment(&self, track: &str, up: bool) {

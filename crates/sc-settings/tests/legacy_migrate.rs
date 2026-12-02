@@ -491,7 +491,7 @@ async fn real_shaped_v27_file_imports_once_and_never_touches_legacy_file() {
 
     let store = Store::new(&state_dir, tokio::runtime::Handle::current())
         .with_throttle(Duration::from_millis(10));
-    let doc = open(&store, Some(&legacy_path)).unwrap();
+    let doc = open(&store, Some(&legacy_path), None).unwrap();
     let imported = doc.get();
 
     assert_eq!(imported.audio_cache_limit_mb, 3072);
@@ -570,6 +570,6 @@ async fn real_shaped_v27_file_imports_once_and_never_touches_legacy_file() {
     legacy_payload["state"]["language"] = json!("fr");
     fs::write(&legacy_path, serde_json::to_vec(&legacy_payload).unwrap()).unwrap();
 
-    let reopened = open(&store, Some(&legacy_path)).unwrap();
+    let reopened = open(&store, Some(&legacy_path), None).unwrap();
     assert_eq!(reopened.get().language, Language::Ru);
 }

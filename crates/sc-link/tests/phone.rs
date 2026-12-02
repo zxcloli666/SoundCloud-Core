@@ -259,3 +259,54 @@ async fn the_pending_poll_does_not_write_the_slice_before_the_minute_changes() {
     waiting_for_hits(&rig, "GET", "/auth/mobile/link/status", 3).await;
     assert_eq!(rig.version("link.phone"), version);
 }
+
+#[tokio::test]
+async fn legacy_mobile_link_imports_once_and_resumes_the_flow() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let legacy = data.join("sc-mobile-link.json");
+    std::fs::write(
+        &legacy,
+        json!({ "id": ID, "startedAt": common::NOW - 60_000 }).to_string(),
+    )
+    .unwrap();
+
+    let clock = sc_link::testing::HeldClock::new(common::NOW);
+    let rig = common::start(dir, None, clock).await;
+    rig.backend
+        .on("GET", "/auth/mobile/link/status", [remote("pending")]);
+
+    let shown = rig
+        .until("link.phone", "resumed from legacy", |view| {
+            view["active"] == true && view["phase"] == "waiting"
+        })
+        .await;
+    assert_eq!(shown["minutes"], 14);
+    rig.fire().await;
+    waiting_for_hits(&rig, "GET", "/auth/mobile/link/status", 1).await;
+    assert_eq!(
+        rig.hits("GET", "/auth/mobile/link/status")[0].path,
+        format!("/auth/mobile/link/status?id={ID}")
+    );
+
+    let state_file = rig.dir.path().join("state").join("phone_link.json");
+    for _ in 0..200 {
+        if std::fs::read_to_string(&state_file).is_ok_and(|text| text.contains(ID)) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(state_file.exists());
+
+    std::fs::write(&state_file, r#"{"version":1,"value":{"flow":null}}"#).unwrap();
+    std::fs::write(
+        &legacy,
+        json!({ "id": "other-flow", "startedAt": common::NOW }).to_string(),
+    )
+    .unwrap();
+    let again_clock = sc_link::testing::HeldClock::new(common::NOW);
+    let rig_again = common::start(rig.dir, None, again_clock).await;
+    tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+    assert_eq!(rig_again.slice("link.phone")["active"], false);
+}

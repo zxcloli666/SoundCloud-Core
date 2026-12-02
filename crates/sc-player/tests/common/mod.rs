@@ -87,7 +87,7 @@ pub async fn open(root: &Path, server: &Server, timing: Timing) -> (App, Player)
     let store = Store::new(root.join("state"), tokio::runtime::Handle::current())
         .with_throttle(Duration::from_millis(20));
     let mut builder = app_builder(root);
-    sc_settings::register(&mut builder, &store).unwrap();
+    sc_settings::register(&mut builder, &store, None).unwrap();
     let player = register(&mut builder, &store, &api, timing).unwrap();
     (builder.build(), player)
 }

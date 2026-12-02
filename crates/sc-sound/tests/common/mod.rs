@@ -53,7 +53,7 @@ pub async fn open(root: &Path, premium: bool) -> Rig {
         .with_throttle(Duration::from_millis(20));
     let picker = ScriptedPicker::default();
     let mut builder = app_builder_with(root, Arc::new(picker.clone()));
-    let settings = sc_settings::register(&mut builder, &store).unwrap();
+    let settings = sc_settings::register(&mut builder, &store, None).unwrap();
     let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
     let player = sc_player::register(&mut builder, &store, &api, timing()).unwrap();
     let engine = Engine::start(EngineConfig {

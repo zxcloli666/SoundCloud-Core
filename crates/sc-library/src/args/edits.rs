@@ -2,6 +2,7 @@ use serde::Deserialize;
 use ts_rs::TS;
 
 use crate::edits::{PlaylistPlace, TrackDetails, Visibility};
+use crate::sort::LibraryArrangeMode;
 
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -37,6 +38,13 @@ pub struct LibraryPlaylistOrder {
 pub struct LibraryDropCopies {
     pub playlist: String,
     pub indices: Vec<usize>,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryPlaylistArrange {
+    pub playlist: String,
+    pub mode: LibraryArrangeMode,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
@@ -84,6 +92,19 @@ pub struct LibraryComment {
     #[serde(default)]
     #[ts(optional)]
     pub timestamp: Option<u32>,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryCommentDelete {
+    pub track: String,
+    pub comment: String,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryCommentUndo {
+    pub comment: String,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]

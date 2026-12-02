@@ -21,6 +21,7 @@ pub(crate) struct Book {
     pub remote: HostVerdict,
     pub route_blocked: bool,
     pub reachable: bool,
+    pub offline_bypass: bool,
     pub probing: bool,
     pub incident: u32,
     pub modal_dismissed: bool,
@@ -48,6 +49,7 @@ impl Default for Book {
             remote: HostVerdict::Unknown,
             route_blocked: false,
             reachable: true,
+            offline_bypass: false,
             probing: false,
             incident: 0,
             modal_dismissed: false,
@@ -75,7 +77,9 @@ impl Book {
             premium: session.is_some_and(|session| session.premium),
             session: session.is_some(),
             main_degraded,
+            offline_bypass: self.offline_bypass,
         };
+        let offline = self.offline_bypass || !self.reachable || self.net == NetVerdict::NoInternet;
         Hosts {
             main: self.main,
             star: self.star,
@@ -84,6 +88,8 @@ impl Book {
             route_blocked: self.route_blocked,
             main_degraded,
             reachable: self.reachable,
+            offline_bypass: self.offline_bypass,
+            offline,
             probing: self.probing,
             incident: self.incident,
             modal_dismissed: self.modal_dismissed,

@@ -136,6 +136,7 @@ impl Library {
         self.drop_all_likes();
         *self.orders() = Orders::default();
         self.forget_edits();
+        self.cancel_comment_deletes();
         self.forget_waves();
         self.start_watched();
     }
@@ -163,6 +164,7 @@ impl Library {
             sc_settings::SLICE_KEY => {
                 self.keywords_changed();
                 self.taste_changed();
+                self.sorts_changed();
                 self.release_watch_changed();
             }
             sc_auth::SLICE_KEY => {

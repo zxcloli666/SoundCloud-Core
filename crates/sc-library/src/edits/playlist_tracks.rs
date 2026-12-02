@@ -19,6 +19,13 @@ pub enum PlaylistPlace {
 }
 
 impl Library {
+    pub fn default_playlist_place(&self) -> PlaylistPlace {
+        match self.0.settings.read(|settings| settings.playlist_place) {
+            sc_settings::PlaylistPlace::Start => PlaylistPlace::Start,
+            sc_settings::PlaylistPlace::End => PlaylistPlace::End,
+        }
+    }
+
     pub async fn add_to_playlist(
         &self,
         playlist: &str,

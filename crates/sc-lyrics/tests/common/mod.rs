@@ -116,7 +116,7 @@ pub async fn open(root: &Path, script: Script, timing: Timing) -> Rig {
     let store = Store::new(root.join("state"), tokio::runtime::Handle::current())
         .with_throttle(Duration::from_millis(20));
     let mut builder = app_builder_with(root, Arc::new(ScriptedPicker::default()));
-    let settings = sc_settings::register(&mut builder, &store).unwrap();
+    let settings = sc_settings::register(&mut builder, &store, None).unwrap();
     let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
     let player = sc_player::register(&mut builder, &store, &api, player_timing()).unwrap();
     let (prefs, prefs_rx) = watch::channel(Prefs::default());

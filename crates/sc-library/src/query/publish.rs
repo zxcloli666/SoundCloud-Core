@@ -5,6 +5,7 @@ use crate::keys::ListKey;
 use crate::library::{Library, now_ms};
 use crate::pages::{ClusterId, PageData};
 use crate::query::{Load, Queries, Query};
+use crate::sort::sort_urns;
 use crate::view::{CollectionInfo, ListView};
 use crate::wait::anchor;
 
@@ -13,6 +14,12 @@ pub(crate) const PARTIAL_REFETCH_LIMIT: u32 = 20;
 impl Library {
     pub(crate) fn publish(&self, key: &ListKey) {
         let keep = self.feed_filter(key);
+        let sort = self.sort_for(key);
+        let hidden = matches!(
+            key,
+            ListKey::Comments { .. } | ListKey::TimedComments { .. }
+        )
+        .then(|| self.hidden_comments());
         let mut queries = self.queries();
         let Queries { map, anchors } = &mut *queries;
         let Some(query) = map.get(key) else {
@@ -22,6 +29,12 @@ impl Library {
         if let Some(keep) = keep {
             keep.apply(&mut view, query, &self.0.entities);
         }
+        if let Some(hidden) = hidden
+            && !hidden.is_empty()
+        {
+            view.items.retain(|urn| !hidden.contains(urn));
+        }
+        sort_urns(&mut view.items, sort, &self.0.entities);
         let stations = (*key == ListKey::HomeWave).then(|| stations_of(&view));
         let id = key.id();
         if self

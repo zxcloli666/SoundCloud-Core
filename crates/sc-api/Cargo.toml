@@ -13,6 +13,7 @@ testing = []
 sc-app = { version = "0.1.0", path = "../sc-app" }
 sc-net = { version = "0.1.0", path = "../sc-net" }
 sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
+sc-store = { version = "0.1.0", path = "../sc-store" }
 bytes = "1.12.1"
 fastrand = "2.5.0"
 futures-util = "0.3.34"

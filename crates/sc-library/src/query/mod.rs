@@ -3,6 +3,7 @@ mod keep;
 mod land;
 mod probe;
 mod publish;
+mod resort;
 mod sweep;
 
 use std::collections::HashMap;

@@ -153,7 +153,7 @@ fn library(
     net: &sc_net::Net,
     closed: &str,
 ) -> Library {
-    let settings = sc_settings::register(builder, store).unwrap();
+    let settings = sc_settings::register(builder, store, None).unwrap();
     let player = sc_player::register(
         builder,
         store,

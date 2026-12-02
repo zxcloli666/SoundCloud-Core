@@ -86,7 +86,7 @@ pub fn register_with_clock(
         mobile.clone(),
         app.slice(PHONE_KEY, PhoneView::default()),
         app.event(PHONE_DONE_EVENT),
-        phone::open_stored(store)?,
+        phone::open_stored(store, &app.config().data_dir)?,
     );
     let link = Link::new(
         Login::new(ctx.clone(), app.slice(LOGIN_KEY, LoginView::default())),

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -7,14 +7,16 @@ use sc_api::Api;
 use sc_app::{Event, Family, FilePicker, Slice};
 use sc_auth::Auth;
 use sc_cache::Cache;
+use sc_i18n::Lang;
 use sc_model::Track;
 use sc_player::Player;
-use sc_settings::SettingsHandle;
+use sc_settings::{Language, SettingsHandle, TrackSort};
 use sc_store::Doc;
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 
+use crate::comments::CommentDeletes;
 use crate::discovery::home::{HomeDoc, HomeState, Stations};
 use crate::discovery::releases::{Announcement, Seen};
 use crate::discovery::search::{SearchDoc, SearchState};
@@ -65,6 +67,7 @@ pub struct Timing {
     pub release_every: Duration,
     pub search_debounce: Duration,
     pub discover_debounce: Duration,
+    pub comment_delete_undo: Duration,
 }
 
 impl Default for Timing {
@@ -100,6 +103,7 @@ impl Default for Timing {
             release_every: Duration::from_secs(30 * 60),
             search_debounce: Duration::from_millis(350),
             discover_debounce: Duration::from_millis(220),
+            comment_delete_undo: Duration::from_secs(5),
         }
     }
 }
@@ -156,7 +160,15 @@ pub(crate) struct Inner {
     pub home: Doc<HomeDoc>,
     pub home_state: Slice<HomeState>,
     pub stations: Mutex<Stations>,
+    pub sort_prefs: Mutex<SortPrefs>,
+    pub comment_deletes: Mutex<CommentDeletes>,
     pub picker: Arc<dyn FilePicker>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SortPrefs {
+    pub likes: TrackSort,
+    pub playlists: BTreeMap<String, TrackSort>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -217,6 +229,32 @@ impl Library {
 
     pub(crate) fn weak(&self) -> std::sync::Weak<Inner> {
         Arc::downgrade(&self.0)
+    }
+
+    pub(crate) fn sort_for(&self, key: &crate::keys::ListKey) -> TrackSort {
+        match key {
+            crate::keys::ListKey::Likes => self.0.settings.read(|settings| settings.likes_sort),
+            crate::keys::ListKey::PlaylistTracks { urn } => self.0.settings.read(|settings| {
+                settings
+                    .playlist_sorts
+                    .get(urn)
+                    .copied()
+                    .unwrap_or(TrackSort::Default)
+            }),
+            _ => TrackSort::Default,
+        }
+    }
+
+    pub(crate) fn lang(&self) -> Lang {
+        match self.0.settings.read(|settings| settings.language) {
+            Language::En => Lang::En,
+            Language::Ru => Lang::Ru,
+            Language::Tr => Lang::Tr,
+            Language::Ko => Lang::Ko,
+            Language::Pt => Lang::Pt,
+            Language::Es => Lang::Es,
+            Language::Fr => Lang::Fr,
+        }
     }
 
     pub fn invalidate_playlists(&self, urns: &[String]) {

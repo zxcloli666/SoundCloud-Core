@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use sc_net::{FetchRequest, Net};
+use sc_store::Doc;
 use tokio::runtime::Handle;
 use tokio::sync::{broadcast, watch};
 use tokio::time::Instant;
@@ -11,6 +12,7 @@ use crate::event::ApiEvent;
 use crate::hosts::Hosts;
 use crate::hosts::book::Book;
 use crate::route::Host;
+use crate::status::AppStatus;
 use crate::trouble::Trouble;
 
 const EVENT_CAPACITY: usize = 256;
@@ -70,6 +72,7 @@ pub(crate) struct Shared {
     pub(crate) runtime: Handle,
     session: Mutex<Option<Session>>,
     book: Mutex<Book>,
+    status: Mutex<Option<Doc<AppStatus>>>,
     trouble: Mutex<Trouble>,
     view: watch::Sender<Hosts>,
     events: broadcast::Sender<ApiEvent>,
@@ -90,6 +93,7 @@ impl Api {
             runtime: Handle::current(),
             session: Mutex::new(None),
             book: Mutex::new(book),
+            status: Mutex::new(None),
             trouble: Mutex::new(Trouble::default()),
             view,
             events,
@@ -98,11 +102,46 @@ impl Api {
     }
 
     pub fn set_session(&self, session: Option<Session>) {
-        if session.is_none() {
+        let signed_in = session.is_some();
+        if !signed_in {
             *self.trouble() = Trouble::default();
         }
         *lock(&self.0.session) = session;
+        if signed_in && self.offline_bypass() {
+            self.write_offline_bypass(false);
+        }
         self.publish();
+    }
+
+    pub(crate) fn attach_status(&self, doc: Doc<AppStatus>) {
+        let mut bypass = doc.read(|status| status.offline_bypass);
+        if bypass && self.session().is_some() {
+            bypass = false;
+            doc.set(AppStatus {
+                offline_bypass: false,
+            });
+        }
+        *lock(&self.0.status) = Some(doc);
+        self.book().offline_bypass = bypass;
+        self.publish();
+    }
+
+    pub fn offline_bypass(&self) -> bool {
+        self.book().offline_bypass
+    }
+
+    pub fn set_offline_bypass(&self, enabled: bool) {
+        self.write_offline_bypass(enabled);
+        self.publish();
+    }
+
+    fn write_offline_bypass(&self, enabled: bool) {
+        self.book().offline_bypass = enabled;
+        if let Some(doc) = lock(&self.0.status).as_ref() {
+            doc.set(AppStatus {
+                offline_bypass: enabled,
+            });
+        }
     }
 
     pub fn session(&self) -> Option<Session> {

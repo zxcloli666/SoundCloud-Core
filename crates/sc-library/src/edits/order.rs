@@ -1,11 +1,15 @@
 use std::collections::BTreeSet;
 
+use sc_i18n::text;
 use sc_rpc::RpcError;
+use sc_settings::TrackSort;
 use serde_json::json;
 
+use crate::LibraryNotice;
 use crate::edits::playlist_error;
 use crate::keys::ListKey;
-use crate::library::Library;
+use crate::library::{Library, lock};
+use crate::sort::{LibraryArrangeMode, arrange_urns, sort_urns};
 
 pub(crate) struct PendingOrder {
     seq: u64,
@@ -76,6 +80,60 @@ impl Library {
         }
     }
 
+    pub async fn arrange_playlist(
+        &self,
+        playlist: &str,
+        mode: LibraryArrangeMode,
+    ) -> Result<Vec<String>, RpcError> {
+        let key = ListKey::PlaylistTracks {
+            urn: playlist.to_string(),
+        };
+        let previous = self.list_items(&key).unwrap_or_default();
+        if previous.len() < 2 {
+            return Ok(Vec::new());
+        }
+        let next = arrange_urns(&previous, mode, &self.0.entities);
+        self.commit_playlist_arrangement(playlist, previous, next)
+            .await
+    }
+
+    pub async fn save_playlist_sort(&self, playlist: &str) -> Result<Vec<String>, RpcError> {
+        let key = ListKey::PlaylistTracks {
+            urn: playlist.to_string(),
+        };
+        let sort = self.sort_for(&key);
+        let previous = self.list_items(&key).unwrap_or_default();
+        if sort == TrackSort::Default || previous.len() < 2 {
+            return Ok(Vec::new());
+        }
+        let mut next = previous.clone();
+        sort_urns(&mut next, sort, &self.0.entities);
+        self.commit_playlist_arrangement(playlist, previous, next)
+            .await
+    }
+
+    async fn commit_playlist_arrangement(
+        &self,
+        playlist: &str,
+        previous: Vec<String>,
+        next: Vec<String>,
+    ) -> Result<Vec<String>, RpcError> {
+        self.clear_playlist_sort(playlist);
+        let saved = self.order_playlist(playlist, next).await?;
+        if saved {
+            self.edits()
+                .order_undo
+                .insert(playlist.to_string(), previous.clone());
+            let lang = self.lang();
+            self.0.notice.emit(&LibraryNotice::PlaylistArranged {
+                urn: playlist.to_string(),
+                message: text(lang, "library.arranged"),
+                undo_label: text(lang, "library.undo"),
+            });
+        }
+        Ok(previous)
+    }
+
     pub async fn drop_playlist_copies(
         &self,
         playlist: &str,
@@ -95,8 +153,50 @@ impl Library {
         if next.len() == previous.len() {
             return Ok(Vec::new());
         }
-        self.order_playlist(playlist, next).await?;
+        let saved = self.order_playlist(playlist, next).await?;
+        if saved {
+            self.edits()
+                .order_undo
+                .insert(playlist.to_string(), previous.clone());
+            let lang = self.lang();
+            self.0.notice.emit(&LibraryNotice::PlaylistDupesRemoved {
+                urn: playlist.to_string(),
+                message: text(lang, "library.dupes_removed"),
+                undo_label: text(lang, "library.undo"),
+            });
+        }
         Ok(previous)
+    }
+
+    pub async fn undo_playlist_order(&self, playlist: &str) -> Result<bool, RpcError> {
+        let Some(previous) = self.edits().order_undo.remove(playlist) else {
+            return Ok(false);
+        };
+        match self.order_playlist(playlist, previous.clone()).await {
+            Ok(saved) => Ok(saved),
+            Err(error) => {
+                self.edits()
+                    .order_undo
+                    .entry(playlist.to_string())
+                    .or_insert(previous);
+                Err(error)
+            }
+        }
+    }
+
+    fn clear_playlist_sort(&self, playlist: &str) {
+        let had = self
+            .0
+            .settings
+            .read(|settings| settings.playlist_sorts.contains_key(playlist));
+        if !had {
+            return;
+        }
+        let _ = self.0.settings.update(|settings| {
+            settings.playlist_sorts.remove(playlist);
+            Ok(())
+        });
+        lock(&self.0.sort_prefs).playlists.remove(playlist);
     }
 
     pub(crate) fn prune_order(&self, playlist: &str, track: &str) {

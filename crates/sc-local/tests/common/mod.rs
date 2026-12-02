@@ -95,7 +95,7 @@ pub fn build_rig_with_deps(dir: TempDir, deps: Deps, with_settings: bool) -> Rig
         .with_throttle(Duration::from_millis(10));
     let mut builder = App::builder(config, handle, ports);
     if with_settings {
-        sc_settings::register(&mut builder, &store).unwrap();
+        sc_settings::register(&mut builder, &store, None).unwrap();
     }
     let local = sc_local::register(&mut builder, &store, deps).unwrap();
     let app = builder.build();

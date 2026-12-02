@@ -69,7 +69,7 @@ fn test_app() -> (tempfile::TempDir, App, SettingsHandle) {
         picker: Arc::new(NoPicker),
     };
     let mut builder = App::builder(config, runtime, ports);
-    let handle = register(&mut builder, &store).unwrap();
+    let handle = register(&mut builder, &store, None).unwrap();
     let app = builder.build();
     (dir, app, handle)
 }
@@ -394,7 +394,7 @@ async fn register_imports_legacy_file_from_data_dir_into_slice() {
         picker: Arc::new(NoPicker),
     };
     let mut builder = App::builder(config, runtime, ports);
-    let handle = register(&mut builder, &store).unwrap();
+    let handle = register(&mut builder, &store, None).unwrap();
     let app = builder.build();
 
     let snap = app.snapshot(&[SLICE_KEY.into()]).slices[0].clone();
@@ -488,7 +488,7 @@ async fn slice_updates_after_patch_and_doc_persists_after_flush() {
     handle.flush().await.unwrap();
 
     let reopened_store = Store::new(dir.path().join("state"), tokio::runtime::Handle::current());
-    let reopened = sc_settings::open(&reopened_store, None).unwrap();
+    let reopened = sc_settings::open(&reopened_store, None, None).unwrap();
     assert_eq!(reopened.get().language, Language::Tr);
     assert_eq!(reopened.get().crossfade_sec, 5);
     assert_eq!(reopened.get().stream_quality, StreamQuality::Uq);
@@ -513,4 +513,115 @@ async fn slice_updates_after_patch_and_doc_persists_after_flush() {
     assert!(ts.contains("audioCacheLimitMB: number"), "{ts}");
     assert!(ts.contains("0 | 10 | 20 | 30 | 60"), "{ts}");
     assert!(!ts.contains("type SettingKey"), "{ts}");
+    assert!(!ts.contains("homeStation"), "{ts}");
+}
+
+#[tokio::test]
+async fn system_locale_sets_language_only_when_unset() {
+    for (locale, expected) in [
+        ("ru-RU", Language::Ru),
+        ("tr_TR", Language::Tr),
+        ("ko-KR", Language::Ko),
+        ("pt-BR", Language::Pt),
+        ("es-MX", Language::Es),
+        ("fr-CA", Language::Fr),
+        ("de-DE", Language::En),
+    ] {
+        let dir = tempdir().unwrap();
+        let store = Store::new(dir.path().join("state"), tokio::runtime::Handle::current())
+            .with_throttle(Duration::from_millis(20));
+        let mut builder = App::builder(
+            Config {
+                version: "0.1.0".into(),
+                data_dir: dir.path().join("data"),
+                cache_dir: dir.path().join("cache"),
+            },
+            tokio::runtime::Handle::current(),
+            Ports {
+                window: Arc::new(NoopWindow),
+                opener: Arc::new(NoopOpener),
+                picker: Arc::new(NoPicker),
+            },
+        );
+        let handle = register(&mut builder, &store, Some(locale)).unwrap();
+        let app = builder.build();
+        assert_eq!(handle.get().language, expected, "{locale}");
+        assert_eq!(
+            app.store().get(SLICE_KEY).unwrap().value["language"],
+            expected.code()
+        );
+        handle.flush().await.unwrap();
+    }
+
+    let dir = tempdir().unwrap();
+    let store = Store::new(dir.path().join("state"), tokio::runtime::Handle::current())
+        .with_throttle(Duration::from_millis(20));
+    let mut builder = App::builder(
+        Config {
+            version: "0.1.0".into(),
+            data_dir: dir.path().join("data"),
+            cache_dir: dir.path().join("cache"),
+        },
+        tokio::runtime::Handle::current(),
+        Ports {
+            window: Arc::new(NoopWindow),
+            opener: Arc::new(NoopOpener),
+            picker: Arc::new(NoPicker),
+        },
+    );
+    let handle = register(&mut builder, &store, Some("en-US")).unwrap();
+    let app = builder.build();
+    app.dispatch("settings.patch", json!({ "language": "en" }))
+        .await
+        .unwrap();
+    handle.flush().await.unwrap();
+    let err = app
+        .dispatch("settings.patch", json!({ "homeStation": "wave" }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, RpcError::BAD_ARGS);
+
+    let reopened_store = Store::new(dir.path().join("state"), tokio::runtime::Handle::current());
+    let reopened = sc_settings::open(&reopened_store, None, Some("ru-RU")).unwrap();
+    assert_eq!(reopened.get().language, Language::En);
+
+    let legacy_dir = tempdir().unwrap();
+    let data = legacy_dir.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(
+        data.join("sc-settings.json"),
+        r#"{"state":{"autoplay":false},"version":27}"#,
+    )
+    .unwrap();
+    let legacy_store = Store::new(
+        legacy_dir.path().join("state"),
+        tokio::runtime::Handle::current(),
+    );
+    let from_unset_legacy = sc_settings::open(
+        &legacy_store,
+        Some(&data.join("sc-settings.json")),
+        Some("ko-KR"),
+    )
+    .unwrap();
+    assert_eq!(from_unset_legacy.get().language, Language::Ko);
+
+    let legacy_en_dir = tempdir().unwrap();
+    let data_en = legacy_en_dir.path().join("data");
+    std::fs::create_dir_all(&data_en).unwrap();
+    std::fs::write(
+        data_en.join("sc-settings.json"),
+        r#"{"state":{"language":"en"},"version":27}"#,
+    )
+    .unwrap();
+    let legacy_en_store = Store::new(
+        legacy_en_dir.path().join("state"),
+        tokio::runtime::Handle::current(),
+    );
+    let from_en_legacy = sc_settings::open(
+        &legacy_en_store,
+        Some(&data_en.join("sc-settings.json")),
+        Some("ru-RU"),
+    )
+    .unwrap();
+    assert_eq!(from_en_legacy.get().language, Language::En);
 }

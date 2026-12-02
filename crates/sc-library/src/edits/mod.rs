@@ -53,6 +53,7 @@ impl Visibility {
 #[derive(Default)]
 pub(crate) struct Edits {
     pub orders: HashMap<String, PendingOrder>,
+    pub order_undo: HashMap<String, Vec<String>>,
     pub covers: HashMap<String, CoverJob>,
     pub aura: Option<(u64, Option<crate::pages::Aura>)>,
     pub seq: u64,
