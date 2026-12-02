@@ -5,11 +5,12 @@ use serde_json::Value;
 use tokio::runtime::Handle;
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::time::{MissedTickBehavior, interval, sleep, timeout};
+use tokio::sync::watch;
+use tokio::time::{Instant, MissedTickBehavior, interval, sleep_until, timeout};
 
 use crate::blocking::blocking;
 use crate::cache::Cache;
-use crate::prefs::{LimitAction, limit_action};
+use crate::prefs::{LimitAction, Prefs, limit_action};
 
 const TICK: Duration = Duration::from_secs(60);
 const SETTLE: Duration = Duration::from_millis(800);
@@ -23,7 +24,9 @@ pub(crate) fn start(
     changes: Receiver<Change>,
 ) {
     runtime.spawn(audio_loop(cache.clone(), window.clone(), changes));
-    runtime.spawn(image_loop(cache.clone()));
+    let mut image_prefs = cache.prefs.clone();
+    let initial_image_limit = image_prefs.borrow_and_update().image_limit_mb;
+    runtime.spawn(image_loop(cache.clone(), image_prefs, initial_image_limit));
 }
 
 async fn audio_loop(cache: Cache, window: Slice<WindowState>, mut changes: Receiver<Change>) {
@@ -39,7 +42,13 @@ async fn audio_loop(cache: Cache, window: Slice<WindowState>, mut changes: Recei
                 if changed.is_err() {
                     return;
                 }
-                while timeout(SETTLE, prefs.changed()).await.is_ok() {}
+                loop {
+                    match timeout(SETTLE, prefs.changed()).await {
+                        Ok(Ok(())) => {}
+                        Ok(Err(_)) => return,
+                        Err(_) => break,
+                    }
+                }
                 cache.maintenance_pass().await;
                 tick.reset();
             }
@@ -65,16 +74,46 @@ fn is_visible(value: &Value) -> bool {
     serde_json::from_value::<WindowState>(value.clone()).is_ok_and(|state| state.visible)
 }
 
-async fn image_loop(cache: Cache) {
-    sleep(IMAGES_FIRST).await;
+async fn image_loop(cache: Cache, mut prefs: watch::Receiver<Prefs>, mut last_limit: i32) {
+    let mut next = Instant::now() + IMAGES_FIRST;
     loop {
-        let limit = cache.prefs.borrow().image_limit_mb;
-        if limit > 0
-            && let Err(error) = cache.net.enforce_cache_limit(limit as u64).await
-        {
-            tracing::warn!("[Cache] image cache trim failed: {error}");
+        tokio::select! {
+            () = sleep_until(next) => {
+                trim_images(&cache).await;
+                next = Instant::now() + IMAGES_EVERY;
+            }
+            changed = prefs.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+                let mut limit = prefs.borrow_and_update().image_limit_mb;
+                if limit == last_limit {
+                    continue;
+                }
+                loop {
+                    match timeout(SETTLE, prefs.changed()).await {
+                        Ok(Ok(())) => limit = prefs.borrow_and_update().image_limit_mb,
+                        Ok(Err(_)) => return,
+                        Err(_) => break,
+                    }
+                }
+                if limit == last_limit {
+                    continue;
+                }
+                last_limit = limit;
+                trim_images(&cache).await;
+                next = Instant::now() + IMAGES_EVERY;
+            }
         }
-        sleep(IMAGES_EVERY).await;
+    }
+}
+
+async fn trim_images(cache: &Cache) {
+    let limit = cache.prefs.borrow().image_limit_mb;
+    if limit > 0
+        && let Err(error) = cache.net.enforce_cache_limit(limit as u64).await
+    {
+        tracing::warn!("[Cache] image cache trim failed: {error}");
     }
 }
 

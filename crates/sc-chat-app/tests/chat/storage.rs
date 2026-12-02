@@ -1,4 +1,4 @@
-use sc_chat::testkit::START_MS;
+use sc_chat::testkit::{START_MS, Step};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -119,4 +119,86 @@ async fn storage_pages_deletes_undoes_and_commits_on_the_held_clock() {
     let late = rig.app.dispatch("chat.media_restore", Value::Null).await;
     assert_eq!(late.unwrap_err().code, "expired");
     assert_eq!(rig.server.calls_to("POST", "/chat/media/restore").len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cache_size_and_clear_work_before_login_without_opening_storage_or_network() {
+    let first = file(10);
+    let second = file(11);
+    let rig = Rig::primed(move |root| {
+        let dir = root.join("chat").join("media");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join(format!("{}.image", first.simple())),
+            vec![1u8; 1_234],
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join(format!("{}.thumb", first.simple())),
+            vec![2u8; 567],
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join(format!("{}.image.leftover.tmp", second.simple())),
+            vec![3u8; 999],
+        )
+        .unwrap();
+    })
+    .await;
+
+    assert!(rig.app.typescript().contains("\"chat.cache_size\""));
+
+    let size = rig.call("chat.cache_size", Value::Null).await;
+    assert_eq!(size, json!(1_801));
+
+    let view: Value = rig.slice("chat.storage").unwrap();
+    assert_eq!(view["open"], false);
+    assert_eq!(view["cacheBytes"], 1_801);
+    assert!(rig.server.calls_to("GET", "/chat/media/usage").is_empty());
+    assert!(rig.server.calls_to("GET", "/chat/media/mine").is_empty());
+
+    let freed = rig.call("chat.cache_clear", Value::Null).await;
+    assert_eq!(freed, json!(1_801));
+
+    let media_dir = rig.root().join("chat").join("media");
+    assert!(!media_dir.join(format!("{}.image", first.simple())).exists());
+    assert!(!media_dir.join(format!("{}.thumb", first.simple())).exists());
+
+    let after = rig.call("chat.cache_size", Value::Null).await;
+    assert_eq!(after, json!(0));
+    let view: Value = rig.slice("chat.storage").unwrap();
+    assert_eq!(view["open"], false);
+    assert_eq!(view["cacheBytes"], 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn storage_open_populates_local_cache_bytes_while_usage_stalls() {
+    let first = file(20);
+    let rig = Rig::primed(move |root| {
+        let dir = root.join("chat").join("media");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join(format!("{}.image", first.simple())),
+            vec![9u8; 2_048],
+        )
+        .unwrap();
+    })
+    .await;
+    rig.seed(peer_seed());
+    rig.go().await;
+    rig.server
+        .on("GET", "/chat/media/usage", Step::Stall(Box::new(|| {})));
+
+    let app = rig.app.clone();
+    let pending = tokio::spawn(async move { app.dispatch("chat.storage_open", json!({})).await });
+    let shelf = storage(&rig, "cache bytes populated while usage stalls", |s| {
+        s["open"] == true && s["cacheBytes"] == 2_048
+    })
+    .await;
+    assert_eq!(shelf["cacheBytes"], 2_048);
+    assert!(!pending.is_finished());
+
+    pending.abort();
+    let _ = pending.await;
+    rig.call("chat.storage_close", Value::Null).await;
 }

@@ -9,6 +9,7 @@ pub const ASSET_ROUTE: &str = "asset";
 pub fn register(app: &mut Builder, net: &Net) {
     app.provide(net.clone());
     app.route(IMAGE_ROUTE, image).route(ASSET_ROUTE, asset);
+    crate::rpc::register_methods(app);
 }
 
 async fn image(app: App, request: Request) -> Response {

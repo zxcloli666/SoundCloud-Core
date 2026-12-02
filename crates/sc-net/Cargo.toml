@@ -13,6 +13,7 @@ test-support = ["dep:rustls", "dep:tokio-rustls"]
 sc-app = { version = "0.1.0", path = "../sc-app" }
 sc-diag = { version = "0.1.0", path = "../sc-diag" }
 sc-fingerprint = { version = "0.1.0", path = "../sc-fingerprint" }
+sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
 base64 = "0.22.1"
 bytes = { version = "1.12.1", features = ["serde"] }
 futures-util = "0.3.34"

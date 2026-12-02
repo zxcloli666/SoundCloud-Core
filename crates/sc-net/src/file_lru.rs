@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::fs::{FileTimes, Metadata, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -22,6 +23,13 @@ pub fn last_used(meta: &Metadata) -> SystemTime {
     accessed.max(modified).unwrap_or(SystemTime::UNIX_EPOCH)
 }
 
+pub(crate) fn is_temp_file(name: &OsStr) -> bool {
+    name.to_str().is_some_and(|name| {
+        name.rsplit_once('.')
+            .is_some_and(|(_, ext)| ext.starts_with("tmp-"))
+    })
+}
+
 pub fn collect_files(dirs: &[&Path]) -> Vec<CachedFile> {
     let mut files = Vec::new();
     let mut stack: Vec<PathBuf> = dirs.iter().map(|d| d.to_path_buf()).collect();
@@ -35,7 +43,7 @@ pub fn collect_files(dirs: &[&Path]) -> Vec<CachedFile> {
             };
             if meta.is_dir() {
                 stack.push(entry.path());
-            } else if meta.is_file() {
+            } else if meta.is_file() && !is_temp_file(&entry.file_name()) {
                 files.push(CachedFile {
                     path: entry.path(),
                     size: meta.len(),
