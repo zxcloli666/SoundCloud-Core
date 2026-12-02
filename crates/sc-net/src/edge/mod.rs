@@ -1,10 +1,16 @@
+mod calm;
 mod carried;
 mod config;
 mod name;
+mod notes;
 mod persist;
 pub(crate) mod plan;
+mod relay_log;
+mod routing;
 mod state;
 
+#[cfg(test)]
+mod calm_tests;
 #[cfg(test)]
 mod media_plan_tests;
 #[cfg(test)]
@@ -23,10 +29,11 @@ use tokio::sync::broadcast;
 use ts_rs::TS;
 
 use self::plan::Pro;
-use self::state::{Change, Event, Inner, REVALIDATE};
+use self::state::Inner;
 use crate::events::NetEvent;
 use crate::pro::MOST_BODY;
 
+pub use self::calm::overslept;
 pub use self::carried::{Carried, carried, pro_route, through_pro};
 pub use self::config::EdgeConfig;
 pub use self::name::{
@@ -252,112 +259,11 @@ impl Edge {
                 .any(|(node, _)| name::call_host(node) == host)
     }
 
-    pub fn note(&self, origin: &str, tier: Tier, ok: bool) {
-        let event = Event::of(tier, ok);
-        let failed = matches!(event, Event::DirectFailed);
-        self.record(origin, failed, |inner, now| inner.apply(origin, event, now));
-        if failed
-            && has_direct(origin)
-            && let Some(hook) = self.0.on_direct_fail.get()
-        {
-            hook(&plain_host(origin));
-        }
-    }
-
-    pub fn note_hop(&self, hop: &Hop, ok: bool) {
-        self.note(&hop.origin, hop.tier, ok);
-    }
-
-    pub fn note_delivered(&self, origin: &str, tier: Tier, bytes: u64) {
-        if tier == Tier::Direct {
-            self.record(origin, false, |inner, now| {
-                inner.apply(origin, Event::DirectDelivered(bytes), now)
-            });
-        }
-    }
-
-    pub fn note_hop_delivered(&self, hop: &Hop, bytes: u64) {
-        self.note_delivered(&hop.origin, hop.tier, bytes);
-    }
-
-    pub fn note_url(&self, url: &str, tier: Tier, ok: bool) {
-        if let Some(label) = label_of(url) {
-            self.note(label, tier, ok);
-        }
-    }
-
-    pub fn note_url_delivered(&self, url: &str, tier: Tier, bytes: u64) {
-        if let Some(label) = label_of(url) {
-            self.note_delivered(label, tier, bytes);
-        }
-    }
-
-    fn settle(&self, origin: &str, tier: Tier) {
-        self.record(origin, true, |inner, now| inner.conclude(origin, tier, now));
-    }
-
-    fn record(&self, origin: &str, failed: bool, step: impl FnOnce(&mut Inner, Instant) -> Change) {
-        if !name::SERVICES.contains(&origin) {
-            return;
-        }
-        let change = {
-            let mut inner = self.lock();
-            let change = step(&mut inner, Instant::now());
-            if change != Change::None {
-                persist::save(&inner);
-            }
-            change
-        };
-        let minutes = REVALIDATE.as_secs() / 60;
-        match change {
-            Change::Pinned => {
-                tracing::info!("[Edge] {origin} -> relay for {minutes} min");
-                if failed {
-                    let _ = self.0.events.send(NetEvent::AutoCheckRequested {
-                        reason: "edge-pin".to_string(),
-                    });
-                }
-            }
-            Change::Escalated => {
-                tracing::info!("[Edge] {origin} -> pro for {minutes} min");
-            }
-            Change::Unpinned => {
-                let back = if has_direct(origin) {
-                    "direct"
-                } else {
-                    "relay"
-                };
-                tracing::info!("[Edge] {origin} -> {back}");
-            }
-            Change::None => {}
-        }
-        if change != Change::None {
-            self.announce();
-        }
-    }
-
     pub fn announce(&self) {
         let _ = self
             .0
             .events
             .send(NetEvent::EdgeConfigChanged(Box::new(self.config())));
-    }
-
-    pub fn escalate_all(&self) {
-        for label in name::SERVICES {
-            self.record(label, false, |inner, now| {
-                inner.conclude(label, Tier::Pro, now)
-            });
-        }
-    }
-
-    pub fn escalate_relayed(&self) {
-        let relayed = self.lock().relayed(Instant::now());
-        for label in relayed {
-            self.record(label, false, |inner, now| {
-                inner.conclude(label, Tier::Pro, now)
-            });
-        }
     }
 
     pub fn hop_ok(&self, hop: &Hop, resp: &wreq::Response) -> bool {
@@ -368,7 +274,7 @@ impl Edge {
             .unwrap_or("");
         let bad = transport_failure(hop.tier, resp.status().as_u16(), content_type);
         if bad {
-            self.note_hop(hop, false);
+            self.note_hop_kind(hop, false, "gateway");
         }
         !bad
     }
@@ -404,14 +310,6 @@ impl Edge {
 
     pub fn config(&self) -> EdgeConfig {
         config::of(&self.lock(), Instant::now())
-    }
-
-    pub fn edge_note(&self, origin: &str, tier: Tier, ok: bool) {
-        if ok && tier != Tier::Pro {
-            self.settle(origin, tier);
-        } else {
-            self.note(origin, tier, ok);
-        }
     }
 }
 

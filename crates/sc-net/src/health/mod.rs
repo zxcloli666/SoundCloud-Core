@@ -1,5 +1,6 @@
 mod delivery;
 mod discovery;
+mod lag;
 pub mod link;
 mod model;
 mod net_watch;
@@ -8,7 +9,7 @@ mod rounds;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Handle;
@@ -18,10 +19,11 @@ use uuid::Uuid;
 use wreq::tls::TlsOptions;
 
 use self::delivery::Delivery;
+use self::lag::Lag;
 use self::model::Topology;
 use self::probe::{EndToEnd, Pool};
 use crate::dns::{self, Fallback};
-use crate::edge::Edge;
+use crate::edge::{Edge, overslept};
 use crate::events::{HealthSummary, NetEvent};
 use crate::pro::ProClient;
 use crate::system_proxy::SystemProxy;
@@ -81,7 +83,9 @@ pub fn start(params: HealthParams, runtime: &Handle) -> HealthHandle {
     let client_id = load_or_create_identity(&params.data_dir, &params.client_prefix);
     let nudge = Arc::new(Notify::new());
     let watcher_nudge = nudge.clone();
-    let watcher = runtime.spawn(net_watch::run(watcher_nudge)).abort_handle();
+    let watcher = runtime
+        .spawn(net_watch::run(watcher_nudge, params.edge.clone()))
+        .abort_handle();
     let delivery = Delivery::new(
         params.delivery_client,
         params.edge.clone(),
@@ -126,8 +130,16 @@ impl Agent {
         let mut last_paths = Vec::new();
         let mut last_lost = Vec::new();
         let mut end_to_end = EndToEnd::new();
+        let mut lag = Lag::default();
+        let mut interval = Duration::ZERO;
+        let mut round_ended = SystemTime::now();
         loop {
             let started = Instant::now();
+            if overslept(round_ended, SystemTime::now(), interval) {
+                tracing::info!("[Health] woke from sleep, this round does not escalate");
+                self.edge.settle_network();
+                lag.reset();
+            }
             round = round.wrapping_add(1);
             let pool = Pool {
                 relays: discovery::relays(&self.dns, &topology.relays).await,
@@ -166,8 +178,10 @@ impl Agent {
             let pro_paths = probe::probe_pros(&self.pro, &pros, relays_lag).await;
             self.edge
                 .set_pros(probe::usable_first(&pros, &pro_paths, &EndToEnd::new()));
-            if relays_lag && pro_paths.iter().any(|sample| sample.ok) {
-                self.edge.escalate_relayed();
+            let escalate = lag.round(relays_lag, self.edge.settling());
+            if escalate && pro_paths.iter().any(|sample| sample.ok) {
+                self.edge
+                    .escalate_relayed("health: relays lag on two rounds, pro probes answer");
             }
             paths.extend(pro_paths);
             let early = self
@@ -240,7 +254,8 @@ impl Agent {
             last_paths = paths;
             last_lost = lost;
 
-            let interval = Duration::from_secs(topology.probe_interval_secs.max(30));
+            interval = Duration::from_secs(topology.probe_interval_secs.max(30));
+            round_ended = SystemTime::now();
             rounds::wait(&self.nudge, interval, relays_down).await;
         }
     }

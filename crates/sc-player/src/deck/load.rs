@@ -33,6 +33,7 @@ pub(crate) struct Loading {
     pub stage: Stage,
     pub downloading: bool,
     pub progress: f64,
+    pub received: u64,
     pub slow_at: Option<Instant>,
     pub sought: Option<f64>,
 }
@@ -135,6 +136,7 @@ impl Deck {
             stage: Stage::Idle,
             downloading: false,
             progress: 0.0,
+            received: 0,
             slow_at: None,
             sought: None,
         });
@@ -184,8 +186,10 @@ impl Deck {
             race.storage.store(true, Ordering::Relaxed);
         }
         let progress = value.get("progress").and_then(Value::as_f64).unwrap_or(0.0);
-        let grew = progress > loading.progress;
+        let received = value.get("downloaded").and_then(Value::as_u64).unwrap_or(0);
+        let grew = progress > loading.progress || received > loading.received;
         loading.progress = loading.progress.max(progress);
+        loading.received = loading.received.max(received);
         if grew || racing {
             self.watchdog.bump();
         }
@@ -195,7 +199,7 @@ impl Deck {
         let Some(loading) = &self.loading else {
             return;
         };
-        if loading.downloading && loading.progress <= 0.0 {
+        if loading.downloading && loading.progress <= 0.0 && loading.received == 0 {
             self.notice(NoticeKind::SlowLoad, &loading.plan.track, None);
         }
     }

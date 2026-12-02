@@ -78,6 +78,7 @@ fn relays_that_keep_failing_move_a_relay_only_service_to_pro_and_back() {
     assert_eq!(inner.level("storage", later), Tier::Pro);
     assert_eq!(inner.level("storage-star", later), Tier::Relay);
 
+    inner.apply("api", Event::ProWon, later);
     let changes = apply(&mut inner, STREAM, &[Event::ProFailed; 3], later);
     assert_eq!(changes.last(), Some(&Change::Unpinned));
     assert_eq!(inner.level(STREAM, later), Tier::Relay);

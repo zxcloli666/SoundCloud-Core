@@ -15,7 +15,16 @@ pub struct Hit {
     pub body: String,
 }
 
+#[derive(Clone, Copy)]
+pub struct Trickle {
+    pub chunk: usize,
+    pub every: Duration,
+    pub stop_after: Option<usize>,
+    pub announced: bool,
+}
+
 pub struct Reply {
+    pub trickle: Option<Trickle>,
     pub status: u16,
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
@@ -26,6 +35,7 @@ pub struct Reply {
 impl Reply {
     pub fn json(status: u16, body: &str) -> Self {
         Self {
+            trickle: None,
             status,
             headers: vec![("content-type".into(), "application/json".into())],
             body: body.as_bytes().to_vec(),
@@ -36,6 +46,7 @@ impl Reply {
 
     pub fn audio(seconds: f32) -> Self {
         Self {
+            trickle: None,
             status: 200,
             headers: vec![
                 ("content-type".into(), "audio/wav".into()),
@@ -58,6 +69,7 @@ impl Reply {
 
     pub fn redirect(location: &str) -> Self {
         Self {
+            trickle: None,
             status: 307,
             headers: vec![("location".into(), location.into())],
             body: Vec::new(),
@@ -68,6 +80,11 @@ impl Reply {
 
     pub fn after(mut self, delay: Duration) -> Self {
         self.delay = delay;
+        self
+    }
+
+    pub fn trickled(mut self, trickle: Trickle) -> Self {
+        self.trickle = Some(trickle);
         self
     }
 
@@ -132,17 +149,29 @@ async fn serve(mut socket: TcpStream, answer: Arc<Answer>, hits: Arc<Mutex<Vec<H
     if let Some(gate) = &reply.gate {
         let _ = gate.acquire().await;
     }
-    let mut head = format!(
-        "HTTP/1.1 {} X\r\ncontent-length: {}\r\nconnection: close\r\n",
-        reply.status,
-        reply.body.len()
-    );
+    let announced = reply.trickle.is_none_or(|trickle| trickle.announced);
+    let mut head = format!("HTTP/1.1 {} X\r\nconnection: close\r\n", reply.status);
+    if announced {
+        head.push_str(&format!("content-length: {}\r\n", reply.body.len()));
+    }
     for (name, value) in &reply.headers {
         head.push_str(&format!("{name}: {value}\r\n"));
     }
     head.push_str("\r\n");
     let _ = socket.write_all(head.as_bytes()).await;
-    let _ = socket.write_all(&reply.body).await;
+    let Some(trickle) = reply.trickle else {
+        let _ = socket.write_all(&reply.body).await;
+        let _ = socket.shutdown().await;
+        return;
+    };
+    for (sent, chunk) in reply.body.chunks(trickle.chunk).enumerate() {
+        if trickle.stop_after == Some(sent) {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+        let _ = socket.write_all(chunk).await;
+        let _ = socket.flush().await;
+        tokio::time::sleep(trickle.every).await;
+    }
     let _ = socket.shutdown().await;
 }
 

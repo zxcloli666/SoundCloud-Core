@@ -3,19 +3,21 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use super::Tier;
-use super::carried::pro_route;
-use super::name::{self, SERVICES};
+use super::calm::Calm;
+use super::name;
+use super::relay_log::RelayLog;
 
 pub const REVALIDATE: Duration = Duration::from_secs(600);
 pub const PROVEN_BYTES: u64 = 64 * 1024;
 pub const BOOTSTRAP_NODE: &str = "r1";
 
-const BOOTSTRAP_PRO_NODE: &str = "p1";
+pub const BOOTSTRAP_PRO_NODE: &str = "p1";
 const DIRECT_FAIL_THRESHOLD: u8 = 2;
 const RELAY_WIN_THRESHOLD: u8 = 2;
-const RELAY_FAIL_THRESHOLD: u8 = 3;
+const RELAY_FAIL_THRESHOLD: usize = 3;
 const RELAY_DEAD_AFTER: Duration = Duration::from_secs(5);
 const PRO_FAIL_THRESHOLD: u8 = 3;
+const NODE_PENALTY: Duration = Duration::from_secs(60);
 
 pub const INHERIT: &[(&str, &str)] = &[("storage", "stream"), ("storage-star", "stream-star")];
 
@@ -33,9 +35,10 @@ pub struct OriginState {
     pub until: Instant,
     pub direct_fails: u8,
     relay_wins: u8,
-    relay_fails: u8,
-    relay_failing_since: Option<Instant>,
+    relay_log: RelayLog,
     pro_fails: u8,
+    pro_silent: u8,
+    pub why: String,
     last_at: Instant,
 }
 
@@ -47,9 +50,10 @@ impl OriginState {
             until: now,
             direct_fails: 0,
             relay_wins: 0,
-            relay_fails: 0,
-            relay_failing_since: None,
+            relay_log: RelayLog::default(),
             pro_fails: 0,
+            pro_silent: 0,
+            why: String::new(),
             last_at: now,
         }
     }
@@ -87,41 +91,38 @@ impl OriginState {
     fn clear(&mut self) {
         self.direct_fails = 0;
         self.relay_wins = 0;
-        self.relay_fails = 0;
-        self.relay_failing_since = None;
+        self.relay_log.clear();
         self.pro_fails = 0;
+        self.pro_silent = 0;
     }
 
-    fn pin(&mut self, now: Instant) -> Change {
+    fn pin(&mut self, now: Instant, why: &str) -> Change {
         self.tier = Tier::Relay;
         self.until = now + REVALIDATE;
         self.clear();
+        self.why = why.to_string();
         Change::Pinned
     }
 
-    fn escalate(&mut self, now: Instant) -> Change {
+    fn escalate(&mut self, now: Instant, why: &str) -> Change {
         self.tier = Tier::Pro;
         self.until = now + REVALIDATE;
         self.clear();
+        self.why = why.to_string();
         Change::Escalated
     }
 
-    fn unpin(&mut self) -> Change {
+    fn unpin(&mut self, why: &str) -> Change {
         self.tier = self.base;
         self.clear();
+        self.why = why.to_string();
         Change::Unpinned
     }
 
-    fn relay_failed(&mut self, now: Instant) {
-        self.relay_fails = self.relay_fails.saturating_add(1);
-        self.relay_failing_since.get_or_insert(now);
-    }
-
-    fn relay_is_dead(&self, now: Instant) -> bool {
-        let lasting = self
-            .relay_failing_since
-            .is_some_and(|since| now.saturating_duration_since(since) >= RELAY_DEAD_AFTER);
-        self.relay_fails >= RELAY_FAIL_THRESHOLD && lasting
+    fn relay_is_dead(&self, now: Instant, nodes: &[String]) -> bool {
+        self.relay_log.len() >= RELAY_FAIL_THRESHOLD
+            && self.relay_log.lasting(now, RELAY_DEAD_AFTER)
+            && self.relay_log.covers(nodes)
     }
 
     fn due(&self) -> bool {
@@ -138,6 +139,14 @@ pub enum Event {
     RelayFailed,
     ProWon,
     ProFailed,
+    ProSilent,
+    ProDelivered(u64),
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Via<'a> {
+    pub node: Option<&'a str>,
+    pub kind: &'a str,
 }
 
 impl Event {
@@ -150,6 +159,13 @@ impl Event {
             (Tier::Pro, true) => Self::ProWon,
             (Tier::Pro, false) => Self::ProFailed,
         }
+    }
+
+    fn failure(self) -> bool {
+        matches!(
+            self,
+            Self::DirectFailed | Self::RelayFailed | Self::ProFailed | Self::ProSilent
+        )
     }
 
     fn counts(self, base: Tier) -> bool {
@@ -181,14 +197,26 @@ pub struct Inner {
     pub pool: Pool,
     pub slow_relays: HashMap<String, Instant>,
     pub dir: Option<PathBuf>,
+    pub failed_nodes: HashMap<String, Instant>,
+    pub calm: Calm,
 }
 
 impl Inner {
     pub fn apply(&mut self, origin: &str, event: Event, now: Instant) -> Change {
+        self.apply_via(origin, event, Via::default(), now)
+    }
+
+    pub fn apply_via(&mut self, origin: &str, event: Event, via: Via, now: Instant) -> Change {
+        self.calm.observe(event, now);
+        if event.failure() && self.calm.quiet(now) {
+            return Change::None;
+        }
+        self.note_node(event, via.node, now);
         let base = base_of(origin);
         if !event.counts(base) && !self.origins.contains_key(origin) {
             return Change::None;
         }
+        let nodes = self.relay_nodes(now);
         let state = self
             .origins
             .entry(origin.to_string())
@@ -200,35 +228,71 @@ impl Inner {
             Event::DirectDelivered(bytes) => {
                 state.clear();
                 if bytes >= PROVEN_BYTES && state.tier != state.base {
-                    return state.unpin();
+                    return state.unpin("direct delivered");
                 }
             }
             Event::RelayWon => {
                 state.relay_wins = state.relay_wins.saturating_add(1);
-                state.relay_fails = 0;
-                state.relay_failing_since = None;
+                state.relay_log.clear();
             }
             Event::RelayFailed => {
-                state.relay_failed(now);
-                if state.tier == Tier::Relay && state.relay_is_dead(now) {
-                    return state.escalate(now);
+                state.relay_log.push(via.node, via.kind, now);
+                if state.tier == Tier::Relay && state.relay_is_dead(now, &nodes) {
+                    let why = format!("relays failed: {}", state.relay_log.summary());
+                    return state.escalate(now, &why);
                 }
             }
             Event::ProWon => state.pro_fails = 0,
             Event::ProFailed => {
                 state.pro_fails = state.pro_fails.saturating_add(1);
                 if state.tier == Tier::Pro && state.pro_fails >= PRO_FAIL_THRESHOLD {
-                    return state.unpin();
+                    let why = format!("pro failed {} times", state.pro_fails);
+                    return state.unpin(&why);
+                }
+            }
+            Event::ProSilent => {
+                if state.tier == Tier::Pro {
+                    state.pro_silent = state.pro_silent.saturating_add(1);
+                    if state.pro_silent >= PRO_FAIL_THRESHOLD {
+                        let why = format!("pro media silent {} times", state.pro_silent);
+                        return state.unpin(&why);
+                    }
+                }
+            }
+            Event::ProDelivered(bytes) => {
+                if bytes >= PROVEN_BYTES {
+                    state.pro_fails = 0;
+                    state.pro_silent = 0;
                 }
             }
         }
         if state.tier == Tier::Direct && state.due() {
-            return state.pin(now);
+            return state.pin(now, "relays won over direct");
         }
         Change::None
     }
 
+    fn note_node(&mut self, event: Event, node: Option<&str>, now: Instant) {
+        let Some(node) = node else {
+            return;
+        };
+        match event {
+            Event::RelayFailed => {
+                self.failed_nodes
+                    .insert(node.to_string(), now + NODE_PENALTY);
+            }
+            Event::RelayWon => {
+                self.failed_nodes.remove(node);
+            }
+            _ => {}
+        }
+    }
+
     pub fn conclude(&mut self, origin: &str, tier: Tier, now: Instant) -> Change {
+        self.conclude_why(origin, tier, "", now)
+    }
+
+    pub fn conclude_why(&mut self, origin: &str, tier: Tier, why: &str, now: Instant) -> Change {
         let base = base_of(origin);
         let tier = tier.max(base);
         if tier == base && !self.origins.contains_key(origin) {
@@ -240,66 +304,10 @@ impl Inner {
             .or_insert_with(|| OriginState::new(base, now));
         state.refresh(now);
         match (tier, state.tier) {
-            (Tier::Relay, Tier::Direct) => state.pin(now),
-            (Tier::Direct, Tier::Relay) => state.unpin(),
-            (Tier::Pro, Tier::Direct | Tier::Relay) => state.escalate(now),
+            (Tier::Relay, Tier::Direct) => state.pin(now, why),
+            (Tier::Direct, Tier::Relay) => state.unpin(why),
+            (Tier::Pro, Tier::Direct | Tier::Relay) => state.escalate(now, why),
             _ => Change::None,
         }
-    }
-
-    #[cfg(test)]
-    pub fn pinned(&self, origin: &str, now: Instant) -> bool {
-        self.level(origin, now) != base_of(origin)
-    }
-
-    pub fn level(&self, origin: &str, now: Instant) -> Tier {
-        self.resolved(origin)
-            .map_or(base_of(origin), |state| state.level(now))
-    }
-
-    fn resolved(&self, origin: &str) -> Option<&OriginState> {
-        if let Some(state) = self.origins.get(origin) {
-            return Some(state);
-        }
-        let (_, source) = INHERIT.iter().find(|(inherits, _)| *inherits == origin)?;
-        self.origins.get(*source)
-    }
-
-    pub fn relayed(&self, now: Instant) -> Vec<&'static str> {
-        SERVICES
-            .into_iter()
-            .filter(|label| self.level(label, now) == Tier::Relay)
-            .collect()
-    }
-
-    pub fn relay_nodes(&self, now: Instant) -> Vec<String> {
-        if self.pool.relays.is_empty() {
-            return vec![BOOTSTRAP_NODE.to_string()];
-        }
-        let mut nodes = self.pool.relays.clone();
-        nodes.sort_by_key(|node| self.slow_relays.get(node).is_some_and(|until| now < *until));
-        nodes
-    }
-
-    pub fn demote_relays(&mut self, nodes: &[String], until: Instant) {
-        self.slow_relays = nodes.iter().map(|node| (node.clone(), until)).collect();
-    }
-
-    pub fn pro_hosts(&self) -> Vec<String> {
-        if self.pool.pros.is_empty() {
-            return vec![name::pro_host(BOOTSTRAP_PRO_NODE)];
-        }
-        self.pool
-            .pros
-            .iter()
-            .map(|node| name::pro_host(node))
-            .collect()
-    }
-
-    pub fn pro_routes(&self) -> Vec<String> {
-        self.pro_hosts()
-            .iter()
-            .map(|host| pro_route(&format!("https://{host}")))
-            .collect()
     }
 }

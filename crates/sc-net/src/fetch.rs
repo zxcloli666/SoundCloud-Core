@@ -280,7 +280,7 @@ pub(crate) async fn perform_routed(
                     return FetchResponse { head, body };
                 }
                 if !(weak_budget && error.kind == NetKind::Timeout) {
-                    edge.note_hop(hop, false);
+                    edge.note_hop_kind(hop, false, &format!("{:?}", error.kind).to_lowercase());
                 }
                 if error.kind == NetKind::Body && !replayable {
                     return FetchResponse { head, body };

@@ -15,6 +15,7 @@ use crate::progress::Reporter;
 
 const WRITE_BUFFER: usize = 256 * 1024;
 const PROGRESS_STEP: f64 = 0.01;
+const UNSIZED_STEP: u64 = 32 * 1024;
 const BODY_STALL: Duration = Duration::from_secs(15);
 
 pub(crate) enum DownloadError {
@@ -85,6 +86,7 @@ impl Cache {
         let mut total = 0u64;
         let mut sniff = Vec::with_capacity(SNIFF_LEN);
         let mut emitted = -1.0f64;
+        let mut reported = 0u64;
         let mut meter = self.net.relay_speed().meter(hop);
 
         loop {
@@ -120,6 +122,9 @@ impl Cache {
                     emitted = progress;
                     reporter.bytes(source, total, content_length);
                 }
+            } else if total - reported >= UNSIZED_STEP {
+                reported = total;
+                reporter.bytes(source, total, 0);
             }
         }
         meter.done();

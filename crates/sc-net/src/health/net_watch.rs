@@ -1,52 +1,76 @@
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use tokio::sync::Notify;
 
-const POLL_INTERVAL: Duration = Duration::from_secs(10);
-const ROUTE_TARGET: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 443);
+use crate::edge::{Edge, overslept};
 
-pub async fn run(nudge: Arc<Notify>) {
-    watch(nudge, primary_route).await
+const POLL_INTERVAL: Duration = Duration::from_secs(10);
+const ROUTE_TARGET_V4: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 443);
+const ROUTE_TARGET_V6: SocketAddr = SocketAddr::new(
+    IpAddr::V6(Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111)),
+    443,
+);
+
+pub async fn run(nudge: Arc<Notify>, edge: Edge) {
+    watch(nudge, edge, primary_route).await
 }
 
-async fn watch(nudge: Arc<Notify>, route: impl Fn() -> Option<Ipv4Addr>) {
+async fn watch(nudge: Arc<Notify>, edge: Edge, route: impl Fn() -> Option<IpAddr>) {
     let mut watch = Watch::new(route());
     let mut interval = tokio::time::interval(POLL_INTERVAL);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut last = SystemTime::now();
+    let mut was_up = route().is_some();
 
     loop {
         interval.tick().await;
-        if watch.moved(route()) {
+        let now = SystemTime::now();
+        let current = route();
+        if current.is_some() != was_up {
+            was_up = current.is_some();
+            edge.route_up(was_up);
+        }
+        if overslept(last, now, POLL_INTERVAL) {
+            tracing::info!("[Net] woke from sleep, failures do not count for a while");
+            edge.settle_network();
+            nudge.notify_one();
+        }
+        last = now;
+        if watch.moved(current) {
+            edge.settle_network();
             nudge.notify_one();
         }
     }
 }
 
-fn primary_route() -> Option<Ipv4Addr> {
-    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
-    socket.connect(ROUTE_TARGET).ok()?;
-    match socket.local_addr().ok()?.ip() {
-        IpAddr::V4(local) if !local.is_unspecified() => Some(local),
-        _ => None,
-    }
+fn primary_route() -> Option<IpAddr> {
+    local_address(Ipv4Addr::UNSPECIFIED.into(), ROUTE_TARGET_V4)
+        .or_else(|| local_address(Ipv6Addr::UNSPECIFIED.into(), ROUTE_TARGET_V6))
+}
+
+fn local_address(bind: IpAddr, target: SocketAddr) -> Option<IpAddr> {
+    let socket = UdpSocket::bind((bind, 0)).ok()?;
+    socket.connect(target).ok()?;
+    let local = socket.local_addr().ok()?.ip();
+    (!local.is_unspecified()).then_some(local)
 }
 
 struct Watch {
-    settled: Option<Ipv4Addr>,
-    seen: Option<Ipv4Addr>,
+    settled: Option<IpAddr>,
+    seen: Option<IpAddr>,
 }
 
 impl Watch {
-    fn new(route: Option<Ipv4Addr>) -> Self {
+    fn new(route: Option<IpAddr>) -> Self {
         Self {
             settled: route,
             seen: route,
         }
     }
 
-    fn moved(&mut self, route: Option<Ipv4Addr>) -> bool {
+    fn moved(&mut self, route: Option<IpAddr>) -> bool {
         let moved = route == self.seen && route != self.settled;
         if moved {
             self.settled = route;
@@ -58,21 +82,32 @@ impl Watch {
 
 #[cfg(test)]
 mod tests {
-    use std::net::{IpAddr, Ipv4Addr};
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use tokio::sync::Notify;
 
     use super::{POLL_INTERVAL, Watch, primary_route, watch};
+    use crate::edge::Edge;
 
-    const HOME: Option<Ipv4Addr> = Some(Ipv4Addr::new(192, 168, 1, 23));
-    const VPN: Option<Ipv4Addr> = Some(Ipv4Addr::new(10, 8, 0, 2));
+    const HOME: Option<IpAddr> = Some(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 23)));
+    const VPN: Option<IpAddr> = Some(IpAddr::V4(Ipv4Addr::new(10, 8, 0, 2)));
+    const V6_ONLY: Option<IpAddr> =
+        Some(IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2)));
 
     #[test]
     fn a_steady_route_never_moves() {
         let mut watch = Watch::new(HOME);
         assert!((0..100).all(|_| !watch.moved(HOME)));
+    }
+
+    #[test]
+    fn an_ipv6_only_route_is_a_route_and_moves_like_any_other() {
+        let mut watch = Watch::new(V6_ONLY);
+        assert!((0..20).all(|_| !watch.moved(V6_ONLY)));
+        assert!(!watch.moved(HOME));
+        assert!(watch.moved(HOME));
     }
 
     #[test]
@@ -114,7 +149,7 @@ mod tests {
         assert!(
             interfaces
                 .iter()
-                .any(|interface| !interface.is_loopback() && interface.ip() == IpAddr::V4(route))
+                .any(|interface| !interface.is_loopback() && interface.ip() == route)
         );
         assert!((0..20).all(|_| primary_route() == Some(route)));
     }
@@ -124,7 +159,7 @@ mod tests {
         let nudge = Arc::new(Notify::new());
         let polls = Arc::new(AtomicUsize::new(0));
         let counter = polls.clone();
-        tokio::spawn(watch(nudge.clone(), move || {
+        tokio::spawn(watch(nudge.clone(), Edge::default(), move || {
             let poll = counter.fetch_add(1, Ordering::SeqCst);
             if poll.is_multiple_of(2) { HOME } else { None }
         }));
@@ -139,7 +174,7 @@ mod tests {
         let nudge = Arc::new(Notify::new());
         let polls = Arc::new(AtomicUsize::new(0));
         let counter = polls.clone();
-        tokio::spawn(watch(nudge.clone(), move || {
+        tokio::spawn(watch(nudge.clone(), Edge::default(), move || {
             if counter.fetch_add(1, Ordering::SeqCst) < 5 {
                 HOME
             } else {

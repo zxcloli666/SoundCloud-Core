@@ -110,13 +110,31 @@ impl Mobile {
     }
 
     pub async fn set_uq(&self, opt_in: bool) {
-        let generation = locked(&self.0.state).generation;
-        self.busy(true);
+        let (generation, before) = {
+            let mut state = locked(&self.0.state);
+            let before = state.view.uq_opt_in;
+            state.view.uq_opt_in = opt_in;
+            state.view.busy = true;
+            publish(&self.0.slice, &state.view);
+            (state.generation, before)
+        };
         match wire::choose_uq(&self.0.api, opt_in).await {
             Ok(access) => self.apply(generation, access, self.0.clock.now_ms()),
-            Err(error) => tracing::info!(%error, "the UQ choice was not saved"),
+            Err(error) => {
+                tracing::info!(%error, "the UQ choice was not saved");
+                self.restore_uq(generation, before);
+                self.refresh(true).await;
+            }
         }
         self.busy(false);
+    }
+
+    fn restore_uq(&self, generation: u64, opt_in: bool) {
+        let mut state = locked(&self.0.state);
+        if state.generation == generation {
+            state.view.uq_opt_in = opt_in;
+            publish(&self.0.slice, &state.view);
+        }
     }
 
     pub fn reset(&self) {

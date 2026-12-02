@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use bytes::{Bytes, BytesMut};
@@ -7,10 +6,9 @@ use futures_util::stream::{self, BoxStream, StreamExt};
 use http::Version;
 use tokio::sync::mpsc;
 
-const SPAN: u64 = 8 * 1024;
+use super::piece_size::PieceSize;
+
 const PARALLEL: usize = 8;
-pub const START_PIECE: usize = 8 * 1024;
-const SMALLEST_PIECE: usize = 3 * 1024;
 const ATTEMPTS: usize = 5;
 const WAITING_TIMEOUT: Duration = Duration::from_secs(12);
 const READY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -33,13 +31,13 @@ enum Failed {
 #[derive(Clone)]
 struct Taker {
     client: wreq::Client,
-    piece_size: Arc<AtomicUsize>,
+    piece_size: Arc<PieceSize>,
     answer: Arc<str>,
 }
 
 pub fn stream(
     client: wreq::Client,
-    piece_size: Arc<AtomicUsize>,
+    piece_size: Arc<PieceSize>,
     answer: String,
     known_total: Option<u64>,
 ) -> BoxStream<'static, Result<Bytes, String>> {
@@ -71,10 +69,16 @@ impl Taker {
                 None => return Ok(()),
             },
         };
-        let spans = (at..total)
-            .step_by(SPAN as usize)
-            .map(|from| self.span(from, SPAN.min(total - from), READY_TIMEOUT));
-        let mut ordered = stream::iter(spans).buffered(PARALLEL);
+        let spans = stream::unfold((self.clone(), at), move |(taker, from)| async move {
+            if from >= total {
+                return None;
+            }
+            let len = (taker.piece_size.get() as u64).min(total - from);
+            let next = taker.clone();
+            let span = async move { next.span(from, len, READY_TIMEOUT).await };
+            Some((span, (taker, from + len)))
+        });
+        let mut ordered = std::pin::pin!(spans.buffered(PARALLEL));
         while let Some(piece) = ordered.next().await {
             if out.send(Ok(piece?.bytes)).await.is_err() {
                 return Ok(());
@@ -90,7 +94,9 @@ impl Taker {
         let mut at = 0;
         let mut quiet_since = Instant::now();
         loop {
-            let piece = self.piece(at, SPAN as usize, WAITING_TIMEOUT).await?;
+            let piece = self
+                .piece(at, self.piece_size.get(), WAITING_TIMEOUT)
+                .await?;
             at += piece.bytes.len() as u64;
             if !piece.bytes.is_empty() {
                 quiet_since = Instant::now();
@@ -136,13 +142,18 @@ impl Taker {
     async fn piece(&self, from: u64, most: usize, timeout: Duration) -> Result<Piece, String> {
         let mut last = String::new();
         for attempt in 0..ATTEMPTS {
-            let size = most.min(self.piece_size.load(Ordering::Relaxed));
+            let size = most.min(self.piece_size.get());
             match self.once(from, size, timeout).await {
-                Ok(piece) => return Ok(piece),
+                Ok(piece) => {
+                    if piece.bytes.len() == size {
+                        self.piece_size.landed(size);
+                    }
+                    return Ok(piece);
+                }
                 Err(Failed::Gone(why)) => return Err(why),
                 Err(Failed::Link(why)) => {
                     if attempt > 0 {
-                        shrink(&self.piece_size, size);
+                        self.piece_size.failed(size);
                     }
                     last = why;
                 }
@@ -189,9 +200,4 @@ impl Taker {
             .await
             .ok();
     }
-}
-
-fn shrink(piece_size: &AtomicUsize, failed: usize) {
-    let smaller = (failed / 2).max(SMALLEST_PIECE);
-    piece_size.fetch_min(smaller, Ordering::Relaxed);
 }

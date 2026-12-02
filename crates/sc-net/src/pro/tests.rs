@@ -18,7 +18,7 @@ const SAY: &[u8] = b"event: say\ndata: {\"text\":\"one\"}\n\n";
 const KEEPALIVE: &[u8] = b": keepalive\n\n";
 const DONE: &[u8] = b"event: done\ndata: {}\n\n";
 
-fn pro_client() -> ProClient {
+pub(super) fn pro_client() -> ProClient {
     let client = wreq::Client::builder()
         .no_proxy()
         .pool_max_idle_per_host(0)
@@ -42,7 +42,7 @@ const HEALTHY: Node = Node {
     breaks_pieces_over: usize::MAX,
 };
 
-async fn read_request_line(socket: &mut TcpStream) -> Option<(String, String)> {
+pub(super) async fn read_request_line(socket: &mut TcpStream) -> Option<(String, String)> {
     let mut raw = Vec::new();
     let mut buf = [0u8; 4096];
     let split = loop {
@@ -80,7 +80,7 @@ async fn read_request_line(socket: &mut TcpStream) -> Option<(String, String)> {
     Some((method, target))
 }
 
-fn query_of(target: &str) -> HashMap<String, String> {
+pub(super) fn query_of(target: &str) -> HashMap<String, String> {
     target
         .split_once('?')
         .map_or("", |(_, q)| q)
