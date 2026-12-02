@@ -153,6 +153,7 @@ pub async fn build_rig_in(dir: TempDir, spec: RigSpec) -> Rig {
                 release_every: Duration::from_secs(3600),
                 ..LibraryTiming::default()
             },
+            notifier: None,
         },
     )
     .unwrap();

@@ -3500,6 +3500,7 @@ dependencies = [
  "sc-i18n",
  "sc-model",
  "sc-net",
+ "sc-notify",
  "sc-player",
  "sc-rpc",
  "sc-settings",
@@ -3655,6 +3656,23 @@ dependencies = [
  "url",
  "uuid",
  "webpki-root-certs",
+]
+
+[[package]]
+name = "sc-news"
+version = "0.1.0"
+dependencies = [
+ "sc-app",
+ "sc-i18n",
+ "sc-rpc",
+ "sc-settings",
+ "sc-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
 ]
 
 [[package]]

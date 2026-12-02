@@ -3,5 +3,9 @@
   "dupes_removed": "Duplicadas removidas",
   "reordered": "Ordem das faixas salva",
   "comment_deleted": "Excluído",
-  "undo": "Desfazer"
+  "undo": "Desfazer",
+  "releases_title": "Novos lançamentos",
+  "releases_open": "Abrir",
+  "releases_notify_body_one": "{count} novo lançamento: {artists}",
+  "releases_notify_body_other": "{count} novos lançamentos: {artists}"
 }

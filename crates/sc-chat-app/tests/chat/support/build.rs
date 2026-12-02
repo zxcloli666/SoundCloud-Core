@@ -206,6 +206,7 @@ fn library(
                 sync_poll: HANG,
                 ..LibraryTiming::default()
             },
+            notifier: None,
         },
     )
     .unwrap()

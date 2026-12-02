@@ -3,5 +3,11 @@
   "dupes_removed": "Дубли удалены",
   "reordered": "Порядок треков сохранён",
   "comment_deleted": "Удалено",
-  "undo": "Отменить"
+  "undo": "Отменить",
+  "releases_title": "Новые релизы",
+  "releases_open": "Открыть",
+  "releases_notify_body_one": "{count} новый релиз: {artists}",
+  "releases_notify_body_few": "{count} новых релиза: {artists}",
+  "releases_notify_body_many": "{count} новых релизов: {artists}",
+  "releases_notify_body_other": "{count} новых релиза: {artists}"
 }

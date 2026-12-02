@@ -6,7 +6,6 @@ use sc_api::{Api, ApiEvent, pacing};
 use sc_app::{Change, Slice, Store as AppStore, WINDOW_KEY, WindowState};
 use sc_auth::{Auth, AuthChange};
 use sc_player::{NOW_KEY, QUEUE_KEY, TasteNote};
-use serde_json::Value;
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 
@@ -138,6 +137,7 @@ impl Library {
         *self.orders() = Orders::default();
         self.forget_edits();
         self.cancel_comment_deletes();
+        self.clear_pending_release_toast();
         self.forget_waves();
         self.start_watched();
     }
@@ -202,28 +202,33 @@ async fn window_loop(
     window: Slice<WindowState>,
     mut changes: broadcast::Receiver<Change>,
 ) {
-    let mut visible = window.read(|state| state.visible);
+    let mut state = window.get();
     loop {
-        let shown = match changes.recv().await {
-            Ok(Change::Slice(slice)) if &*slice.key == WINDOW_KEY => is_visible(&slice.value),
+        let next = match changes.recv().await {
+            Ok(Change::Slice(slice)) if &*slice.key == WINDOW_KEY => {
+                serde_json::from_value::<WindowState>(slice.value.as_ref().clone()).unwrap_or(state)
+            }
             Ok(_) => continue,
-            Err(RecvError::Lagged(_)) => window.read(|state| state.visible),
+            Err(RecvError::Lagged(_)) => window.get(),
             Err(RecvError::Closed) => return,
         };
-        let came_back = shown && !visible;
-        visible = shown;
-        if !came_back {
+        let came_back = next.visible && !state.visible;
+        let focused = next.focused && !state.focused;
+        state = next;
+        if !came_back && !focused {
             continue;
         }
         let Some(inner) = weak.upgrade() else {
             return;
         };
-        Library(inner).recover();
+        let library = Library(inner);
+        if came_back {
+            library.recover();
+        }
+        if focused {
+            library.on_window_focused();
+        }
     }
-}
-
-fn is_visible(value: &Value) -> bool {
-    serde_json::from_value::<WindowState>(value.clone()).is_ok_and(|state| state.visible)
 }
 
 async fn auth_loop(weak: Weak<Inner>, mut changes: broadcast::Receiver<AuthChange>) {

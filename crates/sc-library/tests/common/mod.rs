@@ -14,6 +14,7 @@ use sc_auth::Auth;
 use sc_cache::{Bases, Cache, Prefs};
 use sc_library::{Deps, Library, Timing};
 use sc_model::Track;
+use sc_notify::{Alert, ClickHandler, Notifier};
 use sc_player::{Pace, Parts, Player};
 use sc_store::Store;
 use serde_json::{Value, json};
@@ -87,6 +88,47 @@ impl Script {
     }
 }
 
+#[derive(Default)]
+pub struct TestNotifier {
+    shown: watch::Sender<Vec<Alert>>,
+    handlers: Mutex<Vec<ClickHandler>>,
+}
+
+impl TestNotifier {
+    pub fn shown(&self) -> Vec<Alert> {
+        self.shown.borrow().clone()
+    }
+
+    pub async fn wait(&self, what: &str, count: usize) -> Vec<Alert> {
+        let mut rx = self.shown.subscribe();
+        tokio::time::timeout(
+            Duration::from_secs(30),
+            rx.wait_for(|list| list.len() >= count),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("{what}: alerts {:?}", self.shown()))
+        .unwrap()
+        .clone()
+    }
+}
+
+impl Notifier for TestNotifier {
+    fn show(&self, alert: Alert) {
+        self.shown.send_modify(|list| list.push(alert));
+    }
+
+    fn on_click(&self, handler: ClickHandler) {
+        self.handlers.lock().unwrap().push(handler);
+    }
+
+    fn clicked(&self, id: &str) {
+        let handlers = self.handlers.lock().unwrap().clone();
+        for handler in handlers {
+            handler(id);
+        }
+    }
+}
+
 pub struct Rig {
     pub app: App,
     pub library: Library,
@@ -94,9 +136,10 @@ pub struct Rig {
     pub auth: Auth,
     pub cache: Cache,
     pub server: Server,
-    pub dir: TempDir,
     pub picker: ScriptedPicker,
+    pub notifier: Arc<TestNotifier>,
     _prefs: watch::Sender<Prefs>,
+    pub dir: TempDir,
 }
 
 pub fn timing() -> Timing {
@@ -126,12 +169,32 @@ pub async fn rig_with(script: Script, timing: Timing, prepare: impl FnOnce(&Path
     build(script, timing, prepare, false).await
 }
 
+pub async fn rig_in(root: &Path, script: Script, timing: Timing) -> Rig {
+    build_in(
+        TempDir::new_in(root).unwrap(),
+        script,
+        timing,
+        |_| {},
+        false,
+    )
+    .await
+}
+
 pub async fn deck_rig(script: Script) -> Rig {
     build(script, timing(), |_| {}, true).await
 }
 
 async fn build(script: Script, timing: Timing, prepare: impl FnOnce(&Path), deck: bool) -> Rig {
-    let dir = tempfile::tempdir().unwrap();
+    build_in(tempfile::tempdir().unwrap(), script, timing, prepare, deck).await
+}
+
+async fn build_in(
+    dir: TempDir,
+    script: Script,
+    timing: Timing,
+    prepare: impl FnOnce(&Path),
+    deck: bool,
+) -> Rig {
     prepare(&dir.path().join("data"));
     let script = script
         .on("/me", [ok(ME_JSON)])
@@ -170,6 +233,7 @@ async fn build(script: Script, timing: Timing, prepare: impl FnOnce(&Path), deck
     if deck {
         bind_deck(&mut builder, &player, &cache, &auth);
     }
+    let notifier = Arc::new(TestNotifier::default());
     let library = sc_library::register(
         &mut builder,
         Deps {
@@ -180,6 +244,7 @@ async fn build(script: Script, timing: Timing, prepare: impl FnOnce(&Path), deck
             settings,
             cache: cache.clone(),
             timing,
+            notifier: Some(notifier.clone()),
         },
     )
     .unwrap();
@@ -192,6 +257,7 @@ async fn build(script: Script, timing: Timing, prepare: impl FnOnce(&Path), deck
         server,
         dir,
         picker,
+        notifier,
         _prefs: prefs,
     }
 }

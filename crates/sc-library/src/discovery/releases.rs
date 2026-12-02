@@ -129,8 +129,12 @@ impl Library {
                     task.abort();
                 }
                 self.0.releases_seen.set(Seen::default());
+                self.clear_pending_release_toast();
             }
-            _ => {}
+            (false, false) => {
+                self.clear_pending_release_toast();
+            }
+            (true, true) => {}
         }
     }
 
@@ -188,7 +192,9 @@ impl Library {
             all.truncate(KEEP);
             seen.urns = all;
         });
-        self.0.releases.emit(&announcement(&fresh));
+        let summary = announcement(&fresh);
+        self.notify_releases(&summary);
+        self.0.releases.emit(&summary);
     }
 }
 

@@ -147,6 +147,7 @@ pub async fn open(root: &Path, script: Script, timing: Timing) -> Rig {
             settings: settings.clone(),
             cache,
             timing: library_timing(),
+            notifier: None,
         },
     )
     .unwrap();

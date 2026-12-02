@@ -4,11 +4,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sc_api::Api;
-use sc_app::{Event, Family, FilePicker, Slice};
+use sc_app::{Event, Family, FilePicker, Slice, WindowState};
 use sc_auth::Auth;
 use sc_cache::Cache;
 use sc_i18n::Lang;
 use sc_model::{Track, User};
+use sc_notify::Notifier;
 use sc_player::Player;
 use sc_settings::{Language, SettingsHandle, TrackSort};
 use sc_store::Doc;
@@ -19,6 +20,7 @@ use tokio::task::AbortHandle;
 use crate::comments::CommentDeletes;
 use crate::discovery::home::{HomeDoc, HomeState, Stations};
 use crate::discovery::releases::{Announcement, Seen};
+use crate::discovery::releases_notify::PendingReleaseToast;
 use crate::discovery::search::{SearchDoc, SearchState};
 use crate::discovery::session::Waves;
 use crate::discovery::typing::Typing;
@@ -66,6 +68,7 @@ pub struct Timing {
     pub vibe_poll: Duration,
     pub release_first: Duration,
     pub release_every: Duration,
+    pub release_open_window: Duration,
     pub search_debounce: Duration,
     pub discover_debounce: Duration,
     pub comment_delete_undo: Duration,
@@ -103,6 +106,7 @@ impl Default for Timing {
             vibe_poll: Duration::from_millis(2500),
             release_first: Duration::from_secs(60),
             release_every: Duration::from_secs(30 * 60),
+            release_open_window: Duration::from_secs(5 * 60),
             search_debounce: Duration::from_millis(350),
             discover_debounce: Duration::from_millis(220),
             comment_delete_undo: Duration::from_secs(5),
@@ -161,7 +165,12 @@ pub(crate) struct Inner {
     pub resolved: Mutex<HashMap<String, String>>,
     pub releases_seen: Doc<Seen>,
     pub releases: Event<Announcement>,
+    pub releases_open: Event<()>,
     pub release_watch: Mutex<Option<AbortHandle>>,
+    pub release_notify_seq: AtomicU64,
+    pub pending_release_toast: Mutex<Option<PendingReleaseToast>>,
+    pub notifier: Arc<dyn Notifier>,
+    pub window: Slice<WindowState>,
     pub waves: Mutex<Waves>,
     pub taste_prefs: Mutex<Option<TastePrefs>>,
     pub typing: Mutex<Typing>,

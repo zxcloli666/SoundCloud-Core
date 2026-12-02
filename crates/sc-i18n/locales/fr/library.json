@@ -3,5 +3,10 @@
   "dupes_removed": "Doublons retirés",
   "reordered": "Ordre des titres enregistré",
   "comment_deleted": "Supprimé",
-  "undo": "Annuler"
+  "undo": "Annuler",
+  "releases_title": "Nouveautés",
+  "releases_open": "Ouvrir",
+  "releases_notify_body_one": "{count} nouveauté : {artists}",
+  "releases_notify_body_other": "{count} nouveautés : {artists}",
+  "releases_notify_body_many": "{count} nouveautés : {artists}"
 }

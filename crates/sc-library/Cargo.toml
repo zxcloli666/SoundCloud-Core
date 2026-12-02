@@ -14,6 +14,7 @@ sc-cache = { version = "0.1.0", path = "../sc-cache" }
 sc-i18n = { version = "0.1.0", path = "../sc-i18n" }
 sc-model = { version = "0.1.0", path = "../sc-model" }
 sc-net = { version = "0.1.0", path = "../sc-net" }
+sc-notify = { version = "0.1.0", path = "../sc-notify" }
 sc-player = { version = "0.1.0", path = "../sc-player" }
 sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
 sc-settings = { version = "0.1.0", path = "../sc-settings" }
