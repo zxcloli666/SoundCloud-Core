@@ -91,6 +91,23 @@ jobs:
       - name: Tests
         run: cargo test --workspace --all-features --locked
 
+      - name: iOS targets
+        if: matrix.os == 'macos'
+        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+
+      - name: Check aarch64-apple-ios
+        if: matrix.os == 'macos'
+        env:
+          OPUS_LIB_DIR: ${{ runner.temp }}
+        run: cargo check --workspace --all-features --locked --target aarch64-apple-ios
+
+      - name: Check aarch64-apple-ios-sim
+        if: matrix.os == 'macos'
+        env:
+          OPUS_LIB_DIR: ${{ runner.temp }}
+          BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim: --target=arm64-apple-ios-simulator
+        run: cargo check --workspace --all-features --locked --target aarch64-apple-ios-sim
+
   mobile:
     name: Check ${{ matrix.target }}
     strategy:
@@ -106,13 +123,7 @@ jobs:
           - target: x86_64-linux-android
             runner: ubuntu-latest
             clang: x86_64-linux-android24-clang
-          - target: aarch64-apple-ios
-            runner: macos-latest
-          - target: aarch64-apple-ios-sim
-            runner: macos-latest
     runs-on: ${{ matrix.runner }}
-    env:
-      BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim: --target=arm64-apple-ios-simulator
     steps:
       - uses: actions/checkout@v7
 
@@ -128,7 +139,6 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/rewrite' }}
 
       - name: Android NDK
-        if: matrix.clang
         env:
           TARGET: ${{ matrix.target }}
           CLANG: ${{ matrix.clang }}
