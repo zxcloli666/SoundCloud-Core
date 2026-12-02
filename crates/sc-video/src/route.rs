@@ -71,7 +71,9 @@ async fn open(cache: &Arc<VideoCache>, name: &str) -> Option<Open> {
     if let Some(open) = open_whole(cache, name, &path).await {
         return Some(open);
     }
-    let reel = cache.reel(name)?;
+    let Some(reel) = cache.reel(name) else {
+        return open_whole(cache, name, &path).await;
+    };
     if reel.total().is_none() {
         reel.opened().await.ok()?;
     }
