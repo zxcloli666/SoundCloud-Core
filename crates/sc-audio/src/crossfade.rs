@@ -59,6 +59,10 @@ impl Fade {
     }
 }
 
+pub fn active(core: &Core) -> bool {
+    core.crossfade.lock().unwrap().fade.is_some()
+}
+
 pub fn incoming_gain(core: &Core) -> f32 {
     core.crossfade
         .lock()

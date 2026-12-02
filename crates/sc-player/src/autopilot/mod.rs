@@ -44,6 +44,9 @@ impl Player {
     }
 
     pub(crate) fn autopilot(&self, seed: Arc<Track>) {
+        if self.inputs().director.is_some() {
+            return;
+        }
         let session = {
             let mut pilot = self.pilot();
             if pilot.in_flight == Some(pilot.session) {
@@ -69,7 +72,10 @@ impl Player {
     }
 
     async fn continue_from(&self, seed: &Arc<Track>, session: u64) -> Option<EndReason> {
-        if self.play_context(seed, session).await || self.stale(seed, session) {
+        if self.inputs().director.is_some()
+            || self.play_context(seed, session).await
+            || self.stale(seed, session)
+        {
             return None;
         }
         let prefs = prefs(&self.0.app_store);
@@ -81,7 +87,7 @@ impl Player {
         }
         tracing::debug!(urn = %seed.urn, "[Player] autopilot continues with the wave");
         let fresh = self.continuation(seed).await;
-        if self.stale(seed, session) {
+        if self.inputs().director.is_some() || self.stale(seed, session) {
             return None;
         }
         if fresh.is_empty() {

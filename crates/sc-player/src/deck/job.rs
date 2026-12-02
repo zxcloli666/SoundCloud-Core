@@ -13,6 +13,7 @@ use super::preload::ask_of;
 use super::race::Race;
 use super::run::Msg;
 use crate::autopilot::is_local;
+use crate::inputs::StartGate;
 use crate::player::Player;
 
 pub(crate) const SUPERSEDED: &str = "a newer track replaced this load";
@@ -36,6 +37,7 @@ pub(crate) struct Job {
     pub paused: bool,
     pub crossfade: Option<Crossfade>,
     pub race: Option<Race>,
+    pub gate: Option<StartGate>,
 }
 
 pub(crate) struct Fetched {
@@ -100,6 +102,7 @@ impl Kit {
             error.to_string()
         })?;
         self.start_at(job);
+        self.pass_gate(job).await?;
         Ok(Loaded {
             fetched,
             duration: loaded.duration,
@@ -112,6 +115,26 @@ impl Kit {
         {
             tracing::warn!("[Deck] start at {:.1}s failed: {error}", job.start);
         }
+    }
+
+    pub(crate) async fn pass_gate(&self, job: &Job) -> Result<(), String> {
+        let Some(gate) = &job.gate else {
+            return Ok(());
+        };
+        self.send(Msg::Gating { epoch: job.epoch });
+        let start_at = gate(job.track.urn.clone()).await;
+        if !self.current(job.epoch) {
+            return Err(SUPERSEDED.into());
+        }
+        if let Some(pos) = start_at
+            && pos.is_finite()
+            && pos >= 0.0
+            && (pos - job.start).abs() >= 0.01
+            && let Err(error) = self.engine.seek(pos)
+        {
+            tracing::warn!("[Deck] gated seek to {pos:.1}s failed: {error}");
+        }
+        Ok(())
     }
 
     async fn fetch(&self, job: &Job) -> Result<Fetched, String> {

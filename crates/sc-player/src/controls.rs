@@ -69,15 +69,21 @@ impl Player {
     }
 
     pub fn pause(&self) {
-        self.change(|state| state.playing = false);
+        if self.allowed(Action::Control) {
+            self.change(|state| state.playing = false);
+        }
     }
 
     pub fn resume(&self) {
-        self.change(|state| state.playing = state.current.is_some());
+        if self.allowed(Action::Control) {
+            self.change(|state| state.playing = state.current.is_some());
+        }
     }
 
     pub fn toggle(&self) {
-        self.change(|state| state.playing = state.current.is_some() && !state.playing);
+        if self.allowed(Action::Control) {
+            self.change(|state| state.playing = state.current.is_some() && !state.playing);
+        }
     }
 
     pub fn next(&self) {
@@ -193,7 +199,7 @@ impl Player {
     }
 
     pub(crate) fn stop(&self, reason: EndReason) {
-        self.pause();
+        self.change(|state| state.playing = false);
         self.ended(reason);
     }
 

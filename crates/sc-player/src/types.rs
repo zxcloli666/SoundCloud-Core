@@ -93,4 +93,5 @@ pub enum Action {
     Skip,
     Advance,
     Seek,
+    Control,
 }

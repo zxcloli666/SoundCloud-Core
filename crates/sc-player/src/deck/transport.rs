@@ -9,10 +9,14 @@ impl Deck {
         match event {
             PlayerEvent::Track(start) => self.on_track(start),
             PlayerEvent::Playing(playing) => self.on_playing(playing),
-            PlayerEvent::Seek(pos) => self.on_seek(pos),
+            PlayerEvent::Seek(pos) => self.on_seek(pos, true),
+            PlayerEvent::Align(pos) => self.on_seek(pos, false),
             PlayerEvent::Volume(volume) => self.kit.engine.set_volume(gain(volume)),
-            PlayerEvent::Speed { .. } => self.push_speed(),
+            PlayerEvent::Speed { .. } | PlayerEvent::Nudge(_) => self.push_speed(),
             PlayerEvent::AbLoop(ab) => self.push_ab(ab),
+            PlayerEvent::DropCopy => self.on_drop_copy(),
+            PlayerEvent::Replay => self.on_replay(),
+            PlayerEvent::Clear => self.on_clear(),
             PlayerEvent::Ended(_) => {}
         }
     }
@@ -31,6 +35,10 @@ impl Deck {
             (None, Some(current)) => Some(current.seq),
             (None, None) => None,
         };
+        if track.is_none() && (self.current.is_some() || self.loading.is_some()) {
+            self.on_clear();
+            return;
+        }
         if let Some(track) = track
             && known.is_some_and(|known| known != seq)
         {
@@ -39,6 +47,7 @@ impl Deck {
                 play_seq: seq,
                 start,
                 playing,
+                fresh: true,
             });
             return;
         }
@@ -96,7 +105,7 @@ impl Deck {
         );
     }
 
-    fn on_seek(&mut self, pos: f64) {
+    fn on_seek(&mut self, pos: f64, record: bool) {
         if let Some(loading) = &mut self.loading {
             loading.sought = Some(pos);
             return;
@@ -108,8 +117,10 @@ impl Deck {
             self.reload(pos);
             return;
         }
-        let urn = current.track.urn.clone();
-        self.note_seek(&urn, self.pos, pos);
+        if record {
+            let urn = current.track.urn.clone();
+            self.note_seek(&urn, self.pos, pos);
+        }
         let at = self.mono_ms();
         self.meter.rebase(pos, at);
         self.kit.player.set_clock(pos, self.kit.engine.is_playing());
@@ -120,17 +131,48 @@ impl Deck {
         self.pos = pos;
     }
 
+    fn on_drop_copy(&mut self) {
+        let copy = self
+            .current
+            .as_ref()
+            .filter(|current| current.file.urn != current.track.urn)
+            .cloned();
+        let Some(current) = copy else {
+            return;
+        };
+        let pos = self.pos;
+        self.begin_load(
+            Plan {
+                track: current.track.clone(),
+                file: Some(current.track),
+                start: pos,
+                seq: current.seq,
+                fresh: false,
+            },
+            None,
+        );
+    }
+
+    fn on_replay(&mut self) {
+        if self.loading.is_none() {
+            self.restart();
+        }
+    }
+
     fn push_speed(&self) {
         let (rate, mode, pitch) = self
             .kit
             .player
             .read(|state| (state.rate, state.pitch_mode, state.pitch));
+        let nudge = self.kit.player.rate_nudge();
+        let effective = rate * nudge;
         let ratio = match mode {
-            PitchMode::Manual => 2f64.powf(pitch / 12.0) / rate,
+            PitchMode::Manual => 2f64.powf(pitch / 12.0) / effective,
+            PitchMode::Auto if (nudge - 1.0).abs() > 0.0005 => 1.0 / nudge,
             PitchMode::Auto => 1.0,
         };
         self.kit.engine.set_pitch(ratio);
-        self.kit.engine.set_rate(rate);
+        self.kit.engine.set_rate(effective);
     }
 
     fn push_ab(&self, ab: Option<AbLoop>) {

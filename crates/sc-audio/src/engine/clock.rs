@@ -65,6 +65,21 @@ impl Engine {
         self.core.current_rate()
     }
 
+    pub fn pitch_ratio(&self) -> f64 {
+        let bits = self
+            .core
+            .sound
+            .lock()
+            .unwrap()
+            .pitch
+            .load(Ordering::Relaxed);
+        f64::from(f32::from_bits(bits))
+    }
+
+    pub fn is_crossfading(&self) -> bool {
+        crossfade::active(&self.core)
+    }
+
     pub fn has_track(&self) -> bool {
         self.core.has_track.load(Ordering::Relaxed)
     }

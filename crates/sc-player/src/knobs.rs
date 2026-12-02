@@ -3,7 +3,7 @@ use crate::player::Player;
 use crate::sound::{
     RATE_DEFAULT, VOLUME_DEFAULT, VOLUME_START, clamp_pitch, clamp_rate, clamp_volume,
 };
-use crate::types::{AbBound, PitchMode, PlaybackQuality, PlaybackSource};
+use crate::types::{AbBound, Action, PitchMode, PlaybackQuality, PlaybackSource};
 
 impl Player {
     pub fn set_volume(&self, volume: f64) {
@@ -36,11 +36,15 @@ impl Player {
     }
 
     pub fn set_rate(&self, rate: f64) {
-        self.change(|state| state.rate = clamp_rate(rate));
+        if self.allowed(Action::Control) {
+            self.change(|state| state.rate = clamp_rate(rate));
+        }
     }
 
     pub fn reset_rate(&self) {
-        self.change(|state| state.rate = RATE_DEFAULT);
+        if self.allowed(Action::Control) {
+            self.change(|state| state.rate = RATE_DEFAULT);
+        }
     }
 
     pub fn set_pitch(&self, semitones: f64) {
@@ -59,19 +63,25 @@ impl Player {
     }
 
     pub fn set_speed(&self, rate: f64, pitch: f64, mode: PitchMode) {
-        self.change(|state| {
-            state.rate = clamp_rate(rate);
-            state.pitch = clamp_pitch(pitch);
-            state.pitch_mode = mode;
-        });
+        if self.allowed(Action::Control) {
+            self.change(|state| {
+                state.rate = clamp_rate(rate);
+                state.pitch = clamp_pitch(pitch);
+                state.pitch_mode = mode;
+            });
+        }
     }
 
     pub fn ab_cycle(&self, pos: f64) {
-        self.change(|state| state.ab_loop = ab::cycle(state.ab_loop, pos));
+        if self.allowed(Action::Control) {
+            self.change(|state| state.ab_loop = ab::cycle(state.ab_loop, pos));
+        }
     }
 
     pub fn ab_nudge(&self, bound: AbBound, value: f64) {
-        self.change(|state| state.ab_loop = ab::nudge(state.ab_loop, bound, value));
+        if self.allowed(Action::Control) {
+            self.change(|state| state.ab_loop = ab::nudge(state.ab_loop, bound, value));
+        }
     }
 
     pub fn ab_clear(&self) {

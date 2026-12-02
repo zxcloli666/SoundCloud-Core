@@ -29,6 +29,9 @@ pub(crate) enum Msg {
     Downloading {
         epoch: u64,
     },
+    Gating {
+        epoch: u64,
+    },
     Race {
         epoch: u64,
         stage: Stage,
@@ -93,6 +96,7 @@ impl Deck {
     fn on_msg(&mut self, msg: Msg) {
         match msg {
             Msg::Downloading { epoch } => self.on_downloading(epoch),
+            Msg::Gating { epoch } => self.on_gating(epoch),
             Msg::Race { epoch, stage } => self.on_race(epoch, stage),
             Msg::Done { epoch, result } => self.on_done(epoch, result),
             Msg::History { token, id } => self.on_history(token, id),

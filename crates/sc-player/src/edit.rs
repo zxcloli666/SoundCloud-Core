@@ -6,10 +6,13 @@ use serde_json::Value;
 use crate::player::Player;
 use crate::queue::Tracks;
 use crate::state::State;
-use crate::types::{QueueOrigin, RepeatMode};
+use crate::types::{Action, QueueOrigin, RepeatMode};
 
 impl Player {
     pub fn set_queue(&self, tracks: Vec<Track>) {
+        if !self.allowed(Action::Control) {
+            return;
+        }
         self.change(|state| {
             let current = state.current_urn().map(str::to_owned);
             state.queue.set(wrap(tracks), current.as_deref());
@@ -17,30 +20,51 @@ impl Player {
     }
 
     pub fn add(&self, tracks: Vec<Track>, origin: Option<QueueOrigin>) {
+        if !self.allowed(Action::Control) {
+            return;
+        }
         self.change(|state| state.queue.add(wrap(tracks), origin));
     }
 
     pub fn add_next(&self, tracks: Vec<Track>) {
+        if !self.allowed(Action::Control) {
+            return;
+        }
         self.change(|state| state.queue.add_next(wrap(tracks)));
     }
 
     pub fn add_end(&self, tracks: Vec<Track>) {
+        if !self.allowed(Action::Control) {
+            return;
+        }
         self.change(|state| state.queue.add_end(wrap(tracks)));
     }
 
     pub fn set_origin(&self, urn: &str, origin: Option<QueueOrigin>) {
+        if !self.allowed(Action::Control) {
+            return;
+        }
         self.change(|state| state.queue.set_origin(urn, origin));
     }
 
     pub fn remove(&self, index: usize) {
+        if !self.allowed(Action::Control) {
+            return;
+        }
         self.change(|state| state.queue.remove(index));
     }
 
     pub fn move_track(&self, from: usize, to: usize) {
+        if !self.allowed(Action::Control) {
+            return;
+        }
         self.change(|state| state.queue.move_track(from, to));
     }
 
     pub fn clear(&self) -> usize {
+        if !self.allowed(Action::Control) {
+            return 0;
+        }
         self.change(|state| {
             let current = state.current_urn().map(str::to_owned);
             let count = state.queue.tracks.len();
@@ -52,6 +76,9 @@ impl Player {
     }
 
     pub fn undo_clear(&self) -> bool {
+        if !self.allowed(Action::Control) {
+            return false;
+        }
         self.change(|state| {
             let Some(cleared) = state.cleared.take() else {
                 return false;
@@ -63,6 +90,9 @@ impl Player {
     }
 
     pub fn toggle_shuffle(&self) {
+        if !self.allowed(Action::Control) {
+            return;
+        }
         self.change(|state| {
             let current = state.current_urn().map(str::to_owned);
             state.queue.toggle_shuffle(current.as_deref());
@@ -71,12 +101,22 @@ impl Player {
     }
 
     pub fn set_shuffle(&self, on: bool) {
+        if !self.allowed(Action::Control) {
+            return;
+        }
         if self.read(|state| state.queue.shuffle) != on {
-            self.toggle_shuffle();
+            self.change(|state| {
+                let current = state.current_urn().map(str::to_owned);
+                state.queue.toggle_shuffle(current.as_deref());
+            });
+            self.rearm();
         }
     }
 
     pub fn toggle_repeat(&self) {
+        if !self.allowed(Action::Control) {
+            return;
+        }
         self.change(|state| {
             state.queue.repeat = state.queue.repeat.cycled();
             state.queue.touch();
@@ -84,6 +124,9 @@ impl Player {
     }
 
     pub fn set_repeat(&self, repeat: RepeatMode) {
+        if !self.allowed(Action::Control) {
+            return;
+        }
         self.change(|state| {
             state.queue.repeat = repeat;
             state.queue.touch();

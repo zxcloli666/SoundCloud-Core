@@ -14,13 +14,33 @@ pub type TrackFilter = Arc<dyn Fn(&Track) -> bool + Send + Sync>;
 pub type LikesFeed = Arc<
     dyn Fn() -> Pin<Box<dyn Future<Output = Result<Vec<Track>, ApiError>> + Send>> + Send + Sync,
 >;
+pub type StartGate =
+    Arc<dyn Fn(String) -> Pin<Box<dyn Future<Output = Option<f64>> + Send>> + Send + Sync>;
 
-#[derive(Default)]
 pub(crate) struct Inputs {
     pub director: Option<Director>,
     pub disliked: HashSet<String>,
     pub hidden: Option<TrackFilter>,
     pub all_likes: Option<LikesFeed>,
+    pub start_gate: Option<StartGate>,
+    pub room_crossfade: bool,
+    pub requested_crossfade_ms: Option<u64>,
+    pub rate_nudge: f64,
+}
+
+impl Default for Inputs {
+    fn default() -> Self {
+        Self {
+            director: None,
+            disliked: HashSet::new(),
+            hidden: None,
+            all_likes: None,
+            start_gate: None,
+            room_crossfade: false,
+            requested_crossfade_ms: None,
+            rate_nudge: 1.0,
+        }
+    }
 }
 
 impl Inputs {

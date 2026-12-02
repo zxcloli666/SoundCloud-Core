@@ -20,6 +20,7 @@ impl Events for Sink {
 
 impl Chat {
     pub(crate) async fn on_event(&self, event: CoreEvent) {
+        let _ = self.0.core_events.send(event.clone());
         match event {
             CoreEvent::Sync(sync) => {
                 self.0.refresh.notify_one();

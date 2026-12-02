@@ -14,6 +14,7 @@ mod prefs;
 mod queue;
 mod reads;
 mod recommend;
+mod room;
 mod rpc;
 mod sound;
 mod state;
@@ -55,9 +56,10 @@ pub use event::{
     ENDED_EVENT, EndReason, PlayerEvent, QueueEnded, SKIPPED_EVENT, SkipReason, TrackSkipped,
     TrackStart,
 };
-pub use inputs::{Director, LikesFeed, TrackFilter};
+pub use inputs::{Director, LikesFeed, StartGate, TrackFilter};
 pub use player::{Player, Timing};
 pub use recommend::{WaveAsk, WaveBatch, WaveSeed};
+pub use room::SavedQueue;
 pub use sound::{
     PITCH_MAX, PITCH_MIN, RATE_DEFAULT, RATE_MAX, RATE_MIN, VOLUME_DEFAULT, VOLUME_MAX,
     VOLUME_START, clamp_pitch, clamp_rate, effective_pitch, restarts_on_prev,

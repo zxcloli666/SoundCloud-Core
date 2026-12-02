@@ -41,6 +41,7 @@ impl Kit {
                 error => error.to_string(),
             })?;
         self.start_at(job);
+        self.pass_gate(job).await?;
         let duration = loaded.duration.filter(|seconds| *seconds > 0.0);
         if let Some(seconds) = duration {
             local.duration(urn, seconds);

@@ -140,7 +140,8 @@ impl Player {
         }
     }
 
-    fn announce(&self, state: &State, before: &Marks) {
+    fn announce(&self, state: &mut State, before: &Marks) {
+        let restored = std::mem::take(&mut state.restored);
         match &state.current {
             Some(track) if before.play_seq != state.play_seq => {
                 self.emit(PlayerEvent::Track(TrackStart {
@@ -148,7 +149,11 @@ impl Player {
                     play_seq: state.play_seq,
                     start: state.start,
                     playing: state.playing,
+                    fresh: !restored,
                 }));
+            }
+            None if before.current.is_some() => {
+                self.emit(PlayerEvent::Clear);
             }
             _ if before.playing != state.playing => {
                 self.emit(PlayerEvent::Playing(state.playing));

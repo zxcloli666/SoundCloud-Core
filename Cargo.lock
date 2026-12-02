@@ -3722,6 +3722,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-rooms"
+version = "0.1.0"
+dependencies = [
+ "sc-api",
+ "sc-app",
+ "sc-audio",
+ "sc-auth",
+ "sc-cache",
+ "sc-chat",
+ "sc-chat-app",
+ "sc-i18n",
+ "sc-link",
+ "sc-model",
+ "sc-net",
+ "sc-player",
+ "sc-rpc",
+ "sc-settings",
+ "sc-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "uuid",
+]
+
+[[package]]
 name = "sc-rpc"
 version = "0.1.0"
 dependencies = [

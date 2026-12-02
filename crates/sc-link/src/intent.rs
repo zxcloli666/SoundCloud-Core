@@ -51,11 +51,26 @@ pub fn parse_intent(raw: &str) -> Result<LinkIntent, Error> {
             mode: mode(query)?,
         }),
         ("scd", "invite") => Ok(LinkIntent::Invite {
-            token: token(query)?,
+            token: invite_token(query)?,
         }),
         ("sc" | "scd", _) => Err(Error::Target),
         _ => Err(Error::Scheme),
     }
+}
+
+fn invite_token(query: &str) -> Result<String, Error> {
+    let value = field(query, "token")?;
+    let valid_len = value.len() == 6 || (TOKEN_MIN..=TOKEN_MAX).contains(&value.len());
+    if !valid_len {
+        return Err(Error::Length("token"));
+    }
+    if !value
+        .bytes()
+        .all(|byte| is_token_byte(byte) && byte != b'.' && byte != b'~')
+    {
+        return Err(Error::Charset("token"));
+    }
+    Ok(value)
 }
 
 fn token(query: &str) -> Result<String, Error> {
@@ -162,6 +177,16 @@ mod tests {
             LinkIntent::Invite {
                 token: TOKEN.into()
             }
+        );
+        assert_eq!(
+            parse_intent("scd://invite?token=K7M2QX").unwrap(),
+            LinkIntent::Invite {
+                token: "K7M2QX".into()
+            }
+        );
+        assert_eq!(
+            parse_intent("scd://invite?token=abc"),
+            Err(Error::Length("token"))
         );
         let wrong = format!("sc://invite?token={TOKEN}");
         assert_eq!(parse_intent(&wrong), Err(Error::Target));

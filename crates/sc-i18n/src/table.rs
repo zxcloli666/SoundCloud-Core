@@ -42,6 +42,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "app_icon",
         include_str!("../locales/en/app_icon.json"),
     ),
+    (Lang::En, "rooms", include_str!("../locales/en/rooms.json")),
     (Lang::Ru, "chat", include_str!("../locales/ru/chat.json")),
     (Lang::Ru, "tray", include_str!("../locales/ru/tray.json")),
     (
@@ -80,6 +81,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "app_icon",
         include_str!("../locales/ru/app_icon.json"),
     ),
+    (Lang::Ru, "rooms", include_str!("../locales/ru/rooms.json")),
     (Lang::Tr, "chat", include_str!("../locales/tr/chat.json")),
     (Lang::Tr, "tray", include_str!("../locales/tr/tray.json")),
     (
@@ -118,6 +120,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "app_icon",
         include_str!("../locales/tr/app_icon.json"),
     ),
+    (Lang::Tr, "rooms", include_str!("../locales/tr/rooms.json")),
     (Lang::Ko, "chat", include_str!("../locales/ko/chat.json")),
     (Lang::Ko, "tray", include_str!("../locales/ko/tray.json")),
     (
@@ -156,6 +159,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "app_icon",
         include_str!("../locales/ko/app_icon.json"),
     ),
+    (Lang::Ko, "rooms", include_str!("../locales/ko/rooms.json")),
     (Lang::Pt, "chat", include_str!("../locales/pt/chat.json")),
     (Lang::Pt, "tray", include_str!("../locales/pt/tray.json")),
     (
@@ -194,6 +198,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "app_icon",
         include_str!("../locales/pt/app_icon.json"),
     ),
+    (Lang::Pt, "rooms", include_str!("../locales/pt/rooms.json")),
     (Lang::Es, "chat", include_str!("../locales/es/chat.json")),
     (Lang::Es, "tray", include_str!("../locales/es/tray.json")),
     (
@@ -232,6 +237,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "app_icon",
         include_str!("../locales/es/app_icon.json"),
     ),
+    (Lang::Es, "rooms", include_str!("../locales/es/rooms.json")),
     (Lang::Fr, "chat", include_str!("../locales/fr/chat.json")),
     (Lang::Fr, "tray", include_str!("../locales/fr/tray.json")),
     (
@@ -270,6 +276,7 @@ const RAW: &[(Lang, &str, &str)] = &[
         "app_icon",
         include_str!("../locales/fr/app_icon.json"),
     ),
+    (Lang::Fr, "rooms", include_str!("../locales/fr/rooms.json")),
 ];
 
 pub(crate) type LangMap = HashMap<Lang, HashMap<String, String>>;

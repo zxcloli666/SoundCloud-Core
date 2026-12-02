@@ -63,13 +63,19 @@ impl Deck {
             accepted_short: entry.accepted_short,
             ended: false,
         });
+        let playing = player.read(|state| state.playing);
+        if playing {
+            self.kit.engine.play();
+        } else {
+            self.kit.engine.pause();
+        }
+        player.set_clock(self.pos, playing);
         self.show(PlayerDeck {
             file: Some(file.urn.clone()),
             copy: file.urn != plan.track.urn,
             loading: false,
             duration: Some(duration),
         });
-        let playing = player.read(|state| state.playing);
         if plan.fresh {
             self.begin_history(&plan.track);
             if let Some(scrobbler) = &self.scrobbler {
@@ -83,12 +89,6 @@ impl Deck {
                 );
             }
         }
-        if playing {
-            self.kit.engine.play();
-        } else {
-            self.kit.engine.pause();
-        }
-        player.set_clock(self.pos, playing);
         tracing::info!(urn = %plan.track.urn, file = %file.urn, hit = fetched.hit, "[Deck] loaded");
         self.schedule_preload();
     }
@@ -107,10 +107,11 @@ impl Deck {
         }
         if !copy && no_stream(&error) {
             self.kit.copies.mark_no_stream(&track.urn);
-            if self
-                .kit
-                .copies
-                .may_use(&track, self.settings.play_alt_uploads)
+            if !self.kit.player.has_start_gate()
+                && self
+                    .kit
+                    .copies
+                    .may_use(&track, self.settings.play_alt_uploads)
             {
                 self.search_copy(epoch, plan);
                 return;
@@ -156,7 +157,7 @@ impl Deck {
 
     fn give_up(&mut self, track: &Track) {
         if !self.skip_unloadable(track, false) {
-            self.kit.player.pause();
+            self.kit.player.room_set_playing(false);
         }
     }
 
