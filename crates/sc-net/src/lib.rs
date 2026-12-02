@@ -10,6 +10,7 @@ pub mod file_lru;
 pub mod health;
 pub mod image_cache;
 pub mod net;
+pub mod open;
 pub mod pace;
 pub mod pro;
 pub mod proxy;
@@ -31,6 +32,7 @@ pub use fetch::{FetchRequest, FetchResponse, Head, NetFailure, NetKind, Route, f
 pub use health::HealthHandle;
 pub use image_cache::{ImageCache, ImageResult};
 pub use net::{EdgeInit, Net, NetConfig, NetError};
+pub use open::{Chunks, Opened};
 pub use pace::{Pace, PaceTracker};
 pub use pro::{Asked, ProClient};
 pub use proxy::{AssetProxy, ProxyResult, cache_control_for, sniff_content_type};
