@@ -1,6 +1,4 @@
 {
-  "close": "Cerrar",
-  "discord_title": "¡Tenemos un servidor de Discord!",
-  "discord_description": "Únete a nuestra comunidad: charla, sugiere funciones, reporta errores",
-  "discord_body": "¡Hemos lanzado un servidor oficial de Discord para SoundCloud Desktop!\n\nÚnete para charlar con otros usuarios, sugerir nuevas funciones, reportar errores y estar al día con las últimas novedades.\n\nhttps://discord.gg/xQcGBP8fGG"
+  "channel_title": "Noticias",
+  "close": "Cerrar"
 }

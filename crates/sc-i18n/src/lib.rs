@@ -231,10 +231,8 @@ mod tests {
             );
         }
         assert_eq!(text(Lang::En, "news.close"), "Close");
-        assert_eq!(
-            text(Lang::Ru, "news.discord_title"),
-            "У нас появился Discord!"
-        );
+        assert_eq!(text(Lang::En, "news.channel_title"), "News");
+        assert_eq!(text(Lang::Ru, "news.channel_title"), "Новости");
     }
 
     #[test]
