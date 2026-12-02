@@ -1,3 +1,4 @@
+mod cpal_host;
 mod devices;
 mod open;
 #[cfg(target_os = "linux")]
