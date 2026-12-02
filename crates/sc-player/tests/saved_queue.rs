@@ -77,3 +77,18 @@ async fn the_room_restore_still_pauses() {
     assert_eq!(current(&rig.player), Some(3));
     assert_eq!(slice(&rig.app, "player.now")["playing"], false);
 }
+
+#[tokio::test]
+async fn a_restore_after_one_queue_edit_publishes_the_old_queue_at_once() {
+    let rig = rig(Script::default()).await;
+    rig.player.play(track(1), Some(tracks(1..=3)), None);
+    let before = slice(&rig.app, "player.queue")["tracks"].clone();
+    let saved = rig.player.peek_saved_queue();
+    rig.player.add_next(vec![track(11), track(12)]);
+    assert_eq!(ids(&rig.player.tracks()), [1, 11, 12, 2, 3]);
+    assert_ne!(slice(&rig.app, "player.queue")["tracks"], before);
+    rig.player.restore_queue(saved, true);
+    assert_eq!(current(&rig.player), Some(1));
+    assert_eq!(ids(&rig.player.tracks()), [1, 2, 3]);
+    assert_eq!(slice(&rig.app, "player.queue")["tracks"], before);
+}
