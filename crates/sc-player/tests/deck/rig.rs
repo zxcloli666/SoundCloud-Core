@@ -19,7 +19,7 @@ use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Semaphore, watch};
 
-use crate::server::{Hit, Reply, Server};
+use crate::server::{Hit, Reply, Server, Trickle};
 
 const USER: &str = r#"{"id":7,"urn":"soundcloud:users:7","username":"loli"}"#;
 
@@ -27,6 +27,7 @@ const USER: &str = r#"{"id":7,"urn":"soundcloud:users:7","username":"loli"}"#;
 pub struct Shelf {
     pub seconds: HashMap<i64, f32>,
     pub stalled: HashSet<i64>,
+    pub trickled: HashMap<i64, Trickle>,
     pub broken: HashSet<i64>,
     pub fresh: HashMap<i64, Value>,
     pub fresh_gate: Option<Arc<Semaphore>>,
@@ -156,6 +157,9 @@ fn answer(shelf: &Shelf, rows: &AtomicU64, hit: &Hit) -> Reply {
         let reply = Reply::audio(shelf.seconds.get(&id).copied().unwrap_or(3.0));
         if shelf.stalled.contains(&id) {
             return reply.after(Duration::from_secs(60));
+        }
+        if let Some(trickle) = shelf.trickled.get(&id) {
+            return reply.trickled(*trickle);
         }
         return reply;
     }

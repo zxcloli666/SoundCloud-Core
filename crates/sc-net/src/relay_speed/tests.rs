@@ -8,7 +8,7 @@ use super::probe::{measure, slower};
 use super::{CHECK_GAP, EVEN_GAP, PROBE_BYTES, SLOW_SPEED, Speed};
 use crate::test_server::acceptor;
 
-const SLOW: u64 = 512 * 1024;
+const SLOW: u64 = 128 * 1024;
 const CHUNK: usize = 16 * 1024;
 
 fn pool(nodes: &[&str]) -> Vec<String> {

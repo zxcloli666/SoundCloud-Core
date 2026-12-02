@@ -1,13 +1,13 @@
 mod carry;
 mod open;
 mod part_size;
+mod piece_size;
 mod pieces;
 mod put;
 mod stage;
 mod staged;
 
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -26,6 +26,7 @@ use crate::pace::Pace;
 use crate::system_proxy::{self, SystemProxy};
 use open::Unopened;
 use part_size::PartSize;
+use piece_size::PieceSize;
 
 pub const MOST_BODY: usize = 1024 * 1024;
 const STAGED_OVER: usize = 8 * 1024;
@@ -61,7 +62,7 @@ pub struct ProClient {
     client: wreq::Client,
     edge: Edge,
     part_size: Arc<PartSize>,
-    piece_size: Arc<AtomicUsize>,
+    piece_size: Arc<PieceSize>,
 }
 
 impl ProClient {
@@ -86,7 +87,7 @@ impl ProClient {
             client,
             edge,
             part_size: Arc::new(PartSize::new()),
-            piece_size: Arc::new(AtomicUsize::new(pieces::START_PIECE)),
+            piece_size: Arc::new(PieceSize::new()),
         }
     }
 
@@ -212,7 +213,7 @@ impl ProClient {
 
     #[cfg(test)]
     pub(crate) fn piece_size(&self) -> usize {
-        self.piece_size.load(std::sync::atomic::Ordering::Relaxed)
+        self.piece_size.get()
     }
 }
 
@@ -229,6 +230,8 @@ mod carry_tests;
 pub mod fake_relay;
 #[cfg(any(test, feature = "test-support"))]
 pub mod faulty_link;
+#[cfg(test)]
+mod pieces_tests;
 #[cfg(test)]
 mod put_tests;
 #[cfg(test)]

@@ -89,6 +89,14 @@ pub fn relay_host(label: &str, node: &str) -> String {
     format!("{label}.{node}.{RELAY_ZONE}")
 }
 
+pub fn relay_node(url: &str) -> Option<String> {
+    let parsed = url::Url::parse(url).ok()?;
+    let host = parsed.host_str()?.to_ascii_lowercase();
+    let rest = host.strip_suffix(RELAY_ZONE)?.strip_suffix('.')?;
+    let (_, node) = rest.split_once('.')?;
+    Some(node.to_string())
+}
+
 pub fn node_host(node: &str) -> String {
     format!("{node}.{RELAY_ZONE}")
 }

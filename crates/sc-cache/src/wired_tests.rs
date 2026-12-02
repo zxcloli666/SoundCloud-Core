@@ -333,10 +333,14 @@ async fn the_cache_being_off_purges_played_tracks_at_startup_but_not_the_playing
         }
     });
     until("the first pass", || {
-        !wired.cache.file_path("soundcloud:tracks:1").exists()
+        (1..=2).all(|id| {
+            !wired
+                .cache
+                .file_path(&format!("soundcloud:tracks:{id}"))
+                .exists()
+        })
     })
     .await;
-    assert!(!wired.cache.file_path("soundcloud:tracks:2").exists());
     drop(wired.playing);
 }
 

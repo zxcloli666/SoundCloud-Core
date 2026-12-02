@@ -3,6 +3,7 @@ use std::time::Duration;
 use serde_json::json;
 
 use crate::rig::{rig, shelf, track, until, urn};
+use crate::server::Trickle;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stuck_load_is_skipped_after_the_set_time() {
@@ -19,6 +20,52 @@ async fn a_stuck_load_is_skipped_after_the_set_time() {
     assert_eq!(notice["kind"], "skippedStuck");
     assert_eq!(notice["urn"], urn(1));
     assert_eq!(notice["title"], "track 1");
+    until("track 2 plays", || rig.playing_file(2)).await;
+}
+
+const FLOWING: Trickle = Trickle {
+    chunk: 8 * 1024,
+    every: Duration::from_millis(100),
+    stop_after: None,
+    announced: false,
+};
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_slow_load_that_keeps_receiving_bytes_is_not_skipped() {
+    let mut stock = shelf(&[(1, 6.0), (2, 2.0)]);
+    stock.trickled.insert(1, FLOWING);
+    stock.stuck_after = Some(Duration::from_millis(2500));
+    let rig = rig(stock).await;
+    rig.settings(json!({ "skipStuckAfterSec": 10 })).await;
+    let mut notices = rig.notices();
+    rig.play(&[track(1, 6.0), track(2, 2.0)]);
+
+    until("track 1 downloads", || rig.deck()["loading"] == true).await;
+    until("track 1 plays", || rig.playing_file(1)).await;
+    assert_eq!(rig.current(), Some(1));
+    let skipped = tokio::time::timeout(Duration::from_millis(300), notices.next()).await;
+    assert!(skipped.is_err() || skipped.unwrap()["kind"] != "skippedStuck");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_load_whose_bytes_stop_coming_is_still_skipped() {
+    let mut stock = shelf(&[(1, 6.0), (2, 2.0)]);
+    stock.trickled.insert(
+        1,
+        Trickle {
+            stop_after: Some(3),
+            ..FLOWING
+        },
+    );
+    stock.stuck_after = Some(Duration::from_millis(2500));
+    let rig = rig(stock).await;
+    rig.settings(json!({ "skipStuckAfterSec": 10 })).await;
+    let mut notices = rig.notices();
+    rig.play(&[track(1, 6.0), track(2, 2.0)]);
+
+    let notice = notices.next().await;
+    assert_eq!(notice["kind"], "skippedStuck");
+    assert_eq!(notice["urn"], urn(1));
     until("track 2 plays", || rig.playing_file(2)).await;
 }
 

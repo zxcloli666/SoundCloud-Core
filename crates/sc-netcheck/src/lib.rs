@@ -422,9 +422,11 @@ impl NetCheck {
         report.hint = verdict::hint(report.verdict, report.env.as_ref(), &report.targets);
         let pro_carries = report.pro_volume.iter().any(|volume| !volume.cut);
         if verdict::nothing_carries(report.verdict, &report.relay_volume) && pro_carries {
-            net.edge().escalate_all();
+            net.edge()
+                .escalate_all("net check: nothing carries, pro does");
         } else if verdict::relays_lag(&report.relay_volume) && pro_carries {
-            net.edge().escalate_relayed();
+            net.edge()
+                .escalate_relayed("net check: relays lag, pro carries");
         }
         report.recent = net.attempts().recent_paths(RECENT_EVENTS);
         report.edge = self.edge_snapshot();
