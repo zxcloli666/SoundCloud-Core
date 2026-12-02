@@ -24,7 +24,7 @@ impl Auth {
                     ApiEvent::SessionRejected | ApiEvent::RateLimited => auth.note_gap(),
                     ApiEvent::SessionWorks => auth.note_works(),
                     ApiEvent::PremiumSuspect => auth.suspect_premium(),
-                    ApiEvent::MainBack | ApiEvent::Refused(_) => {}
+                    ApiEvent::MainBack | ApiEvent::Refused(_) | ApiEvent::RequestFailed { .. } => {}
                 }
             }
         });

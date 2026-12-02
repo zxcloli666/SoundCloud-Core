@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use sc_api::Api;
 use sc_app::{Family, Slice};
 use sc_net::Net;
-use tokio::sync::{Mutex as AsyncMutex, Notify, OnceCell, Semaphore, watch};
+use tokio::sync::{Mutex as AsyncMutex, Notify, OnceCell, Semaphore, broadcast, watch};
 
 use crate::background::BackgroundQueue;
 use crate::bases::Bases;
@@ -25,6 +25,18 @@ const MAX_PARALLEL_PRELOADS: usize = 20;
 const MAX_PARALLEL_BULK: usize = 4;
 const MAX_PARALLEL_BACKGROUND_HQ: usize = 1;
 const MAX_PARALLEL_TRANSCODES: usize = 2;
+const EVENT_CAPACITY: usize = 128;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CacheEvent {
+    RequestFailed {
+        service: String,
+        path: String,
+        class: String,
+        message: String,
+        trace: String,
+    },
+}
 
 pub(crate) struct ActiveDownload {
     pub notify: Arc<Notify>,
@@ -77,6 +89,7 @@ pub struct Inner {
     pub(crate) storage_cooldowns: Mutex<HashMap<String, StorageCooldown>>,
     pub(crate) upgrades: Mutex<HashSet<String>>,
     pub(crate) refusal: Mutex<Option<Refusal>>,
+    events: broadcast::Sender<CacheEvent>,
 }
 
 #[derive(Clone)]
@@ -101,6 +114,7 @@ impl Cache {
             fsops::rename_legacy_files(dir);
         }
         let anon = Anon::new(parts.net.clone());
+        let (events, _) = broadcast::channel(EVENT_CAPACITY);
         Self(Arc::new(Inner {
             roots: parts.roots,
             net: parts.net,
@@ -131,7 +145,16 @@ impl Cache {
             storage_cooldowns: Mutex::default(),
             upgrades: Mutex::default(),
             refusal: Mutex::default(),
+            events,
         }))
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<CacheEvent> {
+        self.events.subscribe()
+    }
+
+    pub(crate) fn emit(&self, event: CacheEvent) {
+        let _ = self.events.send(event);
     }
 
     pub(crate) fn session_token(&self) -> Option<String> {

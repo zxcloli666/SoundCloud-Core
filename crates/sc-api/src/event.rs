@@ -12,6 +12,13 @@ pub enum ApiEvent {
     PremiumSuspect,
     MainBack,
     Refused(Refusal),
+    RequestFailed {
+        service: String,
+        path: String,
+        class: String,
+        message: String,
+        trace: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]

@@ -1,0 +1,36 @@
+[package]
+name = "sc-diag-app"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Diagnostics runtime for the SoundCloud apps: rotating redacted log sink and tracing layer, panic capture, install id, error ring, offline queue, bundle builder and diag.* RPC"
+
+[dependencies]
+sc-api = { version = "0.1.0", path = "../sc-api" }
+sc-app = { version = "0.1.0", path = "../sc-app" }
+sc-auth = { version = "0.1.0", path = "../sc-auth" }
+sc-cache = { version = "0.1.0", path = "../sc-cache" }
+sc-diag = { version = "0.1.0", path = "../sc-diag" }
+sc-net = { version = "0.1.0", path = "../sc-net" }
+sc-netcheck = { version = "0.1.0", path = "../sc-netcheck" }
+sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
+sc-settings = { version = "0.1.0", path = "../sc-settings" }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+regex = { version = "1.13.2", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["rt", "sync", "time", "macros"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std", "env-filter", "fmt"] }
+ts-rs = { version = "12.0.1", features = ["no-serde-warnings"] }
+uuid = { version = "1.28.0", features = ["v4"] }
+
+[dev-dependencies]
+sc-api = { version = "0.1.0", path = "../sc-api", features = ["testing"] }
+sc-audio = { version = "0.1.0", path = "../sc-audio" }
+sc-model = { version = "0.1.0", path = "../sc-model" }
+sc-player = { version = "0.1.0", path = "../sc-player" }
+sc-store = { version = "0.1.0", path = "../sc-store" }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "net", "io-util"] }
