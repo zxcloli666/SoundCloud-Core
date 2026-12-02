@@ -6,6 +6,7 @@ use sc_model::{Track, canonical_track_urn};
 use sc_rpc::RpcError;
 use sc_store::Error as StoreError;
 
+use crate::engine::drops::is_list_file;
 use crate::engine::{Import, code_str};
 use crate::failure::ImportFailureCode;
 use crate::matcher::CHUNK_SIZE;
@@ -241,11 +242,7 @@ impl Import {
         &self,
         path: &Path,
     ) -> Result<ImportFilePreview, ImportFailureCode> {
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(str::to_ascii_lowercase);
-        if !matches!(ext.as_deref(), Some("txt" | "csv" | "tsv")) {
+        if !is_list_file(path) {
             return Err(ImportFailureCode::BadFile);
         }
         let meta = tokio::fs::metadata(path)

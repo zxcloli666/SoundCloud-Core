@@ -1,5 +1,6 @@
 mod account;
 mod actions;
+mod drops;
 mod pending_watch;
 mod publish;
 mod run;

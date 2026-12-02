@@ -14,7 +14,7 @@ use base64::engine::general_purpose::STANDARD;
 use ed25519_dalek::{Signer, SigningKey};
 use sc_api::Api;
 use sc_api::testing::{Hit, Reply, Server, endpoints, net};
-use sc_app::{App, Config, NoPicker, Opener, PortError, Ports, Scope, Window};
+use sc_app::{App, Config, NoPicker, Opener, PortError, Ports, Scope, Slice, Window};
 use sc_auth::Auth;
 use sc_pay::testing::{FakePayWindow, FakeWindowAction, HeldClock};
 use sc_pay::{Pay, PayConfig, register_with_clock};
@@ -126,6 +126,7 @@ type FetchFn = dyn Fn(&Request) -> Response + Send + Sync;
 
 pub struct ScriptedFetch {
     seen: Mutex<Vec<String>>,
+    bodies: Mutex<Vec<String>>,
     handler: Arc<FetchFn>,
 }
 
@@ -133,8 +134,16 @@ impl ScriptedFetch {
     pub fn new(handler: impl Fn(&Request) -> Response + Send + Sync + 'static) -> Arc<Self> {
         Arc::new(Self {
             seen: Mutex::new(Vec::new()),
+            bodies: Mutex::new(Vec::new()),
             handler: Arc::new(handler),
         })
+    }
+
+    pub fn bodies(&self) -> Vec<String> {
+        self.bodies
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     pub fn urls(&self) -> Vec<String> {
@@ -147,6 +156,10 @@ impl ScriptedFetch {
 
 impl Fetch for ScriptedFetch {
     fn call(&self, request: Request) -> Response {
+        self.bodies
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(String::from_utf8_lossy(&request.body).into_owned());
         self.seen
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -166,6 +179,7 @@ pub struct Rig {
     pub pay_server: Server,
     pub catalog_server: Server,
     pub catalog_premium: Arc<AtomicBool>,
+    pub settings: Slice<star::FakeSettings>,
 }
 
 impl Rig {
@@ -213,6 +227,12 @@ impl Rig {
             cache_dir: dir.path().join("cache"),
         };
         let mut builder = App::builder(config, tokio::runtime::Handle::current(), ports);
+        let settings = builder.slice(
+            "settings.core",
+            star::FakeSettings {
+                language: "en".to_string(),
+            },
+        );
         sc_api::register(&mut builder, &api);
         let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
         let clock = HeldClock::at(START_MS);
@@ -238,6 +258,7 @@ impl Rig {
             pay_server,
             catalog_server,
             catalog_premium,
+            settings,
         }
     }
 

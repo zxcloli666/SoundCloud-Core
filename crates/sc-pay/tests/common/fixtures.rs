@@ -282,3 +282,24 @@ pub fn card_start_reply(session: i64, method: &str, bundle: &Bundle) -> Reply {
 pub fn not_found() -> Reply {
     Reply::json(404, r#"{"message":"not_found"}"#)
 }
+
+pub fn env_card_bundle() -> Bundle {
+    sign_bundle(
+        "card_env_test",
+        Flow::CardForm,
+        &["acq.test"],
+        &["acq.test"],
+        r#"
+        if inputs.action == "submit" then
+            http({
+                method = "POST",
+                url = "https://acq.test/env",
+                headers = { ["content-type"] = "application/json" },
+                body = json_encode({ language = inputs.env.language, tz = inputs.env.tz_offset })
+            })
+            return { state = "failed", reason = "rejected" }
+        end
+        return { state = "pending" }
+        "#,
+    )
+}

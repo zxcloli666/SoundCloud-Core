@@ -6,7 +6,7 @@ Playlist and library import pipeline for SoundCloud apps: source detection, Spot
 
 | Key | Type | What it holds |
 |---|---|---|
-| `import.state` | `ImportState` | phase, stage, kind, title, progress, row/chunk counts, destination, save progress, result, failure, dialog open and prefill |
+| `import.state` | `ImportState` | phase, stage, kind, title, progress, row/chunk counts, destination, save progress, result, failure, dialog open, prefill and the `dropping` drag hint |
 | `import.history` | `Vec<ImportHistoryEntry>` | last 20 completed imports with rerunnable requests and sync sources (tokens stripped) |
 | `import.sync` | `ImportSyncState` | auto-sync entries, running/enabling ids, `ymConnected` flag and STAR `premium` flag |
 | `import_chunk:` | `ImportRowChunk` | matched rows in 100-row chunks keyed by chunk index (`0`, `1`, ...) |
@@ -17,6 +17,11 @@ Playlist and library import pipeline for SoundCloud apps: source detection, Spot
 - Detection & inputs: `import.detect`, `import.text_preview`, `import.pick_list_file`, `import.ym_library`, `import.find_tracks`, `import.syncable`
 - Session & saving: `import.open_dialog`, `import.close_dialog`, `import.start`, `import.retry`, `import.stop`, `import.set_destination`, `import.set_match`, `import.save`, `import.discard`, `import.rerun_history`, `import.forget_history`, `import.retry_pending`
 - Auto-sync: `import.sync_enable`, `import.sync_disable`, `import.sync_resume`, `import.sync_now`, `import.sync_reconnect`, `import.sync_disconnect_ym`, `import.sync_acknowledge`, `import.sync_forget`
+
+## File drops (host-called, not RPC)
+
+- `Import::drag_enter(&[PathBuf])` sets `import.state.dropping` when any path is a `.txt/.csv/.tsv` file; `drag_leave()` clears it.
+- `Import::drop_list(&[PathBuf]) -> bool` clears the hint, takes the first list file, opens the dialog on the `text` tab with its content, or emits `import.notice` `ListFileError` (wrong type, over 2 MB, unreadable). Returns false when no path was a list file.
 
 ## Ports and registration
 

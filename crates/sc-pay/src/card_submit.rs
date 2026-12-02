@@ -40,7 +40,7 @@ impl Pay {
     }
 
     async fn run_card_submit(&self, generation: u64, session_id: i64, card: Card) {
-        let outcome = match self.0.runner.submit(card).await {
+        let outcome = match self.0.runner.submit(card, self.tz()).await {
             Ok(outcome) => outcome,
             Err(_) => {
                 self.abort_and_fail_card(generation, session_id, PayCardFailure::Network)

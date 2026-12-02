@@ -211,6 +211,7 @@ pub struct ImportState {
     pub failure: Option<ImportFailure>,
     pub dialog_open: bool,
     pub prefill: Option<ImportPrefill>,
+    pub dropping: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

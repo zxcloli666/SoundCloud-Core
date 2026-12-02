@@ -75,7 +75,12 @@ impl Pay {
                     return;
                 }
                 let runner = *runner;
-                if let Err(code) = self.0.runner.open(runner.bundle, runner.params).await {
+                if let Err(code) = self
+                    .0
+                    .runner
+                    .open(runner.bundle, runner.params, self.card_env())
+                    .await
+                {
                     let reason = if code == "unsupported" {
                         PayCardFailure::Unavailable
                     } else {
