@@ -2,8 +2,8 @@ mod support;
 
 use std::sync::Arc;
 
-use sc_chat::{ChatPhase, KeyStorage};
-use sc_chat_runtime::ResetPlan;
+use sc_chat::{ChatError, ChatPhase, KeyName, KeyStorage, KeyStore};
+use sc_chat_runtime::{ResetPlan, Vault};
 use support::{Kit, Os, phase, until};
 
 #[tokio::test]
@@ -107,4 +107,41 @@ async fn a_broken_keychain_with_local_state_waits_instead_of_falling_back() {
     assert_eq!(kit.vault.fallback_asks(), 2);
     assert_eq!(waiting.chat.key_storage, KeyStorage::Os);
     assert!(kit.server.calls().is_empty());
+}
+
+#[tokio::test]
+async fn a_refusal_while_ready_parks_until_retried() {
+    let kit = Kit::signed_in();
+    kit.script_ready();
+    let runtime = kit.start();
+    let mut status = runtime.status();
+    phase(&mut status, ChatPhase::Ready).await;
+
+    kit.vault.set_os(Os::Denies);
+    assert_eq!(
+        kit.vault.load(KeyName::DeviceId).err(),
+        Some(ChatError::KeychainDenied)
+    );
+    phase(&mut status, ChatPhase::KeychainDenied).await;
+
+    kit.vault.set_os(Os::Works);
+    kit.script_ready();
+    runtime.retry_keychain();
+    phase(&mut status, ChatPhase::Ready).await;
+}
+
+#[tokio::test]
+async fn a_stale_refusal_notification_does_not_restart_a_ready_runtime() {
+    let kit = Kit::signed_in();
+    kit.script_ready();
+    let runtime = kit.start();
+    let mut status = runtime.status();
+    phase(&mut status, ChatPhase::Ready).await;
+
+    kit.vault.refusals().notify_one();
+    kit.foreground.send_replace(true);
+    until(&mut status, "visible", |now| now.chat.visible).await;
+
+    assert_eq!(status.borrow().chat.phase, ChatPhase::Ready);
+    assert_eq!(kit.server.calls_to("GET", "/chat/config").len(), 1);
 }

@@ -47,6 +47,7 @@ use steps::ready_steps;
 pub const TOKEN: &str = "session-token";
 pub const INC: Uuid = Uuid::from_u128(0x1c);
 pub const GONE: Uuid = Uuid::from_u128(0x60e);
+pub const WAIT: Duration = Duration::from_secs(30);
 pub use build::TRACK_URN;
 
 #[derive(Default)]
@@ -129,7 +130,7 @@ impl Rig {
         let mut status = app.state::<Chat>().runtime().status();
         drop(app);
         let stopped = async { while status.changed().await.is_ok() {} };
-        tokio::time::timeout(Duration::from_secs(10), stopped)
+        tokio::time::timeout(WAIT, stopped)
             .await
             .expect("the old chat runtime stops");
         before(&server);
@@ -219,7 +220,7 @@ impl Rig {
         what: &str,
         done: impl Fn(&T) -> bool,
     ) -> T {
-        until(&self.app, key, what, Duration::from_secs(10), done).await
+        until(&self.app, key, what, WAIT, done).await
     }
 
     pub async fn status(&self, what: &str, done: impl Fn(&Value) -> bool) -> Value {

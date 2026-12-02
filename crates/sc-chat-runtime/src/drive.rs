@@ -18,6 +18,7 @@ impl Inner {
                 Err(error) => self.halt(&error, FIRST_FAILURE),
             },
             () = self.signals.restarted(generation) => Halt::Restart,
+            () = self.refused() => Halt::Restart,
         }
     }
 }

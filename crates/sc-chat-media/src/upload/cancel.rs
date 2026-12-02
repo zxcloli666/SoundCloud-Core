@@ -6,8 +6,8 @@ use super::post::{Posted, Released, posted, repark_in};
 
 impl Uploads {
     pub async fn retry(&self, id: Uuid) -> ChatResult<()> {
-        self.restart_rows(vec![id]).await?;
         self.forget_targets(id);
+        self.restart_rows(vec![id]).await?;
         self.wake_all();
         Ok(())
     }

@@ -65,6 +65,10 @@ impl Inner {
         if let Some(user_id) = user_id {
             self.adopt_user(&core, user_id, seen, failures).await?;
         }
+        if self.vault.denied() {
+            self.set_core(None);
+            return Err(Halt::Phase(ChatPhase::KeychainDenied));
+        }
         self.status
             .update(|status| status.chat.phase = ChatPhase::Ready);
         let inner = self.clone();

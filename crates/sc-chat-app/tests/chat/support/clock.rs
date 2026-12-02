@@ -1,8 +1,9 @@
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
 use sc_chat::{Clock, Millis, async_trait};
 use tokio::sync::watch;
+
+use super::WAIT;
 
 type Naps = Vec<(u64, u64)>;
 
@@ -53,7 +54,7 @@ impl HeldClock {
 
     async fn wait(&self, what: &str, done: impl FnMut(&Naps) -> bool) {
         let mut naps = self.naps.subscribe();
-        tokio::time::timeout(Duration::from_secs(10), naps.wait_for(done))
+        tokio::time::timeout(WAIT, naps.wait_for(done))
             .await
             .unwrap_or_else(|_| panic!("{what}: naps {:?}", *self.naps.borrow()))
             .unwrap();

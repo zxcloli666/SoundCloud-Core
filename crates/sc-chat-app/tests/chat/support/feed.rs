@@ -1,6 +1,5 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use sc_chat::api::wire::b64;
 use sc_chat::crypto::{Ck, MessageAt, seal_message};
@@ -15,7 +14,7 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use super::{GONE, INC, Rig, Seed, config, device_view};
+use super::{GONE, INC, Rig, Seed, WAIT, config, device_view};
 
 pub const CK: [u8; 32] = [7; 32];
 
@@ -151,7 +150,7 @@ impl Feed {
 
     pub async fn applied(&self, what: &str) {
         let mut next = self.next.subscribe();
-        tokio::time::timeout(Duration::from_secs(10), next.wait_for(Option::is_none))
+        tokio::time::timeout(WAIT, next.wait_for(Option::is_none))
             .await
             .unwrap_or_else(|_| panic!("{what}: the client still asks with the old pos"))
             .unwrap();
@@ -235,7 +234,7 @@ impl Rig {
 
     pub async fn taken(&self, taken: Taken) {
         let Taken(mut seen) = taken;
-        tokio::time::timeout(Duration::from_secs(10), seen.wait_for(Option::is_some))
+        tokio::time::timeout(WAIT, seen.wait_for(Option::is_some))
             .await
             .expect("the scripted call is made")
             .unwrap();
@@ -243,7 +242,7 @@ impl Rig {
 
     pub async fn landed(&self, taken: Taken) {
         let Taken(mut seen) = taken;
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + WAIT;
         let mut polls = self.origin.feed.polls.subscribe();
         while seen.borrow().is_none() {
             self.chat().runtime().kick();

@@ -180,12 +180,13 @@ pub async fn until(
     what: &str,
     mut done: impl FnMut(&Status) -> bool,
 ) -> Status {
-    let last = status.borrow().clone();
-    tokio::time::timeout(Duration::from_secs(10), status.wait_for(|now| done(now)))
+    let found = tokio::time::timeout(Duration::from_secs(10), status.wait_for(|now| done(now)))
         .await
-        .unwrap_or_else(|_| panic!("{what}, last status {last:?}"))
-        .expect("the runtime is alive")
-        .clone()
+        .map(|found| found.expect("the runtime is alive").clone());
+    match found {
+        Ok(found) => found,
+        Err(_) => panic!("{what}, last status {:?}", status.borrow()),
+    }
 }
 
 pub async fn phase(status: &mut watch::Receiver<Status>, phase: ChatPhase) -> Status {
