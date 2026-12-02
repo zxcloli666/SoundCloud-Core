@@ -1,5 +1,9 @@
 #![allow(dead_code)]
 
+mod runtime;
+use runtime::OwnedRuntime;
+pub use runtime::TestNotifier;
+
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -14,7 +18,6 @@ use sc_auth::Auth;
 use sc_cache::{Bases, Cache, Prefs};
 use sc_library::{Deps, Library, Timing};
 use sc_model::Track;
-use sc_notify::{Alert, ClickHandler, Notifier};
 use sc_player::{Pace, Parts, Player};
 use sc_store::Store;
 use serde_json::{Value, json};
@@ -88,47 +91,6 @@ impl Script {
     }
 }
 
-#[derive(Default)]
-pub struct TestNotifier {
-    shown: watch::Sender<Vec<Alert>>,
-    handlers: Mutex<Vec<ClickHandler>>,
-}
-
-impl TestNotifier {
-    pub fn shown(&self) -> Vec<Alert> {
-        self.shown.borrow().clone()
-    }
-
-    pub async fn wait(&self, what: &str, count: usize) -> Vec<Alert> {
-        let mut rx = self.shown.subscribe();
-        tokio::time::timeout(
-            Duration::from_secs(30),
-            rx.wait_for(|list| list.len() >= count),
-        )
-        .await
-        .unwrap_or_else(|_| panic!("{what}: alerts {:?}", self.shown()))
-        .unwrap()
-        .clone()
-    }
-}
-
-impl Notifier for TestNotifier {
-    fn show(&self, alert: Alert) {
-        self.shown.send_modify(|list| list.push(alert));
-    }
-
-    fn on_click(&self, handler: ClickHandler) {
-        self.handlers.lock().unwrap().push(handler);
-    }
-
-    fn clicked(&self, id: &str) {
-        let handlers = self.handlers.lock().unwrap().clone();
-        for handler in handlers {
-            handler(id);
-        }
-    }
-}
-
 pub struct Rig {
     pub app: App,
     pub library: Library,
@@ -139,6 +101,7 @@ pub struct Rig {
     pub picker: ScriptedPicker,
     pub notifier: Arc<TestNotifier>,
     _prefs: watch::Sender<Prefs>,
+    _rt: OwnedRuntime,
     pub dir: TempDir,
 }
 
@@ -203,10 +166,12 @@ async fn build_in(
     let files = script.files().await;
     let root = dir.path();
     let status = Server::closed().await;
+    let rt = OwnedRuntime::start();
+    let _enter = rt.enter();
     let net = net(root);
     let api = Api::new(net.clone(), endpoints(&server.base, &server.base, &status));
-    let store = Store::new(root.join("state"), tokio::runtime::Handle::current())
-        .with_throttle(Duration::from_millis(20));
+    let store =
+        Store::new(root.join("state"), rt.handle()).with_throttle(Duration::from_millis(20));
     let picker = ScriptedPicker::default();
     let mut builder = app_builder_with(root, Arc::new(picker.clone()));
     let settings = sc_settings::register(&mut builder, &store, None).unwrap();
@@ -248,6 +213,7 @@ async fn build_in(
         },
     )
     .unwrap();
+    drop(_enter);
     Rig {
         app: builder.build(),
         library,
@@ -259,6 +225,7 @@ async fn build_in(
         picker,
         notifier,
         _prefs: prefs,
+        _rt: rt,
     }
 }
 

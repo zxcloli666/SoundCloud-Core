@@ -3933,6 +3933,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-waveform"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "sc-app",
+ "sc-model",
+ "sc-net",
+ "sc-rpc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "url",
+]
+
+[[package]]
 name = "schemars"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

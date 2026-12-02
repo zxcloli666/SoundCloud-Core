@@ -37,7 +37,7 @@ impl Library {
         self.write(Call::put(path).json(&body).silent(&ANSWERED))
             .await
             .map_err(|error| track_error(&error))?;
-        self.0.entities.tracks.update(track, |entity| {
+        self.0.entities.update_track(track, |entity| {
             entity.title = details.title;
             entity.description = Some(details.description);
             entity.genre = Some(details.genre);
@@ -58,8 +58,7 @@ impl Library {
         };
         self.0
             .entities
-            .tracks
-            .update(track, |entity| entity.sharing = Some(sharing));
+            .update_track(track, |entity| entity.sharing = Some(sharing));
         self.track_lists_changed(track);
         Ok(())
     }

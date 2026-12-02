@@ -228,15 +228,10 @@ async fn a_list_stuck_in_a_sync_error_rechecks_when_the_app_comes_back() {
     .await;
     rig.sign_in().await;
     for user in [2, 3, 4] {
-        rig.library.open(user_key(user));
+        let list = rig.library.open(user_key(user));
+        loaded(&rig, list.trim_start_matches("list:"), 1).await;
     }
     let server = &rig.server;
-    settle("all loaded", || {
-        [2, 3, 4]
-            .iter()
-            .all(|user| server.count(&user_tracks(*user)) == 1)
-    })
-    .await;
     rig.library.close(&user_key(4));
     let window = rig.app.window();
     window.update(|state| state.focused = true);

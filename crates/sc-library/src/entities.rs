@@ -1,9 +1,11 @@
 use std::collections::HashSet;
 
 use sc_app::{Builder, Family};
+use sc_model::display::{TrackDisplay, track_display};
 use sc_model::{Comment, Playlist, Track, UserProfile};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::edits::rating::{TrackRating, rating_of};
 use crate::items::{HistoryEntry, Item, UserExtra};
@@ -20,9 +22,24 @@ pub const RATING_FAMILY: &str = "rating:";
 pub const CATALOG_ARTIST_FAMILY: &str = "catalog_artist:";
 pub const CATALOG_ALBUM_FAMILY: &str = "catalog_album:";
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct TrackEntity {
+    #[serde(flatten)]
+    #[ts(flatten)]
+    pub track: Track,
+    pub display: TrackDisplay,
+}
+
+impl TrackEntity {
+    pub fn from_track(track: Track) -> Self {
+        let display = track_display(&track);
+        Self { track, display }
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct Entities {
-    pub tracks: Family<Track>,
+    pub tracks: Family<TrackEntity>,
     pub users: Family<UserProfile>,
     pub playlists: Family<Playlist>,
     pub history: Family<HistoryEntry>,
@@ -69,7 +86,21 @@ impl Entities {
     }
 
     pub fn put_track(&self, track: &Track) -> Track {
-        let merged = upsert(&self.tracks, &track.urn, track, merged_track);
+        let merged = match self.tracks.get(&track.urn) {
+            Some(known) => {
+                let next = merged_track(&known.track, track);
+                let entity = TrackEntity::from_track(next.clone());
+                if entity != known {
+                    self.tracks.set(&track.urn, entity);
+                }
+                next
+            }
+            None => {
+                self.tracks
+                    .set(&track.urn, TrackEntity::from_track(track.clone()));
+                track.clone()
+            }
+        };
         match &merged.scd_meta {
             Some(meta) => replace(&self.ratings, &merged.urn, &rating_of(meta)),
             None => {
@@ -80,7 +111,14 @@ impl Entities {
     }
 
     pub fn track(&self, urn: &str) -> Option<Track> {
-        self.tracks.get(urn)
+        self.tracks.read(urn, |entity| entity.track.clone())
+    }
+
+    pub fn update_track(&self, urn: &str, change: impl FnOnce(&mut Track)) {
+        self.tracks.update(urn, |entity| {
+            change(&mut entity.track);
+            entity.display = track_display(&entity.track);
+        });
     }
 
     pub fn playlist(&self, urn: &str) -> Option<Playlist> {

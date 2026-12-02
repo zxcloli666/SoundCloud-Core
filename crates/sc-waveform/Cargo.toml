@@ -1,0 +1,25 @@
+[package]
+name = "sc-waveform"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Track waveform JSON fetching, bounded TTL caching, and downsampling to UI bars"
+
+[dependencies]
+sc-app = { version = "0.1.0", path = "../sc-app" }
+sc-net = { version = "0.1.0", path = "../sc-net" }
+sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["rt", "sync"] }
+tracing = "0.1.44"
+ts-rs = { version = "12.0.1", features = ["no-serde-warnings"] }
+url = "2.5.9"
+
+[dev-dependencies]
+base64 = "0.22.1"
+sc-app = { version = "0.1.0", path = "../sc-app", features = ["testing"] }
+sc-model = { version = "0.1.0", path = "../sc-model" }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "net", "io-util"] }
