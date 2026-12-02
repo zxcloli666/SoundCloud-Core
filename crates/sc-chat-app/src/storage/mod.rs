@@ -1,9 +1,10 @@
 mod undo;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use sc_chat::api::wire::{MyMedia, MyMediaStatus};
 use sc_chat::{ChatError, ConvId, MediaKind, Millis, MineOrder, MineQuery};
+use sc_chat_media::{KNOWN_MAX, MediaRef, keyed};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -34,6 +35,7 @@ pub struct ChatStored {
     pub state: ChatStoredState,
     pub chats: u32,
     pub at: Millis,
+    pub known: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -64,12 +66,16 @@ pub(crate) struct Shelf {
     pub(crate) turn: u64,
 }
 
-fn stored(item: MyMedia) -> ChatStored {
+fn stored(item: MyMedia, known: bool) -> ChatStored {
+    let variant = match item.kind {
+        MediaKind::Image => "thumb",
+        _ => "image",
+    };
     ChatStored {
         id: item.id,
         kind: item.kind,
         conv: item.conversation_id,
-        thumb: media_src(item.thumb_id.unwrap_or(item.id), "thumb"),
+        thumb: media_src(item.id, variant),
         bytes: item.bytes,
         state: match item.status {
             MyMediaStatus::Uploaded => ChatStoredState::Uploaded,
@@ -78,6 +84,7 @@ fn stored(item: MyMedia) -> ChatStored {
         },
         chats: item.chats,
         at: item.created_at,
+        known,
     }
 }
 
@@ -146,6 +153,30 @@ impl Chat {
             (query, turn)
         };
         let page = self.0.runtime.api().media_mine(&query).await;
+        let known = match &page {
+            Ok(page) if !page.items.is_empty() => {
+                let refs: Vec<MediaRef> = page
+                    .items
+                    .iter()
+                    .map(|item| MediaRef {
+                        conversation_id: item.conversation_id,
+                        media_id: item.id,
+                    })
+                    .collect();
+                self.0
+                    .runtime
+                    .blocking(move |core| {
+                        let mut found = HashSet::new();
+                        for chunk in refs.chunks(KNOWN_MAX) {
+                            found.extend(keyed(&core.store, chunk)?);
+                        }
+                        Ok(found)
+                    })
+                    .await
+                    .unwrap_or_default()
+            }
+            _ => HashSet::new(),
+        };
         let mut guard = self.state();
         let state = &mut *guard;
         if state.shelf.turn != turn {
@@ -164,7 +195,10 @@ impl Chat {
                     .items
                     .into_iter()
                     .filter(|item| !hidden.contains(&item.id))
-                    .map(stored)
+                    .map(|item| {
+                        let is_known = known.contains(&item.id);
+                        stored(item, is_known)
+                    })
                     .collect();
                 for item in &items {
                     state.media.insert(item.id, item.conv);

@@ -36,7 +36,7 @@ Lifecycle: `rooms.create`, `rooms.join`, `rooms.join_open`, `rooms.leave`, `room
 
 Chat and suggestions: `rooms.chat_retry`, `rooms.chat_dismiss`, `rooms.check_link`, `rooms.suggest`, `rooms.queue_suggestion`.
 
-Moderation and settings (forwarded to `sc-chat-runtime` / `sc-chat-media`): `rooms.kick`, `rooms.ban`, `rooms.mute`, `rooms.set_moderator`, `rooms.rename`, `rooms.set_chat_enabled`, `rooms.set_links`, `rooms.set_slow_mode`, `rooms.set_images`, `rooms.set_cover`, `rooms.set_backdrop`.
+Moderation and settings (forwarded to `sc-chat-runtime` / `sc-chat-app`): `rooms.kick`, `rooms.ban`, `rooms.mute`, `rooms.set_moderator`, `rooms.rename`, `rooms.set_chat_enabled`, `rooms.set_links`, `rooms.set_slow_mode`, `rooms.set_images`, `rooms.set_cover`, `rooms.set_backdrop`, `rooms.backdrop_pick`, `rooms.backdrop_stored`, `rooms.backdrop_stop`, `rooms.backdrop_report`. Active room backdrop, cooldown and image attach policy sync into `sc-chat-app`.
 
 ## Texts
 

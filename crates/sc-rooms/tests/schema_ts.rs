@@ -36,6 +36,9 @@ async fn typescript_schema_has_no_duplicate_type_names() {
         "RoomImages",
         "RoomCover",
         "RoomBackdrop",
+        "RoomBackdropStoredArg",
+        "RoomBackdropReportArg",
+        "ReportReason",
         "RoomPreview",
     ] {
         assert!(
@@ -56,6 +59,11 @@ async fn typescript_schema_has_no_duplicate_type_names() {
         "\"rooms.set_public\":",
         "\"rooms.set_crossfade\":",
         "\"rooms.sync_stats\":",
+        "\"rooms.set_backdrop\":",
+        "\"rooms.backdrop_pick\":",
+        "\"rooms.backdrop_stored\":",
+        "\"rooms.backdrop_stop\":",
+        "\"rooms.backdrop_report\":",
     ] {
         assert!(ts.contains(key), "missing TS schema entry: {key}");
     }

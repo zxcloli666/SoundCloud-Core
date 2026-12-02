@@ -60,6 +60,8 @@ pub async fn handle_create(
             "crossfadeSec": 0
         }),
         capacity: 10,
+        star_host: false,
+        backdrop: None,
     };
     let view = room_view_json(&room, uid, now);
     guard.rooms.insert(code, room);

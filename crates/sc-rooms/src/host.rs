@@ -7,10 +7,8 @@ use tokio::sync::Notify;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::time::{MissedTickBehavior, interval};
 
-use crate::rules::strip_track;
 use crate::state::Rooms;
-use crate::types::{RoomPlaybackStatus, RoomRole, RoomSyncStatus};
-use crate::wire::WirePlaybackUpdate;
+use crate::types::{RoomRole, RoomSyncStatus};
 
 pub(crate) struct HostState {
     pub pending: Option<(u64, String)>,
@@ -212,82 +210,6 @@ impl Rooms {
     pub(crate) fn is_active_host(&self, turn: u64) -> bool {
         let data = self.data();
         data.generation == turn && data.role == Some(RoomRole::Host)
-    }
-
-    pub(crate) fn host_on_track(
-        &self,
-        turn: u64,
-        host: &Arc<Mutex<HostState>>,
-        play_seq: u64,
-        track: &sc_model::Track,
-    ) {
-        if !self.is_active_host(turn) {
-            return;
-        }
-        let first = {
-            let mut h = lock_host(host);
-            if h.seen_seq == play_seq {
-                false
-            } else {
-                h.seen_seq = play_seq;
-                h.pending = Some((play_seq, track.urn.clone()));
-                h.wake.notify_waiters();
-                true
-            }
-        };
-        if !first {
-            return;
-        }
-        let now = self.0.player.now();
-        let crossfade_sec = u32::from(self.0.settings.read(|s| s.crossfade_sec));
-        let next_track = self.0.player.upcoming().map(|t| strip_track(&t));
-        let update = WirePlaybackUpdate {
-            status: RoomPlaybackStatus::Loading,
-            track: Some(strip_track(track)),
-            track_urn: Some(track.urn.clone()),
-            next_track,
-            position_ms: 0,
-            lead_ms: None,
-            rate: now.rate,
-            crossfade_sec,
-        };
-        let weak = self.downgrade();
-        self.0.runtime.spawn(async move {
-            if let Some(rooms) = weak.upgrade() {
-                let _ = rooms.host_send(turn, update).await;
-            }
-        });
-    }
-
-    pub(crate) fn host_schedule_publish(&self, turn: u64, host: &Arc<Mutex<HostState>>) {
-        if !self.is_active_host(turn) {
-            return;
-        }
-        {
-            let mut h = lock_host(host);
-            if h.pending.is_some() || h.publish_queued {
-                return;
-            }
-            h.publish_queued = true;
-        }
-        let weak = self.downgrade();
-        let host = host.clone();
-        self.0.runtime.spawn(async move {
-            let Some(rooms) = weak.upgrade() else {
-                return;
-            };
-            let _guard = rooms.0.publish_lock.lock().await;
-            let skip = {
-                let mut h = lock_host(&host);
-                h.publish_queued = false;
-                h.pending.is_some()
-            };
-            if skip || !rooms.is_active_host(turn) {
-                return;
-            }
-            let update = rooms.host_current_update();
-            let _ = rooms.host_send_locked(turn, update).await;
-        });
     }
 }
 

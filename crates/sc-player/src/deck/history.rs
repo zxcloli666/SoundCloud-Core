@@ -41,7 +41,7 @@ impl Deck {
             "duration": track.duration,
         });
         let api = self.kit.player.0.api.clone();
-        let kit = self.kit.clone();
+        let tx = self.kit.tx.clone();
         tokio::spawn(async move {
             let id = match api
                 .call::<Option<Row>>(Call::post("/history").json(&body))
@@ -53,7 +53,7 @@ impl Deck {
                     None
                 }
             };
-            kit.send(Msg::History { token, id });
+            let _ = tx.send(Msg::History { token, id });
         });
     }
 

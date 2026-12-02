@@ -25,8 +25,8 @@ mod copy_tests;
 mod listened_tests;
 
 use std::collections::HashSet;
-use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sc_app::{Builder, Event, Slice};
@@ -37,6 +37,7 @@ use sc_scrobble::Scrobbler;
 use sc_settings::Settings;
 use serde::Deserialize;
 use tokio::sync::{mpsc, watch};
+use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
 use crate::player::Player;
@@ -115,10 +116,24 @@ impl Player {
     }
 }
 
+struct DeckSlot {
+    _deck: Arc<Mutex<Deck>>,
+    tasks: Vec<AbortHandle>,
+}
+
+impl Drop for DeckSlot {
+    fn drop(&mut self) {
+        for task in self.tasks.drain(..) {
+            task.abort();
+        }
+    }
+}
+
 pub fn bind(app: &mut Builder, player: &Player, parts: Parts) {
-    crate::output::bind(app, player, &parts.engine).expect("the output doc opens");
-    crate::preview::bind(app, player, &parts.engine, &parts.cache);
-    crate::spectrum::bind(app, &parts.engine);
+    let output_task =
+        crate::output::bind(app, player, &parts.engine).expect("the output doc opens");
+    let preview_task = crate::preview::bind(app, player, &parts.engine, &parts.cache);
+    let spectrum_task = crate::spectrum::bind(app, &parts.engine);
     let (tx, jobs) = mpsc::unbounded_channel();
     let inbox = Inbox {
         player: player.subscribe(),
@@ -157,7 +172,13 @@ pub fn bind(app: &mut Builder, player: &Player, parts: Parts) {
         preload_at: None,
         born: Instant::now(),
     };
-    app.runtime().spawn(run::run(deck, inbox));
+    let deck = Arc::new(Mutex::new(deck));
+    let weak = Arc::downgrade(&deck);
+    let deck_task = app.runtime().spawn(run::run(weak, inbox)).abort_handle();
+    app.provide(DeckSlot {
+        _deck: deck,
+        tasks: vec![deck_task, output_task, preview_task, spectrum_task],
+    });
 }
 
 pub(crate) fn settings_of(store: &sc_app::Store) -> Settings {

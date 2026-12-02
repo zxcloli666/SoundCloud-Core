@@ -163,12 +163,15 @@ type Trace = Arc<Mutex<Vec<(u64, f64, bool, f64)>>>;
 fn trace(rig: &Rig) -> Trace {
     let trace = Trace::default();
     let engine = rig.engine.clone();
-    let app = rig.app.clone();
-    let samples = trace.clone();
+    let store = rig.app.store().clone();
+    let samples = Arc::downgrade(&trace);
     tokio::spawn(async move {
         let started = Instant::now();
         while started.elapsed() < Duration::from_secs(4) {
-            let clock = app.snapshot(&["player.clock".to_string()]);
+            let Some(samples) = samples.upgrade() else {
+                return;
+            };
+            let clock = store.snapshot(&["player.clock".to_string()]);
             let pos = clock
                 .slices
                 .first()
@@ -180,6 +183,7 @@ fn trace(rig: &Rig) -> Trace {
                 engine.is_playing(),
                 pos,
             ));
+            drop(samples);
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     });

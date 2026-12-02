@@ -53,8 +53,11 @@ impl Chat {
         slices.threads.remove(&key);
         slices.compose.remove(&key);
         slices.members.remove(&key);
-        slices.backdrops.remove(&key);
-        self.drop_pictures(&mut self.state(), conv);
+        let mut state = self.state();
+        if !state.backdrops.rooms.contains_key(&conv) {
+            slices.backdrops.remove(&key);
+        }
+        self.drop_pictures(&mut state, conv);
         for key in slices.msgs.ids() {
             if key.starts_with(&prefix) {
                 slices.msgs.remove(&key);

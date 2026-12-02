@@ -4,7 +4,7 @@ use std::pin::Pin;
 use sc_audio::{Error as AudioError, Input, LoadOptions};
 use sc_cache::TrackCacheEntry;
 
-use super::job::{Fetched, Job, Kit, Loaded, SUPERSEDED};
+use super::job::{Fetched, Job, Loaded, Loader, SUPERSEDED};
 
 pub(crate) const MISSING: &str = "the local file is not on the disk";
 const OFF: &str = "local files are not played by the deck yet";
@@ -17,7 +17,7 @@ pub trait LocalFiles: Send + Sync {
     fn duration(&self, urn: &str, seconds: f64);
 }
 
-impl Kit {
+impl Loader {
     pub(crate) async fn load_local(&self, job: &Job) -> Result<Loaded, String> {
         let Some(local) = self.local.clone() else {
             return Err(OFF.into());

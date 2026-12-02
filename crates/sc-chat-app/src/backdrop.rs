@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
-use sc_chat::{ChatError, ConvId, MediaKind, Millis, RoomBackdrop, UploadState, UserId};
+use sc_chat::{
+    BackdropReport, ChatError, ConvId, ConversationBackdrop, Millis, ReportReason, UserId,
+};
 use sc_chat_media::{Source, read_source};
 use sc_rpc::RpcError;
 use serde::{Deserialize, Serialize};
@@ -8,21 +10,24 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::chat::{Chat, State};
-use crate::conv::media_src;
 use crate::error::rpc_error;
 use crate::legacy::kept;
 use crate::saved;
 
 pub(crate) const HIDDEN_FILE: &str = "backdrop.json";
+pub(crate) const BACKDROP_KINDS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatBackdrop {
     pub preset: Option<String>,
+    pub media_id: Option<Uuid>,
     pub src: Option<String>,
     pub by: Option<UserId>,
     pub hidden: bool,
+    pub preparing: bool,
     pub upload: Option<Uuid>,
+    pub stored_error: Option<ChatError>,
     pub limited_until: Option<Millis>,
 }
 
@@ -36,28 +41,60 @@ pub(crate) struct Hidden {
 pub(crate) struct Backdrops {
     pub(crate) hidden: HashMap<String, Millis>,
     pub(crate) limited: HashMap<ConvId, Millis>,
+    pub(crate) preparing: HashMap<ConvId, u64>,
+    pub(crate) stored_errors: HashMap<ConvId, ChatError>,
+    pub(crate) rooms: HashMap<ConvId, Option<ConversationBackdrop>>,
+    pub(crate) ticket: u64,
 }
 
-fn look_key(look: &RoomBackdrop) -> String {
-    match look {
-        RoomBackdrop::Image { media_id } => media_id.to_string(),
-        RoomBackdrop::Preset { id } => format!("preset:{id}"),
+fn active_backdrop(state: &State, conv: ConvId) -> Option<Option<ConversationBackdrop>> {
+    if let Some(room) = state.backdrops.rooms.get(&conv) {
+        return Some(room.clone());
     }
+    let thread = state.threads.get(&conv)?;
+    Some(
+        thread
+            .summary
+            .as_ref()
+            .and_then(|summary| summary.backdrop.clone()),
+    )
 }
 
 impl Chat {
     pub(crate) async fn backdrop_pick(&self, conv: ConvId) -> Result<Option<Uuid>, RpcError> {
-        let Some(path) = self.pick_image(false).await?.into_iter().next() else {
+        let Some(path) = self.pick_backdrop().await? else {
             return Ok(None);
         };
+        let ticket = self.prepare_start(conv);
         let upload = self
             .0
             .media
             .uploads()
             .chat_backdrop(conv, async move { read_source(&path).await })
             .await;
+        self.prepare_end(conv, ticket, None);
         self.backdrop_done(conv, upload.map(|view| view.map(|view| view.id)))
             .map_err(rpc_error)
+    }
+
+    pub(crate) async fn backdrop_stored(
+        &self,
+        conv: ConvId,
+        source: ConvId,
+        media_id: Uuid,
+    ) -> Result<Option<Uuid>, ChatError> {
+        let ticket = self.prepare_start(conv);
+        let downloads = self.0.media.downloads().clone();
+        let upload = self
+            .0
+            .media
+            .uploads()
+            .chat_backdrop(conv, async move {
+                downloads.original_of(source, media_id).await
+            })
+            .await;
+        self.prepare_end(conv, ticket, upload.as_ref().err().cloned());
+        self.backdrop_done(conv, upload.map(|view| view.map(|view| view.id)))
     }
 
     pub(crate) async fn backdrop_set(
@@ -65,8 +102,34 @@ impl Chat {
         conv: ConvId,
         preset: Option<String>,
     ) -> Result<(), ChatError> {
+        self.prepare_clear(conv);
         let set = self.0.media.uploads().set_chat_backdrop(conv, preset).await;
         self.backdrop_done(conv, set)
+    }
+
+    pub async fn backdrop_stop(&self, conv: ConvId) -> Result<(), ChatError> {
+        self.prepare_clear(conv);
+        let stopped = self.0.media.uploads().stop_backdrop(conv).await;
+        self.publish_backdrop(conv);
+        stopped
+    }
+
+    pub async fn backdrop_report(
+        &self,
+        conv: ConvId,
+        media_id: Uuid,
+        reason: ReportReason,
+        comment: Option<String>,
+    ) -> Result<(), ChatError> {
+        self.0
+            .runtime
+            .report_backdrop(BackdropReport {
+                conversation_id: conv,
+                media_id,
+                reason,
+                comment,
+            })
+            .await
     }
 
     pub(crate) async fn avatar_pick(&self, conv: ConvId) -> Result<Option<Uuid>, RpcError> {
@@ -83,7 +146,54 @@ impl Chat {
         Ok(Some(view.id))
     }
 
-    fn backdrop_done<T>(&self, conv: ConvId, done: Result<T, ChatError>) -> Result<T, ChatError> {
+    pub(crate) fn prepare_start(&self, conv: ConvId) -> u64 {
+        let ticket = {
+            let mut state = self.state();
+            state.backdrops.ticket += 1;
+            let ticket = state.backdrops.ticket;
+            state.backdrops.preparing.insert(conv, ticket);
+            state.backdrops.stored_errors.remove(&conv);
+            ticket
+        };
+        self.publish_backdrop(conv);
+        ticket
+    }
+
+    pub(crate) fn prepare_end(&self, conv: ConvId, ticket: u64, error: Option<ChatError>) {
+        let changed = {
+            let mut state = self.state();
+            if state.backdrops.preparing.get(&conv) != Some(&ticket) {
+                false
+            } else {
+                state.backdrops.preparing.remove(&conv);
+                if let Some(error) = error {
+                    state.backdrops.stored_errors.insert(conv, error);
+                }
+                true
+            }
+        };
+        if changed {
+            self.publish_backdrop(conv);
+        }
+    }
+
+    pub(crate) fn prepare_clear(&self, conv: ConvId) {
+        let changed = {
+            let mut state = self.state();
+            let a = state.backdrops.preparing.remove(&conv).is_some();
+            let b = state.backdrops.stored_errors.remove(&conv).is_some();
+            a || b
+        };
+        if changed {
+            self.publish_backdrop(conv);
+        }
+    }
+
+    pub(crate) fn backdrop_done<T>(
+        &self,
+        conv: ConvId,
+        done: Result<T, ChatError>,
+    ) -> Result<T, ChatError> {
         if let Err(ChatError::BackdropCooldown { until }) = &done {
             self.limit_backdrop(conv, *until);
         }
@@ -95,11 +205,9 @@ impl Chat {
         let now = self.0.clock.now_ms();
         {
             let mut state = self.state();
-            let look = state
-                .threads
-                .get(&conv)
-                .and_then(|thread| thread.summary.as_ref()?.backdrop.as_ref())
-                .map(|backdrop| look_key(&backdrop.look));
+            let look = active_backdrop(&state, conv)
+                .flatten()
+                .map(|backdrop| crate::room_sync::look_key(&backdrop.look));
             let Some(look) = look else {
                 return;
             };
@@ -153,9 +261,10 @@ impl Chat {
         let now = self.0.clock.now_ms();
         let uploads = self.0.media.uploads().states().list();
         let mut state = self.state();
-        let Some(view) = backdrop_view(&mut state, conv, &uploads, now) else {
+        let Some(backdrop) = active_backdrop(&state, conv) else {
             return;
         };
+        let view = crate::room_sync::backdrop_view(&mut state, conv, backdrop, &uploads, now);
         let family = &self.0.slices.backdrops;
         let key = conv.to_string();
         if family
@@ -165,47 +274,4 @@ impl Chat {
             family.set(&key, view);
         }
     }
-}
-
-fn backdrop_view(
-    state: &mut State,
-    conv: ConvId,
-    uploads: &[sc_chat_media::UploadStatus],
-    now: Millis,
-) -> Option<ChatBackdrop> {
-    let backdrop = state
-        .threads
-        .get(&conv)?
-        .summary
-        .as_ref()
-        .and_then(|summary| summary.backdrop.clone());
-    let upload = uploads
-        .iter()
-        .filter(|upload| upload.conversation_id == conv && upload.kind == MediaKind::Backdrop)
-        .find(|upload| upload.state != UploadState::Committed)
-        .map(|upload| upload.id);
-    let limited_until = state
-        .backdrops
-        .limited
-        .get(&conv)
-        .copied()
-        .filter(|until| *until > now);
-    let mut view = ChatBackdrop {
-        upload,
-        limited_until,
-        ..ChatBackdrop::default()
-    };
-    if let Some(backdrop) = backdrop {
-        let key = format!("{conv}:{}", look_key(&backdrop.look));
-        view.hidden = state.backdrops.hidden.contains_key(&key);
-        view.by = Some(backdrop.by);
-        match backdrop.look {
-            RoomBackdrop::Image { media_id } => {
-                state.media.insert(media_id, conv);
-                view.src = Some(media_src(media_id, "image"));
-            }
-            RoomBackdrop::Preset { id } => view.preset = Some(id),
-        }
-    }
-    Some(view)
 }

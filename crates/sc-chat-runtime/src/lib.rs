@@ -50,8 +50,8 @@ use watch::PublicWatch;
 use wipe::Keys;
 
 pub use bounds::{
-    CARDS_MAX, COMMENT_MAX, EMBEDS_MAX, EMOJI_MAX_BYTES, HISTORY_MAX, LIST_MAX, LOG_MAX, OPEN_PAGE,
-    PEOPLE_MAX, SEARCH_MAX,
+    CARDS_MAX, COMMENT_MAX, EMBEDS_DEFAULT, EMBEDS_MAX, EMOJI_MAX_BYTES, HISTORY_MAX, LIST_MAX,
+    LOG_MAX, OPEN_PAGE, PEOPLE_MAX, SEARCH_MAX,
 };
 pub use calls::{PublicLog, PublicLogEntry, check_text, compose_post, mentions};
 pub use clock::SystemClock;

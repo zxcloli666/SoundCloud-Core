@@ -199,5 +199,30 @@ async fn chat_status_backoff_mod_pick_auto_queue_and_gone() {
         chat_error_kind(&ChatError::RoomStarRequired),
         RoomError::StarRequired
     );
+    assert_eq!(
+        chat_error_kind(&ChatError::BackdropCooldown { until: 10_000 }),
+        RoomError::BackdropCooldown
+    );
+    assert_eq!(
+        chat_error_kind(&ChatError::MediaStarRequired),
+        RoomError::MediaStarRequired
+    );
+    assert_eq!(
+        chat_error_kind(&ChatError::BackdropStarRequired),
+        RoomError::BackdropStarRequired
+    );
+    assert_eq!(
+        chat_error_kind(&ChatError::MediaUploadsPaused),
+        RoomError::MediaUploadsPaused
+    );
+    assert_eq!(
+        chat_error_kind(&ChatError::QuotaExceeded { used: 1, quota: 2 }),
+        RoomError::QuotaExceeded
+    );
+    assert_eq!(
+        chat_error_kind(&ChatError::MediaMissing { ids: Vec::new() }),
+        RoomError::MediaMissing
+    );
+    assert_eq!(chat_error_kind(&ChatError::NotReady), RoomError::NotReady);
     assert_eq!(chat_error_kind(&ChatError::Protocol), RoomError::Generic);
 }

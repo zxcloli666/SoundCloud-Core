@@ -34,10 +34,10 @@ pub fn room_view_json(room: &RoomRecord, viewer: &str, now: i64) -> Value {
         "muted": [],
         "slowModeS": if room.public { 3 } else { 0 },
         "links": true,
-        "perks": { "starHost": false, "capacity": room.capacity, "modsMax": 3 },
+        "perks": { "starHost": room.star_host, "capacity": room.capacity, "modsMax": 3 },
         "cover": null,
         "roomImages": if room.public { "mods" } else { "members" },
-        "backdrop": null,
+        "backdrop": room.backdrop,
         "backdropCooldownUntil": null,
         "online": room.online,
         "serverNow": now

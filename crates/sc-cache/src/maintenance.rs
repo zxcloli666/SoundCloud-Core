@@ -6,10 +6,11 @@ use tokio::runtime::Handle;
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
+use tokio::task::AbortHandle;
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep_until, timeout};
 
 use crate::blocking::blocking;
-use crate::cache::Cache;
+use crate::cache::{Cache, CacheWeak};
 use crate::prefs::{LimitAction, Prefs, limit_action};
 
 const TICK: Duration = Duration::from_secs(60);
@@ -22,20 +23,43 @@ pub(crate) fn start(
     runtime: &Handle,
     window: &Slice<WindowState>,
     changes: Receiver<Change>,
-) {
-    runtime.spawn(audio_loop(cache.clone(), window.clone(), changes));
+) -> Vec<AbortHandle> {
+    let audio_prefs = cache.prefs.clone();
+    let audio = runtime
+        .spawn(audio_loop(
+            cache.downgrade(),
+            audio_prefs,
+            window.clone(),
+            changes,
+        ))
+        .abort_handle();
     let mut image_prefs = cache.prefs.clone();
     let initial_image_limit = image_prefs.borrow_and_update().image_limit_mb;
-    runtime.spawn(image_loop(cache.clone(), image_prefs, initial_image_limit));
+    let images = runtime
+        .spawn(image_loop(
+            cache.downgrade(),
+            image_prefs,
+            initial_image_limit,
+        ))
+        .abort_handle();
+    vec![audio, images]
 }
 
-async fn audio_loop(cache: Cache, window: Slice<WindowState>, mut changes: Receiver<Change>) {
-    let mut prefs = cache.prefs.clone();
+async fn audio_loop(
+    weak: CacheWeak,
+    mut prefs: watch::Receiver<Prefs>,
+    window: Slice<WindowState>,
+    mut changes: Receiver<Change>,
+) {
     let mut visible = window.read(|state| state.visible);
     let mut tick = interval(TICK);
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     tick.tick().await;
-    cache.maintenance_pass().await;
+    if let Some(cache) = weak.upgrade() {
+        cache.maintenance_pass().await;
+    } else {
+        return;
+    }
     loop {
         tokio::select! {
             changed = prefs.changed() => {
@@ -49,10 +73,18 @@ async fn audio_loop(cache: Cache, window: Slice<WindowState>, mut changes: Recei
                         Err(_) => break,
                     }
                 }
+                let Some(cache) = weak.upgrade() else {
+                    return;
+                };
                 cache.maintenance_pass().await;
                 tick.reset();
             }
-            _ = tick.tick(), if visible => cache.maintenance_pass().await,
+            _ = tick.tick(), if visible => {
+                let Some(cache) = weak.upgrade() else {
+                    return;
+                };
+                cache.maintenance_pass().await;
+            }
             change = changes.recv() => {
                 let shown = match change {
                     Ok(Change::Slice(slice)) if &*slice.key == WINDOW_KEY => is_visible(&slice.value),
@@ -61,6 +93,9 @@ async fn audio_loop(cache: Cache, window: Slice<WindowState>, mut changes: Recei
                     Err(RecvError::Closed) => return,
                 };
                 if shown && !visible {
+                    let Some(cache) = weak.upgrade() else {
+                        return;
+                    };
                     cache.maintenance_pass().await;
                     tick.reset();
                 }
@@ -74,11 +109,14 @@ fn is_visible(value: &Value) -> bool {
     serde_json::from_value::<WindowState>(value.clone()).is_ok_and(|state| state.visible)
 }
 
-async fn image_loop(cache: Cache, mut prefs: watch::Receiver<Prefs>, mut last_limit: i32) {
+async fn image_loop(weak: CacheWeak, mut prefs: watch::Receiver<Prefs>, mut last_limit: i32) {
     let mut next = Instant::now() + IMAGES_FIRST;
     loop {
         tokio::select! {
             () = sleep_until(next) => {
+                let Some(cache) = weak.upgrade() else {
+                    return;
+                };
                 trim_images(&cache).await;
                 next = Instant::now() + IMAGES_EVERY;
             }
@@ -101,6 +139,9 @@ async fn image_loop(cache: Cache, mut prefs: watch::Receiver<Prefs>, mut last_li
                     continue;
                 }
                 last_limit = limit;
+                let Some(cache) = weak.upgrade() else {
+                    return;
+                };
                 trim_images(&cache).await;
                 next = Instant::now() + IMAGES_EVERY;
             }

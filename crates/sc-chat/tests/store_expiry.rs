@@ -63,6 +63,7 @@ fn embeds(store: &Store, id: uuid::Uuid) -> usize {
             &EmbedsQuery {
                 kinds: vec![],
                 before: None,
+                before_position: None,
                 limit: 10,
             },
         )

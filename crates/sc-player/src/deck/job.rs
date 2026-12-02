@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use sc_audio::{Crossfade, Engine, Error as AudioError, Input, LoadOptions};
-use sc_cache::{Cache, Priority, TrackCacheEntry};
+use sc_cache::{Cache, CacheWeak, Priority, TrackCacheEntry};
 use sc_model::Track;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -14,7 +14,7 @@ use super::race::Race;
 use super::run::Msg;
 use crate::autopilot::is_local;
 use crate::inputs::StartGate;
-use crate::player::Player;
+use crate::player::{Player, PlayerWeak};
 
 pub(crate) const SUPERSEDED: &str = "a newer track replaced this load";
 
@@ -23,6 +23,17 @@ pub(crate) struct Kit {
     pub player: Player,
     pub engine: Engine,
     pub cache: Cache,
+    pub copies: Copies,
+    pub local: Option<Arc<dyn LocalFiles>>,
+    pub epoch: Arc<AtomicU64>,
+    pub tx: UnboundedSender<Msg>,
+}
+
+#[derive(Clone)]
+pub(crate) struct Loader {
+    pub player: PlayerWeak,
+    pub engine: Engine,
+    pub cache: CacheWeak,
     pub copies: Copies,
     pub local: Option<Arc<dyn LocalFiles>>,
     pub epoch: Arc<AtomicU64>,
@@ -52,6 +63,24 @@ pub(crate) struct Loaded {
 }
 
 impl Kit {
+    pub(crate) fn current(&self, epoch: u64) -> bool {
+        self.epoch.load(Ordering::SeqCst) == epoch
+    }
+
+    pub(crate) fn loader(&self) -> Loader {
+        Loader {
+            player: self.player.downgrade(),
+            engine: self.engine.clone(),
+            cache: self.cache.downgrade(),
+            copies: self.copies.clone(),
+            local: self.local.clone(),
+            epoch: self.epoch.clone(),
+            tx: self.tx.clone(),
+        }
+    }
+}
+
+impl Loader {
     pub(crate) fn current(&self, epoch: u64) -> bool {
         self.epoch.load(Ordering::SeqCst) == epoch
     }
@@ -97,7 +126,9 @@ impl Kit {
         .map_err(|error| {
             if matches!(error, AudioError::Decode(_)) {
                 tracing::warn!(urn = %fetched.file.urn, "[Deck] the cached file does not decode, dropping it");
-                self.cache.remove_cached(&fetched.file.urn);
+                if let Some(cache) = self.cache.upgrade() {
+                    cache.remove_cached(&fetched.file.urn);
+                }
             }
             error.to_string()
         })?;
@@ -138,7 +169,9 @@ impl Kit {
     }
 
     async fn fetch(&self, job: &Job) -> Result<Fetched, String> {
-        if let Some(entry) = self.cache.get_cache_entry(&job.file.urn) {
+        if let Some(cache) = self.cache.upgrade()
+            && let Some(entry) = cache.get_cache_entry(&job.file.urn)
+        {
             return Ok(Fetched {
                 file: job.file.clone(),
                 entry,
@@ -169,7 +202,12 @@ impl Kit {
         let cache = self.cache.clone();
         let urn = file.urn.clone();
         let ask = ask_of(file);
-        tokio::spawn(async move { cache.ensure(&urn, &ask, Priority::Playback).await })
+        tokio::spawn(async move {
+            let Some(cache) = cache.upgrade() else {
+                return Err(SUPERSEDED.into());
+            };
+            cache.ensure(&urn, &ask, Priority::Playback).await
+        })
     }
 }
 

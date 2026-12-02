@@ -55,28 +55,23 @@ impl Rooms {
         }
     }
 
+    pub(crate) fn host_send_target(&self, turn: u64) -> Option<(crate::api::RoomsApi, String)> {
+        let data = self.data();
+        if data.generation != turn || data.role != Some(RoomRole::Host) {
+            return None;
+        }
+        let code = data.room.as_ref()?.code.clone();
+        Some((self.0.api.clone(), code))
+    }
+
     pub(crate) async fn host_send(
         &self,
         turn: u64,
         update: WirePlaybackUpdate,
     ) -> Option<TimedView> {
         let _guard = self.0.publish_lock.lock().await;
-        self.host_send_locked(turn, update).await
-    }
-
-    pub(crate) async fn host_send_locked(
-        &self,
-        turn: u64,
-        update: WirePlaybackUpdate,
-    ) -> Option<TimedView> {
-        let code = {
-            let data = self.data();
-            if data.generation != turn || data.role != Some(RoomRole::Host) {
-                return None;
-            }
-            data.room.as_ref().map(|room| room.code.clone())?
-        };
-        match self.0.api.playback(&code, &update).await {
+        let (api, code) = self.host_send_target(turn)?;
+        match api.playback(&code, &update).await {
             Ok(timed) => {
                 self.accept_timed(turn, timed.clone(), true, false);
                 Some(timed)

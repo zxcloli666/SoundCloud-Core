@@ -31,8 +31,14 @@ pub fn error_key(error: RoomError) -> &'static str {
         RoomError::Offline => "rooms.room_errors_offline",
         RoomError::Disabled => "rooms.room_errors_disabled",
         RoomError::Invalid => "rooms.room_errors_invalid",
-        RoomError::StarRequired => "rooms.room_errors_room_star_required",
-        RoomError::RequestLimit => "rooms.room_errors_request_limit",
+        RoomError::StarRequired
+        | RoomError::MediaStarRequired
+        | RoomError::BackdropStarRequired => "rooms.room_errors_room_star_required",
+        RoomError::RequestLimit | RoomError::BackdropCooldown => "rooms.room_errors_request_limit",
+        RoomError::MediaUploadsPaused | RoomError::QuotaExceeded | RoomError::NotReady => {
+            "rooms.room_errors_unavailable"
+        }
+        RoomError::MediaMissing => "rooms.room_errors_not_found",
         RoomError::Generic => "rooms.errors_generic",
     }
 }

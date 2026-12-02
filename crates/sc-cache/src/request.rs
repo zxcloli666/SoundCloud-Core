@@ -107,14 +107,19 @@ impl Cache {
             queued += 1;
             let request = self.request_for(&entry.urn, &entry.ask, Priority::Background, false);
             let cache = self.clone();
-            tokio::spawn(async move {
+            let handle = tokio::spawn(async move {
                 let _permit = permit;
                 tracing::info!("[TrackCache] preloading {}", request.urn);
                 let urn = request.urn.clone();
                 if let Err(error) = cache.ensure_cached(request).await {
                     tracing::warn!("[TrackCache] preload {urn}: {error}");
                 }
-            });
+            })
+            .abort_handle();
+            if let Ok(mut preloads) = self.preloads.lock() {
+                preloads.retain(|task| !task.is_finished());
+                preloads.push(handle);
+            }
         }
         if queued > 0 {
             tracing::info!("[TrackCache] queued {queued} preloads");

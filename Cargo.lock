@@ -3797,6 +3797,7 @@ dependencies = [
 name = "sc-rooms"
 version = "0.1.0"
 dependencies = [
+ "image",
  "sc-api",
  "sc-app",
  "sc-audio",
@@ -3804,10 +3805,12 @@ dependencies = [
  "sc-cache",
  "sc-chat",
  "sc-chat-app",
+ "sc-chat-runtime",
  "sc-i18n",
  "sc-link",
  "sc-model",
  "sc-net",
+ "sc-notify",
  "sc-player",
  "sc-rpc",
  "sc-settings",

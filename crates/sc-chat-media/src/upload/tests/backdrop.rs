@@ -1,8 +1,6 @@
 use sc_chat::media;
 use sc_chat::sc_chat_wire::proto::envelope::Body;
-use sc_chat::{
-    ChatError, ConversationKind, ConversationMeta, MediaKind, MessageClass, ReportReason,
-};
+use sc_chat::{ChatError, ConversationKind, ConversationMeta, MediaKind, MessageClass};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -186,30 +184,4 @@ async fn a_refused_backdrop_drops_the_upload_frees_it_and_reports_why() {
             .with(|state| state.deleted.contains(&reserved.image))
     );
     assert!(rig.due().is_empty() && rig.upload_files().is_empty());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_backdrop_report_files_the_backdrop_kind() {
-    let rig = Rig::new(ConversationKind::Room);
-    let media = Uuid::new_v4();
-    rig.uploads
-        .report_backdrop(
-            rig.conversation,
-            media,
-            ReportReason::Spam,
-            Some(" ".into()),
-        )
-        .await
-        .unwrap();
-    let reports = rig.world.with(|state| state.reports.clone());
-    assert_eq!(
-        reports,
-        [json!({
-            "conversation_id": rig.conversation,
-            "kind": "backdrop",
-            "media_id": media,
-            "reason": "spam",
-            "comment": null,
-        })]
-    );
 }

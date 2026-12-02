@@ -3,11 +3,11 @@ use sc_chat::{RoomModeration, RoomPreview};
 use sc_rpc::RpcError;
 
 use crate::args::{
-    RoomBackdropArgs, RoomBoolArgs, RoomCodeArgs, RoomCoverArgs, RoomCreateArgs, RoomCrossfadeArgs,
-    RoomImagesArgs, RoomJoinArgs, RoomJoinOpenArgs, RoomLinkCheckArgs, RoomMemberArgs,
-    RoomModeratorArgs, RoomMuteArgs, RoomQueueArgs, RoomSlowModeArgs, RoomSuggestArgs,
-    RoomTitleArgs, RoomVisibilityArgs, RoomWatchArgs,
+    RoomCodeArgs, RoomCreateArgs, RoomCrossfadeArgs, RoomJoinArgs, RoomJoinOpenArgs,
+    RoomLinkCheckArgs, RoomMemberArgs, RoomModeratorArgs, RoomMuteArgs, RoomQueueArgs,
+    RoomSuggestArgs, RoomVisibilityArgs, RoomWatchArgs,
 };
+use crate::rpc_settings::register_settings;
 use crate::state::Rooms;
 use crate::text::error_text;
 use crate::types::{RoomError, RoomLinkBlock, RoomOpenList, RoomState, RoomSyncStats};
@@ -188,77 +188,7 @@ fn register_moderation(app: &mut Builder) {
     );
 }
 
-fn register_settings(app: &mut Builder) {
-    app.method("rooms.rename", |app: App, args: RoomTitleArgs| async move {
-        let rooms = app.state::<Rooms>();
-        rooms
-            .rename(&args.title)
-            .await
-            .map_err(|err| rpc_err(rooms, err))
-    })
-    .method(
-        "rooms.set_chat_enabled",
-        |app: App, args: RoomBoolArgs| async move {
-            let rooms = app.state::<Rooms>();
-            rooms
-                .set_chat_enabled(args.on)
-                .await
-                .map_err(|err| rpc_err(rooms, err))
-        },
-    )
-    .method(
-        "rooms.set_links",
-        |app: App, args: RoomBoolArgs| async move {
-            let rooms = app.state::<Rooms>();
-            rooms
-                .set_links(args.on)
-                .await
-                .map_err(|err| rpc_err(rooms, err))
-        },
-    )
-    .method(
-        "rooms.set_slow_mode",
-        |app: App, args: RoomSlowModeArgs| async move {
-            let rooms = app.state::<Rooms>();
-            rooms
-                .set_slow_mode(args.seconds)
-                .await
-                .map_err(|err| rpc_err(rooms, err))
-        },
-    )
-    .method(
-        "rooms.set_images",
-        |app: App, args: RoomImagesArgs| async move {
-            let rooms = app.state::<Rooms>();
-            rooms
-                .set_images(args.policy)
-                .await
-                .map_err(|err| rpc_err(rooms, err))
-        },
-    )
-    .method(
-        "rooms.set_cover",
-        |app: App, args: RoomCoverArgs| async move {
-            let rooms = app.state::<Rooms>();
-            rooms
-                .set_cover(args.cover)
-                .await
-                .map_err(|err| rpc_err(rooms, err))
-        },
-    )
-    .method(
-        "rooms.set_backdrop",
-        |app: App, args: RoomBackdropArgs| async move {
-            let rooms = app.state::<Rooms>();
-            rooms
-                .set_backdrop(args.preset)
-                .await
-                .map_err(|err| rpc_err(rooms, err))
-        },
-    );
-}
-
-fn rpc_err(rooms: &Rooms, err: RoomError) -> RpcError {
+pub(crate) fn rpc_err(rooms: &Rooms, err: RoomError) -> RpcError {
     let code = serde_json::to_value(err)
         .ok()
         .and_then(|v| v.as_str().map(str::to_owned))

@@ -36,8 +36,8 @@ pub struct ClientRig {
     pub link: Link,
     pub clock: WallClock,
     pub cache: Cache,
-    _dir: TempDir,
     _prefs: watch::Sender<Prefs>,
+    _dir: TempDir,
 }
 
 pub fn fast_timing() -> Timing {
@@ -158,8 +158,8 @@ pub async fn client_with_timing(
         link,
         clock,
         cache,
-        _dir: dir,
         _prefs: prefs,
+        _dir: dir,
     }
 }
 

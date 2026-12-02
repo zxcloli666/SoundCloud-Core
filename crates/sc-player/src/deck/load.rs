@@ -178,7 +178,7 @@ impl Deck {
             slow_at: None,
             sought: None,
         });
-        tokio::spawn(self.kit.clone().run(job));
+        tokio::spawn(self.kit.loader().run(job));
     }
 
     pub(crate) fn on_downloading(&mut self, epoch: u64) {

@@ -1,4 +1,4 @@
-use sc_chat::{ConvId, MineOrder, NotifyPrefs};
+use sc_chat::{ConvId, MineOrder, NotifyPrefs, ReportReason};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -56,4 +56,22 @@ pub struct ChatNotifyArg {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ChatUploadArg {
     pub id: Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatBackdropStoredArg {
+    pub conv: ConvId,
+    pub source: ConvId,
+    pub media_id: Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatBackdropReportArg {
+    pub conv: ConvId,
+    pub media_id: Uuid,
+    pub reason: ReportReason,
+    #[serde(default)]
+    pub comment: Option<String>,
 }

@@ -1,19 +1,18 @@
 #![allow(dead_code)]
 
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicI64, Ordering};
+mod fakes;
 
 use sc_chat::sc_chat_wire::msg::encode_padded;
 use sc_chat::sc_chat_wire::proto::{self, envelope::Body};
 use sc_chat::store::{Store, StoredContent, StoredMessage};
 use sc_chat::{
-    ChatResult, Clock, ConvId, ConversationKind, ConversationSummary, CoreEvent, Events, KeyName,
-    KeyStorage, KeyStore, MemberRole, MemberState, MessageClass, Millis, NotifyLevel, Seq,
-    Zeroizing, async_trait,
+    ConvId, ConversationKind, ConversationSummary, MemberRole, MemberState, MessageClass,
+    NotifyLevel, Seq,
 };
 use uuid::Uuid;
+
+#[allow(unused_imports)]
+pub use fakes::{ManualClock, MemoryKeys, Recorded, TempDir};
 
 pub const ME: &str = "100";
 pub const PEER: &str = "200";
@@ -147,8 +146,17 @@ pub fn post_with_track(
     body: &str,
     title: &str,
 ) -> StoredMessage {
+    post_with_embeds(conversation_id, seq, body, vec![track(title)])
+}
+
+pub fn post_with_embeds(
+    conversation_id: ConvId,
+    seq: Seq,
+    body: &str,
+    embeds: Vec<proto::Embed>,
+) -> StoredMessage {
     let mut envelope = envelope(Body::Text(text(body)));
-    envelope.embeds = vec![track(title)];
+    envelope.embeds = embeds;
     row(
         conversation_id,
         seq,
@@ -239,85 +247,6 @@ pub fn count(store: &Store, sql: &str, conversation_id: ConvId) -> i64 {
         .unwrap()
         .query_row(sql, [conversation_id.as_bytes()], |row| row.get(0))
         .unwrap()
-}
-
-pub struct TempDir(pub PathBuf);
-
-impl TempDir {
-    pub fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("sc-chat-{name}-{}", Uuid::new_v4()));
-        std::fs::create_dir_all(&path).unwrap();
-        Self(path)
-    }
-
-    pub fn file(&self, name: &str) -> PathBuf {
-        self.0.join(name)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-#[derive(Default)]
-pub struct MemoryKeys(Mutex<HashMap<KeyName, Vec<u8>>>);
-
-impl KeyStore for MemoryKeys {
-    fn storage(&self) -> KeyStorage {
-        KeyStorage::Os
-    }
-
-    fn load(&self, name: KeyName) -> ChatResult<Option<Zeroizing<Vec<u8>>>> {
-        Ok(self
-            .0
-            .lock()
-            .unwrap()
-            .get(&name)
-            .cloned()
-            .map(Zeroizing::new))
-    }
-
-    fn save(&self, name: KeyName, secret: &[u8]) -> ChatResult<()> {
-        self.0.lock().unwrap().insert(name, secret.to_vec());
-        Ok(())
-    }
-
-    fn delete(&self, name: KeyName) -> ChatResult<()> {
-        self.0.lock().unwrap().remove(&name);
-        Ok(())
-    }
-}
-
-#[derive(Default)]
-pub struct ManualClock(pub AtomicI64);
-
-impl ManualClock {
-    pub fn set(&self, now: Millis) {
-        self.0.store(now, Ordering::Relaxed);
-    }
-}
-
-#[async_trait]
-impl Clock for ManualClock {
-    fn now_ms(&self) -> Millis {
-        self.0.load(Ordering::Relaxed)
-    }
-
-    async fn sleep(&self, ms: u64) {
-        self.0.fetch_add(ms as i64, Ordering::Relaxed);
-        tokio::task::yield_now().await;
-    }
-}
-
-#[derive(Default)]
-pub struct Recorded(pub Mutex<Vec<CoreEvent>>);
-
-impl Events for Recorded {
-    fn emit(&self, event: CoreEvent) {
-        self.0.lock().unwrap().push(event);
-    }
 }
 
 pub fn committed_backdrop(store: &Store, conversation_id: ConvId, media: u128) -> Uuid {

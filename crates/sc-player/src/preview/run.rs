@@ -1,3 +1,4 @@
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use sc_audio::PreviewEvent;
@@ -6,7 +7,7 @@ use tokio::time::sleep;
 
 use super::play::factor;
 use super::types::{PlayerPreviewEnded, PlayerPreviewKind, PlayerPreviewPhase, PlayerPreviewStop};
-use super::{Channel, SETTLE_MS};
+use super::{Channel, SETTLE_MS, Shared};
 use crate::deck::gain;
 use crate::event::PlayerEvent;
 
@@ -17,16 +18,26 @@ pub(super) struct Inbox {
     pub preview: broadcast::Receiver<PreviewEvent>,
 }
 
-pub(super) async fn run(channel: Channel, mut inbox: Inbox) {
+pub(super) async fn run(weak: Weak<Shared>, mut inbox: Inbox) {
     loop {
         tokio::select! {
             event = inbox.player.recv() => match event {
-                Ok(event) => channel.on_player(event),
+                Ok(event) => {
+                    let Some(channel) = weak.upgrade().map(Channel) else {
+                        return;
+                    };
+                    channel.on_player(event);
+                }
                 Err(RecvError::Lagged(_)) => {}
                 Err(RecvError::Closed) => return,
             },
             event = inbox.preview.recv() => match event {
-                Ok(PreviewEvent::Ended { generation }) => channel.on_ended(generation),
+                Ok(PreviewEvent::Ended { generation }) => {
+                    let Some(channel) = weak.upgrade().map(Channel) else {
+                        return;
+                    };
+                    channel.on_ended(generation);
+                }
                 Err(RecvError::Lagged(_)) => {}
                 Err(RecvError::Closed) => return,
             },
@@ -82,9 +93,12 @@ impl Channel {
         if self.state().paused_main.is_none() {
             return;
         }
-        let channel = self.clone();
+        let weak = Arc::downgrade(&self.0);
         tokio::spawn(async move {
             sleep(Duration::from_millis(SETTLE_MS)).await;
+            let Some(channel) = weak.upgrade().map(Channel) else {
+                return;
+            };
             let mut state = channel.state();
             if state.epoch != epoch || state.live.is_some() {
                 return;

@@ -37,10 +37,12 @@ impl Chat {
                 }
                 self.on_messages(&messages).await;
                 self.gallery_live(messages.conversation_id, &messages.messages);
+                self.embeds_live(messages.conversation_id, &messages.messages);
                 self.notify_messages(&messages).await;
             }
             CoreEvent::Gone(gone) => {
                 self.forget_conversations(&gone.conversations);
+                self.embeds_gone(&gone);
                 self.0.refresh.notify_one();
                 self.on_gone(&gone).await;
             }

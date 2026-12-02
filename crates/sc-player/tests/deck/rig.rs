@@ -7,13 +7,14 @@ use sc_api::testing::{app_builder, endpoints, net};
 use sc_app::{App, Change};
 use sc_audio::{Engine, EngineConfig};
 use sc_auth::Auth;
-use sc_cache::{Bases, Cache, Deps, Prefs};
+use sc_cache::{Bases, Cache, CacheWeak, Deps, Prefs};
 use sc_model::Track;
 use sc_player::{DECK_KEY, LocalFiles, NOTICE_EVENT, Pace, Parts, Player, Timing};
 use sc_scrobble::{Endpoints, ScrobbleConfig, Scrobbler};
 use sc_store::Store;
 use serde_json::{Value, json};
 use tempfile::TempDir;
+use tokio::runtime::{Handle, RuntimeFlavor};
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
@@ -25,6 +26,25 @@ use crate::server::Server;
 
 const PATIENCE: Duration = Duration::from_secs(60);
 
+struct Stop(CacheWeak);
+
+impl Drop for Stop {
+    fn drop(&mut self) {
+        if let Ok(handle) = Handle::try_current()
+            && handle.runtime_flavor() == RuntimeFlavor::MultiThread
+        {
+            tokio::task::block_in_place(|| {
+                handle.block_on(async {
+                    let deadline = Instant::now() + Duration::from_secs(2);
+                    while self.0.upgrade().is_some() && Instant::now() < deadline {
+                        tokio::time::sleep(Duration::from_millis(5)).await;
+                    }
+                });
+            });
+        }
+    }
+}
+
 pub struct Rig {
     pub app: App,
     pub player: Player,
@@ -35,6 +55,7 @@ pub struct Rig {
     pub server: Server,
     pub prefs: watch::Sender<Prefs>,
     pub shelf: Arc<Mutex<Shelf>>,
+    _stop: Stop,
     dir: TempDir,
 }
 
@@ -127,6 +148,7 @@ async fn build(
             pace: pace(stuck_after),
         },
     );
+    let stop = Stop(cache.downgrade());
     Rig {
         app: builder.build(),
         player,
@@ -137,6 +159,7 @@ async fn build(
         server,
         prefs,
         shelf,
+        _stop: stop,
         dir,
     }
 }

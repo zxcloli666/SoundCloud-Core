@@ -1,3 +1,4 @@
+use std::sync::{Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use sc_app::Change;
@@ -58,36 +59,85 @@ pub(crate) enum Msg {
     },
 }
 
-pub(crate) async fn run(mut deck: Deck, mut inbox: Inbox) {
-    deck.start();
-    let mut tick = interval(deck.pace.tick);
+pub(crate) async fn run(weak: Weak<Mutex<Deck>>, mut inbox: Inbox) {
+    let period = {
+        let Some(cell) = weak.upgrade() else {
+            return;
+        };
+        let mut deck = cell.lock().unwrap_or_else(PoisonError::into_inner);
+        deck.start();
+        deck.pace.tick
+    };
+    let mut tick = interval(period);
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
-        let deadline = deck.deadline().unwrap_or_else(|| Instant::now() + IDLE);
+        let deadline = {
+            let Some(cell) = weak.upgrade() else {
+                return;
+            };
+            let deck = cell.lock().unwrap_or_else(PoisonError::into_inner);
+            deck.deadline().unwrap_or_else(|| Instant::now() + IDLE)
+        };
         tokio::select! {
             biased;
-            event = inbox.player.recv() => match event {
-                Ok(event) => deck.on_player(event),
-                Err(RecvError::Lagged(_)) => deck.resync(),
-                Err(RecvError::Closed) => return,
-            },
-            event = inbox.engine.recv() => match event {
-                Ok(event) => deck.on_engine(event),
-                Err(RecvError::Lagged(_)) => {}
-                Err(RecvError::Closed) => return,
-            },
-            Some(msg) = inbox.jobs.recv() => deck.on_msg(msg),
-            change = inbox.bus.recv() => match change {
-                Ok(Change::Slice(slice)) => deck.on_slice(&slice.key, &slice.value),
-                Ok(Change::Event(_)) => {}
-                Err(RecvError::Lagged(_)) => {
-                    let settings = settings_of(&deck.kit.player.0.app_store);
-                    deck.on_settings(settings);
+            event = inbox.player.recv() => {
+                let Some(cell) = weak.upgrade() else {
+                    return;
+                };
+                let mut deck = cell.lock().unwrap_or_else(PoisonError::into_inner);
+                match event {
+                    Ok(event) => deck.on_player(event),
+                    Err(RecvError::Lagged(_)) => deck.resync(),
+                    Err(RecvError::Closed) => return,
                 }
-                Err(RecvError::Closed) => return,
-            },
-            _ = tick.tick() => deck.on_tick(),
-            () = sleep_until(deadline) => deck.on_deadline(),
+            }
+            event = inbox.engine.recv() => {
+                let Some(cell) = weak.upgrade() else {
+                    return;
+                };
+                let mut deck = cell.lock().unwrap_or_else(PoisonError::into_inner);
+                match event {
+                    Ok(event) => deck.on_engine(event),
+                    Err(RecvError::Lagged(_)) => {}
+                    Err(RecvError::Closed) => return,
+                }
+            }
+            Some(msg) = inbox.jobs.recv() => {
+                let Some(cell) = weak.upgrade() else {
+                    return;
+                };
+                let mut deck = cell.lock().unwrap_or_else(PoisonError::into_inner);
+                deck.on_msg(msg);
+            }
+            change = inbox.bus.recv() => {
+                let Some(cell) = weak.upgrade() else {
+                    return;
+                };
+                let mut deck = cell.lock().unwrap_or_else(PoisonError::into_inner);
+                match change {
+                    Ok(Change::Slice(slice)) => deck.on_slice(&slice.key, &slice.value),
+                    Ok(Change::Event(_)) => {}
+                    Err(RecvError::Lagged(_)) => {
+                        let settings = settings_of(&deck.kit.player.0.app_store);
+                        deck.on_settings(settings);
+                    }
+                    Err(RecvError::Closed) => return,
+                }
+            }
+            _ = tick.tick() => {
+                let Some(cell) = weak.upgrade() else {
+                    return;
+                };
+                let mut deck = cell.lock().unwrap_or_else(PoisonError::into_inner);
+                deck.on_tick();
+            }
+            () = sleep_until(deadline) => {
+                let Some(cell) = weak.upgrade() else {
+                    return;
+                };
+                let mut deck = cell.lock().unwrap_or_else(PoisonError::into_inner);
+                deck.on_deadline();
+            }
         }
     }
 }

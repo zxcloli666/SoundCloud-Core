@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use sc_app::{Event, Slice, Store};
 use sc_auth::Auth;
+use sc_chat::ConvId;
 use sc_chat_app::Chat;
 use sc_player::{DECK_KEY, Player, PlayerDeck, SavedQueue};
 use sc_settings::SettingsHandle;
@@ -49,6 +50,7 @@ pub(crate) struct SessionData {
     pub error: Option<RoomError>,
     pub open: RoomOpenList,
     pub chat: RoomChatState,
+    pub synced_room_conv: Option<ConvId>,
     pub chat_failures: u32,
     pub last_chat_ready: bool,
     pub saved_queue: Option<SavedQueue>,
@@ -85,6 +87,7 @@ impl Default for SessionData {
             error: None,
             open: RoomOpenList::default(),
             chat: RoomChatState::default(),
+            synced_room_conv: None,
             chat_failures: 0,
             last_chat_ready: false,
             saved_queue: None,
@@ -116,7 +119,7 @@ pub(crate) struct Inner {
     pub data: Mutex<SessionData>,
     pub room_notify: Arc<Notify>,
     pub view_tx: watch::Sender<Option<WireRoomView>>,
-    pub publish_lock: tokio::sync::Mutex<()>,
+    pub publish_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl Drop for Inner {
@@ -139,6 +142,11 @@ impl Drop for Inner {
             }
             if let Some(wake) = data.guest_wake.take() {
                 wake.notify_waiters();
+            }
+            if let Some(conv) = data.synced_room_conv.take()
+                && let Some(chat) = &self.chat
+            {
+                chat.clear_room(conv);
             }
         }
         self.player.set_director(None);
@@ -237,6 +245,7 @@ impl Rooms {
         if self.0.slices.chat.read(|known| *known != chat_view) {
             self.0.slices.chat.set(chat_view);
         }
+        self.sync_chat_room();
     }
 
     pub(crate) fn publish_sync_only(&self) {
@@ -258,6 +267,7 @@ impl Rooms {
         if self.0.slices.chat.read(|known| *known != chat) {
             self.0.slices.chat.set(chat);
         }
+        self.sync_chat_room();
     }
 }
 

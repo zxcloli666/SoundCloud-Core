@@ -1,13 +1,10 @@
 use std::future::Future;
 
-use sc_chat::api::wire::FileBackdropReport;
 use sc_chat::media::{self, PreparedBackdrop};
 use sc_chat::store::MediaUpload;
 use sc_chat::{
-    BackdropChange, BackdropReport, ChatError, ChatResult, ConvId, ConversationKind, MediaKind,
-    MediaUploadView, ReportReason,
+    BackdropChange, ChatError, ChatResult, ConvId, ConversationKind, MediaKind, MediaUploadView,
 };
-use uuid::Uuid;
 
 use super::engine::Uploads;
 use super::single::{Single, remove_pending};
@@ -66,25 +63,6 @@ impl Uploads {
         drop(albums);
         self.dropped(removed).await;
         set?;
-        Ok(())
-    }
-
-    pub async fn report_backdrop(
-        &self,
-        room: ConvId,
-        media_id: Uuid,
-        reason: ReportReason,
-        comment: Option<String>,
-    ) -> ChatResult<()> {
-        let report = BackdropReport {
-            conversation_id: room,
-            media_id,
-            reason,
-            comment: comment.filter(|comment| !comment.trim().is_empty()),
-        };
-        self.api
-            .report_backdrop(&FileBackdropReport::from(&report))
-            .await?;
         Ok(())
     }
 

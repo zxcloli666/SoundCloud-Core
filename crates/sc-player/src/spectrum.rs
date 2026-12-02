@@ -2,12 +2,15 @@ use bytes::Bytes;
 use sc_app::{Builder, Stream};
 use sc_audio::Engine;
 use tokio::sync::broadcast::error::RecvError;
+use tokio::task::AbortHandle;
 
 pub const SPECTRUM_STREAM: &str = "player.spectrum";
 
-pub(crate) fn bind(app: &mut Builder, engine: &Engine) {
+pub(crate) fn bind(app: &mut Builder, engine: &Engine) -> AbortHandle {
     let stream = app.stream(SPECTRUM_STREAM);
-    app.runtime().spawn(run(stream, engine.clone()));
+    app.runtime()
+        .spawn(run(stream, engine.clone()))
+        .abort_handle()
 }
 
 async fn run(stream: Stream, engine: Engine) {

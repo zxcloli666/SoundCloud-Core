@@ -214,6 +214,13 @@ pub enum RoomError {
     Invalid,
     StarRequired,
     RequestLimit,
+    BackdropCooldown,
+    MediaStarRequired,
+    BackdropStarRequired,
+    MediaUploadsPaused,
+    QuotaExceeded,
+    MediaMissing,
+    NotReady,
     Generic,
 }
 

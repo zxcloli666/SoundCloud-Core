@@ -1,9 +1,10 @@
 use sc_chat::{
-    ChatError, MessageBody, MessagesOrigin, RoomCover, RoomImages, RoomModeration, RoomPreview,
-    RoomSettingsPatch, SystemKind,
+    ChatError, ConvId, MessageBody, MessagesOrigin, ReportReason, RoomCover, RoomImages,
+    RoomModeration, RoomPreview, RoomSettingsPatch, SystemKind,
 };
 use sc_model::Track;
 use sc_player::QueueOrigin;
+use uuid::Uuid;
 
 use crate::rules::{
     chat_error_kind, clean_title, is_host, member_name, moderator_pick, normalize_code, track_embed,
@@ -161,17 +162,47 @@ impl Rooms {
     }
 
     pub async fn set_backdrop(&self, preset: Option<String>) -> Result<(), RoomError> {
-        let (chat, code) = self.require_chat_room()?;
-        let conv = self
-            .data()
-            .chat
-            .conversation_id
-            .ok_or(RoomError::Unavailable)?;
-        chat.media()
-            .uploads()
-            .set_backdrop(&code, conv, preset)
+        let (chat, code, conv) = self.require_backdrop_room()?;
+        chat.backdrop_set_room(&code, conv, preset)
             .await
-            .map_err(|error| self.report_chat_error(&error))
+            .map_err(|error| chat_error_kind(&error))
+    }
+
+    pub async fn backdrop_pick(&self) -> Result<Option<Uuid>, RoomError> {
+        let (chat, code, conv) = self.require_backdrop_room()?;
+        chat.backdrop_pick_room(&code, conv)
+            .await
+            .map_err(|error| chat_error_kind(&error))
+    }
+
+    pub async fn backdrop_stored(
+        &self,
+        source: ConvId,
+        media_id: Uuid,
+    ) -> Result<Option<Uuid>, RoomError> {
+        let (chat, code, conv) = self.require_backdrop_room()?;
+        chat.backdrop_stored_room(&code, conv, source, media_id)
+            .await
+            .map_err(|error| chat_error_kind(&error))
+    }
+
+    pub async fn backdrop_stop(&self) -> Result<(), RoomError> {
+        let (chat, _, conv) = self.require_backdrop_room()?;
+        chat.backdrop_stop(conv)
+            .await
+            .map_err(|error| chat_error_kind(&error))
+    }
+
+    pub async fn backdrop_report(
+        &self,
+        media_id: Uuid,
+        reason: ReportReason,
+        comment: Option<String>,
+    ) -> Result<(), RoomError> {
+        let (chat, _, conv) = self.require_backdrop_room()?;
+        chat.backdrop_report(conv, media_id, reason, comment)
+            .await
+            .map_err(|error| chat_error_kind(&error))
     }
 
     pub async fn preview(&self, raw_code: &str) -> Result<RoomPreview, RoomError> {
@@ -247,6 +278,18 @@ impl Rooms {
             .map(|room| room.code.clone())
             .ok_or(RoomError::NotMember)?;
         Ok((chat, code))
+    }
+
+    fn require_backdrop_room(&self) -> Result<(sc_chat_app::Chat, String, ConvId), RoomError> {
+        let chat = self.0.chat.clone().ok_or(RoomError::Disabled)?;
+        let data = self.data();
+        let room = data.room.as_ref().ok_or(RoomError::NotMember)?;
+        let conv = data
+            .chat
+            .conversation_id
+            .or(room.chat_id)
+            .ok_or(RoomError::NotReady)?;
+        Ok((chat, room.code.clone(), conv))
     }
 
     fn report_chat_error(&self, error: &ChatError) -> RoomError {

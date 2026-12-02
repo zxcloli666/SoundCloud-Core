@@ -6,6 +6,7 @@ mod clock;
 mod convs;
 mod fakes;
 mod feed;
+mod full_app;
 mod http;
 mod origin;
 mod ports;
@@ -35,6 +36,7 @@ pub use clock::HeldClock;
 pub use convs::{chat, direct, group, id, request, user, view_of};
 pub use fakes::{Alerts, Picks};
 pub use feed::{client, edit_from, entry_of, post_from, post_with, posts, said};
+pub use full_app::full_app;
 pub use http::{Answer, serve};
 pub use origin::Origin;
 pub use ports::{Badges, Opened};
@@ -73,6 +75,7 @@ pub struct Rig {
     pub library: Option<Library>,
     api: ApiServer,
     closed: String,
+    stop: build::Stop,
     root: tempfile::TempDir,
 }
 
@@ -124,11 +127,14 @@ impl Rig {
             library,
             api,
             closed,
+            mut stop,
             root,
             ..
         } = self;
+        stop.status = None;
         let mut status = app.state::<Chat>().runtime().status();
         drop(app);
+        drop(stop);
         let stopped = async { while status.changed().await.is_ok() {} };
         tokio::time::timeout(WAIT, stopped)
             .await

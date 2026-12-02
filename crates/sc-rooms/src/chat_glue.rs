@@ -1,13 +1,13 @@
 use std::time::Duration;
 
-use sc_chat::{ChatError, ChatPhase, CoreEvent};
-use sc_chat_app::{ChatState, STATUS_KEY as CHAT_STATUS_KEY};
+use sc_chat::{ChatError, ChatPhase, ConversationBackdrop, CoreEvent, RoomImages};
+use sc_chat_app::{ChatState, RoomAttachAccess, RoomAttachGate, STATUS_KEY as CHAT_STATUS_KEY};
 use serde::Deserialize;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::time::sleep;
 
 use crate::chat_state::{self, RoomChatStep, RoomChatWish};
-use crate::rules::{has_link, link_block};
+use crate::rules::{can_moderate, has_link, link_block, muted_until, resolve_images_policy};
 use crate::state::{Rooms, stop_task};
 use crate::types::{RoomChatState, RoomLinkBlock, RoomPhase};
 
@@ -217,6 +217,57 @@ impl Rooms {
         };
         if changed {
             self.publish_chat();
+        }
+    }
+
+    pub(crate) fn sync_chat_room(&self) {
+        let Some(chat) = self.0.chat.clone() else {
+            return;
+        };
+        let (old_conv, next) = {
+            let mut data = self.data();
+            let now = data.clock.server_time(self.0.clock.now_ms()).round() as i64;
+            let active = match &data.room {
+                Some(room) if data.phase != RoomPhase::Idle => {
+                    let conv = data.chat.conversation_id.or(room.chat_id);
+                    conv.map(|conv| {
+                        let backdrop = room.backdrop.clone().map(|look| ConversationBackdrop {
+                            look,
+                            by: room.host_id.clone(),
+                        });
+                        let self_id = data.self_id.as_deref();
+                        let access = if !room.perks.star_host {
+                            RoomAttachAccess::HostStar
+                        } else {
+                            match resolve_images_policy(room.room_images, room.public) {
+                                RoomImages::Off => RoomAttachAccess::Off,
+                                RoomImages::Mods if !can_moderate(room, self_id) => {
+                                    RoomAttachAccess::ModsOnly
+                                }
+                                _ => RoomAttachAccess::Open,
+                            }
+                        };
+                        let gate = RoomAttachGate {
+                            access,
+                            muted_until: muted_until(room, self_id, now),
+                        };
+                        (conv, backdrop, room.backdrop_cooldown_until, gate)
+                    })
+                }
+                _ => None,
+            };
+            let next_conv = active.as_ref().map(|(conv, ..)| *conv);
+            let old = data.synced_room_conv;
+            data.synced_room_conv = next_conv;
+            (old, active)
+        };
+        if let Some(old) = old_conv
+            && next.as_ref().map(|(conv, ..)| *conv) != Some(old)
+        {
+            chat.clear_room(old);
+        }
+        if let Some((conv, backdrop, cooldown, gate)) = next {
+            chat.sync_room(conv, backdrop, cooldown, gate);
         }
     }
 }
