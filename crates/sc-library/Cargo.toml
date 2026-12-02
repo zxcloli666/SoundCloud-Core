@@ -11,6 +11,7 @@ sc-api = { version = "0.1.0", path = "../sc-api" }
 sc-app = { version = "0.1.0", path = "../sc-app" }
 sc-auth = { version = "0.1.0", path = "../sc-auth" }
 sc-cache = { version = "0.1.0", path = "../sc-cache" }
+sc-i18n = { version = "0.1.0", path = "../sc-i18n" }
 sc-model = { version = "0.1.0", path = "../sc-model" }
 sc-net = { version = "0.1.0", path = "../sc-net" }
 sc-player = { version = "0.1.0", path = "../sc-player" }

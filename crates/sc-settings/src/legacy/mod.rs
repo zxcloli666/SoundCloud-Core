@@ -11,23 +11,49 @@ use serde_json::{Map, Value};
 use crate::legacy::defaults::v27_defaults;
 use crate::legacy::layouts::{deck_from_player, layouts_from_river, sound_from_buttons};
 use crate::limits::{normalize_audio_cache_limit, normalize_image_cache_limit};
-use crate::types::Settings;
+use crate::types::{Language, Settings};
 
 const LEGACY_VERSION: u32 = 27;
 
 pub fn load_v27(path: &Path) -> Option<Value> {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(err) if err.kind() == ErrorKind::NotFound => return None,
-        Err(err) => {
-            tracing::warn!(path = %path.display(), %err, "failed to read legacy settings file");
-            return None;
-        }
-    };
+    let bytes = read_legacy(path)?;
     load_v27_bytes(&bytes)
 }
 
 pub(crate) fn load_v27_bytes(bytes: &[u8]) -> Option<Value> {
+    let doc = parse_legacy(bytes)?;
+    Some(migrate_to_v27(doc.state, doc.version))
+}
+
+pub(crate) fn import_core(path: &Path, default_language: Language) -> Option<Settings> {
+    let bytes = read_legacy(path)?;
+    let doc = parse_legacy(&bytes)?;
+    let has_language = doc
+        .state
+        .as_object()
+        .and_then(|obj| obj.get("language"))
+        .and_then(Value::as_str)
+        .is_some_and(|raw| !raw.trim().is_empty());
+    let v27 = migrate_to_v27(doc.state, doc.version);
+    let mut settings = map::map_v27_to_core(&v27);
+    if !has_language {
+        settings.language = default_language;
+    }
+    Some(settings)
+}
+
+fn read_legacy(path: &Path) -> Option<Vec<u8>> {
+    match fs::read(path) {
+        Ok(bytes) => Some(bytes),
+        Err(err) if err.kind() == ErrorKind::NotFound => None,
+        Err(err) => {
+            tracing::warn!(path = %path.display(), %err, "failed to read legacy settings file");
+            None
+        }
+    }
+}
+
+fn parse_legacy(bytes: &[u8]) -> Option<sc_store::legacy::ZustandDoc> {
     let doc = match sc_store::legacy::parse_zustand(bytes) {
         Ok(doc) => doc,
         Err(err) => {
@@ -43,12 +69,7 @@ pub(crate) fn load_v27_bytes(bytes: &[u8]) -> Option<Value> {
         );
         return None;
     }
-    Some(migrate_to_v27(doc.state, doc.version))
-}
-
-pub(crate) fn import_core(path: &Path) -> Option<Settings> {
-    let v27 = load_v27(path)?;
-    Some(map::map_v27_to_core(&v27))
+    Some(doc)
 }
 
 pub(crate) fn migrate_to_v27(persisted_state: Value, version: u32) -> Value {

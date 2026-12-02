@@ -1,10 +1,13 @@
 use sc_model::{Track, track_id};
 use sc_player::{QueueContext, QueueContextKind};
+use sc_settings::{SearchPlayback, TrackSort};
 use serde_json::json;
 
 use crate::keys::ListKey;
+use crate::kinds::SearchMode;
 use crate::library::Library;
 use crate::pages::PageData;
+use crate::sort::sort_urns;
 
 struct Stub<'a> {
     urn: &'a str,
@@ -45,7 +48,16 @@ impl Library {
         if shuffle {
             player.set_shuffle(true);
         }
-        let context = context_of(key);
+        if self.search_similar(key) {
+            let picked = tracks[at].clone();
+            let context = Some(QueueContext {
+                kind: QueueContextKind::Similar,
+                id: None,
+            });
+            player.play(picked.clone(), Some(vec![picked]), context);
+            return true;
+        }
+        let context = self.context_of(key);
         if crate::discovery::play::wave_context(key).is_some() {
             self.latch_session(key);
         }
@@ -53,13 +65,43 @@ impl Library {
         true
     }
 
+    fn search_similar(&self, key: &ListKey) -> bool {
+        let eligible = matches!(
+            key,
+            ListKey::SearchTracks {
+                mode: SearchMode::Catalog | SearchMode::Soundcloud,
+                user: None,
+                ..
+            } | ListKey::SearchLyrics { .. }
+        );
+        eligible
+            && self
+                .0
+                .settings
+                .read(|settings| settings.search_playback == SearchPlayback::Similar)
+    }
+
+    fn context_of(&self, key: &ListKey) -> Option<QueueContext> {
+        let sorted = self.sort_for(key) != TrackSort::Default;
+        let (kind, id) = match key {
+            ListKey::Likes if !sorted => (QueueContextKind::Likes, None),
+            ListKey::Superlikes => (QueueContextKind::Superlikes, None),
+            ListKey::PlaylistTracks { urn } if !sorted => {
+                (QueueContextKind::Playlist, Some(urn.clone()))
+            }
+            _ => return crate::discovery::play::wave_context(key),
+        };
+        Some(QueueContext { kind, id })
+    }
+
     fn list_tracks(&self, key: &ListKey) -> Vec<(String, Track)> {
-        let (items, page) = self
+        let (mut items, page) = self
             .queries()
             .map
             .get(key)
             .map(|query| (query.items.clone(), query.page.clone()))
             .unwrap_or_default();
+        sort_urns(&mut items, self.sort_for(key), &self.0.entities);
         match (key, page) {
             (ListKey::History, _) => items
                 .iter()
@@ -119,14 +161,4 @@ impl Library {
         });
         serde_json::from_value(value).ok()
     }
-}
-
-fn context_of(key: &ListKey) -> Option<QueueContext> {
-    let (kind, id) = match key {
-        ListKey::Likes => (QueueContextKind::Likes, None),
-        ListKey::Superlikes => (QueueContextKind::Superlikes, None),
-        ListKey::PlaylistTracks { urn } => (QueueContextKind::Playlist, Some(urn.clone())),
-        _ => return crate::discovery::play::wave_context(key),
-    };
-    Some(QueueContext { kind, id })
 }

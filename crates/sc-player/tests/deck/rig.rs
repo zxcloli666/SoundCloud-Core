@@ -67,8 +67,8 @@ pub async fn rig_with(shelf: Shelf, local: Option<Arc<dyn LocalFiles>>) -> Rig {
     let store = Store::new(dir.path().join("state"), tokio::runtime::Handle::current())
         .with_throttle(Duration::from_millis(20));
     let mut builder = app_builder(dir.path());
-    sc_settings::register(&mut builder, &store).unwrap();
-    sc_api::register(&mut builder, &api);
+    sc_settings::register(&mut builder, &store, None).unwrap();
+    sc_api::register(&mut builder, &store, &api).unwrap();
     let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
     let scrobbler = sc_scrobble::register(
         &mut builder,

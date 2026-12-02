@@ -146,7 +146,8 @@ async fn build(script: Script, timing: Timing, prepare: impl FnOnce(&Path), deck
         .with_throttle(Duration::from_millis(20));
     let picker = ScriptedPicker::default();
     let mut builder = app_builder_with(root, Arc::new(picker.clone()));
-    let settings = sc_settings::register(&mut builder, &store).unwrap();
+    let settings = sc_settings::register(&mut builder, &store, None).unwrap();
+    sc_api::register(&mut builder, &store, &api).unwrap();
     let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
     let player = sc_player::register(&mut builder, &store, &api, player_timing()).unwrap();
     let (prefs, prefs_rx) = watch::channel(Prefs::default());

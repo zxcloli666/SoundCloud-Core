@@ -41,7 +41,7 @@ async fn listenbrainz_rig(
         if with_settings {
             let store = sc_store::Store::new(dir, tokio::runtime::Handle::current())
                 .with_throttle(Duration::from_millis(10));
-            sc_settings::register(builder, &store).unwrap();
+            sc_settings::register(builder, &store, None).unwrap();
         }
     });
     rig.scrobbler

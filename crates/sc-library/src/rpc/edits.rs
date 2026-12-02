@@ -2,9 +2,10 @@ use sc_app::{App, Builder};
 use sc_rpc::RpcError;
 
 use crate::args::{
-    LibraryAura, LibraryComment, LibraryCover, LibraryDropCopies, LibraryPlaylistCreate,
-    LibraryPlaylistDetails, LibraryPlaylistOrder, LibraryPlaylistTrack, LibrarySharing,
-    LibraryText, LibraryTrackDetails, LibraryUrn,
+    LibraryAura, LibraryComment, LibraryCommentDelete, LibraryCommentUndo, LibraryCover,
+    LibraryDropCopies, LibraryPlaylistArrange, LibraryPlaylistCreate, LibraryPlaylistDetails,
+    LibraryPlaylistOrder, LibraryPlaylistTrack, LibrarySharing, LibraryText, LibraryTrackDetails,
+    LibraryUrn,
 };
 use crate::edits::Visibility;
 use crate::edits::duplicates::DuplicateGroup;
@@ -29,8 +30,11 @@ pub(super) fn register_playlists(app: &mut Builder) {
     .method(
         "library.playlist_add",
         |app: App, args: LibraryPlaylistTrack| async move {
-            let place = args.place.unwrap_or_default();
-            app.state::<Library>()
+            let library = app.state::<Library>();
+            let place = args
+                .place
+                .unwrap_or_else(|| library.default_playlist_place());
+            library
                 .add_to_playlist(&args.playlist, &args.track, place)
                 .await
         },
@@ -57,6 +61,26 @@ pub(super) fn register_playlists(app: &mut Builder) {
             app.state::<Library>()
                 .drop_playlist_copies(&args.playlist, &args.indices)
                 .await
+        },
+    )
+    .method(
+        "library.playlist_arrange",
+        |app: App, args: LibraryPlaylistArrange| async move {
+            app.state::<Library>()
+                .arrange_playlist(&args.playlist, args.mode)
+                .await
+        },
+    )
+    .method(
+        "library.playlist_save_sort",
+        |app: App, args: LibraryUrn| async move {
+            app.state::<Library>().save_playlist_sort(&args.urn).await
+        },
+    )
+    .method(
+        "library.playlist_undo",
+        |app: App, args: LibraryUrn| async move {
+            app.state::<Library>().undo_playlist_order(&args.urn).await
         },
     )
     .method(
@@ -139,6 +163,21 @@ pub(super) fn register_tracks(app: &mut Builder) {
             app.state::<Library>()
                 .post_comment(&args.track, &args.body, args.timestamp)
                 .await
+        },
+    )
+    .method(
+        "library.comment_delete",
+        |app: App, args: LibraryCommentDelete| async move {
+            Answer::Ok(
+                app.state::<Library>()
+                    .delete_comment(&args.track, &args.comment),
+            )
+        },
+    )
+    .method(
+        "library.comment_undo_delete",
+        |app: App, args: LibraryCommentUndo| async move {
+            Answer::Ok(app.state::<Library>().undo_comment_delete(&args.comment))
         },
     )
     .method("library.aura_set", |app: App, args: LibraryAura| async move {

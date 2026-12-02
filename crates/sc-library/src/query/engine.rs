@@ -21,10 +21,27 @@ impl Library {
         };
         match load {
             Some(load) => self.start(&key, load),
-            None => self.publish(&key),
+            None => {
+                self.publish(&key);
+                self.load_more_if_sorted(&key);
+            }
         }
         self.arm(&key);
         key.family_key()
+    }
+
+    pub(crate) fn load_more_if_sorted(&self, key: &ListKey) {
+        if self.sort_for(key) == sc_settings::TrackSort::Default {
+            return;
+        }
+        let watched = self
+            .queries()
+            .map
+            .get(key)
+            .is_some_and(|query| query.watchers > 0);
+        if watched {
+            self.more(key);
+        }
     }
 
     pub fn close(&self, key: &ListKey) {

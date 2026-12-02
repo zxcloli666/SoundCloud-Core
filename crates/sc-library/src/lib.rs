@@ -21,6 +21,7 @@ mod player;
 mod query;
 mod reactions;
 mod rpc;
+mod sort;
 mod status;
 mod upload;
 mod view;
@@ -43,12 +44,13 @@ use ts_rs::TS;
 use crate::discovery::{home, releases, search};
 use crate::entities::Entities;
 use crate::filters::Matcher;
-use crate::library::Inner;
+use crate::library::{Inner, SortPrefs};
 
 pub use args::{
-    LibraryBlock, LibraryCommentLikes, LibraryLikeComment, LibraryList, LibraryMoments,
-    LibraryMoveSuperlike, LibraryOrder, LibraryOrderReset, LibraryPlay, LibraryReact,
-    LibrarySyncRetry, LibraryToggle, LibraryUnblock, LibraryUndoDislike, LibraryUrn,
+    LibraryBlock, LibraryCommentDelete, LibraryCommentLikes, LibraryCommentUndo,
+    LibraryLikeComment, LibraryList, LibraryMoments, LibraryMoveSuperlike, LibraryOrder,
+    LibraryOrderReset, LibraryPlay, LibraryPlaylistArrange, LibraryReact, LibrarySyncRetry,
+    LibraryToggle, LibraryUnblock, LibraryUndoDislike, LibraryUrn,
 };
 pub use args::{
     LibraryFilter, LibraryGenreAura, LibraryPlayCluster, LibraryRandom, LibraryResolve,
@@ -98,6 +100,7 @@ pub use reactions::order::{OrderList, OrderTarget};
 pub use reactions::{
     COUNTS_KEY, DislikeUndo, LikedTracks, REACTION_FAMILY, Reaction, ReactionCounts, SuperlikeQuota,
 };
+pub use sort::LibraryArrangeMode;
 pub use status::{
     CreateState, PlaylistCreate, SYNC_KEY, SyncPhase, SyncStatus, SyncView, phase_of,
 };
@@ -116,12 +119,49 @@ pub const NOTICE_EVENT: &str = "library.notice";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum LibraryNotice {
-    SuperlikeLimit { urn: String },
-    LinkNeeded { relink: bool },
-    OrderFailed { list: OrderList, changed: bool },
+    SuperlikeLimit {
+        urn: String,
+    },
+    LinkNeeded {
+        relink: bool,
+    },
+    OrderFailed {
+        list: OrderList,
+        changed: bool,
+    },
     SyncRetryFailed,
-    PlaylistRenamed { urn: String, title: String },
-    PlaylistDeleted { urn: String },
+    PlaylistRenamed {
+        urn: String,
+        title: String,
+    },
+    PlaylistDeleted {
+        urn: String,
+    },
+    PlaylistArranged {
+        urn: String,
+        message: String,
+        #[serde(rename = "undoLabel")]
+        #[ts(rename = "undoLabel")]
+        undo_label: String,
+    },
+    PlaylistDupesRemoved {
+        urn: String,
+        message: String,
+        #[serde(rename = "undoLabel")]
+        #[ts(rename = "undoLabel")]
+        undo_label: String,
+    },
+    CommentDeleted {
+        track: String,
+        comment: String,
+        message: String,
+        #[serde(rename = "undoLabel")]
+        #[ts(rename = "undoLabel")]
+        undo_label: String,
+        #[serde(rename = "durationMs")]
+        #[ts(rename = "durationMs")]
+        duration_ms: u32,
+    },
 }
 
 pub struct Deps {
@@ -156,7 +196,15 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         legacy::releases_seen(&data_dir)
     })?;
     let entries = blocklist.read(|list| list.entries.clone());
-    let keywords = settings.read(|settings| settings.blocked_keywords.clone());
+    let (keywords, sort_prefs) = settings.read(|settings| {
+        (
+            settings.blocked_keywords.clone(),
+            SortPrefs {
+                likes: settings.likes_sort,
+                playlists: settings.playlist_sorts.clone(),
+            },
+        )
+    });
     let inner = Inner {
         api: api.clone(),
         auth: auth.clone(),
@@ -209,6 +257,8 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         home,
         home_state: app.slice(home::HOME_KEY, home::HomeState::default()),
         stations: Mutex::default(),
+        sort_prefs: Mutex::new(sort_prefs),
+        comment_deletes: Mutex::default(),
         picker: app.ports().picker.clone(),
     };
     let library = Library(Arc::new(inner));

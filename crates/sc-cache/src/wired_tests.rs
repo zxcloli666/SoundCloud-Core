@@ -54,7 +54,7 @@ fn wire(
     let store = Store::new(dir.path().join("state"), tokio::runtime::Handle::current())
         .with_throttle(Duration::from_millis(20));
     let mut builder = app_builder(dir.path());
-    sc_api::register(&mut builder, &api);
+    sc_api::register(&mut builder, &store, &api).unwrap();
     let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
     let roots = Roots::under(&dir.path().join("audio-root"));
     roots.create().unwrap();

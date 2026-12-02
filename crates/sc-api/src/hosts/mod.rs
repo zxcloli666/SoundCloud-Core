@@ -44,6 +44,8 @@ pub struct Hosts {
     pub route_blocked: bool,
     pub main_degraded: bool,
     pub reachable: bool,
+    pub offline_bypass: bool,
+    pub offline: bool,
     pub probing: bool,
     pub incident: u32,
     pub modal_dismissed: bool,
@@ -51,10 +53,12 @@ pub struct Hosts {
     pub failover: Failover,
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct Gates {
     pub premium: bool,
     pub session: bool,
     pub main_degraded: bool,
+    pub offline_bypass: bool,
 }
 
 pub(crate) fn failover(
@@ -64,7 +68,7 @@ pub(crate) fn failover(
     gates: Gates,
 ) -> Failover {
     let served = gates.premium && gates.session;
-    if net == NetVerdict::NoInternet {
+    if gates.offline_bypass || net == NetVerdict::NoInternet {
         return Failover::None;
     }
     if main != HostVerdict::Down {
@@ -93,7 +97,18 @@ mod tests {
             premium,
             session,
             main_degraded,
+            offline_bypass: false,
         }
+    }
+
+    #[test]
+    fn offline_bypass_suppresses_failover() {
+        let bypass = Gates {
+            offline_bypass: true,
+            ..gates(false, false, false)
+        };
+        assert_eq!(failover(Down, Down, Online, bypass), Failover::None);
+        assert_eq!(failover(Down, Up, Online, bypass), Failover::None);
     }
 
     #[test]

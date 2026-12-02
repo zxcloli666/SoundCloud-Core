@@ -15,7 +15,7 @@ async fn typescript_exports_pay_without_duplicate_type_names() {
     let store = Store::new(dir.path().join("state"), tokio::runtime::Handle::current())
         .with_throttle(Duration::from_millis(20));
     let mut builder = app_builder(dir.path());
-    sc_api::register(&mut builder, &api);
+    sc_api::register(&mut builder, &store, &api).unwrap();
     let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
     sc_pay::register(&mut builder, &net, &auth, &api, PayConfig::default());
     let app = builder.build();

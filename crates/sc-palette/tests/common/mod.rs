@@ -256,7 +256,7 @@ pub async fn rig() -> Rig {
     let store = Store::new(root.join("state"), tokio::runtime::Handle::current())
         .with_throttle(Duration::from_millis(20));
     let mut builder = app_builder(root);
-    sc_settings::register(&mut builder, &store).unwrap();
+    sc_settings::register(&mut builder, &store, None).unwrap();
     let player = sc_player::register(
         &mut builder,
         &store,

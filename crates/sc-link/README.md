@@ -25,7 +25,7 @@ sc_link::register(&mut builder, &store, &api, &auth, Some(sealed))?;
 | `login.state` | browser login: phase, stage, url, error, keychain, flags |
 | `link.qr` | the code to show: payload, matrix (`size`, row-major `dark` of 0/1), expiry, error |
 | `link.approve` | scanned code to approve: mode, account, replaces, error |
-| `link.phone` | phone link: phase, account chip, step, minutes left, flags |
+| `link.phone` | phone link: phase, account chip, step, minutes left, flags (persisted in `state/phone_link.json` with one-time legacy `sc-mobile-link.json` import) |
 | `link.mobile` | mobile access: linked, plan, UQ opt-in and the `uq` verdict |
 
 A slice is written only when its value changed.

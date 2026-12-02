@@ -84,9 +84,9 @@ pub fn build_in(
         .with_throttle(Duration::ZERO);
     let net = net(root);
     let mut builder = app_builder(root);
-    let settings = sc_settings::register(&mut builder, &store).unwrap();
+    let settings = sc_settings::register(&mut builder, &store, None).unwrap();
     let api = Api::new(net.clone(), endpoints(base, base, base));
-    sc_api::register(&mut builder, &api);
+    sc_api::register(&mut builder, &store, &api).unwrap();
     let player = sc_player::register(&mut builder, &store, &api, PlayerTiming::default()).unwrap();
     let mut deps = Deps::new(net, player.clone(), settings.clone());
     deps.dir = cache_dir;

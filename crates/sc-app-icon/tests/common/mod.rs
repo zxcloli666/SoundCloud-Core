@@ -137,7 +137,7 @@ impl Harness {
         let store = Store::new(root.join("state"), tokio::runtime::Handle::current())
             .with_throttle(Duration::from_millis(20));
         let mut builder = App::builder(config, tokio::runtime::Handle::current(), ports);
-        let settings = sc_settings::register(&mut builder, &store).unwrap();
+        let settings = sc_settings::register(&mut builder, &store, None).unwrap();
         let icon = sc_app_icon::register(
             &mut builder,
             Deps {

@@ -233,7 +233,7 @@ impl Rig {
                 language: "en".to_string(),
             },
         );
-        sc_api::register(&mut builder, &api);
+        sc_api::register(&mut builder, &store, &api).unwrap();
         let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
         let clock = HeldClock::at(START_MS);
         let window = FakePayWindow::new(window_actions);

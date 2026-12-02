@@ -105,9 +105,9 @@ pub async fn build_rig_in(dir: TempDir, spec: RigSpec) -> Rig {
     let picker = ScriptedPicker::default();
     let mut builder = app_builder_with(dir.path(), Arc::new(picker.clone()));
     sc_net::register(&mut builder, &net_handle);
-    sc_api::register(&mut builder, &api);
+    sc_api::register(&mut builder, &store, &api).unwrap();
     let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
-    let settings = sc_settings::register(&mut builder, &store).unwrap();
+    let settings = sc_settings::register(&mut builder, &store, None).unwrap();
     let (_tx, prefs) = watch::channel(Prefs::default());
     let player = sc_player::register(&mut builder, &store, &api, PlayerTiming::default()).unwrap();
     let cache = sc_cache::register(

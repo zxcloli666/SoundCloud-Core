@@ -159,6 +159,7 @@ impl Library {
     }
 
     fn after_land(&self, key: &ListKey) {
+        self.load_more_if_sorted(key);
         if matches!(key, ListKey::Likes | ListKey::Superlikes) {
             self.note_list_fetch(key);
         }

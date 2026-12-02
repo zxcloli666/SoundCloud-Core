@@ -49,9 +49,9 @@ async fn full_app(root: &Path) -> App {
         .with_throttle(Duration::from_millis(20));
     let mut builder = app_builder(root);
     sc_net::register(&mut builder, &net);
-    sc_api::register(&mut builder, &api);
+    sc_api::register(&mut builder, &store, &api).unwrap();
     let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
-    let settings = sc_settings::register(&mut builder, &store).unwrap();
+    let settings = sc_settings::register(&mut builder, &store, None).unwrap();
     let (_prefs, prefs) = watch::channel(Prefs::default());
     let player = sc_player::register(&mut builder, &store, &api, PlayerTiming::default()).unwrap();
     let cache = sc_cache::register(

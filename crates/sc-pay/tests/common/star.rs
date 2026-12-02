@@ -137,7 +137,7 @@ impl StarRig {
             },
         );
         let notice = builder.event::<FakeNotice>("library.notice");
-        sc_api::register(&mut builder, &api);
+        sc_api::register(&mut builder, &store, &api).unwrap();
         let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
         let clock = HeldClock::at(start_secs as u64 * 1_000 + (START_MS % 1_000));
         let alerts = Arc::new(Alerts::default());

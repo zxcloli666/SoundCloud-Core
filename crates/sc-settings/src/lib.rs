@@ -30,15 +30,28 @@ const DOC_NAME: &str = "settings";
 const DOC_VERSION: u32 = 1;
 const LEGACY_FILE: &str = "sc-settings.json";
 
-pub fn open(store: &Store, legacy_path: Option<&Path>) -> Result<Doc<Settings>, StoreError> {
+pub fn open(
+    store: &Store,
+    legacy_path: Option<&Path>,
+    system_locale: Option<&str>,
+) -> Result<Doc<Settings>, StoreError> {
     let doc_path = store.root().join(format!("{DOC_NAME}.json"));
     let existed = doc_path.exists();
     let doc = store.doc_with::<Settings>(DOC_NAME, Migrations::new(DOC_VERSION))?;
-    if !existed
-        && let Some(path) = legacy_path
-        && let Some(imported) = legacy::import_core(path)
-    {
-        doc.set(imported);
+    if !existed {
+        let default_language = system_locale
+            .map(Language::parse_lossy)
+            .unwrap_or(Language::En);
+        if let Some(imported) =
+            legacy_path.and_then(|path| legacy::import_core(path, default_language))
+        {
+            doc.set(imported);
+        } else if system_locale.is_some() {
+            doc.set(Settings {
+                language: default_language,
+                ..Settings::default()
+            });
+        }
     }
     Ok(doc)
 }
@@ -109,9 +122,13 @@ impl SettingsHandle {
     }
 }
 
-pub fn register(app: &mut Builder, store: &Store) -> Result<SettingsHandle, StoreError> {
+pub fn register(
+    app: &mut Builder,
+    store: &Store,
+    system_locale: Option<&str>,
+) -> Result<SettingsHandle, StoreError> {
     let legacy_path = app.config().data_dir.join(LEGACY_FILE);
-    let doc = open(store, Some(&legacy_path))?;
+    let doc = open(store, Some(&legacy_path), system_locale)?;
     let slice = app.slice(SLICE_KEY, doc.get());
     let handle = SettingsHandle::new(doc, slice);
     app.provide(handle.clone());

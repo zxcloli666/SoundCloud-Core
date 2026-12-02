@@ -38,7 +38,7 @@ async fn rail_play_queues_full_library_order_and_language_updates_player_queue()
     };
 
     let mut builder = App::builder(config, handle, ports);
-    sc_settings::register(&mut builder, &store).unwrap();
+    sc_settings::register(&mut builder, &store, None).unwrap();
     let player = sc_player::register(&mut builder, &store, &api, Timing::default()).unwrap();
     let local = sc_local::register(
         &mut builder,
