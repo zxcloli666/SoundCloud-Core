@@ -3663,17 +3663,28 @@ dependencies = [
 name = "sc-news"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "chrono",
+ "fastrand",
+ "futures-util",
+ "hex",
+ "percent-encoding",
+ "sc-api",
  "sc-app",
+ "sc-auth",
  "sc-i18n",
+ "sc-net",
  "sc-rpc",
  "sc-settings",
  "sc-store",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
  "tracing",
  "ts-rs",
+ "url",
 ]
 
 [[package]]

@@ -1,11 +1,10 @@
-use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
 use sc_store::legacy::parse_zustand;
 use serde_json::Value;
 
-use crate::NewsDoc;
+use crate::store::{DISCORD_NEWS_ID, NewsDoc, clean_ids, push_unique};
 
 const LEGACY_FILE: &str = "news.json";
 
@@ -15,7 +14,11 @@ pub(crate) fn import(data_dir: &Path) -> Option<NewsDoc> {
     let doc = match parse_zustand(&bytes) {
         Ok(doc) => doc,
         Err(error) => {
-            tracing::warn!(path = %path.display(), %error, "[News] ignoring corrupt legacy news.json");
+            tracing::warn!(
+                path = %path.display(),
+                %error,
+                "[News] ignoring corrupt legacy news.json"
+            );
             return None;
         }
     };
@@ -27,25 +30,19 @@ pub(crate) fn import(data_dir: &Path) -> Option<NewsDoc> {
     } else {
         doc.state.get("dismissed").and_then(Value::as_array)
     };
-    let dismissed = clean_ids(raw.map(Vec::as_slice).unwrap_or_default());
+    let mut ids = clean_ids(raw.map(Vec::as_slice).unwrap_or_default());
+    push_unique(&mut ids, DISCORD_NEWS_ID);
     tracing::info!(
-        count = dismissed.len(),
+        count = ids.len(),
         version = doc.version,
         "[News] imported dismissed items from legacy news.json"
     );
-    Some(NewsDoc { dismissed })
-}
-
-fn clean_ids(values: &[Value]) -> Vec<String> {
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
-    for value in values {
-        if let Some(id) = value.as_str()
-            && !id.is_empty()
-            && seen.insert(id.to_string())
-        {
-            out.push(id.to_string());
-        }
-    }
-    out
+    Some(NewsDoc {
+        dismissed: ids.clone(),
+        banner_dismissed: Vec::new(),
+        seen_announcements: ids.clone(),
+        read_ids: ids,
+        installed_at: None,
+        checked_at: None,
+    })
 }

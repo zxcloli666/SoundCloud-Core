@@ -86,6 +86,12 @@ pub(crate) fn register_discover(app: &mut Builder) {
             Done::Ok(())
         },
     )
+    .method(
+        "library.play_station",
+        |app: App, args: LibraryStation| async move {
+            Answer::Ok(app.state::<Library>().play_station(args.station).await)
+        },
+    )
     .method("library.play_featured", |app: App, _: ()| async move {
         Answer::Ok(app.state::<Library>().play_featured().await)
     })

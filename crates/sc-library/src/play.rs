@@ -92,7 +92,7 @@ impl Library {
         }
     }
 
-    async fn first_page(&self, key: &ListKey) -> bool {
+    pub(crate) async fn first_page(&self, key: &ListKey) -> bool {
         let deadline = Instant::now() + self.0.timing.play_wait;
         loop {
             let landed = self.0.landed.notified();

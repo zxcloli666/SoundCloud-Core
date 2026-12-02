@@ -1,6 +1,4 @@
 {
-  "close": "Close",
-  "discord_title": "We have a Discord server!",
-  "discord_description": "Join our community — discuss, suggest features, report bugs",
-  "discord_body": "We've launched an official Discord server for SoundCloud Desktop!\n\nJoin to chat with other users, suggest new features, report bugs, and stay up to date with the latest news.\n\nhttps://discord.gg/xQcGBP8fGG"
+  "channel_title": "News",
+  "close": "Close"
 }

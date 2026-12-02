@@ -62,6 +62,60 @@ impl Library {
         true
     }
 
+    pub async fn play_station(&self, station: ClusterId) -> bool {
+        if !self.0.auth.logged_in() {
+            return false;
+        }
+        if station == ClusterId::Wave {
+            let started = self.play(&ListKey::HomeWave, None, false).await;
+            if started {
+                self.pick_station(station);
+            }
+            return started;
+        }
+        let has_clusters = self.queries().map.get(&ListKey::HomeWave).is_some_and(|q| {
+            q.loaded_at.is_some() && matches!(q.page, Some(PageData::Clusters { .. }))
+        });
+        if !has_clusters {
+            self.open(ListKey::HomeWave);
+            let ready = self.first_page(&ListKey::HomeWave).await;
+            self.close(&ListKey::HomeWave);
+            if !ready {
+                return false;
+            }
+        }
+        let first_urn = {
+            let queries = self.queries();
+            let Some(PageData::Clusters { clusters, .. }) = queries
+                .map
+                .get(&ListKey::HomeWave)
+                .and_then(|query| query.page.as_ref())
+            else {
+                return false;
+            };
+            clusters
+                .iter()
+                .find(|known| known.id == station)
+                .and_then(|known| {
+                    known
+                        .tracks
+                        .iter()
+                        .find(|urn| self.0.entities.track(urn).is_some())
+                        .cloned()
+                })
+        };
+        let Some(first_urn) = first_urn else {
+            return false;
+        };
+        let started = self
+            .play_cluster(&ListKey::HomeWave, station, &first_urn)
+            .await;
+        if started {
+            self.pick_station(station);
+        }
+        started
+    }
+
     pub async fn play_featured(&self) -> bool {
         let Some(id) = self
             .queries()
