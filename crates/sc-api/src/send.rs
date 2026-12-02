@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use sc_net::trace::new_trace;
-use sc_net::{FetchRequest, NetFailure, NetKind};
+use sc_net::{FetchRequest, NetFailure, NetKind, Tier};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::time::Instant;
@@ -75,12 +75,13 @@ impl Api {
     }
 
     async fn across(&self, trip: &mut Trip<'_>, hosts: &[Host]) -> Result<Answer, ApiError> {
-        let budget = trip
+        let base_budget = trip
             .call
             .timeout
             .unwrap_or_else(|| route::budget(&trip.call.path));
         for (at, &host) in hosts.iter().enumerate() {
             let last = at + 1 == hosts.len();
+            let budget = self.host_budget(trip.call, host, base_budget);
             let down = self.book().verdict(host) == HostVerdict::Down;
             let limit = if down || trip.rejection.is_some() {
                 budget.min(DOWN_HOST_BUDGET)
@@ -102,6 +103,21 @@ impl Api {
             kind: NetKind::Other,
             message: "no host to ask".to_string(),
         }))
+    }
+
+    fn host_budget(&self, call: &Call, host: Host, default: Duration) -> Duration {
+        let Some(pro) = call.pro_timeout else {
+            return default;
+        };
+        let url = url_of(self.base(host), call);
+        let starts_pro = self
+            .0
+            .net
+            .edge()
+            .plan(&url)
+            .first()
+            .is_some_and(|hop| hop.tier == Tier::Pro);
+        if starts_pro { pro } else { default }
     }
 
     pub(crate) fn request(&self, trip: &Trip<'_>, host: Host, limit: Duration) -> FetchRequest {
