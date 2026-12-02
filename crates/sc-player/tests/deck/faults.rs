@@ -32,13 +32,13 @@ const FLOWING: Trickle = Trickle {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_slow_load_that_keeps_receiving_bytes_is_not_skipped() {
-    let mut stock = shelf(&[(1, 6.0), (2, 2.0)]);
+    let mut stock = shelf(&[(1, 12.0), (2, 2.0)]);
     stock.trickled.insert(1, FLOWING);
-    stock.stuck_after = Some(Duration::from_millis(2500));
+    stock.stuck_after = Some(Duration::from_secs(5));
     let rig = rig(stock).await;
     rig.settings(json!({ "skipStuckAfterSec": 10 })).await;
     let mut notices = rig.notices();
-    rig.play(&[track(1, 6.0), track(2, 2.0)]);
+    rig.play(&[track(1, 12.0), track(2, 2.0)]);
 
     until("track 1 downloads", || rig.deck()["loading"] == true).await;
     until("track 1 plays", || rig.playing_file(1)).await;

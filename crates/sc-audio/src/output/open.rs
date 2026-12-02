@@ -3,7 +3,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use cpal::traits::{DeviceTrait, HostTrait};
 use rodio::stream::DeviceSinkError;
-use serde::Serialize;
 
 use super::sink::{self, DeviceSink, SinkConfig};
 use super::{Command, Handles};
@@ -11,14 +10,6 @@ use crate::event::Event;
 
 #[cfg(target_os = "linux")]
 const LINUX_BUFFER_FRAMES: u32 = 4096;
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct OutputDevice {
-    pub name: String,
-    pub description: String,
-    pub is_default: bool,
-    pub is_active: bool,
-}
 
 pub fn open_device_sink(device_id: Option<&str>, handles: &Handles) -> Result<DeviceSink, String> {
     let failed = Arc::new(AtomicBool::new(false));
@@ -112,35 +103,4 @@ fn tuned_config(config: SinkConfig) -> Option<SinkConfig> {
 #[cfg(not(any(target_os = "linux", windows)))]
 fn tuned_config(_config: SinkConfig) -> Option<SinkConfig> {
     None
-}
-
-pub fn list_devices(active_output: Option<&str>) -> Vec<OutputDevice> {
-    let host = cpal::default_host();
-    let default_id = current_default_output();
-    let Ok(devices) = host.output_devices() else {
-        return Vec::new();
-    };
-    devices
-        .filter_map(|device| {
-            let id = device.id().ok()?.to_string();
-            let description = device
-                .description()
-                .ok()
-                .map(|desc| desc.name().to_string())
-                .unwrap_or_else(|| id.clone());
-            Some(OutputDevice {
-                is_default: default_id.as_deref() == Some(id.as_str()),
-                is_active: active_output == Some(id.as_str()),
-                name: id,
-                description,
-            })
-        })
-        .collect()
-}
-
-pub fn current_default_output() -> Option<String> {
-    cpal::default_host()
-        .default_output_device()
-        .and_then(|device| device.id().ok())
-        .map(|id| id.to_string())
 }

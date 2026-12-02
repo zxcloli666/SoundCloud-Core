@@ -43,6 +43,7 @@ use crate::player::Player;
 
 pub use local::LocalFiles;
 pub use notice::{DECK_KEY, NOTICE_EVENT, NoticeKind, PlayerDeck, PlayerNotice};
+pub(crate) use transport::gain;
 
 use copy::Copies;
 use job::Kit;
@@ -115,6 +116,9 @@ impl Player {
 }
 
 pub fn bind(app: &mut Builder, player: &Player, parts: Parts) {
+    crate::output::bind(app, player, &parts.engine).expect("the output doc opens");
+    crate::preview::bind(app, player, &parts.engine, &parts.cache);
+    crate::spectrum::bind(app, &parts.engine);
     let (tx, jobs) = mpsc::unbounded_channel();
     let inbox = Inbox {
         player: player.subscribe(),

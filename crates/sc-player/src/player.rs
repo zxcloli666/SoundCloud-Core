@@ -58,6 +58,7 @@ pub(crate) struct Inner {
     pub doc: Doc<Stored>,
     pub api: Api,
     pub app_store: AppStore,
+    pub store: sc_store::Store,
     pub runtime: Handle,
     pub timing: Timing,
 }

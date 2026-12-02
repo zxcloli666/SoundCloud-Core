@@ -1,5 +1,7 @@
 mod clock;
 mod core;
+#[cfg(test)]
+mod device_tests;
 mod devices;
 mod load;
 mod settings;
@@ -70,6 +72,7 @@ impl Engine {
             active_output,
             master,
             cache_dir: config.cache_dir,
+            silent: config.silent,
         }));
         supervisor::spawn(Arc::downgrade(&core));
         if !config.silent {
@@ -84,6 +87,13 @@ impl Engine {
 
     pub fn subscribe_spectrum(&self) -> broadcast::Receiver<Frame> {
         self.core.spectrum.subscribe()
+    }
+
+    pub fn spectrum_running(&self) -> bool {
+        self.core
+            .analyser
+            .enabled
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub fn preview(&self) -> Preview {

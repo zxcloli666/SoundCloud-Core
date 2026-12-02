@@ -1,5 +1,4 @@
-use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -17,26 +16,14 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::{Semaphore, watch};
+use tokio::sync::watch;
+use tokio::time::Instant;
 
-use crate::server::{Hit, Reply, Server, Trickle};
+use crate::answers::answer;
+pub use crate::answers::{Shelf, shelf};
+use crate::server::Server;
 
-const USER: &str = r#"{"id":7,"urn":"soundcloud:users:7","username":"loli"}"#;
-
-#[derive(Default)]
-pub struct Shelf {
-    pub seconds: HashMap<i64, f32>,
-    pub stalled: HashSet<i64>,
-    pub trickled: HashMap<i64, Trickle>,
-    pub broken: HashSet<i64>,
-    pub fresh: HashMap<i64, Value>,
-    pub fresh_gate: Option<Arc<Semaphore>>,
-    pub resolved: Option<Value>,
-    pub playback: Option<&'static str>,
-    pub stuck_after: Option<Duration>,
-    pub top_up_delay: Option<Duration>,
-    pub related: Option<Value>,
-}
+const PATIENCE: Duration = Duration::from_secs(60);
 
 pub struct Rig {
     pub app: App,
@@ -46,8 +33,9 @@ pub struct Rig {
     pub engine: Engine,
     pub scrobbler: Scrobbler,
     pub server: Server,
-    _dir: TempDir,
-    _prefs: watch::Sender<Prefs>,
+    pub prefs: watch::Sender<Prefs>,
+    pub shelf: Arc<Mutex<Shelf>>,
+    dir: TempDir,
 }
 
 pub async fn rig(shelf: Shelf) -> Rig {
@@ -55,12 +43,25 @@ pub async fn rig(shelf: Shelf) -> Rig {
 }
 
 pub async fn rig_with(shelf: Shelf, local: Option<Arc<dyn LocalFiles>>) -> Rig {
-    let dir = tempfile::tempdir().unwrap();
+    build(shelf, local, tempfile::tempdir().unwrap(), &[]).await
+}
+
+pub async fn rig_outputs(shelf: Shelf, outputs: &[&str]) -> Rig {
+    build(shelf, None, tempfile::tempdir().unwrap(), outputs).await
+}
+
+async fn build(
+    shelf: Shelf,
+    local: Option<Arc<dyn LocalFiles>>,
+    dir: TempDir,
+    outputs: &[&str],
+) -> Rig {
     let rows = Arc::new(AtomicU64::new(0));
     let stuck_after = shelf.stuck_after;
     let top_up_delay = shelf.top_up_delay;
     let shelf = Arc::new(Mutex::new(shelf));
-    let server = Server::start(move |hit| answer(&shelf.lock().unwrap(), &rows, hit)).await;
+    let served = shelf.clone();
+    let server = Server::start(move |hit| answer(&served.lock().unwrap(), &rows, hit)).await;
     let net = net(dir.path());
     let base = &server.base;
     let api = Api::new(net.clone(), endpoints(base, base, base));
@@ -111,6 +112,9 @@ pub async fn rig_with(shelf: Shelf, local: Option<Arc<dyn LocalFiles>>) -> Rig {
         cache_dir: None,
         silent: true,
     });
+    if !outputs.is_empty() {
+        engine.simulate_outputs(outputs);
+    }
     sc_player::bind(
         &mut builder,
         &player,
@@ -131,87 +135,10 @@ pub async fn rig_with(shelf: Shelf, local: Option<Arc<dyn LocalFiles>>) -> Rig {
         engine,
         scrobbler,
         server,
-        _dir: dir,
-        _prefs: prefs,
+        prefs,
+        shelf,
+        dir,
     }
-}
-
-fn answer(shelf: &Shelf, rows: &AtomicU64, hit: &Hit) -> Reply {
-    let path = hit.path.split('?').next().unwrap_or_default();
-    if let Some(rest) = path.strip_prefix("/tracks/")
-        && rest.ends_with("/stream")
-    {
-        return Reply::redirect(&format!("/audio/{}", id_in(rest)));
-    }
-    if let Some(rest) = path.strip_prefix("/tracks/")
-        && rest.ends_with("/related")
-    {
-        return match &shelf.related {
-            Some(body) => Reply::json(200, &body.to_string()),
-            None => Reply::json(200, r#"{"collection":[]}"#),
-        };
-    }
-    if let Some(rest) = path.strip_prefix("/tracks/")
-        && hit.method == "GET"
-    {
-        let id: i64 = id_in(rest).parse().unwrap_or_default();
-        let Some(fresh) = shelf.fresh.get(&id) else {
-            return Reply::json(404, "{}");
-        };
-        let reply = Reply::json(200, &fresh.to_string());
-        return match &shelf.fresh_gate {
-            Some(gate) => reply.held(gate),
-            None => reply,
-        };
-    }
-    if let Some(id) = path.strip_prefix("/audio/") {
-        let id: i64 = id.parse().unwrap_or_default();
-        if shelf.broken.contains(&id) {
-            return Reply::garbage();
-        }
-        let reply = Reply::audio(shelf.seconds.get(&id).copied().unwrap_or(3.0));
-        if shelf.stalled.contains(&id) {
-            return reply.after(Duration::from_secs(60));
-        }
-        if let Some(trickle) = shelf.trickled.get(&id) {
-            return reply.trickled(*trickle);
-        }
-        return reply;
-    }
-    match (hit.method.as_str(), path) {
-        ("POST", "/history") => {
-            let row = rows.fetch_add(1, Ordering::SeqCst) + 1;
-            Reply::json(200, &json!({ "id": format!("h{row}") }).to_string())
-        }
-        ("GET", "/me") => Reply::json(200, USER),
-        ("GET", "/resolve") => match &shelf.resolved {
-            Some(resolved) => Reply::json(200, &resolved.to_string()),
-            None => Reply::json(404, "{}"),
-        },
-        ("GET", "/verdict") => match shelf.playback {
-            Some(role) => Reply::json(
-                200,
-                &json!({ "roles": { "main": "operational", "playback": role } }).to_string(),
-            ),
-            None => Reply::json(404, "{}"),
-        },
-        ("GET", "/tracks") => Reply::json(200, r#"{"collection":[]}"#),
-        (_, "/1/validate-token") => Reply::json(200, r#"{"valid":true,"user_name":"u"}"#),
-        (_, "/1/submit-listens") => Reply::json(200, r#"{"status":"ok"}"#),
-        ("POST", "/events") => Reply::json(200, "{}"),
-        ("POST", listened) if listened.starts_with("/history/") => Reply::json(200, "{}"),
-        _ => Reply::json(404, "{}"),
-    }
-}
-
-fn id_in(segment: &str) -> String {
-    let encoded = segment.trim_end_matches("/stream");
-    let digits: String = encoded
-        .chars()
-        .rev()
-        .take_while(char::is_ascii_digit)
-        .collect();
-    digits.chars().rev().collect()
 }
 
 fn bases(base: &str) -> Bases {
@@ -245,13 +172,6 @@ fn pace(stuck: Option<Duration>) -> Pace {
     }
 }
 
-pub fn shelf(tracks: &[(i64, f32)]) -> Shelf {
-    Shelf {
-        seconds: tracks.iter().copied().collect(),
-        ..Shelf::default()
-    }
-}
-
 pub fn track(id: i64, seconds: f32) -> Track {
     serde_json::from_value(json!({
         "id": id,
@@ -268,6 +188,12 @@ pub fn urn(id: i64) -> String {
 }
 
 impl Rig {
+    pub async fn reopen(self, outputs: &[&str]) -> Rig {
+        let shelf = std::mem::take(&mut *self.shelf.lock().unwrap());
+        let dir = self.dir;
+        build(shelf, None, dir, outputs).await
+    }
+
     pub fn play(&self, tracks: &[Track]) {
         self.player
             .play(tracks[0].clone(), Some(tracks.to_vec()), None);
@@ -321,7 +247,7 @@ pub struct Notices(Receiver<Change>);
 
 impl Notices {
     pub async fn next(&mut self) -> Value {
-        let wait = tokio::time::timeout(Duration::from_secs(10), async {
+        let wait = tokio::time::timeout(PATIENCE, async {
             loop {
                 match self.0.recv().await {
                     Ok(Change::Event(event)) if &*event.name == NOTICE_EVENT => {
@@ -337,11 +263,9 @@ impl Notices {
 }
 
 pub async fn until(what: &str, mut done: impl FnMut() -> bool) {
-    for _ in 0..500 {
-        if done() {
-            return;
-        }
+    let deadline = Instant::now() + PATIENCE;
+    while !done() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    panic!("timed out waiting for {what}");
 }

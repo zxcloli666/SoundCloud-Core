@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::PathBuf;
 
-use sc_rpc::{Raw, Router, RpcError, is_segment};
+use sc_rpc::{Raw, Router, RpcError, is_name, is_segment};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::runtime::Handle;
@@ -17,6 +17,7 @@ use crate::ports::Ports;
 use crate::route::{Handler, Request, Response};
 use crate::slice::Slice;
 use crate::store::Store;
+use crate::stream::Stream;
 
 const BUS_CAPACITY: usize = 4096;
 
@@ -37,6 +38,7 @@ pub struct Builder {
     pub(crate) states: HashMap<TypeId, Box<dyn Any + Send + Sync>>,
     pub(crate) window: Slice<WindowState>,
     pub(crate) shares: HashSet<String>,
+    pub(crate) streams: HashMap<String, Stream>,
 }
 
 impl Builder {
@@ -54,6 +56,7 @@ impl Builder {
             states: HashMap::new(),
             window,
             shares: HashSet::new(),
+            streams: HashMap::new(),
         };
         builder.module(builtin::register)
     }
@@ -120,9 +123,24 @@ impl Builder {
         Event::new(name, self.store.bus().clone())
     }
 
+    pub fn stream(&mut self, name: &str) -> Stream {
+        assert!(is_name(name), "bad stream name {name}");
+        assert!(
+            !self.router.knows(name)
+                && !self.routes.contains_key(name)
+                && !self.streams.contains_key(name),
+            "stream {name} registered twice"
+        );
+        let stream = Stream::new(name);
+        self.streams.insert(name.to_owned(), stream.clone());
+        stream
+    }
+
     pub fn share(&mut self, name: &str) -> &mut Self {
         assert!(
-            self.router.knows(name) || self.routes.contains_key(name),
+            self.router.knows(name)
+                || self.routes.contains_key(name)
+                || self.streams.contains_key(name),
             "{name} is shared before it is registered"
         );
         self.shares.insert(name.to_owned());

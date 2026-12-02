@@ -97,14 +97,20 @@ async fn crossfade_starts_the_next_track_before_the_end() {
     rig.play(&[track(1, 3.0), track(2, 3.0)]);
 
     until("track 1 plays", || rig.playing_file(1)).await;
-    let started = Instant::now();
-    until("track 2 is preloaded", || rig.cache.is_cached(&urn(2))).await;
-    until("track 2 starts", || rig.current() == Some(2)).await;
-    let switched = started.elapsed();
+    let mut heard = 0.0_f64;
+    until("track 2 starts", || {
+        if rig.current() == Some(2) {
+            return true;
+        }
+        heard = heard.max(rig.engine.position());
+        false
+    })
+    .await;
     assert!(
-        switched >= Duration::from_millis(1200) && switched < Duration::from_millis(2900),
-        "switched after {switched:?}"
+        (1.2..2.5).contains(&heard),
+        "switched at {heard:.2} s of track 1"
     );
+    assert!(rig.cache.is_cached(&urn(2)));
     until("track 2 plays", || rig.playing_file(2)).await;
     until("a full play of track 1", || {
         !rig.events("full_play").is_empty()
