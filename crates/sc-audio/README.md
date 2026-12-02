@@ -21,7 +21,7 @@ engine.position();
 | `play` `pause` `stop` `seek` | transport; `position()` and `duration()` are in source seconds at any rate |
 | `set_volume` `set_rate` `set_pitch` `set_eq` `set_effects` `set_premium` `set_normalization` `set_skip_silence` `set_ab_loop` | live settings |
 | `output_devices` `set_output_device` `follow_default_output` | cpal devices (Linux: the `pactl` sinks, `pactl set-default-sink` routing and a `pactl subscribe` watch of the default sink, polling every 2 s where `pactl` is missing), switch keeps the track and position, the default output is followed while the flag is on |
-| `simulate_outputs` `simulate_default_output` | a silent engine plays on a made-up device list: the real switch and follow code runs without a sound card, for tests |
+| `simulate_outputs` `simulate_default_output` | a silent engine plays on a made-up device list: the real switch and follow code runs without a sound card, for tests; a silent engine without it lists no devices and never asks the OS |
 | `spectrum_running()` | whether the analyser is collecting samples, true only while a `subscribe_spectrum` receiver lives |
 | `subscribe()` | `Event`: `Loaded`, `Playing`, `Paused`, `Stopped`, `Seeked`, `Ended`, `LeadSkipped`, `DeviceLost`, `DeviceRestored`, `DefaultOutputChanged`, `Error`; no position ticks, the clock is `position()` |
 | `subscribe_spectrum()` | 64 bins at about 30 Hz; the analyser runs only while a receiver exists |

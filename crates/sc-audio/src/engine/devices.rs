@@ -70,6 +70,9 @@ impl Engine {
                 })
                 .collect();
         }
+        if core.silent {
+            return Vec::new();
+        }
         let follows = core.follow_default_output.load(Ordering::Relaxed);
         output::list_devices(active.as_deref(), follows)
     }
@@ -162,16 +165,18 @@ pub fn watch_default_output(core: Weak<Core>) {
                 *engine.core.last_known_default_output.lock().unwrap() = engine.default_output();
             }
             #[cfg(target_os = "linux")]
-            loop {
-                let alive = || follow_once(&core);
-                match output::watch(alive) {
-                    Ok(true) => std::thread::sleep(POLL_INTERVAL),
-                    Ok(false) => return,
-                    Err(()) => {
-                        tracing::warn!(
-                            "pactl subscribe is not available, polling the default output"
-                        );
-                        break;
+            if !core.upgrade().is_some_and(|core| core.silent) {
+                loop {
+                    let alive = || follow_once(&core);
+                    match output::watch(alive) {
+                        Ok(true) => std::thread::sleep(POLL_INTERVAL),
+                        Ok(false) => return,
+                        Err(()) => {
+                            tracing::warn!(
+                                "pactl subscribe is not available, polling the default output"
+                            );
+                            break;
+                        }
                     }
                 }
             }
