@@ -92,7 +92,7 @@ impl Player {
         self.set_rate_nudge(1.0);
         self.change(|state| {
             let mut queue = saved.queue;
-            queue.touch();
+            queue.rev = state.queue.rev + 1;
             state.queue = queue;
             state.playing = playing && saved.current.is_some();
             state.current = saved.current;
