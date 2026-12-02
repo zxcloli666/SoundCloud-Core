@@ -189,3 +189,27 @@ async fn concurrent_claims_and_reports_settle_on_latest_state() {
     assert_eq!(now.owner.as_deref(), Some("s2"));
     assert_eq!(now.host, VideoHost::PlayerView);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn route_never_answers_404_while_a_fetched_video_commits() {
+    let server = VideoServer::start().await;
+    let h = Harness::build(&server.base, calm());
+    for round in 0u8..200 {
+        let payload = vec![round; 64];
+        let url = server.put(
+            &format!("commit-{round}.mp4"),
+            VideoReply::Bytes(payload.clone()),
+        );
+        let src: String = serde_json::from_value(
+            h.app
+                .dispatch("video.fetch", json!({ "url": url }))
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        let name = src.strip_prefix("/m/video/").unwrap().to_string();
+        let resp = serve_video(&h.app, &name, None).await;
+        assert_eq!(resp.status, 200, "round {round}");
+        assert_eq!(read_body(resp).await, payload, "round {round}");
+    }
+}
