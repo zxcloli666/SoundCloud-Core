@@ -4,9 +4,10 @@ use sc_rpc::RpcError;
 use crate::args::{
     PlayerAbCycle, PlayerAbNudge, PlayerAccess, PlayerAdd, PlayerContext, PlayerIndex, PlayerMove,
     PlayerOrigin, PlayerPitch, PlayerPitchMode, PlayerPlay, PlayerPlayAt, PlayerRate, PlayerRepeat,
-    PlayerSeek, PlayerShuffle, PlayerTrack, PlayerTracks, PlayerVolume,
+    PlayerSeek, PlayerShuffle, PlayerSleepStart, PlayerTrack, PlayerTracks, PlayerVolume,
 };
 use crate::player::Player;
+use crate::sleep::SLEEP_MOST;
 
 type Done = Result<(), RpcError>;
 
@@ -14,6 +15,31 @@ pub(crate) fn register_methods(app: &mut Builder) {
     register_playback(app);
     register_sound(app);
     register_queue(app);
+    register_sleep(app);
+}
+
+fn register_sleep(app: &mut Builder) {
+    app.method(
+        "sleep.start",
+        |app: App, args: PlayerSleepStart| async move {
+            if !(1..=SLEEP_MOST).contains(&args.minutes) {
+                return Err(RpcError::new(
+                    "bad_minutes",
+                    format!("minutes must be 1 to {SLEEP_MOST}"),
+                ));
+            }
+            app.state::<Player>().sleep_start(args.minutes);
+            Done::Ok(())
+        },
+    )
+    .method("sleep.at_track_end", |app: App, _: ()| async move {
+        app.state::<Player>().sleep_at_track_end();
+        Done::Ok(())
+    })
+    .method("sleep.cancel", |app: App, _: ()| async move {
+        app.state::<Player>().sleep_cancel();
+        Done::Ok(())
+    });
 }
 
 fn register_playback(app: &mut Builder) {

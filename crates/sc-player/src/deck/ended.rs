@@ -33,6 +33,9 @@ impl Deck {
         }
         tracing::info!(urn = %current.track.urn, pos = self.pos, "[Deck] track ended");
         let player = self.kit.player.clone();
+        if player.sleep_track_ended() {
+            return;
+        }
         if !player.allowed(Action::Advance) {
             return;
         }

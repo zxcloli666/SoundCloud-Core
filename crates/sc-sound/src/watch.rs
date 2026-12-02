@@ -1,6 +1,6 @@
 use sc_app::Change;
 use sc_auth::AuthChange;
-use sc_player::NOW_KEY;
+use sc_player::{NOW_KEY, SLEEP_KEY};
 use sc_settings::Settings;
 use serde::Deserialize;
 use serde_json::Value;
@@ -8,6 +8,11 @@ use tokio::sync::broadcast::{Receiver, error::RecvError};
 
 use crate::sound::Sound;
 use crate::speed::Live;
+
+#[derive(Deserialize)]
+struct Asleep {
+    kind: Option<String>,
+}
 
 pub(crate) async fn watch(sound: Sound, mut bus: Receiver<Change>, mut auth: Receiver<AuthChange>) {
     loop {
@@ -32,9 +37,11 @@ impl Sound {
         let live = Live::of(&self.0.player.now());
         let settings = self.0.settings.get();
         let premium = self.0.auth.premium();
+        let sleep = self.0.player.sleep().kind.is_some();
         self.change(|state| {
             state.settings = settings;
             state.premium = premium;
+            state.sleep = sleep;
             state.live = live;
             self.sync_track(state);
         });
@@ -42,7 +49,11 @@ impl Sound {
 
     fn resync(&self) {
         let settings = self.0.settings.get();
-        self.change(|state| state.settings = settings);
+        let sleep = self.0.player.sleep().kind.is_some();
+        self.change(|state| {
+            state.settings = settings;
+            state.sleep = sleep;
+        });
         self.on_live(Live::of(&self.0.player.now()));
     }
 
@@ -55,6 +66,10 @@ impl Sound {
             && let Ok(live) = Live::deserialize(value)
         {
             self.on_live(live);
+        } else if key == SLEEP_KEY
+            && let Ok(asleep) = Asleep::deserialize(value)
+        {
+            self.set_sleep(asleep.kind.is_some());
         }
     }
 

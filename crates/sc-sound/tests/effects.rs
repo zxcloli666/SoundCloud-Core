@@ -144,7 +144,7 @@ async fn tokens_follow_the_effect_rate_and_loop() {
     .await;
     rig.player.set_rate(0.9);
     rig.player.ab_cycle(1.0);
-    rig.sound.set_sleep(true);
+    rig.call("sleep.start", json!({ "minutes": 30 })).await;
     settle("rate, sleep and loop tokens", || {
         let tokens = rig.slice("sound.tokens");
         tokens["tokens"]
@@ -158,4 +158,29 @@ async fn tokens_follow_the_effect_rate_and_loop() {
             && tokens["changed"] == true
     })
     .await;
+}
+
+fn has_sleep_token(rig: &common::Rig) -> bool {
+    rig.slice("sound.tokens")["tokens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|token| token["id"] == "sleep")
+}
+
+#[tokio::test]
+async fn the_sleep_token_follows_the_player_timer() {
+    let (rig, _dir) = rig(false).await;
+    assert!(!has_sleep_token(&rig));
+
+    rig.call("sleep.start", json!({ "minutes": 15 })).await;
+    settle("the token while a timer runs", || has_sleep_token(&rig)).await;
+    rig.call("sleep.cancel", json!(null)).await;
+    settle("no token after cancel", || !has_sleep_token(&rig)).await;
+
+    rig.call("sleep.at_track_end", json!(null)).await;
+    settle("the token for the track end", || has_sleep_token(&rig)).await;
+    rig.player.sleep_start(5);
+    rig.call("sleep.cancel", json!(null)).await;
+    settle("no token again", || !has_sleep_token(&rig)).await;
 }

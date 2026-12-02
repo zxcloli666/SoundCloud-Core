@@ -52,6 +52,9 @@ impl Deck {
         let fits = player.read(|state| {
             state.playing && state.queue.repeat != RepeatMode::One && state.ab_loop.is_none()
         });
+        if player.sleep_holds_track_end() {
+            return false;
+        }
         let gated = !player.has_start_gate() || player.room_crossfade();
         fits && gated && player.allowed(Action::Advance)
     }
