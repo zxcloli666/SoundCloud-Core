@@ -80,6 +80,7 @@ impl Library {
                     self.liked_written(urn, true);
                 }
                 self.invalidate(|key| *key == ListKey::Superlikes);
+                self.owned_changed();
                 true
             }
             Err(error) => {
@@ -108,6 +109,7 @@ impl Library {
             Ok(quota) => {
                 self.remember_quota(quota);
                 self.invalidate(|key| *key == ListKey::Superlikes);
+                self.owned_changed();
                 true
             }
             Err(error) => {

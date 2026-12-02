@@ -4,6 +4,7 @@ mod follows;
 pub(crate) mod likes;
 pub(crate) mod moments;
 pub(crate) mod order;
+pub(crate) mod owned;
 mod seed;
 mod superlikes;
 pub(crate) mod talk;
@@ -22,6 +23,7 @@ use crate::library::Library;
 
 pub use dislikes::DislikeUndo;
 pub use likes::LikedTracks;
+pub use owned::{OWNED_KEY, Owned};
 
 pub const REACTION_FAMILY: &str = "reaction:";
 pub const COUNTS_KEY: &str = "library.counts";

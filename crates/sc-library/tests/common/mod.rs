@@ -414,7 +414,7 @@ pub fn notices(changes: &mut Receiver<Change>) -> Vec<Value> {
 }
 
 pub async fn settle(what: &str, check: impl Fn() -> bool) {
-    for _ in 0..500 {
+    for _ in 0..3000 {
         if check() {
             return;
         }

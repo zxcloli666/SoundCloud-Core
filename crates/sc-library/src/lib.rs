@@ -98,7 +98,8 @@ pub use reactions::moments::{
 };
 pub use reactions::order::{OrderList, OrderTarget};
 pub use reactions::{
-    COUNTS_KEY, DislikeUndo, LikedTracks, REACTION_FAMILY, Reaction, ReactionCounts, SuperlikeQuota,
+    COUNTS_KEY, DislikeUndo, LikedTracks, OWNED_KEY, Owned, REACTION_FAMILY, Reaction,
+    ReactionCounts, SuperlikeQuota,
 };
 pub use sort::LibraryArrangeMode;
 pub use status::{
@@ -233,6 +234,11 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         generation: AtomicU64::new(0),
         likes_epoch: AtomicU64::new(0),
         all_likes: tokio::sync::Mutex::new(None),
+        all_superlikes: tokio::sync::Mutex::new(None),
+        all_followings: tokio::sync::Mutex::new(None),
+        owned_epoch: AtomicU64::new(0),
+        owned: app.slice(OWNED_KEY, Owned::default()),
+        landed: Notify::new(),
         queries: Mutex::default(),
         marks: Mutex::default(),
         talk: Mutex::default(),

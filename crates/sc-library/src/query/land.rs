@@ -114,6 +114,7 @@ impl Library {
         self.publish(&job.key);
         self.arm(&job.key);
         self.after_land(&job.key);
+        self.0.landed.notify_waiters();
     }
 
     fn take_in(&self, job: &Job, pages: &[Page]) {

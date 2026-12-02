@@ -8,6 +8,7 @@ use crate::inputs::StartGate;
 use crate::player::Player;
 use crate::queue::Queue;
 use crate::sound::clamp_rate;
+use crate::state::State;
 use crate::types::AbLoop;
 
 const NUDGE_MIN: f64 = 0.90;
@@ -19,6 +20,18 @@ pub struct SavedQueue {
     pos: f64,
     rate: f64,
     ab_loop: Option<AbLoop>,
+}
+
+impl SavedQueue {
+    fn of(state: &State) -> Self {
+        Self {
+            queue: state.queue.clone(),
+            current: state.current.clone(),
+            pos: state.position(),
+            rate: state.rate,
+            ab_loop: state.ab_loop,
+        }
+    }
 }
 
 impl Player {
@@ -57,33 +70,34 @@ impl Player {
         }
     }
 
+    pub fn peek_saved_queue(&self) -> SavedQueue {
+        self.read(SavedQueue::of)
+    }
+
     pub fn take_saved_queue(&self) -> SavedQueue {
         self.reset_pilot();
         self.change(|state| {
-            let pos = state.position();
-            let saved = SavedQueue {
-                queue: state.queue.clone(),
-                current: state.current.clone(),
-                pos,
-                rate: state.rate,
-                ab_loop: state.ab_loop,
-            };
+            let saved = SavedQueue::of(state);
             state.ab_loop = None;
             saved
         })
     }
 
     pub fn restore_saved_queue(&self, saved: SavedQueue) {
+        self.restore_queue(saved, false);
+    }
+
+    pub fn restore_queue(&self, saved: SavedQueue, playing: bool) {
         self.reset_pilot();
         self.set_rate_nudge(1.0);
         self.change(|state| {
             let mut queue = saved.queue;
             queue.touch();
             state.queue = queue;
+            state.playing = playing && saved.current.is_some();
             state.current = saved.current;
             state.play_seq += 1;
             state.start = saved.pos;
-            state.playing = false;
             state.rate = saved.rate;
             state.ab_loop = saved.ab_loop;
             state.audible_from = 0.0;

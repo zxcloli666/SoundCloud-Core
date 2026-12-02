@@ -51,6 +51,7 @@ impl Library {
         match self.write(call).await {
             Ok(()) => {
                 self.liked_written(urn, liked);
+                self.owned_changed();
                 true
             }
             Err(error) => {
