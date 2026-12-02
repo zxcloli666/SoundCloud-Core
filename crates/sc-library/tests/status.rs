@@ -210,6 +210,11 @@ async fn the_typescript_names_every_family_slice_and_method() {
         "searchTracks",
         "discoverArtists",
         "capped",
+        "TrackEntity",
+        "TrackDisplay",
+        "artistNames",
+        "artistLine",
+        "fromTitleSplit",
     ] {
         assert!(ts.contains(name), "missing {name}");
     }
@@ -238,6 +243,8 @@ async fn the_typescript_names_every_family_slice_and_method() {
         "same_vibe",
         "undo_label",
         "duration_ms",
+        "artist_line",
+        "from_title_split",
     ] {
         assert!(!ts.contains(name), "snake_case {name}");
     }

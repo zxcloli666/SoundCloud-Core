@@ -8,7 +8,7 @@ use common::{
     settle, timing, track, track_json, tracks, urn,
 };
 use sc_app::Change;
-use sc_library::ListKey;
+use sc_library::{ListKey, TrackEntity};
 use sc_player::QUEUE_KEY;
 use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
@@ -147,7 +147,10 @@ async fn the_decks_fresh_copy_reaches_the_entity_once_and_does_not_come_back() {
     assert_eq!(now.duration, 200_000);
     assert_eq!(now.genre.as_deref(), Some("house"));
     assert_eq!(now.user.username, "renamed");
-    assert_eq!(serde_json::to_value(&*now).unwrap(), rig.track(&urn(1)));
+    assert_eq!(
+        serde_json::to_value(TrackEntity::from_track((*now).clone())).unwrap(),
+        rig.track(&urn(1))
+    );
     assert_eq!(rig.items("likes"), vec![urn(1)]);
     rig.library.refresh(&ListKey::Likes);
     settle("the preview copy landed", || {

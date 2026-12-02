@@ -79,7 +79,7 @@ pub use edits::tags::{format_tags, parse_tags, split_tags};
 pub use edits::{Created, PlaylistPlace, TrackDetails, Visibility};
 pub use entities::{
     CATALOG_ALBUM_FAMILY, CATALOG_ARTIST_FAMILY, COMMENT_FAMILY, HISTORY_FAMILY, PLAYLIST_FAMILY,
-    RATING_FAMILY, TRACK_FAMILY, USER_EXTRA_FAMILY, USER_FAMILY,
+    RATING_FAMILY, TRACK_FAMILY, TrackEntity, USER_EXTRA_FAMILY, USER_FAMILY,
 };
 pub use export::names::{numbered_file_names, sanitize_filename};
 pub use export::{CollectionExport, EXPORT_KEY, ExportStatus, SaveNames};

@@ -224,7 +224,7 @@ impl Library {
     }
 
     fn count_comment(&self, track: &str, up: bool) {
-        self.0.entities.tracks.update(track, |entity| {
+        self.0.entities.update_track(track, |entity| {
             let count = entity.comment_count.unwrap_or_default();
             entity.comment_count = Some(if up {
                 count + 1
