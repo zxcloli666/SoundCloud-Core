@@ -6,6 +6,7 @@ use sc_settings::{SearchPlayback, TrackSort};
 use serde_json::json;
 use tokio::time::Instant;
 
+use crate::discovery::filter::{genre_matches, query_terms, track_matches};
 use crate::keys::ListKey;
 use crate::kinds::SearchMode;
 use crate::library::Library;
@@ -23,7 +24,43 @@ struct Stub<'a> {
 
 impl Library {
     pub async fn play(&self, key: &ListKey, start: Option<&str>, shuffle: bool) -> bool {
-        let rows = self.rows_of(key).await;
+        self.play_filtered(key, None, None, start, shuffle).await
+    }
+
+    pub async fn play_filtered(
+        &self,
+        key: &ListKey,
+        query: Option<&str>,
+        genre: Option<&str>,
+        start: Option<&str>,
+        shuffle: bool,
+    ) -> bool {
+        self.play_with(key, query, genre, start, shuffle, false)
+            .await
+    }
+
+    pub async fn play_ordered(&self, key: &ListKey, genre: Option<&str>) -> bool {
+        self.play_with(key, None, genre, None, false, true).await
+    }
+
+    async fn play_with(
+        &self,
+        key: &ListKey,
+        query: Option<&str>,
+        genre: Option<&str>,
+        start: Option<&str>,
+        shuffle: bool,
+        clear_shuffle: bool,
+    ) -> bool {
+        let mut rows = self.rows_of(key).await;
+        let genre_val = genre.map(str::trim).filter(|g| !g.is_empty());
+        if let Some(want) = genre_val {
+            rows.retain(|(_, track)| genre_matches(track.genre.as_deref(), want));
+        }
+        let terms = query.map(query_terms).unwrap_or_default();
+        if !terms.is_empty() {
+            rows.retain(|(_, track)| track_matches(track, &terms));
+        }
         let at = match start {
             Some(id) => rows
                 .iter()
@@ -38,6 +75,13 @@ impl Library {
         let player = &self.0.player;
         if shuffle {
             player.set_shuffle(true);
+        } else if clear_shuffle {
+            player.set_shuffle(false);
+        }
+        if *key == ListKey::Dislikes && start.is_some() {
+            let picked = tracks[at].clone();
+            player.play(picked.clone(), Some(vec![picked]), None);
+            return true;
         }
         if self.search_similar(key) {
             let picked = tracks[at].clone();
@@ -48,8 +92,9 @@ impl Library {
             player.play(picked.clone(), Some(vec![picked]), context);
             return true;
         }
-        let context = self.context_of(key);
-        if crate::discovery::play::wave_context(key).is_some() {
+        let filtered = genre_val.is_some() || !terms.is_empty();
+        let context = if filtered { None } else { self.context_of(key) };
+        if !filtered && crate::discovery::play::wave_context(key).is_some() {
             self.latch_session(key);
         }
         player.play(tracks[at].clone(), Some(tracks), context);

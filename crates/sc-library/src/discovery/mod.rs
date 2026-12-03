@@ -1,5 +1,6 @@
 mod clusters;
 mod feed;
+pub(crate) mod filter;
 pub(crate) mod genre;
 pub(crate) mod home;
 pub(crate) mod play;
