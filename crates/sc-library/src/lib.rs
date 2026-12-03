@@ -49,20 +49,19 @@ use crate::filters::Matcher;
 use crate::library::{Inner, SortPrefs};
 
 pub use args::{
-    LibraryBlock, LibraryCommentDelete, LibraryCommentLikes, LibraryCommentUndo,
-    LibraryLikeComment, LibraryList, LibraryMoments, LibraryMoveSuperlike, LibraryOrder,
-    LibraryOrderReset, LibraryPlay, LibraryPlaylistArrange, LibraryReact, LibrarySyncRetry,
-    LibraryToggle, LibraryUnblock, LibraryUndoDislike, LibraryUrn,
-};
-pub use args::{
-    LibraryFilter, LibraryGenreAura, LibraryPlayCluster, LibraryRandom, LibraryResolve,
-    LibrarySearchFrom, LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibraryType,
+    LibraryBlock, LibraryCommentDelete, LibraryCommentLikes, LibraryCommentUndo, LibraryFilter,
+    LibraryGenreAura, LibraryLikeComment, LibraryList, LibraryMoments, LibraryMoveSuperlike,
+    LibraryOrder, LibraryOrderReset, LibraryPlay, LibraryPlayCluster, LibraryPlaylistArrange,
+    LibraryRandom, LibraryReact, LibraryResolve, LibrarySearchFrom, LibrarySearchPrefs,
+    LibrarySearchQuery, LibraryStation, LibrarySyncRetry, LibraryToggle, LibraryType,
+    LibraryUnblock, LibraryUndoDislike, LibraryUrn,
 };
 pub use discovery::filter::*;
 pub use discovery::genre::{
     GENRES, GenreAura, GenreChip, GenreShare, genre_color, genre_energy, top_genres, vibe_energy,
 };
 pub use discovery::home::{HOME_KEY, HomeState};
+pub use discovery::link::*;
 pub use discovery::play::RandomKind;
 pub use discovery::releases::{Announcement, RELEASES_EVENT};
 pub use discovery::releases_notify::RELEASES_OPEN_EVENT;

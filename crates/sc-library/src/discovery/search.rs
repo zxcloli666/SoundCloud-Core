@@ -3,6 +3,7 @@ use sc_player::{WaveAsk, WaveSeed};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::discovery::link::{SoundCloudLink, find_soundcloud_link};
 use crate::discovery::tracks_of;
 use crate::discovery::typing::Typed;
 use crate::fetch::{Next, Page};
@@ -57,6 +58,7 @@ pub struct SearchState {
     pub from: Option<String>,
     pub typed: Typed,
     pub discover: Typed,
+    pub link: Option<SoundCloudLink>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -146,12 +148,14 @@ impl Library {
             let typing = lock(&self.0.typing);
             (typing.search.clone(), typing.discover.clone())
         };
+        let link = find_soundcloud_link(&typed.text);
         let state = SearchState {
             history: doc.history,
             prefs: doc.prefs,
             from: lock(&self.0.search_from).clone(),
             typed,
             discover,
+            link,
         };
         if self.0.search_state.read(|known| *known != state) {
             self.0.search_state.set(state);
