@@ -1,6 +1,8 @@
 use cpal::traits::{DeviceTrait, HostTrait};
 use serde::Serialize;
 
+use super::cpal_host;
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct OutputDevice {
     pub name: String,
@@ -30,7 +32,12 @@ pub fn list_devices(active_output: Option<&str>, follows_default: bool) -> Vec<O
 }
 
 fn list_cpal(active_output: Option<&str>) -> Vec<OutputDevice> {
-    let default_id = cpal_default_output();
+    let active = active_output.map(str::to_owned);
+    cpal_host::run(move || list_cpal_on_host(active.as_deref())).unwrap_or_default()
+}
+
+fn list_cpal_on_host(active_output: Option<&str>) -> Vec<OutputDevice> {
+    let default_id = default_output_on_host();
     let Ok(devices) = cpal::default_host().output_devices() else {
         return Vec::new();
     };
@@ -61,6 +68,10 @@ pub fn current_default_output() -> Option<String> {
 }
 
 fn cpal_default_output() -> Option<String> {
+    cpal_host::run(default_output_on_host).flatten()
+}
+
+fn default_output_on_host() -> Option<String> {
     cpal::default_host()
         .default_output_device()
         .and_then(|device| device.id().ok())
@@ -77,4 +88,45 @@ pub fn route(name: Option<String>) -> Result<Option<String>, String> {
         };
     }
     Ok(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::thread;
+
+    use super::{cpal_default_output, list_cpal};
+
+    #[test]
+    fn cpal_queries_survive_after_first_thread_exits() {
+        thread::spawn(|| {
+            let _ = list_cpal(None);
+            let _ = cpal_default_output();
+        })
+        .join()
+        .unwrap();
+
+        let workers: Vec<_> = (0..4)
+            .map(|_| {
+                thread::spawn(|| {
+                    for _ in 0..16 {
+                        let _ = list_cpal(None);
+                        let _ = cpal_default_output();
+                    }
+                })
+            })
+            .collect();
+
+        for worker in workers {
+            worker.join().unwrap();
+        }
+
+        for _ in 0..8 {
+            thread::spawn(|| {
+                let _ = cpal_default_output();
+                let _ = list_cpal(None);
+            })
+            .join()
+            .unwrap();
+        }
+    }
 }

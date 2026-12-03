@@ -4,9 +4,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use cpal::traits::{DeviceTrait, HostTrait};
 use rodio::stream::DeviceSinkError;
 
+use super::cpal_host;
 use super::sink::{self, DeviceSink, SinkConfig};
 use super::{Command, Handles};
 use crate::event::Event;
+use crate::master::Master;
 
 #[cfg(target_os = "linux")]
 const LINUX_BUFFER_FRAMES: u32 = 4096;
@@ -29,6 +31,20 @@ pub fn open_device_sink(device_id: Option<&str>, handles: &Handles) -> Result<De
         }
     };
 
+    let device_id = device_id.map(str::to_owned);
+    let master = handles.master.clone();
+    cpal_host::run(move || open_on_host(device_id.as_deref(), &master, on_error))
+        .unwrap_or_else(|| Err("Audio cpal worker stopped".into()))
+}
+
+fn open_on_host<E>(
+    device_id: Option<&str>,
+    master: &Arc<Master>,
+    on_error: E,
+) -> Result<DeviceSink, String>
+where
+    E: FnMut(cpal::StreamError) + Send + Clone + 'static,
+{
     if let Some(id) = device_id {
         let devices = cpal::default_host().output_devices().ok();
         let device = devices
@@ -36,7 +52,7 @@ pub fn open_device_sink(device_id: Option<&str>, handles: &Handles) -> Result<De
             .flatten()
             .find(|device| device.id().ok().map(|id| id.to_string()).as_deref() == Some(id));
         return match device {
-            Some(device) => open_sink(device, handles, on_error)
+            Some(device) => open_sink(device, master, on_error)
                 .map_err(|error| format!("Failed to open device '{id}': {error}")),
             None => Err(format!("Device '{id}' not found")),
         };
@@ -45,14 +61,14 @@ pub fn open_device_sink(device_id: Option<&str>, handles: &Handles) -> Result<De
     let opened = cpal::default_host()
         .default_output_device()
         .ok_or(DeviceSinkError::NoDevice)
-        .and_then(|device| open_sink(device, handles, on_error.clone()));
+        .and_then(|device| open_sink(device, master, on_error.clone()));
     #[cfg(target_os = "linux")]
-    let opened = opened.or_else(|error| open_sound_server_sink(handles, on_error).ok_or(error));
+    let opened = opened.or_else(|error| open_sound_server_sink(master, on_error).ok_or(error));
     opened.map_err(|error| format!("No audio output: {error}"))
 }
 
 #[cfg(target_os = "linux")]
-fn open_sound_server_sink<E>(handles: &Handles, on_error: E) -> Option<DeviceSink>
+fn open_sound_server_sink<E>(master: &Arc<Master>, on_error: E) -> Option<DeviceSink>
 where
     E: FnMut(cpal::StreamError) + Send + Clone + 'static,
 {
@@ -64,12 +80,12 @@ where
                 .description()
                 .is_ok_and(|desc| matches!(desc.driver(), Some("pipewire" | "pulse")))
         })
-        .find_map(|device| open_sink(device, handles, on_error.clone()).ok())
+        .find_map(|device| open_sink(device, master, on_error.clone()).ok())
 }
 
 fn open_sink<E>(
     device: cpal::Device,
-    handles: &Handles,
+    master: &Arc<Master>,
     on_error: E,
 ) -> Result<DeviceSink, DeviceSinkError>
 where
@@ -77,11 +93,11 @@ where
 {
     let config = sink::device_config(&device)?;
     if let Some(tuned) = tuned_config(config)
-        && let Ok(sink) = sink::open(&device, tuned, &handles.master, on_error.clone())
+        && let Ok(sink) = sink::open(&device, tuned, master, on_error.clone())
     {
         return Ok(sink);
     }
-    sink::open(&device, config, &handles.master, on_error)
+    sink::open(&device, config, master, on_error)
 }
 
 #[cfg(target_os = "linux")]

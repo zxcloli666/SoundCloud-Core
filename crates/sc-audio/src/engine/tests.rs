@@ -2,7 +2,7 @@ use std::num::NonZero;
 use std::ops::Deref;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::RecvTimeoutError;
-use std::sync::{Mutex, MutexGuard, Once};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use rodio::mixer::MixerSource;
@@ -18,7 +18,6 @@ use crate::{Crossfade, Curve, PreviewEvent, PreviewRequest};
 const WAIT: Duration = Duration::from_secs(30);
 
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-static COM_KEEPER: Once = Once::new();
 
 struct Rig {
     engine: Engine,
@@ -34,15 +33,6 @@ impl Deref for Rig {
 }
 
 fn engine() -> Rig {
-    COM_KEEPER.call_once(|| {
-        let (ready, wait) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            crate::output::current_default_output();
-            ready.send(()).ok();
-            std::thread::park();
-        });
-        wait.recv().ok();
-    });
     let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let engine = Engine::start(EngineConfig::default());
     engine.set_volume(0.0);
