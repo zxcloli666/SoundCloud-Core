@@ -61,8 +61,13 @@ impl Auth {
             Err(error) => error,
         };
         match error.status() {
-            Some(status) if status >= 500 => RETRIES.get(attempt).copied(),
+            Some(status) if status >= 500 => {
+                self.settle_session(generation);
+                RETRIES.get(attempt).copied()
+            }
+            Some(401) => None,
             Some(_) => {
+                self.settle_session(generation);
                 if broken_session(&error) {
                     tracing::warn!("[Auth] /me refused the session: {error}");
                     self.note_gap();
@@ -71,11 +76,21 @@ impl Auth {
             }
             None => {
                 tracing::warn!("[Auth] keeping the local session after /me failed: {error}");
-                self.state().validated = true;
-                self.publish();
+                self.settle_session(generation);
                 None
             }
         }
+    }
+
+    fn settle_session(&self, generation: u64) {
+        {
+            let mut state = self.state();
+            if state.generation != generation || state.validated {
+                return;
+            }
+            state.validated = true;
+        }
+        self.publish();
     }
 
     pub(crate) fn accept_user(&self, user: UserProfile) {
@@ -89,8 +104,5 @@ impl Auth {
 }
 
 fn broken_session(error: &ApiError) -> bool {
-    error.status() != Some(401)
-        && !error.rate_limited()
-        && !error.quiet()
-        && !error.refresh_pending()
+    !error.rate_limited() && !error.quiet()
 }

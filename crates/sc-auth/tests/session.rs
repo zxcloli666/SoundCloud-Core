@@ -3,11 +3,11 @@ mod common;
 use std::time::Duration;
 
 use sc_api::testing::Server;
-use sc_api::{Call, Session};
-use sc_auth::AuthChange;
+use sc_api::{Call, REFRESH_PATH, Session};
+use sc_auth::{AuthChange, RecoveryPhase};
 use serde_json::{Value, json};
 
-use common::{Script, USER, drain, ok, rig, settle};
+use common::{Script, USER, drain, ok, rig, settle, status};
 
 async fn backend(premium: bool) -> Server {
     Script::default()
@@ -133,5 +133,75 @@ async fn a_network_failure_on_me_keeps_the_local_session() {
     let session = settle(&rig.auth, |session| session.validated).await;
 
     assert!(session.logged_in);
+    assert!(session.validated);
     assert_eq!(session.user, None);
+    assert_eq!(session.recovery.phase, RecoveryPhase::Idle);
+}
+
+#[tokio::test]
+async fn a_5xx_on_me_settles_validated_while_retrying() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = Script::default()
+        .on("/me", [status(503)])
+        .on("/me/subscription", [ok(r#"{"premium":false}"#)]);
+    let main = script.serve().await;
+    let star = script.serve().await;
+    let rig = rig(dir.path(), &main, &star).await;
+
+    rig.auth.set_session("kept").await.unwrap();
+    let session = settle(&rig.auth, |session| session.validated).await;
+
+    assert!(session.logged_in);
+    assert!(session.validated);
+    assert_eq!(session.user, None);
+    assert_eq!(session.recovery.phase, RecoveryPhase::Idle);
+    assert_eq!(main.count("/me"), 1);
+    assert_eq!(main.count(REFRESH_PATH), 0);
+}
+
+#[tokio::test]
+async fn a_429_on_me_settles_validated_and_keeps_the_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = Script::default()
+        .on("/me", [status(429)])
+        .on("/me/subscription", [ok(r#"{"premium":false}"#)]);
+    let main = script.serve().await;
+    let star = script.serve().await;
+    let rig = rig(dir.path(), &main, &star).await;
+
+    rig.auth.set_session("busy").await.unwrap();
+    let session = settle(&rig.auth, |session| session.validated).await;
+
+    assert!(session.logged_in);
+    assert!(session.validated);
+    assert_eq!(session.user, None);
+    assert_eq!(session.recovery.phase, RecoveryPhase::Idle);
+    assert_eq!(main.count("/me"), 1);
+    assert_eq!(main.count(REFRESH_PATH), 0);
+}
+
+#[tokio::test]
+async fn a_403_on_me_settles_validated_and_starts_recovery() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = Script::default()
+        .on("/me", [status(403)])
+        .on(REFRESH_PATH, [status(503)])
+        .on("/me/subscription", [ok(r#"{"premium":false}"#)]);
+    let main = script.serve().await;
+    let star = script.serve().await;
+    let rig = rig(dir.path(), &main, &star).await;
+
+    rig.auth.set_session("refused").await.unwrap();
+    let session = settle(&rig.auth, |session| session.validated).await;
+
+    assert!(session.logged_in);
+    assert!(session.validated);
+    assert_eq!(session.user, None);
+    for _ in 0..200 {
+        if main.count(REFRESH_PATH) > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(main.count(REFRESH_PATH), 1);
 }
