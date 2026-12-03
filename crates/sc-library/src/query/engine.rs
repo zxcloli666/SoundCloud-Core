@@ -122,7 +122,7 @@ impl Library {
         }
     }
 
-    pub(crate) fn reset(&self, key: &ListKey) {
+    pub fn reset(&self, key: &ListKey) {
         let watched = {
             let mut queries = self.queries();
             let Some(query) = queries.map.get_mut(key) else {

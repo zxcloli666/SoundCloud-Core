@@ -3,6 +3,7 @@ mod feed;
 pub(crate) mod filter;
 pub(crate) mod genre;
 pub(crate) mod home;
+pub(crate) mod link;
 pub(crate) mod play;
 pub(crate) mod releases;
 pub(crate) mod releases_notify;
