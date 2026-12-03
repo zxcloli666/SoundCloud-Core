@@ -25,6 +25,7 @@ use sc_notify::Notifier;
 use sc_settings::SettingsHandle;
 use sc_store::Doc;
 use tokio::runtime::Handle;
+use tokio::task::AbortHandle;
 
 use crate::config::{Clock, Endpoints, Timing, TokenVault};
 use crate::failure::ImportFailureCode;
@@ -65,6 +66,25 @@ pub(crate) struct Inner {
     pub chunks: Family<ImportRowChunk>,
     pub notice: Event<ImportNotice>,
     pub state: Mutex<RuntimeState>,
+    pub tasks: Mutex<Vec<AbortHandle>>,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.state.lock() {
+            if let Some(timer) = state.persist_timer.take() {
+                timer.abort();
+            }
+            if let Some(save) = state.save_task.take() {
+                save.abort();
+            }
+        }
+        if let Ok(tasks) = self.tasks.lock() {
+            for handle in tasks.iter() {
+                handle.abort();
+            }
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -78,6 +98,14 @@ impl Import {
     pub(crate) fn lang(&self) -> Lang {
         let code = self.0.settings.read(|s| s.language.code());
         Lang::parse(code)
+    }
+
+    pub(crate) fn track_task(&self, handle: AbortHandle) {
+        self.0
+            .tasks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(handle);
     }
 }
 

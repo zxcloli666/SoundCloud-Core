@@ -1,8 +1,8 @@
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
 
 use super::state::RuntimeState;
-use crate::engine::{Import, LIKES_TITLE, MAX_TITLE_LENGTH};
+use crate::engine::{Import, Inner, LIKES_TITLE, MAX_TITLE_LENGTH};
 use crate::failure::{Failure, ImportFailureCode};
 use crate::matcher::match_list;
 use crate::source::{Source, detect, read};
@@ -58,116 +58,29 @@ impl Import {
         drop(state);
         self.clear_session(&owner);
 
-        let import = self.clone();
+        let weak = Arc::downgrade(&self.0);
+        let env = RunEnv {
+            net: self.0.net.clone(),
+            api: self.0.api.clone(),
+            endpoints: self.0.endpoints.clone(),
+            timing: self.0.timing.clone(),
+        };
         self.0.runtime.spawn(async move {
-            let resolved = import.resolve_request_token(&request).await;
-            if import.lock().epoch != epoch {
-                return;
-            }
-            import.run_job(run_id, resolved, cancel).await;
-        });
-    }
-
-    async fn run_job(&self, run_id: u64, request: ImportRequest, cancel: Arc<AtomicBool>) {
-        let on_read = |current: usize, total: usize| {
-            let mut state = self.lock();
-            if state.run != run_id {
-                return;
-            }
-            state.progress = Some(ImportProgress {
-                stage: ImportStage::Reading,
-                current,
-                total,
-                ..ImportProgress::reading()
-            });
-            self.publish_state_with(&state);
-        };
-
-        let list = match read(
-            &self.0.net,
-            &self.0.endpoints,
-            &self.0.timing,
-            &request,
-            &cancel,
-            &on_read,
-        )
-        .await
-        {
-            Ok(list) if !cancel.load(Ordering::Relaxed) => list,
-            Ok(_) => {
-                self.finish_run(run_id, None);
-                return;
-            }
-            Err(_) if cancel.load(Ordering::Relaxed) => {
-                self.finish_run(run_id, None);
-                return;
-            }
-            Err(failure) => {
-                self.finish_run(run_id, Some(failure));
-                return;
-            }
-        };
-
-        let mut progress = ImportProgress {
-            stage: ImportStage::Matching,
-            title: list.title.clone(),
-            total: list.tracks.len(),
-            current: 0,
-            found: 0,
-            not_found: 0,
-            errors: 0,
-            partial: list.partial,
-        };
-        {
-            let mut state = self.lock();
-            if state.run != run_id {
-                return;
-            }
-            state.progress = Some(progress.clone());
-            self.publish_state_with(&state);
-        }
-
-        let on_chunk = |chunk: ImportRowChunk, latest: &ImportProgress| {
-            let urns: Vec<String> = chunk
-                .rows
-                .iter()
-                .filter_map(|row| row.urn.clone())
-                .collect();
-            let epoch = {
-                let mut state = self.lock();
-                if state.run != run_id {
+            let resolved = {
+                let Some(inner) = weak.upgrade() else {
                     return;
-                }
-                state.rows.extend(chunk.rows.clone());
-                state.rows.sort_by_key(|row| row.position);
-                state.progress = Some(latest.clone());
-                self.publish_chunk(&mut state, chunk);
-                self.publish_state_with(&state);
-                state.epoch
+                };
+                let import = Import(inner);
+                import.resolve_request_token(&request).await
             };
-            if !urns.is_empty() {
-                self.remember_details(epoch, urns);
-            }
-        };
-
-        let failure = match_list(
-            &self.0.api,
-            &self.0.timing,
-            &list,
-            &cancel,
-            &mut progress,
-            &on_chunk,
-        )
-        .await
-        .err();
-        {
-            let mut state = self.lock();
-            if state.run != run_id {
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            if Import(inner).lock().epoch != epoch {
                 return;
             }
-            state.progress = Some(progress);
-        }
-        self.finish_run(run_id, failure);
+            run_job_weak(weak, env, run_id, resolved, cancel).await;
+        });
     }
 
     fn finish_run(&self, run_id: u64, failure: Option<Failure>) {
@@ -214,6 +127,133 @@ impl Import {
             self.schedule_persist_session();
         }
     }
+}
+
+struct RunEnv {
+    net: sc_net::Net,
+    api: sc_api::Api,
+    endpoints: crate::config::Endpoints,
+    timing: crate::config::Timing,
+}
+
+async fn run_job_weak(
+    weak: Weak<Inner>,
+    env: RunEnv,
+    run_id: u64,
+    request: ImportRequest,
+    cancel: Arc<AtomicBool>,
+) {
+    let RunEnv {
+        net,
+        api,
+        endpoints,
+        timing,
+    } = env;
+    let on_read = |current: usize, total: usize| {
+        let Some(inner) = weak.upgrade() else {
+            return;
+        };
+        let import = Import(inner);
+        let mut state = import.lock();
+        if state.run != run_id {
+            return;
+        }
+        state.progress = Some(ImportProgress {
+            stage: ImportStage::Reading,
+            current,
+            total,
+            ..ImportProgress::reading()
+        });
+        import.publish_state_with(&state);
+    };
+
+    let list = match read(&net, &endpoints, &timing, &request, &cancel, &on_read).await {
+        Ok(list) if !cancel.load(Ordering::Relaxed) => list,
+        Ok(_) => {
+            if let Some(inner) = weak.upgrade() {
+                Import(inner).finish_run(run_id, None);
+            }
+            return;
+        }
+        Err(_) if cancel.load(Ordering::Relaxed) => {
+            if let Some(inner) = weak.upgrade() {
+                Import(inner).finish_run(run_id, None);
+            }
+            return;
+        }
+        Err(failure) => {
+            if let Some(inner) = weak.upgrade() {
+                Import(inner).finish_run(run_id, Some(failure));
+            }
+            return;
+        }
+    };
+
+    let mut progress = ImportProgress {
+        stage: ImportStage::Matching,
+        title: list.title.clone(),
+        total: list.tracks.len(),
+        current: 0,
+        found: 0,
+        not_found: 0,
+        errors: 0,
+        partial: list.partial,
+    };
+    {
+        let Some(inner) = weak.upgrade() else {
+            return;
+        };
+        let import = Import(inner);
+        let mut state = import.lock();
+        if state.run != run_id {
+            return;
+        }
+        state.progress = Some(progress.clone());
+        import.publish_state_with(&state);
+    }
+
+    let on_chunk = |chunk: ImportRowChunk, latest: &ImportProgress| {
+        let Some(inner) = weak.upgrade() else {
+            return;
+        };
+        let import = Import(inner);
+        let urns: Vec<String> = chunk
+            .rows
+            .iter()
+            .filter_map(|row| row.urn.clone())
+            .collect();
+        let epoch = {
+            let mut state = import.lock();
+            if state.run != run_id {
+                return;
+            }
+            state.rows.extend(chunk.rows.clone());
+            state.rows.sort_by_key(|row| row.position);
+            state.progress = Some(latest.clone());
+            import.publish_chunk(&mut state, chunk);
+            import.publish_state_with(&state);
+            state.epoch
+        };
+        if !urns.is_empty() {
+            import.remember_details(epoch, urns);
+        }
+    };
+
+    let failure = match_list(&api, &timing, &list, &cancel, &mut progress, &on_chunk)
+        .await
+        .err();
+    let Some(inner) = weak.upgrade() else {
+        return;
+    };
+    let import = Import(inner);
+    {
+        let mut state = import.lock();
+        if state.run != run_id {
+            return;
+        }
+        state.progress = Some(progress);
+    }
+    import.finish_run(run_id, failure);
 }
 
 fn kind_of(request: &ImportRequest) -> ImportKind {

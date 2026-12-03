@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use sc_api::Call;
 use sc_rpc::RpcError;
 use serde_json::json;
@@ -56,16 +58,15 @@ impl Pay {
             (st.aura_save_gen, st.tasks.account_gen)
         };
         self.publish_profiles();
-        let pay = self.detached();
-        self.0
-            .runtime
-            .spawn(async move { pay.save_aura(own, gen_, account).await });
+        let weak = Arc::downgrade(&self.0);
+        let clock = self.0.clock.clone();
+        self.0.runtime.spawn(async move {
+            clock.sleep(SAVE_DEBOUNCE_MS).await;
+            if let Some(inner) = weak.upgrade() {
+                Pay(inner, None).send_aura(own, gen_, account).await;
+            }
+        });
         Ok(())
-    }
-
-    async fn save_aura(&self, own: String, gen_: u64, account: u64) {
-        self.0.clock.sleep(SAVE_DEBOUNCE_MS).await;
-        self.send_aura(own, gen_, account).await;
     }
 
     async fn send_aura(&self, own: String, gen_: u64, account: u64) {
@@ -129,23 +130,27 @@ impl Pay {
         }
     }
 
-    pub(crate) fn flush_aura(&self) {
-        let pending = {
-            let st = self.lock();
+    pub(crate) fn flush_aura_on_drop(&self) {
+        let body = {
+            let mut st = self.lock();
             let Some(own) = self.own_urn() else {
                 return;
             };
-            st.profiles
-                .get(&own)
-                .is_some_and(|raw| raw.saving)
-                .then(|| (own, st.aura_save_gen, st.tasks.account_gen))
+            let Some(raw) = st.profiles.get_mut(&own).filter(|raw| raw.saving) else {
+                return;
+            };
+            raw.saving = false;
+            let id = raw.aura.aura_id.clone().unwrap_or_default();
+            let hex = (id == "custom")
+                .then(|| raw.aura.custom_hex.clone())
+                .flatten();
+            json!({ "aura_id": id, "custom_hex": hex })
         };
-        let Some((own, gen_, account)) = pending else {
-            return;
-        };
-        let pay = self.detached();
-        self.0
-            .runtime
-            .spawn(async move { pay.send_aura(own, gen_, account).await });
+        let api = self.0.api.clone();
+        self.0.runtime.spawn(async move {
+            let _ = api
+                .call::<AuraPayload>(Call::put("/me/aura").json(&body))
+                .await;
+        });
     }
 }

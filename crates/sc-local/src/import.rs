@@ -7,9 +7,9 @@ use sc_rpc::RpcError;
 
 use crate::describe::{ScanContext, run_scan};
 use crate::fs::path_key;
-use crate::local::{Local, put_slice};
-use crate::model::local_urn;
+use crate::local::Local;
 use crate::scan::{AUDIO_EXTENSIONS, is_drop_candidate};
+use crate::sync::put_slice;
 use crate::text::{audio_files_label, import_message};
 use crate::types::{LocalImportOutcome, LocalImportResult, LocalScanProgress};
 
@@ -85,77 +85,6 @@ impl Local {
         };
         self.check_missing_inner().await;
         result
-    }
-
-    pub async fn check_missing(&self) -> Vec<String> {
-        self.check_missing_inner().await
-    }
-
-    async fn check_missing_inner(&self) -> Vec<String> {
-        let entries: Vec<(String, PathBuf, u64)> = {
-            let state = self.lock();
-            state
-                .stored
-                .tracks
-                .values()
-                .map(|track| {
-                    let rev = state.track_rev.get(&track.id).copied().unwrap_or(0);
-                    (track.id.clone(), PathBuf::from(&track.path), rev)
-                })
-                .collect()
-        };
-        let fs = Arc::clone(&self.0.fs);
-        let checked = self
-            .0
-            .runtime
-            .spawn_blocking(move || {
-                entries
-                    .into_iter()
-                    .map(|(id, path, rev)| (id, fs.exists(&path), rev))
-                    .collect::<Vec<(String, bool, u64)>>()
-            })
-            .await;
-
-        let results = match checked {
-            Ok(results) => results,
-            Err(error) => {
-                tracing::warn!(%error, "[Local] missing check task failed");
-                let state = self.lock();
-                return state
-                    .stored
-                    .order
-                    .iter()
-                    .filter(|id| state.missing.contains(*id))
-                    .map(|id| local_urn(id))
-                    .collect();
-            }
-        };
-
-        let mut state = self.lock();
-        let mut changed = false;
-        for (id, exists, snap_rev) in results {
-            if !state.stored.tracks.contains_key(&id) {
-                continue;
-            }
-            if state.track_rev.get(&id).copied().unwrap_or(0) != snap_rev {
-                continue;
-            }
-            if exists {
-                changed |= state.missing.remove(&id);
-            } else {
-                changed |= state.missing.insert(id);
-            }
-        }
-        if changed {
-            self.sync_slices(&mut state);
-        }
-        state
-            .stored
-            .order
-            .iter()
-            .filter(|id| state.missing.contains(*id))
-            .map(|id| local_urn(id))
-            .collect()
     }
 
     pub(crate) fn clear_import_result(&self) {

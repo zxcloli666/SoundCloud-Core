@@ -181,3 +181,14 @@ fn clear_empties_the_folder_and_reports_what_it_freed() {
     assert!(dir.files().is_empty());
     assert_eq!(MediaCache::open(&dir.0).size().unwrap(), 0);
 }
+
+#[test]
+fn put_does_not_recreate_a_deleted_root() {
+    let dir = Dir::new();
+    let cache = MediaCache::open(&dir.0);
+    let root = dir.0.clone();
+    drop(dir);
+
+    assert!(cache.put(Uuid::new_v4(), Part::Image, b"late").is_err());
+    assert!(!root.exists());
+}

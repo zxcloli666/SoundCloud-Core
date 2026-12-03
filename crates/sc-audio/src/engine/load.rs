@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -7,7 +8,7 @@ use tokio::task;
 use super::Engine;
 use super::clock::now_ms;
 use crate::crossfade::{self, Crossfade};
-use crate::decode::{AnalysisCache, Bytes, Input, create_player, resolve_gain};
+use crate::decode::{AnalysisCache, Bytes, Input, create_player, resolve_gain_checked};
 use crate::error::Error;
 use crate::event::Event;
 use crate::silence;
@@ -56,6 +57,7 @@ impl Engine {
         };
         let built = self
             .build(
+                generation,
                 &bytes,
                 volume,
                 options.start_paused,
@@ -102,6 +104,7 @@ impl Engine {
 
     async fn build(
         &self,
+        generation: u64,
         bytes: &Bytes,
         volume: f32,
         start_paused: bool,
@@ -109,16 +112,24 @@ impl Engine {
         sound: Sound,
     ) -> Result<Built, Error> {
         let core = &self.core;
+        let weak = Arc::downgrade(core);
         let bytes = bytes.clone();
         let cache = cache.cloned();
         let mixer = core.mixer.lock().unwrap().clone();
         let analyser = core.analyser.clone();
         let normalize = core.normalization_enabled.load(Ordering::Relaxed);
         task::spawn_blocking(move || {
+            let still_current = || {
+                weak.upgrade()
+                    .is_some_and(|core| core.load_gen.load(Ordering::Relaxed) == generation)
+            };
             let gain = match normalize {
-                true => resolve_gain(&bytes, cache.as_ref())?,
+                true => resolve_gain_checked(&bytes, cache.as_ref(), still_current)?,
                 false => 1.0,
             };
+            if !still_current() {
+                return Err(Error::Superseded);
+            }
             let (player, duration) =
                 create_player(&bytes, &mixer, volume, gain, start_paused, sound, analyser)?;
             Ok(Built {

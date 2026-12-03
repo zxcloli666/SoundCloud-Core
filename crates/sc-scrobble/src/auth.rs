@@ -1,10 +1,10 @@
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, PoisonError, Weak};
 use std::time::Instant;
 
 use sc_rpc::RpcError;
 
 use crate::error::ApiError;
-use crate::scrobbler::Scrobbler;
+use crate::scrobbler::{Inner, Scrobbler};
 use crate::status::{AuthFailure, AuthPhase};
 use crate::stored::Profile;
 
@@ -29,6 +29,9 @@ impl Scrobbler {
         let mut flow = self.0.flow.lock().unwrap_or_else(PoisonError::into_inner);
         flow.attempt += 1;
         flow.token = None;
+        if let Some(poll) = flow.poll.take() {
+            poll.abort();
+        }
         flow.attempt
     }
 
@@ -123,27 +126,93 @@ impl Scrobbler {
         Ok(true)
     }
 
+    async fn lastfm_auth_check_weak(weak: &Weak<Inner>) {
+        let (client, checking) = {
+            let Some(inner) = weak.upgrade() else { return };
+            let Some(client) = inner.lastfm.clone() else {
+                return;
+            };
+            (client, Arc::clone(&inner.checking))
+        };
+        let _one_at_a_time = checking.lock().await;
+        let (attempt, token) = {
+            let Some(inner) = weak.upgrade() else { return };
+            let flow = inner.flow.lock().unwrap_or_else(PoisonError::into_inner);
+            (flow.attempt, flow.token.clone())
+        };
+        let Some(token) = token else { return };
+        let (name, key) = match client.session(&token).await {
+            Ok(session) => session,
+            Err(ApiError::Pending) => return,
+            Err(ApiError::Session) => {
+                if let Some(inner) = weak.upgrade() {
+                    let scrobbler = Scrobbler(inner);
+                    if scrobbler.is_current(attempt) {
+                        scrobbler.reset_flow();
+                        scrobbler.set_phase(AuthPhase::Error {
+                            failure: AuthFailure::Failed,
+                        });
+                    }
+                }
+                return;
+            }
+            Err(_) => return,
+        };
+        if weak.strong_count() == 0 {
+            return;
+        }
+        let profile = client.profile(&name).await.unwrap_or(Profile {
+            name,
+            ..Profile::default()
+        });
+        let Some(inner) = weak.upgrade() else { return };
+        let scrobbler = Scrobbler(inner);
+        if !scrobbler.is_current(attempt) {
+            return;
+        }
+        scrobbler.reset_flow();
+        scrobbler.set_phase(AuthPhase::Idle);
+        scrobbler.apply_lastfm(key, profile);
+    }
+
     fn spawn_auth_poll(&self, attempt: u64) {
         let weak = Arc::downgrade(&self.0);
         let timing = self.0.timing;
         let deadline = Instant::now() + timing.auth_timeout;
-        self.0.runtime.spawn(async move {
-            loop {
-                tokio::time::sleep(timing.auth_poll).await;
-                let Some(inner) = weak.upgrade() else { return };
-                let scrobbler = Scrobbler(inner);
-                if !scrobbler.is_current(attempt) {
-                    return;
+        let handle = self
+            .0
+            .runtime
+            .spawn(async move {
+                loop {
+                    tokio::time::sleep(timing.auth_poll).await;
+                    let should_check = {
+                        let Some(inner) = weak.upgrade() else { return };
+                        let scrobbler = Scrobbler(inner);
+                        if !scrobbler.is_current(attempt) {
+                            return;
+                        }
+                        if Instant::now() > deadline {
+                            scrobbler.reset_flow();
+                            scrobbler.set_phase(AuthPhase::Error {
+                                failure: AuthFailure::Timeout,
+                            });
+                            return;
+                        }
+                        true
+                    };
+                    if should_check {
+                        Self::lastfm_auth_check_weak(&weak).await;
+                    }
                 }
-                if Instant::now() > deadline {
-                    scrobbler.reset_flow();
-                    scrobbler.set_phase(AuthPhase::Error {
-                        failure: AuthFailure::Timeout,
-                    });
-                    return;
-                }
-                let _ = scrobbler.lastfm_auth_check().await;
+            })
+            .abort_handle();
+        let mut flow = self.0.flow.lock().unwrap_or_else(PoisonError::into_inner);
+        if flow.attempt == attempt {
+            if let Some(prev) = flow.poll.replace(handle) {
+                prev.abort();
             }
-        });
+        } else {
+            handle.abort();
+        }
     }
 }

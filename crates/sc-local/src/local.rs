@@ -2,20 +2,19 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use sc_app::{Builder, Event, Family, FilePicker, Opener, Slice};
+use sc_app::{Builder, Event, Family, FilePicker, Opener, Slice, Store as AppStore};
 use sc_i18n::Lang;
 use sc_model::Track;
 use sc_player::Player;
 use sc_store::{Doc, Error as StoreError, Store};
-use serde::Serialize;
 use tokio::runtime::Handle;
 use tokio::sync::Mutex as AsyncMutex;
+use tokio::task::AbortHandle;
 
 use crate::covers::covers_dir;
 use crate::fs::{LocalFs, StdFs};
 use crate::model::{
-    build_library_view, build_playlist_item, build_track_item, local_urn, normalize_id,
-    track_to_model,
+    build_library_view, build_playlist_item, build_track_item, normalize_id, track_to_model,
 };
 use crate::scan::ScanLimits;
 use crate::stored::{self, Stored};
@@ -89,7 +88,7 @@ impl State {
 }
 
 pub(crate) struct Inner {
-    pub state: Mutex<State>,
+    pub state: Arc<Mutex<State>>,
     pub doc: Doc<Stored>,
     pub fs: Arc<dyn LocalFs>,
     pub picker: Arc<dyn FilePicker>,
@@ -98,6 +97,7 @@ pub(crate) struct Inner {
     pub covers_dir: PathBuf,
     pub limits: ScanLimits,
     pub runtime: Handle,
+    pub app_store: AppStore,
     pub scan_lock: Arc<AsyncMutex<()>>,
     pub cover_lock: Arc<Mutex<()>>,
     pub library: Slice<LocalLibraryView>,
@@ -106,6 +106,17 @@ pub(crate) struct Inner {
     pub tracks: Family<LocalTrackItem>,
     pub playlists: Family<LocalPlaylistItem>,
     pub imported: Event<LocalImportResult>,
+    pub tasks: Mutex<Vec<AbortHandle>>,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        if let Ok(tasks) = self.tasks.lock() {
+            for handle in tasks.iter() {
+                handle.abort();
+            }
+        }
+    }
 }
 
 impl Local {
@@ -138,7 +149,7 @@ impl Local {
         }
 
         let inner = Arc::new(Inner {
-            state: Mutex::new(State {
+            state: Arc::new(Mutex::new(State {
                 stored,
                 missing: HashSet::new(),
                 controls,
@@ -149,7 +160,7 @@ impl Local {
                 track_rev: HashMap::new(),
                 cover_rev: HashMap::new(),
                 excluded_rev: HashMap::new(),
-            }),
+            })),
             doc,
             fs: deps.fs,
             picker: app.ports().picker.clone(),
@@ -158,6 +169,7 @@ impl Local {
             covers_dir: covers_dir(&data_dir),
             limits: deps.limits,
             runtime: app.runtime().clone(),
+            app_store: app.store().clone(),
             scan_lock: Arc::new(AsyncMutex::new(())),
             cover_lock: Arc::new(Mutex::new(())),
             library,
@@ -166,20 +178,36 @@ impl Local {
             tracks,
             playlists,
             imported,
+            tasks: Mutex::new(Vec::new()),
         });
         let local = Self(inner);
         local.refresh_player_tracks();
 
         let weak = Arc::downgrade(&local.0);
-        let app_store = app.store().clone();
-        let changes = app_store.bus().subscribe();
-        app.runtime().spawn(language_loop(weak, app_store, changes));
+        let changes = app.store().bus().subscribe();
+        let lang_task = app
+            .runtime()
+            .spawn(language_loop(weak, changes))
+            .abort_handle();
+        local
+            .0
+            .tasks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(lang_task);
 
         if deps.check_on_start && !local.lock().stored.tracks.is_empty() {
-            let check = local.clone();
-            app.runtime().spawn(async move {
-                let _ = check.check_missing().await;
-            });
+            let check = Arc::downgrade(&local.0);
+            let check_task = app
+                .runtime()
+                .spawn(Local::check_missing_weak(check))
+                .abort_handle();
+            local
+                .0
+                .tasks
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(check_task);
         }
 
         Ok(local)
@@ -207,93 +235,5 @@ impl Local {
             state.stored.tracks.get(id)?.cover.clone()?
         };
         crate::covers::checked_cover(&self.0.covers_dir, &name).map(|(_, path)| path)
-    }
-
-    pub(crate) fn persist_and_sync(&self, state: &mut State, save_doc: bool) {
-        if save_doc {
-            self.0.doc.set(state.stored.clone());
-        }
-        self.sync_slices(state);
-    }
-
-    pub(crate) fn sync_slices(&self, state: &mut State) {
-        let library = build_library_view(&state.stored, &state.missing);
-        let view = build_view_state(&state.stored, &state.missing, &state.controls, state.lang);
-        state.controls.playlist_id = view.playlist_id.clone();
-        state.controls.selected_urns = view.selected_urns.clone();
-
-        let live_urns: HashSet<String> =
-            state.stored.tracks.keys().map(|id| local_urn(id)).collect();
-        for existing in self.0.tracks.ids() {
-            if !live_urns.contains(&existing) {
-                self.0.tracks.remove(&existing);
-            }
-        }
-        for (id, track) in &state.stored.tracks {
-            let item = build_track_item(track, state.missing.contains(id), state.lang);
-            let key = item.urn.clone();
-            put_family(&self.0.tracks, &key, item);
-        }
-
-        let live_playlists: HashSet<&str> = state
-            .stored
-            .playlists
-            .iter()
-            .map(|p| p.id.as_str())
-            .collect();
-        for existing in self.0.playlists.ids() {
-            if !live_playlists.contains(existing.as_str()) {
-                self.0.playlists.remove(&existing);
-            }
-        }
-        for playlist in &state.stored.playlists {
-            let item = build_playlist_item(playlist, &state.stored);
-            let key = item.id.clone();
-            put_family(&self.0.playlists, &key, item);
-        }
-
-        put_slice(&self.0.library, library);
-        put_slice(&self.0.view, view);
-    }
-
-    pub(crate) fn sync_view_only(&self, state: &mut State) {
-        let view = build_view_state(&state.stored, &state.missing, &state.controls, state.lang);
-        state.controls.playlist_id = view.playlist_id.clone();
-        state.controls.selected_urns = view.selected_urns.clone();
-        put_slice(&self.0.view, view);
-    }
-
-    pub(crate) fn edit_import(&self, change: impl FnOnce(&mut LocalImportState)) {
-        let mut state = self.lock();
-        change(&mut state.import);
-        put_slice(&self.0.import, state.import.clone());
-    }
-
-    pub(crate) fn set_language(&self, lang: Lang) {
-        let changed = {
-            let mut state = self.lock();
-            if state.lang == lang {
-                false
-            } else {
-                state.lang = lang;
-                self.sync_slices(&mut state);
-                true
-            }
-        };
-        if changed {
-            self.refresh_player_tracks();
-        }
-    }
-}
-
-pub(crate) fn put_slice<T: PartialEq + Serialize>(slice: &Slice<T>, next: T) {
-    if slice.read(|cur| *cur != next) {
-        slice.set(next);
-    }
-}
-
-pub(crate) fn put_family<T: PartialEq + Serialize>(family: &Family<T>, id: &str, next: T) {
-    if family.read(id, |cur| *cur != next).unwrap_or(true) {
-        family.set(id, next);
     }
 }

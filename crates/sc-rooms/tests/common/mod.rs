@@ -60,6 +60,7 @@ pub fn fast_timing() -> Timing {
         handoff_banner: Duration::from_secs(5),
         tail_slack_sec: 4.0,
         tail_cut_ms: 50,
+        profile_timeout: Duration::from_secs(30),
     }
 }
 

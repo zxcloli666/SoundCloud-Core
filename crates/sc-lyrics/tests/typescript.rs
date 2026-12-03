@@ -1,8 +1,8 @@
 mod common;
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn the_typescript_names_every_slice_method_and_type() {
-    let (rig, _dir) = common::rig(common::Script::default()).await;
+    let (_dir, rig) = common::rig(common::Script::default()).await;
     let ts = rig.app.typescript();
     for name in [
         "lyrics.active",

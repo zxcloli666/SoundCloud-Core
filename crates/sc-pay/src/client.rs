@@ -1,9 +1,11 @@
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use sc_auth::Auth;
 use sc_net::{FetchRequest, Head, Net};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use tokio::sync::watch;
 
 use crate::error::ClientError;
 
@@ -14,14 +16,15 @@ const FIRST_ID: u32 = 0x9000_0000;
 pub(crate) const DEFAULT_TIMEOUT_MS: u64 = 30_000;
 pub(crate) const POLL_TIMEOUT_MS: u64 = 15_000;
 
+#[derive(Clone)]
 pub struct PayClient {
     net: Net,
-    auth: Auth,
+    token: watch::Receiver<Option<String>>,
     base: String,
     app_version: String,
     runner_supported: bool,
     pub(crate) device_id: Option<String>,
-    next_id: AtomicU32,
+    next_id: Arc<AtomicU32>,
 }
 
 impl PayClient {
@@ -39,12 +42,12 @@ impl PayClient {
             .filter(|id| !id.is_empty());
         Self {
             net,
-            auth,
+            token: auth.token(),
             base,
             app_version,
             runner_supported,
             device_id,
-            next_id: AtomicU32::new(FIRST_ID),
+            next_id: Arc::new(AtomicU32::new(FIRST_ID)),
         }
     }
 
@@ -92,7 +95,7 @@ impl PayClient {
                 },
             ),
         ];
-        if let Some(token) = self.auth.token().borrow().clone() {
+        if let Some(token) = self.token.borrow().clone() {
             headers.push(("x-session-id".to_string(), token));
         }
         if body.is_some() {

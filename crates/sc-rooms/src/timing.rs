@@ -20,6 +20,7 @@ pub struct Timing {
     pub handoff_banner: Duration,
     pub tail_slack_sec: f64,
     pub tail_cut_ms: u64,
+    pub profile_timeout: Duration,
 }
 
 impl Default for Timing {
@@ -43,6 +44,7 @@ impl Default for Timing {
             handoff_banner: Duration::from_secs(8),
             tail_slack_sec: 4.0,
             tail_cut_ms: 50,
+            profile_timeout: Duration::from_secs(30),
         }
     }
 }

@@ -41,9 +41,9 @@ fn script() -> Script {
     )
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn the_timeline_is_sorted_and_the_window_follows_the_position() {
-    let (rig, _dir) = rig(script()).await;
+    let (_dir, rig) = rig(script()).await;
     ready(&rig).await;
     assert_eq!(timeline(&rig)["track"], urn(1));
     assert_eq!(
@@ -78,9 +78,9 @@ async fn the_timeline_is_sorted_and_the_window_follows_the_position() {
     assert_eq!(timeline(&rig)["active"], json!(2));
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn the_window_slides_by_itself_while_the_clock_runs() {
-    let (rig, _dir) = rig(script()).await;
+    let (_dir, rig) = rig(script()).await;
     ready(&rig).await;
     rig.player.set_rate(2.0);
     rig.at(8.9, true);
@@ -94,9 +94,9 @@ async fn the_window_slides_by_itself_while_the_clock_runs() {
     .await;
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn floating_comments_off_hides_the_window_and_unfollow_clears_the_timeline() {
-    let (rig, _dir) = rig(script()).await;
+    let (_dir, rig) = rig(script()).await;
     ready(&rig).await;
     rig.at(10.5, false);
     rig.until("shown", || !timeline(&rig)["shown"].is_null())
@@ -113,9 +113,9 @@ async fn floating_comments_off_hides_the_window_and_unfollow_clears_the_timeline
     assert_eq!(timeline(&rig)["items"], json!([]));
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn the_timeline_uses_the_library_list_once_and_moves_with_the_track() {
-    let (rig, _dir) = rig(script()).await;
+    let (_dir, rig) = rig(script()).await;
     ready(&rig).await;
     let before = rig
         .server

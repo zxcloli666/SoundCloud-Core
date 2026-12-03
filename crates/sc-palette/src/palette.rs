@@ -84,13 +84,12 @@ impl Palette {
         let scene = self.0.scene.begin(url);
         match (cover, scene) {
             (Flight::Leader(cover_guard, cover_rx), Flight::Leader(scene_guard, scene_rx)) => {
-                let palette = self.clone();
+                let net = self.0.net.clone();
+                let runtime = self.0.runtime.clone();
                 let target = url.to_owned();
                 self.0.runtime.spawn(async move {
-                    let (cover_val, scene_val) = match palette.fetch_bytes(&target).await {
-                        Some(bytes) => palette
-                            .0
-                            .runtime
+                    let (cover_val, scene_val) = match fetch_bytes(&net, &target).await {
+                        Some(bytes) => runtime
                             .spawn_blocking(move || decode_both(&bytes))
                             .await
                             .unwrap_or((None, None)),
@@ -143,12 +142,11 @@ impl Palette {
             Flight::Hit(value) => Some(value),
             Flight::Join(rx) => wait(rx).await,
             Flight::Leader(guard, rx) => {
-                let palette = self.clone();
+                let net = self.0.net.clone();
+                let runtime = self.0.runtime.clone();
                 self.0.runtime.spawn(async move {
-                    let result = match palette.fetch_bytes(&url).await {
-                        Some(bytes) => palette
-                            .0
-                            .runtime
+                    let result = match fetch_bytes(&net, &url).await {
+                        Some(bytes) => runtime
                             .spawn_blocking(move || decode(&bytes))
                             .await
                             .ok()
@@ -161,17 +159,17 @@ impl Palette {
             }
         }
     }
+}
 
-    async fn fetch_bytes(&self, url: &str) -> Option<Vec<u8>> {
-        let image = self.0.net.fetch_image(url).await;
-        if !(200..300).contains(&image.status) {
-            tracing::debug!(status = image.status, url, "[Palette] cover fetch failed");
-            return None;
-        }
-        if image.data.is_empty() || image.data.len() > MAX_COVER_BYTES {
-            tracing::debug!(len = image.data.len(), url, "[Palette] cover size rejected");
-            return None;
-        }
-        Some(image.data)
+async fn fetch_bytes(net: &Net, url: &str) -> Option<Vec<u8>> {
+    let image = net.fetch_image(url).await;
+    if !(200..300).contains(&image.status) {
+        tracing::debug!(status = image.status, url, "[Palette] cover fetch failed");
+        return None;
     }
+    if image.data.is_empty() || image.data.len() > MAX_COVER_BYTES {
+        tracing::debug!(len = image.data.len(), url, "[Palette] cover size rejected");
+        return None;
+    }
+    Some(image.data)
 }

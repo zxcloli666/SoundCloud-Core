@@ -24,12 +24,12 @@ async fn follow(rig: &Rig, id: i64) {
     .await;
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn the_active_line_follows_the_position_a_seek_and_a_track_change() {
     let script = Script::default()
         .on(&lyrics_path(1), [found(SONG)])
         .on(&lyrics_path(2), [found("[00:05.00]other")]);
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     follow(&rig, 1).await;
     rig.line_is(None).await;
     let first = row(&rig, 1, "first");
@@ -55,10 +55,10 @@ async fn the_active_line_follows_the_position_a_seek_and_a_track_change() {
     rig.line_is(Some(row(&rig, 2, "other"))).await;
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn a_running_clock_moves_the_line_by_itself_and_a_rate_change_is_honoured() {
     let script = Script::default().on(&lyrics_path(1), [found(SONG)]);
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     follow(&rig, 1).await;
     let second = row(&rig, 1, "second");
     rig.player.set_rate(2.0);
@@ -68,10 +68,10 @@ async fn a_running_clock_moves_the_line_by_itself_and_a_rate_change_is_honoured(
     rig.line_is(Some(row(&rig, 1, "third"))).await;
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn the_slice_is_not_rewritten_while_the_line_stays_the_same() {
     let script = Script::default().on(&lyrics_path(1), [found(SONG)]);
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     follow(&rig, 1).await;
     rig.at(11.0, false);
     rig.line_is(Some(row(&rig, 1, "first"))).await;
@@ -84,10 +84,10 @@ async fn the_slice_is_not_rewritten_while_the_line_stays_the_same() {
     assert_eq!(writes(&mut changes, "lyrics.active"), 1);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn the_active_word_follows_the_setting() {
     let script = Script::default().on(&lyrics_path(1), [found(WORDS)]);
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     follow(&rig, 1).await;
     let one = row(&rig, 1, "one two three");
     rig.at(11.5, false);
@@ -109,10 +109,10 @@ async fn the_active_word_follows_the_setting() {
     assert_eq!(rig.active()["word"], Value::Null);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn the_offset_moves_the_line_boundaries() {
     let script = Script::default().on(&lyrics_path(1), [found(SONG)]);
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     follow(&rig, 1).await;
     let first = row(&rig, 1, "first");
     rig.at(11.0, false);

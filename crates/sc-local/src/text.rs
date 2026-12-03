@@ -17,11 +17,7 @@ pub(crate) fn language_of(store: &AppStore) -> Lang {
         .unwrap_or_default()
 }
 
-pub(crate) async fn language_loop(
-    weak: Weak<Inner>,
-    app_store: AppStore,
-    mut changes: broadcast::Receiver<Change>,
-) {
+pub(crate) async fn language_loop(weak: Weak<Inner>, mut changes: broadcast::Receiver<Change>) {
     loop {
         match changes.recv().await {
             Ok(Change::Slice(slice)) if &*slice.key == SETTINGS_KEY => {
@@ -37,7 +33,8 @@ pub(crate) async fn language_loop(
                 let Some(inner) = weak.upgrade() else {
                     return;
                 };
-                Local(inner).set_language(language_of(&app_store));
+                let lang = language_of(&inner.app_store);
+                Local(inner).set_language(lang);
             }
             Err(RecvError::Closed) => return,
         }

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use sc_api::{ApiError, Call, REFRESH_PATH};
@@ -26,10 +26,11 @@ impl Auth {
             return;
         };
         self.publish();
-        let auth = self.clone();
+        let weak = Arc::downgrade(&self.0);
+        let api = self.0.api.clone();
         self.0
             .runtime
-            .spawn(async move { auth.renew_as(renewal, false).await });
+            .spawn(async move { renew_weak(weak, api, renewal, false).await });
     }
 
     pub async fn renew(&self) {
@@ -110,9 +111,7 @@ impl Auth {
     }
 
     async fn refresh(&self) -> Result<UserProfile, ApiError> {
-        let refresh = Call::post(REFRESH_PATH).quiet();
-        self.0.api.call::<IgnoredAny>(refresh).await?;
-        self.0.api.call(Call::get(ME_PATH)).await
+        refresh_api(&self.0.api).await
     }
 
     fn schedule_retry(&self, delay: Duration) {
@@ -143,5 +142,55 @@ impl Auth {
         };
         self.publish();
         self.renew_as(renewal, false).await;
+    }
+}
+
+async fn refresh_api(api: &sc_api::Api) -> Result<UserProfile, ApiError> {
+    let refresh = Call::post(REFRESH_PATH).quiet();
+    api.call::<IgnoredAny>(refresh).await?;
+    api.call(Call::get(ME_PATH)).await
+}
+
+async fn renew_weak(weak: Weak<crate::auth::Inner>, api: sc_api::Api, renewal: u64, manual: bool) {
+    let generation = {
+        let Some(inner) = weak.upgrade() else {
+            return;
+        };
+        Auth(inner).state().generation
+    };
+    let answer = refresh_api(&api).await;
+    let Some(inner) = weak.upgrade() else {
+        return;
+    };
+    let auth = Auth(inner);
+    let recovered = answer.is_ok();
+    let retry = {
+        let mut state = auth.state();
+        if state.generation != generation {
+            return;
+        }
+        match answer {
+            Ok(user) => {
+                state.recovery.succeeded(Instant::now());
+                if manual {
+                    state.signed_in_at = unix_ms();
+                }
+                state.user = Some(user);
+                state.validated = true;
+                None
+            }
+            Err(error) => {
+                let dead = error.status().is_some_and(|status| DEAD.contains(&status));
+                tracing::warn!("[Recovery] renew failed, dead={dead}: {error}");
+                state.recovery.failed(renewal, manual, dead)
+            }
+        }
+    };
+    if recovered {
+        auth.send(AuthChange::Recovered);
+    }
+    auth.publish();
+    if let Some(delay) = retry {
+        auth.schedule_retry(delay);
     }
 }

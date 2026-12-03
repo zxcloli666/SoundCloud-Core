@@ -1,15 +1,15 @@
 use sc_api::ApiError;
 
 use crate::api::TimedView;
-use crate::changes::collect_member_notices;
 use crate::chat_state;
-use crate::rules::{RoomChange, is_host, room_changes};
+use crate::rules::is_host;
 use crate::state::{Rooms, stop_task};
 use crate::text::redact_code;
 use crate::types::{
-    RoomChatState, RoomError, RoomExit, RoomHandoff, RoomNoticeKind, RoomPhase, RoomRole,
-    RoomState, RoomSyncStatus,
+    RoomChatState, RoomError, RoomExit, RoomNoticeKind, RoomPhase, RoomRole, RoomState,
+    RoomSyncStatus,
 };
+use crate::wire::WireProfile;
 
 impl Rooms {
     pub(crate) async fn enter<F, Fut>(
@@ -18,7 +18,7 @@ impl Rooms {
         map_error: fn(&ApiError) -> RoomError,
     ) -> Result<RoomState, RoomError>
     where
-        F: FnOnce() -> Fut,
+        F: FnOnce(WireProfile) -> Fut,
         Fut: std::future::Future<Output = Result<TimedView, ApiError>>,
     {
         let entered_token = self.current_token();
@@ -40,23 +40,28 @@ impl Rooms {
             return Ok(self.state());
         }
 
-        let timed = match open().await {
+        let awaited_id = match self.wait_for_profile(turn, &entered_token).await {
+            Ok(id) => id,
+            Err(kind) => {
+                self.fail_enter(turn, kind);
+                return Err(kind);
+            }
+        };
+        if self.data().generation != turn || self.current_token() != entered_token {
+            return Ok(self.state());
+        }
+
+        let profile = self.profile();
+        let timed = match open(profile).await {
             Ok(timed) => timed,
             Err(error) => {
                 let kind = map_error(&error);
-                let mut data = self.data();
-                if data.generation == turn {
-                    data.phase = RoomPhase::Idle;
-                    data.session_token = None;
-                    data.error = Some(kind);
-                }
-                drop(data);
-                self.publish_all();
+                self.fail_enter(turn, kind);
                 return Err(kind);
             }
         };
 
-        let self_id = self.self_id();
+        let self_id = self.self_id().or(awaited_id);
         let role = if is_host(&timed.view, self_id.as_deref()) {
             RoomRole::Host
         } else {
@@ -132,6 +137,18 @@ impl Rooms {
         Ok(self.state())
     }
 
+    fn fail_enter(&self, turn: u64, kind: RoomError) {
+        {
+            let mut data = self.data();
+            if data.generation == turn {
+                data.phase = RoomPhase::Idle;
+                data.session_token = None;
+                data.error = Some(kind);
+            }
+        }
+        self.publish_all();
+    }
+
     pub(crate) fn end_session(&self, exit: Option<RoomExit>) -> Option<String> {
         let (old_code, old_role, with_chat, was_guest, host_wake, guest_wake) = {
             let mut data = self.data();
@@ -174,6 +191,7 @@ impl Rooms {
         if let Some(wake) = guest_wake {
             wake.notify_waiters();
         }
+        self.0.room_notify.notify_waiters();
         let _ = self.0.view_tx.send(None);
         match old_role {
             Some(RoomRole::Host) => {
@@ -201,107 +219,5 @@ impl Rooms {
             }
         }
         old_code
-    }
-
-    pub(crate) fn accept_timed(
-        &self,
-        turn: u64,
-        timed: TimedView,
-        sample_clock: bool,
-        follow: bool,
-    ) {
-        let mut notices = Vec::new();
-        let mut role_switch: Option<RoomRole> = None;
-        let mut handoff_banner: Option<RoomHandoff> = None;
-
-        let accepted = {
-            let mut data = self.data();
-            if data.generation != turn || data.phase == RoomPhase::Idle {
-                return;
-            }
-            if sample_clock {
-                data.clock
-                    .record(timed.sent_at, timed.received_at, timed.view.server_now);
-            }
-            let Some(previous) = data.room.clone() else {
-                return;
-            };
-            if timed.view.version < previous.version {
-                return;
-            }
-            if previous.code != timed.view.code && !follow {
-                return;
-            }
-            let self_id = data.self_id.clone();
-            let now = data.clock.server_time(self.0.clock.now_ms()).round() as i64;
-
-            collect_member_notices(&previous, &timed.view, self_id.as_deref(), &mut notices);
-            for change in room_changes(&previous, &timed.view, self_id.as_deref(), now) {
-                if let RoomChange::Handoff {
-                    host_id,
-                    name,
-                    mine,
-                } = change
-                {
-                    let was_host = self_id.as_deref() == Some(previous.host_id.as_str());
-                    if mine != was_host {
-                        let next_role = if mine {
-                            RoomRole::Host
-                        } else {
-                            RoomRole::Guest
-                        };
-                        data.role = Some(next_role);
-                        role_switch = Some(next_role);
-                    }
-                    let banner = RoomHandoff {
-                        host_id,
-                        name,
-                        mine,
-                        at: self.0.clock.now_ms(),
-                    };
-                    data.chat.handoff = Some(banner.clone());
-                    handoff_banner = Some(banner);
-                    if mine {
-                        notices.push(RoomNoticeKind::YouLead);
-                    }
-                }
-            }
-            data.room = Some(timed.view.clone());
-            true
-        };
-
-        if !accepted || self.data().generation != turn {
-            return;
-        }
-        if let Some(next_role) = role_switch {
-            match next_role {
-                RoomRole::Host => {
-                    self.detach_guest(false);
-                    if self.is_active_host(turn) {
-                        self.attach_host(turn);
-                    }
-                }
-                RoomRole::Guest => {
-                    self.detach_host();
-                    if self.is_active_guest(turn) {
-                        self.attach_guest(turn);
-                    }
-                }
-            }
-        }
-        if self.data().generation != turn {
-            return;
-        }
-        if handoff_banner.is_some() {
-            self.arm_handoff_clear(turn);
-        }
-        let _ = self.0.view_tx.send(Some(timed.view));
-        self.0.room_notify.notify_waiters();
-        self.arm_expiry_timer(turn);
-        self.publish_all();
-        self.sync_chat();
-        for kind in notices {
-            self.emit_notice(kind);
-        }
     }
 }

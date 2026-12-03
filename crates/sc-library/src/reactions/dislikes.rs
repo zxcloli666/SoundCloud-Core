@@ -106,29 +106,34 @@ impl Library {
             .spawn(async move { library.send_dislike(&urn, false).await });
     }
 
-    pub(crate) async fn load_dislike_ids(&self) {
-        let ids = match self
-            .0
-            .api
-            .call::<DislikedIds>(Call::get("/dislikes/ids"))
-            .await
-        {
+    pub(crate) async fn load_dislike_ids_weak(weak: std::sync::Weak<crate::library::Inner>) {
+        let api = {
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            inner.api.clone()
+        };
+        let ids = match api.call::<DislikedIds>(Call::get("/dislikes/ids")).await {
             Ok(ids) => ids,
             Err(error) => {
                 tracing::debug!("[Library] dislike ids failed: {error}");
                 return;
             }
         };
+        let Some(inner) = weak.upgrade() else {
+            return;
+        };
+        let library = Library(inner);
         {
-            let mut marks = self.marks();
+            let mut marks = library.marks();
             for urn in &ids.urns {
                 if !marks.touched.contains(urn) {
-                    self.set_flags(&mut marks, urn, |flags| flags.disliked = true);
+                    library.set_flags(&mut marks, urn, |flags| flags.disliked = true);
                 }
             }
             marks.dislikes_loaded = true;
         }
-        self.push_disliked();
+        library.push_disliked();
     }
 
     fn mark_disliked(&self, urn: &str, on: bool) {

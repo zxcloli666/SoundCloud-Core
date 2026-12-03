@@ -24,7 +24,7 @@ fn gated_match(gate: &Gate) -> impl Fn(&sc_api::testing::Hit) -> Reply + Send + 
     }
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn stop_while_reading_ends_idle_not_in_error() {
     let gate = Gate::closed();
     let held = gate.clone();
@@ -59,7 +59,7 @@ async fn stop_while_reading_ends_idle_not_in_error() {
     assert_eq!(ended["failure"], Value::Null);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn double_start_makes_one_run() {
     let gate = Gate::closed();
     let api = Server::start(gated_match(&gate)).await;
@@ -80,7 +80,7 @@ async fn double_start_makes_one_run() {
     assert_eq!(api.count("/tracks/match"), 1);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn retry_during_save_is_refused() {
     let gate = Gate::closed();
     let held = gate.clone();
@@ -118,7 +118,7 @@ async fn retry_during_save_is_refused() {
     assert_eq!(api.count("/playlists"), 1);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn a_late_chunk_after_discard_is_dropped() {
     let gate = Gate::closed();
     let api = Server::start(gated_match(&gate)).await;
@@ -155,7 +155,7 @@ async fn a_late_chunk_after_discard_is_dropped() {
     assert_eq!(slice(&rig.app, &format!("{CHUNK_FAMILY}1")), Value::Null);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn saving_nothing_is_refused_and_owned_playlists_stay() {
     let created: Arc<Mutex<Vec<Value>>> = Arc::default();
     let deletes = Arc::new(AtomicUsize::new(0));
@@ -235,7 +235,7 @@ async fn saving_nothing_is_refused_and_owned_playlists_stay() {
     assert_eq!(api.count("/playlists"), 1);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn double_sync_enable_makes_one_entry() {
     let world = Playlists::default();
     let api = sync_api(world, true).await;

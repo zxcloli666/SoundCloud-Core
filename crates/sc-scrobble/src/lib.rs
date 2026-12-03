@@ -77,6 +77,7 @@ pub fn register(
         opener: app.ports().opener.clone(),
         timing: config.timing,
         doc,
+        app_store: app.store().clone(),
         state,
         live,
     });

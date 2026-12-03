@@ -21,7 +21,7 @@ async fn rig() -> common::Rig {
     build_rig(RigSpec::with_api(api.base.clone(), Endpoints::default())).await
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn a_bad_dropped_file_emits_the_notice_and_keeps_the_dialog_closed() {
     let rig = rig().await;
     let mut bus = rig.app.store().bus().subscribe();
@@ -57,7 +57,7 @@ async fn a_bad_dropped_file_emits_the_notice_and_keeps_the_dialog_closed() {
     assert!(!rig.import.drop_list(&[wrong_type]).await);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn a_good_dropped_file_opens_the_dialog_with_its_text() {
     let rig = rig().await;
     let list = rig.dir.path().join("Tracks.CSV");
@@ -75,7 +75,7 @@ async fn a_good_dropped_file_opens_the_dialog_with_its_text() {
     );
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn the_drag_hint_follows_list_files_and_clears_on_leave_and_drop() {
     let rig = rig().await;
     let list = rig.dir.path().join("tracks.txt");

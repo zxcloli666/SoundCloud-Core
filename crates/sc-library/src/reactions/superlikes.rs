@@ -35,6 +35,35 @@ impl Library {
         self.remove_superlike(from).await && self.add_superlike(to).await
     }
 
+    pub(crate) async fn load_quota_weak(weak: std::sync::Weak<crate::library::Inner>, force: bool) {
+        let api = {
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            let library = Library(inner);
+            let premium = library.0.auth.premium();
+            let fresh = library
+                .marks()
+                .quota_at
+                .is_some_and(|(at, was)| was == premium && at.elapsed() < QUOTA_FRESH);
+            if fresh && !force {
+                return;
+            }
+            library.0.api.clone()
+        };
+        let answer = api
+            .call::<SuperlikeQuota>(Call::get("/superlikes/quota"))
+            .await;
+        let Some(inner) = weak.upgrade() else {
+            return;
+        };
+        let library = Library(inner);
+        match answer {
+            Ok(quota) => library.remember_quota(quota),
+            Err(error) => tracing::debug!("[Library] superlike quota failed: {error}"),
+        }
+    }
+
     pub(crate) async fn load_quota(&self, force: bool) {
         let premium = self.0.auth.premium();
         let fresh = self
@@ -57,10 +86,10 @@ impl Library {
 
     pub(crate) fn recheck_superlikes(&self) {
         self.invalidate(|key| *key == ListKey::Superlikes);
-        let library = self.clone();
+        let weak = self.weak();
         self.0
             .runtime
-            .spawn(async move { library.load_quota(true).await });
+            .spawn(async move { Library::load_quota_weak(weak, true).await });
     }
 
     async fn add_superlike(&self, urn: &str) -> bool {

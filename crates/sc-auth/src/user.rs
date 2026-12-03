@@ -19,12 +19,20 @@ impl Auth {
     pub(crate) fn load(&self, generation: u64) {
         self.check_premium(generation, Check::Boot);
         let weak = Arc::downgrade(&self.0);
+        let api = self.0.api.clone();
         let task = self.0.runtime.spawn(async move {
             for attempt in 0.. {
-                let Some(inner) = weak.upgrade() else {
+                if weak.strong_count() == 0 {
                     return;
+                }
+                let answer = api.call::<UserProfile>(Call::get(ME_PATH)).await;
+                let wait = {
+                    let Some(inner) = weak.upgrade() else {
+                        return;
+                    };
+                    Auth(inner).apply_user_answer(generation, attempt, answer)
                 };
-                let Some(wait) = Auth(inner).load_user(generation, attempt).await else {
+                let Some(wait) = wait else {
                     return;
                 };
                 tokio::time::sleep(wait).await;
@@ -36,8 +44,12 @@ impl Auth {
         }
     }
 
-    async fn load_user(&self, generation: u64, attempt: usize) -> Option<Duration> {
-        let answer = self.0.api.call::<UserProfile>(Call::get(ME_PATH)).await;
+    fn apply_user_answer(
+        &self,
+        generation: u64,
+        attempt: usize,
+        answer: Result<UserProfile, ApiError>,
+    ) -> Option<Duration> {
         if !self.current(generation) {
             return None;
         }

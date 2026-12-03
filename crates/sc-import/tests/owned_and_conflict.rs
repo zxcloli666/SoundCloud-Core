@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use common::{RigSpec, me_reply, slice, subscription_reply, wait_slice};
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn replaces_owned_playlist_with_409_retry_and_deletes_stale_chunks() {
     let put_calls = Arc::new(AtomicUsize::new(0));
     let deleted: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::default());

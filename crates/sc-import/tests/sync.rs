@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use common::{RigSpec, build_rig, me_reply, slice, subscription_reply, wait_slice};
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn auto_sync_pulls_added_tracks_skips_removed_backs_off_halts_and_reconnects_ym() {
     let playlist_tracks: Arc<Mutex<Vec<String>>> =
         Arc::new(Mutex::new(vec!["soundcloud:tracks:1".to_string()]));

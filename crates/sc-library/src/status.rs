@@ -98,20 +98,7 @@ impl Library {
         true
     }
 
-    pub(crate) async fn poll_sync(&self) {
-        let generation = self.generation();
-        let call = Call::get("/me/sync").silent(&[404]).quiet();
-        let status = match self.0.api.call::<SyncStatus>(call).await {
-            Ok(status) => Some(status),
-            Err(error) if error.status() == Some(404) => None,
-            Err(error) => {
-                tracing::debug!("[Library] sync status failed: {error}");
-                return;
-            }
-        };
-        if generation != self.generation() {
-            return;
-        }
+    fn apply_sync_status(&self, status: Option<SyncStatus>) {
         let before = self.0.sync.read(|view| {
             view.status
                 .as_ref()
@@ -169,13 +156,36 @@ pub(crate) async fn poll_loop(weak: Weak<Inner>, wake: Arc<Notify>, every: Durat
             _ = tokio::time::sleep(every) => {}
             _ = wake.notified() => {}
         }
+        let Some((generation, api)) = weak.upgrade().and_then(|inner| {
+            let library = Library(inner);
+            library
+                .0
+                .auth
+                .logged_in()
+                .then(|| (library.generation(), library.0.api.clone()))
+        }) else {
+            if weak.strong_count() == 0 {
+                return;
+            }
+            continue;
+        };
+        let call = Call::get("/me/sync").silent(&[404]).quiet();
+        let status = match api.call::<SyncStatus>(call).await {
+            Ok(status) => Some(status),
+            Err(error) if error.status() == Some(404) => None,
+            Err(error) => {
+                tracing::debug!("[Library] sync status failed: {error}");
+                continue;
+            }
+        };
         let Some(inner) = weak.upgrade() else {
             return;
         };
         let library = Library(inner);
-        if library.0.auth.logged_in() {
-            library.poll_sync().await;
+        if generation != library.generation() {
+            continue;
         }
+        library.apply_sync_status(status);
     }
 }
 

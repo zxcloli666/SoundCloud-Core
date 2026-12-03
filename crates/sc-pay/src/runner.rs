@@ -92,11 +92,18 @@ impl CardRunner {
         let serials = serial_store(&self.data_dir, &entry);
         let now = self.clock.now_secs();
         let keys = self.keys.clone();
+        let data_dir = self.data_dir.clone();
         let opened = tokio::task::spawn_blocking(move || {
-            sc_pay_card::open(bundle, params, env, &keys, &serials, now, fetch)
+            if !data_dir.is_dir() {
+                return None;
+            }
+            Some(sc_pay_card::open(
+                bundle, params, env, &keys, &serials, now, fetch,
+            ))
         })
         .await
-        .map_err(|_| "worker")?;
+        .map_err(|_| "worker")?
+        .ok_or("worker")?;
         match opened {
             Ok(session) => {
                 let flow = session.flow();

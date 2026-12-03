@@ -2,7 +2,7 @@ mod common;
 
 #[tokio::test]
 async fn the_typescript_names_every_slice_and_method() {
-    let (rig, _dir) = common::rig(false).await;
+    let (_dir, rig) = common::rig(false).await;
     let ts = rig.app.typescript();
     for name in [
         "sound.eq",

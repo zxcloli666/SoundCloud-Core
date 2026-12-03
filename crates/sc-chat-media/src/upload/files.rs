@@ -32,9 +32,17 @@ impl Files {
     pub async fn write_named(&self, name: &str, bytes: &[u8]) -> ChatResult<()> {
         let path = self.path(name)?;
         let part = self.dir.join(format!("{name}{PART}"));
-        tokio::fs::create_dir_all(&self.dir)
-            .await
-            .map_err(|_| ChatError::Store)?;
+        let Some(root) = self.dir.parent() else {
+            return Err(ChatError::Store);
+        };
+        if !tokio::fs::try_exists(root).await.unwrap_or(false) {
+            return Err(ChatError::Store);
+        }
+        match tokio::fs::create_dir(&self.dir).await {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => return Err(ChatError::Store),
+        }
         let written = async {
             let mut file = tokio::fs::File::create(&part).await?;
             file.write_all(bytes).await?;

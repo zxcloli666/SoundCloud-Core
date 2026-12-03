@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use sc_api::Api;
 use sc_app::{Event, Family, Slice, Store as AppStore};
@@ -83,7 +83,19 @@ pub(crate) struct Inner {
     pub find: Slice<FindView>,
     pub notice: Event<LyricsNotice>,
     pub discord: watch::Sender<Option<String>>,
-    pub wake: Notify,
+    pub wake: Arc<Notify>,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        for slot in state.slots.values_mut() {
+            if let Some(task) = slot.task.take() {
+                task.abort();
+            }
+        }
+        state.find.stop();
+    }
 }
 
 #[derive(Clone)]
@@ -97,6 +109,10 @@ pub(crate) enum Demand {
 }
 
 impl Lyrics {
+    pub(crate) fn weak(&self) -> Weak<Inner> {
+        Arc::downgrade(&self.0)
+    }
+
     pub(crate) fn state(&self) -> MutexGuard<'_, State> {
         self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
     }

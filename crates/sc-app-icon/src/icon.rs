@@ -8,13 +8,14 @@ use sc_i18n::{Lang, text};
 use sc_settings::SettingsHandle;
 use tokio::runtime::Handle;
 use tokio::sync::Mutex as Gate;
+use tokio::task::AbortHandle;
 
 use crate::catalog::{self, CUSTOM, DEFAULT};
 use crate::custom::{self, Stored};
 use crate::driver::AppIconDriver;
 use crate::error::AppIconError;
 use crate::picture;
-use crate::render::{apply, build_state, render_and_apply};
+use crate::render::{build_state, render_and_apply};
 use crate::types::{AppIconState, IconRgba};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,8 +48,19 @@ pub(crate) struct Inner {
     pub picker: Arc<dyn FilePicker>,
     pub slice: Slice<AppIconState>,
     pub runtime: Handle,
-    pub gate: Gate<()>,
+    pub gate: Arc<Gate<()>>,
     pub now: Mutex<Now>,
+    pub tasks: Mutex<Vec<AbortHandle>>,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        if let Ok(tasks) = self.tasks.lock() {
+            for handle in tasks.iter() {
+                handle.abort();
+            }
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -146,26 +158,6 @@ impl AppIcon {
         Ok(self.state())
     }
 
-    pub(crate) async fn restore(&self) {
-        let _gate = self.0.gate.lock().await;
-        let (choice, image) = self.now(|now| (now.choice, now.image.clone()));
-        let driver = self.0.driver.clone();
-        let applied = self
-            .blocking(move || {
-                apply(choice, image, &*driver);
-                Ok(())
-            })
-            .await;
-        if let Err(error) = applied {
-            tracing::warn!(%error, "the app icon was not restored");
-        }
-    }
-
-    pub(crate) async fn refresh(&self) -> Result<(), AppIconError> {
-        let _gate = self.0.gate.lock().await;
-        self.reconcile(false).await
-    }
-
     async fn drop_custom(&self) -> Result<(), AppIconError> {
         if self.now(|now| now.custom.is_none()) {
             return Ok(());
@@ -180,7 +172,7 @@ impl AppIcon {
         Ok(())
     }
 
-    fn write_choice(&self, id: &str) {
+    pub(crate) fn write_choice(&self, id: &str) {
         let result = self.0.settings.update(|settings| {
             id.clone_into(&mut settings.app_icon);
             Ok(())
@@ -212,7 +204,7 @@ impl AppIcon {
         Ok(())
     }
 
-    fn wanted(&self, raw: &str) -> Choice {
+    pub(crate) fn wanted(&self, raw: &str) -> Choice {
         if let Some(id) = catalog::preset_id(raw) {
             return Choice::Preset(id);
         }
@@ -238,7 +230,7 @@ impl AppIcon {
         Lang::parse(code)
     }
 
-    fn now<R>(&self, read: impl FnOnce(&Now) -> R) -> R {
+    pub(crate) fn now<R>(&self, read: impl FnOnce(&Now) -> R) -> R {
         read(&self.0.now.lock().unwrap_or_else(PoisonError::into_inner))
     }
 

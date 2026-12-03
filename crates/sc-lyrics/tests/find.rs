@@ -21,7 +21,7 @@ fn first_batch() -> Value {
     ])
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn a_search_lists_usable_picks_caches_and_uses_one_as_own_text() {
     let script = Script::default()
         .on(
@@ -31,7 +31,7 @@ async fn a_search_lists_usable_picks_caches_and_uses_one_as_own_text() {
         .on(&format!("PUT {}", own_path(1)), [ok(
             &json!({ "syncedLrc": LRC, "source": "lrclib", "status": "found", "own": true, "lrclibId": 11 }).to_string(),
         )]);
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     rig.sign_in().await;
     rig.play(1);
     rig.call("lyrics.find_open", json!({ "urn": urn(1) })).await;
@@ -88,13 +88,13 @@ async fn a_search_lists_usable_picks_caches_and_uses_one_as_own_text() {
     assert_eq!(find(&rig)["picks"], json!([]));
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn a_failed_search_says_so_and_retries() {
     let script = Script::default().on(
         "/lyrics/candidates",
         [status(500), candidates(first_batch())],
     );
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     rig.play(1);
     rig.call("lyrics.find_open", json!({ "urn": urn(1) })).await;
     rig.until("failed", || find(&rig)["failed"] == true).await;

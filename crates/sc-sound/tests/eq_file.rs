@@ -10,7 +10,7 @@ const APO: &str = "Preamp: -3 dB\nFilter 1: ON PK Fc 1000 Hz Gain 4 dB Q 1.41\n"
 
 #[tokio::test]
 async fn an_eq_file_is_picked_read_and_applied() {
-    let (rig, dir) = rig(false).await;
+    let (dir, rig) = rig(false).await;
     let preset = dir.path().join("preset.txt");
     std::fs::write(&preset, APO).unwrap();
     let before = rig.slice("sound.eq");
@@ -45,7 +45,7 @@ async fn an_eq_file_is_picked_read_and_applied() {
 
 #[tokio::test]
 async fn a_broken_or_huge_eq_file_changes_nothing() {
-    let (rig, dir) = rig(false).await;
+    let (dir, rig) = rig(false).await;
     let text = dir.path().join("notes.txt");
     let huge = dir.path().join("huge.txt");
     std::fs::write(&text, "hello").unwrap();
@@ -72,7 +72,7 @@ async fn a_broken_or_huge_eq_file_changes_nothing() {
 
 #[tokio::test]
 async fn the_eq_is_saved_where_the_user_points() {
-    let (rig, dir) = rig(false).await;
+    let (dir, rig) = rig(false).await;
     rig.call("sound.import_eq", json!({ "text": APO })).await;
     let target = dir.path().join("mine.txt");
 

@@ -14,7 +14,7 @@ fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
         .map(|(_, value)| value.as_str())
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn the_route_serves_the_current_icon_and_every_preset() {
     let dir = tempdir().unwrap();
     let h = Harness::start(dir.path(), true);
@@ -36,7 +36,7 @@ async fn the_route_serves_the_current_icon_and_every_preset() {
     assert_eq!(h.serve("ember.png").await.0, 404);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn the_current_route_follows_the_choice() {
     let dir = tempdir().unwrap();
     let h = Harness::start(dir.path(), true);
@@ -49,7 +49,7 @@ async fn the_current_route_follows_the_choice() {
     assert_eq!(h.icon.current_png().to_vec(), mono);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn typescript_has_the_slice_methods_and_unique_types() {
     let dir = tempdir().unwrap();
     let h = Harness::start(dir.path(), true);

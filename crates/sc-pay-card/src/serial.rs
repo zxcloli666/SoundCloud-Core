@@ -36,24 +36,23 @@ impl SerialStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testkit::TempDir;
 
-    fn store(name: &str) -> SerialStore {
-        let dir =
-            std::env::temp_dir().join(format!("boosty-card-serial-{name}-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("serial");
-        let _ = fs::remove_file(&path);
-        SerialStore::at(path)
+    fn store(name: &str) -> (TempDir, SerialStore) {
+        let dir = TempDir::new("boosty-card-serial", name);
+        let path = dir.path().join("serial");
+        (dir, SerialStore::at(path))
     }
 
     #[test]
     fn nothing_seen_yet_is_zero() {
-        assert_eq!(store("empty").highest(), 0);
+        let (_dir, store) = store("empty");
+        assert_eq!(store.highest(), 0);
     }
 
     #[test]
     fn the_highest_serial_is_kept_across_restarts() {
-        let first = store("keep");
+        let (_dir, first) = store("keep");
         first.record(10).unwrap();
         first.record(7).unwrap();
         let again = SerialStore::at(first.path.clone());
@@ -64,17 +63,15 @@ mod tests {
 
     #[test]
     fn a_damaged_file_reads_as_zero() {
-        let damaged = store("damaged");
+        let (_dir, damaged) = store("damaged");
         fs::write(&damaged.path, "garbage").unwrap();
         assert_eq!(damaged.highest(), 0);
     }
 
     #[test]
     fn missing_parent_dir_is_created_on_record() {
-        let dir = std::env::temp_dir()
-            .join(format!("boosty-card-serial-new-{}", std::process::id()))
-            .join("nested");
-        let _ = fs::remove_dir_all(&dir);
+        let root = TempDir::new("boosty-card-serial", "new");
+        let dir = root.path().join("nested");
         let store = SerialStore::at(dir.join("serial"));
         store.record(42).unwrap();
         assert_eq!(store.highest(), 42);

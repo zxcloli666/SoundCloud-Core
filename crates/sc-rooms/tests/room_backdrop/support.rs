@@ -14,7 +14,7 @@ use sc_chat::testkit::fixtures::device;
 use sc_chat::testkit::{DEVICE, PEER, START_MS, Server, Step, TestClock};
 use sc_chat::{ConversationSummary, Tier, UserRef};
 use sc_chat_app::{Chat, Deps as ChatDeps, Origins};
-use sc_chat_runtime::PlainVault;
+use sc_chat_runtime::{PlainVault, Status};
 use sc_notify::NoopNotifier;
 use sc_player::{Pace, Parts, Player, Timing as PlayerTiming};
 use sc_rooms::clock::WallClock;
@@ -22,6 +22,7 @@ use sc_rooms::{Deps as RoomsDeps, Rooms};
 use sc_store::Store;
 use serde_json::{Value, json};
 use tempfile::TempDir;
+use tokio::runtime::{Handle, RuntimeFlavor};
 use tokio::sync::watch;
 use uuid::Uuid;
 
@@ -36,6 +37,28 @@ pub const QUOTA: u64 = 1_073_741_824;
 pub const CK: [u8; 32] = [7; 32];
 pub const INC: Uuid = Uuid::from_u128(0x1c);
 
+struct ChatStop(Option<watch::Receiver<Status>>);
+
+impl Drop for ChatStop {
+    fn drop(&mut self) {
+        let Some(mut status) = self.0.take() else {
+            return;
+        };
+        if let Ok(handle) = Handle::try_current()
+            && handle.runtime_flavor() == RuntimeFlavor::MultiThread
+        {
+            tokio::task::block_in_place(|| {
+                handle.block_on(async {
+                    let _ = tokio::time::timeout(Duration::from_secs(5), async {
+                        while status.changed().await.is_ok() {}
+                    })
+                    .await;
+                });
+            });
+        }
+    }
+}
+
 pub struct RoomChatRig {
     pub app: App,
     pub rooms: Rooms,
@@ -46,6 +69,7 @@ pub struct RoomChatRig {
     _engine: Engine,
     _prefs: watch::Sender<Prefs>,
     _player: Player,
+    _chat_stop: ChatStop,
     pub dir: TempDir,
 }
 
@@ -163,6 +187,7 @@ impl RoomChatRig {
         };
         builder = builder.module(sc_chat_app::register(chat_deps));
         let app_chat = builder.state::<Chat>().unwrap().clone();
+        let chat_status = app_chat.runtime().status();
         let mut rdeps = RoomsDeps::new(api, auth.clone(), player.clone(), settings);
         rdeps.timing = fast_timing();
         rdeps.clock = WallClock::System;
@@ -251,6 +276,7 @@ impl RoomChatRig {
             _engine: engine,
             _prefs: prefs,
             _player: player,
+            _chat_stop: ChatStop(Some(chat_status)),
         }
     }
 }

@@ -55,6 +55,7 @@ pub struct RoomsBackendState {
     pub create_gate: Option<PollGate>,
     pub ready_gate: Option<PollGate>,
     pub track_gate: Option<PollGate>,
+    pub me_gate: Option<PollGate>,
     pub poll_hold_ms: u64,
     pub fail_polls: usize,
     pub fail_status: u16,
@@ -85,6 +86,7 @@ impl Default for RoomsBackendState {
             create_gate: None,
             ready_gate: None,
             track_gate: None,
+            me_gate: None,
             poll_hold_ms: 80,
             fail_polls: 0,
             fail_status: 503,
@@ -219,6 +221,10 @@ async fn dispatch(
         return Response::json(200, json!({ "id": "h1" }));
     }
     if hit.method == "GET" && path == "/me" {
+        let gate = state.lock().unwrap().me_gate.clone();
+        if let Some(gate) = gate {
+            gate.wait().await;
+        }
         let Some((uid, name)) = auth_user(hit, state) else {
             return Response::json(401, json!({ "statusCode": 401, "message": "Unauthorized" }));
         };

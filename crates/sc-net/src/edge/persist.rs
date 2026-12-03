@@ -79,7 +79,9 @@ pub fn save(inner: &Inner) {
     };
     let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     std::thread::spawn(move || {
-        let _ = std::fs::create_dir_all(&dir);
+        if !dir.is_dir() {
+            return;
+        }
         let path = dir.join(STATE_FILE);
         let tmp = dir.join(format!("{STATE_FILE}.tmp-{}-{seq}", std::process::id()));
         if std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, &path).is_err() {

@@ -15,7 +15,7 @@ const SETTINGS_KEY: &str = "settings.core";
 pub(crate) fn start(
     chat: &Chat,
     store: &Store,
-    window: &Slice<WindowState>,
+    _window: &Slice<WindowState>,
     net: &Net,
     events: UnboundedReceiver<CoreEvent>,
 ) {
@@ -28,11 +28,7 @@ pub(crate) fn start(
     let handle = &chat.0.handle;
     handle.spawn(event_loop(chat.weak(), events));
     handle.spawn(list_loop(chat.weak(), chat.0.refresh.clone()));
-    handle.spawn(window_loop(
-        chat.weak(),
-        window.clone(),
-        store.bus().subscribe(),
-    ));
+    handle.spawn(window_loop(chat.weak(), store.bus().subscribe()));
     handle.spawn(net_loop(chat.weak(), net.subscribe()));
     let media = &chat.0.media;
     handle.spawn(upload_loop(
@@ -71,11 +67,7 @@ async fn list_loop(weak: Weak<Inner>, refresh: Arc<Notify>) {
     }
 }
 
-async fn window_loop(
-    weak: Weak<Inner>,
-    window: Slice<WindowState>,
-    mut changes: broadcast::Receiver<Change>,
-) {
+async fn window_loop(weak: Weak<Inner>, mut changes: broadcast::Receiver<Change>) {
     loop {
         let state = match changes.recv().await {
             Ok(Change::Slice(slice)) if &*slice.key == WINDOW_KEY => {
@@ -89,7 +81,12 @@ async fn window_loop(
                 continue;
             }
             Ok(_) => continue,
-            Err(RecvError::Lagged(_)) => Some(window.get()),
+            Err(RecvError::Lagged(_)) => {
+                let Some(chat) = upgrade(&weak) else {
+                    return;
+                };
+                Some(chat.0.window.get())
+            }
             Err(RecvError::Closed) => return,
         };
         let Some(state) = state else {

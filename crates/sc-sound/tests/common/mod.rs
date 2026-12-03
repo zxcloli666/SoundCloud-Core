@@ -32,10 +32,10 @@ pub struct Rig {
     pub picker: ScriptedPicker,
 }
 
-pub async fn rig(premium: bool) -> (Rig, TempDir) {
+pub async fn rig(premium: bool) -> (TempDir, Rig) {
     let dir = tempfile::tempdir().unwrap();
     let rig = open(dir.path(), premium).await;
-    (rig, dir)
+    (dir, rig)
 }
 
 pub async fn open(root: &Path, premium: bool) -> Rig {

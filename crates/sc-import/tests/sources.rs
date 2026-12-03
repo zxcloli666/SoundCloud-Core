@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use common::{RigSpec, build_rig, me_reply, slice, subscription_reply, track_json, wait_slice};
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn detects_sources_previews_text_and_picks_list_files() {
     let api = Server::start(|hit| match hit.path.split('?').next().unwrap_or("") {
         "/me" => me_reply(true),
@@ -89,7 +89,7 @@ async fn detects_sources_previews_text_and_picks_list_files() {
     assert_eq!(err.code, "bad_file");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn reads_ym_library_spotify_youtube_and_ym_likes_with_order() {
     let saved_orders: Arc<Mutex<Vec<Vec<String>>>> = Arc::new(Mutex::default());
     let orders_ref = saved_orders.clone();

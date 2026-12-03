@@ -100,18 +100,28 @@ pub fn register_with_clock(
     );
     app.provide(link.clone());
     rpc::register(app);
-    watch_account(app, auth, mobile);
-    let resumed = phone;
-    app.runtime().spawn(async move { resumed.resume().await });
+    watch_account(app, auth, &mobile);
+    let weak_phone = Arc::downgrade(&phone.0);
+    app.runtime().spawn(async move {
+        if let Some(phone) = weak_phone.upgrade().map(Phone) {
+            phone.resume().await;
+        }
+    });
     Ok(link)
 }
 
-fn watch_account(app: &Builder, auth: &Auth, mobile: Mobile) {
+fn watch_account(app: &Builder, auth: &Auth, mobile: &Mobile) {
     let mut changes = auth.subscribe();
+    let weak = mobile.downgrade();
     app.runtime().spawn(async move {
         loop {
             match changes.recv().await {
-                Ok(AuthChange::SignedIn | AuthChange::SignedOut) => mobile.reset(),
+                Ok(AuthChange::SignedIn | AuthChange::SignedOut) => {
+                    let Some(mobile) = weak.upgrade() else {
+                        return;
+                    };
+                    mobile.reset();
+                }
                 Ok(_) | Err(RecvError::Lagged(_)) => {}
                 Err(RecvError::Closed) => return,
             }

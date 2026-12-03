@@ -96,7 +96,7 @@ impl ActiveTasks {
 
 pub(crate) struct Inner {
     pub client: PayClient,
-    pub runner: CardRunner,
+    pub runner: Arc<CardRunner>,
     pub auth: Auth,
     pub api: Api,
     pub seen: Doc<Seen>,
@@ -118,7 +118,7 @@ pub(crate) struct Owner(Arc<Inner>);
 impl Drop for Owner {
     fn drop(&mut self) {
         let pay = Pay(self.0.clone(), None);
-        pay.flush_aura();
+        pay.flush_aura_on_drop();
         let mut st = self.0.state.lock().unwrap_or_else(PoisonError::into_inner);
         st.tasks.stop_all();
         stop(&mut st.driver);
@@ -151,13 +151,13 @@ impl Pay {
             crate::direct_fetch::DirectFetch::from_net(&net, runtime.clone())
                 .map(|f| Arc::new(f) as Arc<dyn Fetch>)
         });
-        let runner = CardRunner::new(
+        let runner = Arc::new(CardRunner::new(
             &config.bundle_keys,
             data_dir,
             fetch,
             config.pay_window,
             clock.clone(),
-        );
+        ));
         let tz_offset = config.tz_offset;
         let seen = Doc::<Seen>::open(&data_dir_copy, SEEN_DOC, runtime.clone())
             .expect("the moments doc name is valid");

@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use sc_api::Api;
 use sc_app::Slice;
@@ -40,6 +40,14 @@ pub struct MobileView {
 #[derive(Clone)]
 pub struct Mobile(Arc<Inner>);
 
+pub(crate) struct MobileWeak(Weak<Inner>);
+
+impl MobileWeak {
+    pub(crate) fn upgrade(&self) -> Option<Mobile> {
+        self.0.upgrade().map(Mobile)
+    }
+}
+
 struct Inner {
     api: Api,
     clock: Arc<dyn Clock>,
@@ -69,6 +77,10 @@ impl Mobile {
             slice,
             state: Mutex::default(),
         }))
+    }
+
+    pub(crate) fn downgrade(&self) -> MobileWeak {
+        MobileWeak(Arc::downgrade(&self.0))
     }
 
     pub fn view(&self) -> MobileView {

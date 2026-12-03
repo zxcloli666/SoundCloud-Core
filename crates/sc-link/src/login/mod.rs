@@ -13,11 +13,11 @@ pub use view::{LoginError, LoginErrorKind, LoginPhase, LoginStage, LoginStart, L
 #[derive(Clone)]
 pub struct Login(Arc<Inner>);
 
-struct Inner {
-    ctx: Ctx,
+pub(super) struct Inner {
+    pub(super) ctx: Ctx,
     slice: Slice<LoginView>,
     state: Mutex<State>,
-    resume: Notify,
+    pub(super) resume: Arc<Notify>,
 }
 
 #[derive(Default)]
@@ -33,7 +33,7 @@ impl Login {
             ctx,
             slice,
             state: Mutex::default(),
-            resume: Notify::new(),
+            resume: Arc::new(Notify::new()),
         }))
     }
 
@@ -50,9 +50,12 @@ impl Login {
             state.turn
         };
         self.0.ctx.channel.cancel();
-        let this = self.clone();
+        let weak = Arc::downgrade(&self.0);
+        let clock = self.0.ctx.clock.clone();
+        let channel = self.0.ctx.channel.clone();
+        let resume = self.0.resume.clone();
         self.0.ctx.runtime.spawn(async move {
-            this.run(turn, args).await;
+            run::run_login(weak, clock, channel, resume, turn, args).await;
         });
     }
 

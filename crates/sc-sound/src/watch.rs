@@ -1,3 +1,5 @@
+use std::sync::Weak;
+
 use sc_app::Change;
 use sc_auth::AuthChange;
 use sc_player::{NOW_KEY, SLEEP_KEY};
@@ -6,7 +8,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use tokio::sync::broadcast::{Receiver, error::RecvError};
 
-use crate::sound::Sound;
+use crate::sound::{Inner, Sound};
 use crate::speed::Live;
 
 #[derive(Deserialize)]
@@ -14,18 +16,43 @@ struct Asleep {
     kind: Option<String>,
 }
 
-pub(crate) async fn watch(sound: Sound, mut bus: Receiver<Change>, mut auth: Receiver<AuthChange>) {
+pub(crate) async fn watch(
+    weak: Weak<Inner>,
+    mut bus: Receiver<Change>,
+    mut auth: Receiver<AuthChange>,
+) {
     loop {
         tokio::select! {
             change = bus.recv() => match change {
-                Ok(Change::Slice(slice)) => sound.on_slice(&slice.key, &slice.value),
+                Ok(Change::Slice(slice)) => {
+                    let Some(inner) = weak.upgrade() else {
+                        return;
+                    };
+                    Sound(inner).on_slice(&slice.key, &slice.value);
+                }
                 Ok(Change::Event(_)) => {}
-                Err(RecvError::Lagged(_)) => sound.resync(),
+                Err(RecvError::Lagged(_)) => {
+                    let Some(inner) = weak.upgrade() else {
+                        return;
+                    };
+                    Sound(inner).resync();
+                }
                 Err(RecvError::Closed) => return,
             },
             change = auth.recv() => match change {
-                Ok(AuthChange::Premium(premium)) => sound.on_premium(premium),
-                Ok(_) | Err(RecvError::Lagged(_)) => sound.on_premium(sound.0.auth.premium()),
+                Ok(AuthChange::Premium(premium)) => {
+                    let Some(inner) = weak.upgrade() else {
+                        return;
+                    };
+                    Sound(inner).on_premium(premium);
+                }
+                Ok(_) | Err(RecvError::Lagged(_)) => {
+                    let Some(inner) = weak.upgrade() else {
+                        return;
+                    };
+                    let sound = Sound(inner);
+                    sound.on_premium(sound.0.auth.premium());
+                }
                 Err(RecvError::Closed) => return,
             },
         }

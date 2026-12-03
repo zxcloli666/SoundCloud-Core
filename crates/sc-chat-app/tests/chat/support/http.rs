@@ -51,7 +51,10 @@ where
     let Some(hit) = read(&mut socket).await else {
         return;
     };
-    let answer = handler(hit).await;
+    let answer = tokio::select! {
+        answer = handler(hit) => answer,
+        () = peer_closed(&mut socket) => return,
+    };
     let head = format!(
         "HTTP/1.1 {} X\r\ncontent-type: application/octet-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
         answer.status,
@@ -60,6 +63,16 @@ where
     let _ = socket.write_all(head.as_bytes()).await;
     let _ = socket.write_all(&answer.body).await;
     let _ = socket.shutdown().await;
+}
+
+async fn peer_closed(socket: &mut TcpStream) {
+    let mut byte = [0u8; 1];
+    loop {
+        match socket.read(&mut byte).await {
+            Ok(0) | Err(_) => return,
+            Ok(_) => {}
+        }
+    }
 }
 
 async fn read(socket: &mut TcpStream) -> Option<Hit> {

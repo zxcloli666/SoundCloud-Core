@@ -140,10 +140,10 @@ impl Pay {
             return;
         }
         drop(st);
-        let pay = self.detached();
+        let weak = std::sync::Arc::downgrade(&self.0);
         self.0
             .runtime
-            .spawn(async move { pay.refresh_plans().await });
+            .spawn(async move { Pay::refresh_plans_weak(weak).await });
     }
 
     fn ask_recap(&self, year: i32) {
@@ -158,13 +158,19 @@ impl Pay {
             }
             st.moments.recap_asked = Some(year);
         }
-        let pay = self.detached();
+        let weak = std::sync::Arc::downgrade(&self.0);
+        let api = self.0.api.clone();
+        let offset = -self.tz();
         self.0.runtime.spawn(async move {
-            let offset = -pay.tz();
             let call = Call::get("/history/stats")
                 .query("period", "year")
                 .query("utcOffset", offset);
-            match pay.0.api.call::<StatsPayload>(call).await {
+            let result = api.call::<StatsPayload>(call).await;
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            let pay = crate::state::Pay(inner, None);
+            match result {
                 Ok(stats) => {
                     let Some(mut st) = pay.lock_for(account) else {
                         return;

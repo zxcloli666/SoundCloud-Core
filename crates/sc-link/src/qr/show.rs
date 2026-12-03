@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use sc_app::Slice;
 use sc_chat::{LinkCreated, LinkPoll, LinkState};
@@ -47,9 +47,11 @@ impl Qr {
                 ..QrView::default()
             };
         });
-        let this = self.clone();
+        let weak = Arc::downgrade(&self.0);
+        let clock = self.0.ctx.clock.clone();
+        let channel = self.0.ctx.channel.clone();
         self.0.ctx.runtime.spawn(async move {
-            this.run(turn, mode, plain).await;
+            run_qr(weak, clock, channel, turn, mode, plain).await;
         });
     }
 
@@ -60,66 +62,6 @@ impl Qr {
 
     pub fn view(&self) -> QrView {
         self.0.slice.get()
-    }
-
-    async fn run(&self, turn: u64, mode: QrMode, plain: bool) {
-        loop {
-            let (created, sealed) = match self.0.ctx.channel.link_create(mode, plain).await {
-                Ok(created) => created,
-                Err(fail) => {
-                    self.refuse(turn, mode, fail);
-                    return;
-                }
-            };
-            if !self.show(turn, mode, &created) {
-                return;
-            }
-            match self.watch(turn, mode, &created, sealed).await {
-                Next::Renew => {
-                    tracing::info!("the link code ran out, making a new one");
-                    if !self.renewing(turn, mode) {
-                        return;
-                    }
-                }
-                Next::Stop => return,
-            }
-        }
-    }
-
-    async fn watch(&self, turn: u64, mode: QrMode, created: &LinkCreated, sealed: bool) -> Next {
-        let ctx = &self.0.ctx;
-        let expires = created.expires_at.max(0) as u64;
-        loop {
-            ctx.clock.sleep(POLL_MS).await;
-            if !self.current(turn) {
-                return Next::Stop;
-            }
-            if ctx.clock.now_ms() >= expires {
-                return Next::Renew;
-            }
-            let Some(polled) = ctx
-                .channel
-                .link_poll(&created.link_request_id, sealed)
-                .await
-            else {
-                continue;
-            };
-            if !self.current(turn) {
-                return Next::Stop;
-            }
-            match polled.status {
-                LinkState::Pending => {}
-                LinkState::Expired => return Next::Renew,
-                LinkState::Failed => {
-                    self.fail(turn, QrErrorKind::Failed, polled.error, None);
-                    return Next::Stop;
-                }
-                LinkState::Claimed => {
-                    self.claimed(turn, mode, polled).await;
-                    return Next::Stop;
-                }
-            }
-        }
     }
 
     async fn claimed(&self, turn: u64, mode: QrMode, polled: LinkPoll) {
@@ -229,5 +171,90 @@ impl Qr {
         change(&mut state.view);
         publish(&self.0.slice, &state.view);
         true
+    }
+}
+
+async fn run_qr(
+    weak: Weak<Inner>,
+    clock: Arc<dyn crate::clock::Clock>,
+    channel: crate::channel::Channel,
+    turn: u64,
+    mode: QrMode,
+    plain: bool,
+) {
+    loop {
+        let created = channel.link_create(mode, plain).await;
+        let Some(qr) = weak.upgrade().map(Qr) else {
+            return;
+        };
+        let (created, sealed) = match created {
+            Ok(created) => created,
+            Err(fail) => {
+                qr.refuse(turn, mode, fail);
+                return;
+            }
+        };
+        if !qr.show(turn, mode, &created) {
+            return;
+        }
+        drop(qr);
+        match watch_qr(&weak, &clock, &channel, turn, mode, &created, sealed).await {
+            Next::Renew => {
+                let Some(qr) = weak.upgrade().map(Qr) else {
+                    return;
+                };
+                tracing::info!("the link code ran out, making a new one");
+                if !qr.renewing(turn, mode) {
+                    return;
+                }
+            }
+            Next::Stop => return,
+        }
+    }
+}
+
+async fn watch_qr(
+    weak: &Weak<Inner>,
+    clock: &Arc<dyn crate::clock::Clock>,
+    channel: &crate::channel::Channel,
+    turn: u64,
+    mode: QrMode,
+    created: &LinkCreated,
+    sealed: bool,
+) -> Next {
+    let expires = created.expires_at.max(0) as u64;
+    loop {
+        clock.sleep(POLL_MS).await;
+        let Some(qr) = weak.upgrade().map(Qr) else {
+            return Next::Stop;
+        };
+        if !qr.current(turn) {
+            return Next::Stop;
+        }
+        drop(qr);
+        if clock.now_ms() >= expires {
+            return Next::Renew;
+        }
+        let Some(polled) = channel.link_poll(&created.link_request_id, sealed).await else {
+            continue;
+        };
+        let Some(qr) = weak.upgrade().map(Qr) else {
+            return Next::Stop;
+        };
+        if !qr.current(turn) {
+            return Next::Stop;
+        }
+        match polled.status {
+            LinkState::Pending => {}
+            LinkState::Expired => return Next::Renew,
+            LinkState::Failed => {
+                qr.fail(turn, QrErrorKind::Failed, polled.error, None);
+                return Next::Stop;
+            }
+            LinkState::Claimed => {
+                qr.claimed(turn, mode, polled).await;
+                return Next::Stop;
+            }
+        }
     }
 }

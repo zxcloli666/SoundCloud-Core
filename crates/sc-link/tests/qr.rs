@@ -258,6 +258,8 @@ async fn the_sealed_channel_makes_the_code_and_a_keychain_refusal_is_shown() {
     rig.call("link.qr_start", json!({ "mode": "pull" })).await;
     pending(&rig).await;
     rig.fire().await;
+    rig.until("link.qr", "claimed", |view| view["status"] == "claimed")
+        .await;
     rig.until_token("kept", "sealed-pulled").await;
     assert_eq!(rig.hits("POST", "/auth/link/create").len(), 0);
 

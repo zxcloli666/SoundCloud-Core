@@ -12,7 +12,7 @@ use sc_import::{
 
 use common::{RigSpec, build_rig, me_reply, subscription_reply};
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn all_import_i18n_keys_exist_in_7_languages_and_ts_exports_without_duplicates() {
     let codes = [
         ImportFailureCode::SessionExpired,

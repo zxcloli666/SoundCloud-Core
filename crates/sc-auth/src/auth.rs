@@ -37,6 +37,15 @@ pub(crate) struct Inner {
     state: Mutex<State>,
 }
 
+impl Drop for Inner {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.state.lock() {
+            stop(&mut state.retry);
+            stop(&mut state.loading);
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct State {
     pub generation: u64,

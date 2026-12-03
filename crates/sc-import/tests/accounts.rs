@@ -11,7 +11,7 @@ use common::{
 
 const TEXT: &str = "Artist - T5\nArtist - T6";
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn logout_mid_import_stops_it_and_a_late_chunk_is_dropped() {
     let gate = Gate::closed();
     let held = gate.clone();
@@ -46,7 +46,7 @@ async fn logout_mid_import_stops_it_and_a_late_chunk_is_dropped() {
     assert_eq!(slice(&rig.app, &format!("{CHUNK_FAMILY}0")), Value::Null);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn logout_mid_sync_drops_the_run_and_the_entry_waits_for_its_owner() {
     let world = Playlists::default();
     let api = sync_api(world.clone(), true).await;
@@ -87,7 +87,7 @@ async fn logout_mid_sync_drops_the_run_and_the_entry_waits_for_its_owner() {
     assert_eq!(back["ymConnected"], true);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn account_switch_leaves_no_old_data_and_the_owner_gets_everything_back() {
     let world = Playlists::default();
     let api = sync_api(world.clone(), true).await;
@@ -138,7 +138,7 @@ async fn account_switch_leaves_no_old_data_and_the_owner_gets_everything_back() 
     assert_eq!(sync["entries"].as_array().unwrap().len(), 1);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn restored_session_gets_its_track_details_only_after_login() {
     let first = Server::start(|hit| base_reply(hit, true)).await;
     let rig = build_rig(RigSpec::with_api(first.base.clone(), Endpoints::default())).await;

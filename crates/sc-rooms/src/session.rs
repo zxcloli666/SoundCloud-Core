@@ -44,10 +44,9 @@ impl Rooms {
             let clean = clean_title(&raw);
             (!clean.is_empty()).then_some(clean)
         });
-        let profile = self.profile();
         let api = self.0.api.clone();
         self.enter(
-            move || async move { api.create(profile, open, title).await },
+            move |profile| async move { api.create(profile, open, title).await },
             session_error,
         )
         .await
@@ -58,10 +57,9 @@ impl Rooms {
             self.set_error(RoomError::InvalidCode);
             return Err(RoomError::InvalidCode);
         };
-        let profile = self.profile();
         let api = self.0.api.clone();
         self.enter(
-            move || async move { api.join(&code, profile).await },
+            move |profile| async move { api.join(&code, profile).await },
             session_error,
         )
         .await
@@ -73,11 +71,10 @@ impl Rooms {
             self.set_error(RoomError::NotFound);
             return Err(RoomError::NotFound);
         }
-        let profile = self.profile();
         let api = self.0.api.clone();
         let result = self
             .enter(
-                move || async move { api.join_open(&host_id, profile).await },
+                move |profile| async move { api.join_open(&host_id, profile).await },
                 open_room_error,
             )
             .await;
@@ -235,5 +232,54 @@ impl Rooms {
             .next()
             .filter(|part| !part.is_empty())
             .map(str::to_owned)
+    }
+
+    pub(crate) async fn wait_for_profile(
+        &self,
+        turn: u64,
+        entered_token: &Option<String>,
+    ) -> Result<Option<String>, RoomError> {
+        if entered_token.is_none() {
+            return Ok(None);
+        }
+        if let Some(id) = self.self_id() {
+            return Ok(Some(id));
+        }
+        let mut bus = self.0.app_store.bus().subscribe();
+        let mut tokens = self.0.auth.token();
+        let deadline = tokio::time::Instant::now() + self.0.timing.profile_timeout;
+        loop {
+            if self.data().generation != turn {
+                return Ok(None);
+            }
+            let current = self.current_token();
+            if current != *entered_token {
+                return match current {
+                    None => Err(RoomError::SignIn),
+                    Some(_) => Ok(None),
+                };
+            }
+            if let Some(id) = self.self_id() {
+                return Ok(Some(id));
+            }
+            let session = self.0.auth.session();
+            if session.validated && !session.recovery.busy && session.user.is_none() {
+                return Err(RoomError::NotReady);
+            }
+            let wait = async {
+                tokio::select! {
+                    change = bus.recv() => match change {
+                        Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => true,
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => false,
+                    },
+                    changed = tokens.changed() => changed.is_ok(),
+                    () = self.0.room_notify.notified() => true,
+                }
+            };
+            match tokio::time::timeout_at(deadline, wait).await {
+                Ok(true) => {}
+                Ok(false) | Err(_) => return Err(RoomError::NotReady),
+            }
+        }
     }
 }
