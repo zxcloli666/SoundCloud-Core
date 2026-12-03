@@ -58,6 +58,7 @@ pub use args::{
     LibraryFilter, LibraryGenreAura, LibraryPlayCluster, LibraryRandom, LibraryResolve,
     LibrarySearchFrom, LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibraryType,
 };
+pub use discovery::filter::*;
 pub use discovery::genre::{
     GENRES, GenreAura, GenreChip, GenreShare, genre_color, genre_energy, top_genres, vibe_energy,
 };
@@ -65,10 +66,7 @@ pub use discovery::home::{HOME_KEY, HomeState};
 pub use discovery::play::RandomKind;
 pub use discovery::releases::{Announcement, RELEASES_EVENT};
 pub use discovery::releases_notify::RELEASES_OPEN_EVENT;
-pub use discovery::search::{
-    SEARCH_KEY, SearchLayout, SearchPrefs, SearchState, SearchView, matches_terms, query_terms,
-    track_matches,
-};
+pub use discovery::search::{SEARCH_KEY, SearchLayout, SearchPrefs, SearchState, SearchView};
 pub use discovery::session::ClusterFeedback;
 pub use discovery::typing::{SearchBox, Typed};
 pub use edits::cover::{COVER_FAMILY, CoverChange, CoverPhase, CoverProblem};

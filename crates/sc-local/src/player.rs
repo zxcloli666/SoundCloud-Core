@@ -43,7 +43,7 @@ impl Local {
         Ok(())
     }
 
-    pub(crate) fn play(
+    pub fn play(
         &self,
         id: Option<String>,
         scope: LocalPlayScope,

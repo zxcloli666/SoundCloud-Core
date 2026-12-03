@@ -18,7 +18,7 @@ pub struct TimelinePoint {
     pub listened_ms: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TimelineBar {
     pub key: String,

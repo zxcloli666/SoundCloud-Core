@@ -1,13 +1,10 @@
 use sc_api::{ApiError, Call};
-use sc_model::Track;
-use sc_model::display::{display_title, track_display};
 use sc_player::{WaveAsk, WaveSeed};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::discovery::tracks_of;
 use crate::discovery::typing::Typed;
-use crate::edits::pick::search_key;
 use crate::fetch::{Next, Page};
 use crate::keys::ListKey;
 use crate::kinds::SearchMode;
@@ -138,26 +135,6 @@ impl Library {
         }
     }
 
-    pub fn filter(&self, key: &ListKey, query: &str) -> Vec<String> {
-        let terms = query_terms(query);
-        let mut items = self
-            .queries()
-            .map
-            .get(key)
-            .map(|query| query.items.clone())
-            .unwrap_or_default();
-        crate::sort::sort_urns(&mut items, self.sort_for(key), &self.0.entities);
-        items
-            .into_iter()
-            .filter(|urn| {
-                self.0
-                    .entities
-                    .track(urn)
-                    .is_some_and(|track| track_matches(&track, &terms))
-            })
-            .collect()
-    }
-
     fn change_search(&self, change: impl FnOnce(&mut SearchDoc)) {
         self.0.search.update(change);
         self.publish_search();
@@ -267,53 +244,9 @@ impl Seeds {
     }
 }
 
-pub fn query_terms(query: &str) -> Vec<String> {
-    let key = search_key(query);
-    if key.is_empty() {
-        return Vec::new();
-    }
-    key.split(' ').map(str::to_owned).collect()
-}
-
-pub fn matches_terms(terms: &[String], fields: &[&str]) -> bool {
-    if terms.is_empty() {
-        return true;
-    }
-    let haystack = search_key(&fields.join(" "));
-    terms.iter().all(|term| haystack.contains(term.as_str()))
-}
-
-pub fn track_matches(track: &Track, terms: &[String]) -> bool {
-    let title = display_title(track);
-    let artists = track_display(track).artist_line;
-    let primary = track
-        .enrichment
-        .as_ref()
-        .and_then(|enrichment| enrichment.primary_artist.as_ref())
-        .map(|artist| artist.name.as_str())
-        .unwrap_or_default();
-    let fields = [
-        track.title.as_str(),
-        title.as_str(),
-        artists.as_str(),
-        primary,
-        track.user.username.as_str(),
-    ];
-    matches_terms(terms, &fields)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn every_query_term_must_be_in_the_fields() {
-        let terms = query_terms("  Café  noir ");
-        assert_eq!(terms, vec!["cafe", "noir"]);
-        assert!(matches_terms(&terms, &["Le CAFÉ", "Noir Désir"]));
-        assert!(!matches_terms(&terms, &["Le café"]));
-        assert!(matches_terms(&[], &["anything"]));
-    }
 
     #[test]
     fn seeds_take_turns_and_skip_the_spent_ones() {
