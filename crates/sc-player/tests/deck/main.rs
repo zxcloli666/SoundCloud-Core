@@ -5,6 +5,7 @@ mod local;
 mod output;
 mod play;
 mod preview;
+mod preview_cancel;
 mod rig;
 mod server;
 mod sleep;

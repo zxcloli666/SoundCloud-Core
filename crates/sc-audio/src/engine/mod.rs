@@ -4,6 +4,8 @@ mod core;
 mod device_tests;
 mod devices;
 mod load;
+#[cfg(test)]
+mod seek_tests;
 mod settings;
 mod supervisor;
 #[cfg(test)]

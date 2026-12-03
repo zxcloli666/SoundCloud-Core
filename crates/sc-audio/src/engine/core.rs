@@ -1,3 +1,4 @@
+use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::mpsc::Sender;
@@ -9,7 +10,7 @@ use tokio::sync::broadcast;
 
 use crate::analyser::{AnalyserBuffer, Spectrum};
 use crate::crossfade::CrossfadeState;
-use crate::decode::Bytes;
+use crate::decode::{Bytes, SeekControl};
 use crate::event::Event;
 use crate::master::Master;
 use crate::output::Command;
@@ -24,8 +25,23 @@ pub struct Simulated {
     pub default: String,
 }
 
+pub struct LivePlayer {
+    pub player: Player,
+    pub seek: SeekControl,
+    pub id: u64,
+}
+
+impl Deref for LivePlayer {
+    type Target = Player;
+
+    fn deref(&self) -> &Player {
+        &self.player
+    }
+}
+
 pub struct Core {
-    pub player: Mutex<Option<Player>>,
+    pub player: Mutex<Option<LivePlayer>>,
+    pub player_seq: AtomicU64,
     pub mixer: Arc<Mutex<Mixer>>,
     pub sound: Mutex<Sound>,
     pub normalization_enabled: AtomicBool,
@@ -78,6 +94,7 @@ impl Core {
         let analyser = AnalyserBuffer::new();
         Self {
             player: Mutex::new(None),
+            player_seq: AtomicU64::new(0),
             mixer: parts.mixer,
             sound: Mutex::new(Sound::new()),
             normalization_enabled: AtomicBool::new(true),

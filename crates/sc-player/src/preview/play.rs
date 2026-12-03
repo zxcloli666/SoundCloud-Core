@@ -29,6 +29,20 @@ fn superseded() -> RpcError {
     refused("preview_superseded", "a newer preview or a stop came first")
 }
 
+struct Pending<'a> {
+    channel: &'a Channel,
+    epoch: u64,
+}
+
+impl Drop for Pending<'_> {
+    fn drop(&mut self) {
+        let mut state = self.channel.state();
+        if matches!(state.pending, Some((epoch, _)) if epoch == self.epoch) {
+            state.pending = None;
+        }
+    }
+}
+
 impl Channel {
     pub(super) async fn play(
         &self,
@@ -38,6 +52,10 @@ impl Channel {
         let urn =
             canonical_track_urn(&args.urn).ok_or_else(|| refused("bad_urn", "not a track urn"))?;
         let epoch = self.admit(&urn, kind)?;
+        let _pending = Pending {
+            channel: self,
+            epoch,
+        };
         let path = self.source(&urn, &args, epoch).await?;
         self.take_main(kind);
 
@@ -81,6 +99,9 @@ impl Channel {
             end_ms: end_ms.filter(|end| *end > started),
         };
         state.pinned_volume = false;
+        if matches!(state.pending, Some((pending_epoch, _)) if pending_epoch == epoch) {
+            state.pending = None;
+        }
         state.owner = Some(kind);
         self.show_live(&live, PlayerPreviewPhase::Playing, started);
         state.live = Some(live);
@@ -90,7 +111,9 @@ impl Channel {
     fn admit(&self, urn: &str, kind: PlayerPreviewKind) -> Result<u64, RpcError> {
         let mut state = self.state();
         if kind == PlayerPreviewKind::Hover {
-            if state.owner == Some(PlayerPreviewKind::Moment) {
+            if state.owner == Some(PlayerPreviewKind::Moment)
+                || matches!(state.pending, Some((_, PlayerPreviewKind::Moment)))
+            {
                 return Err(refused("preview_busy", "moments hold the preview channel"));
             }
             let now = self.0.player.now();
@@ -102,6 +125,7 @@ impl Channel {
             }
         }
         state.epoch += 1;
+        state.pending = Some((state.epoch, kind));
         Ok(state.epoch)
     }
 

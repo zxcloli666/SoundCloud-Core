@@ -1,14 +1,17 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
 
 use rodio::Player;
 use tokio::task;
 
 use super::Engine;
 use super::clock::now_ms;
+use super::core::LivePlayer;
 use crate::crossfade::{self, Crossfade};
-use crate::decode::{AnalysisCache, Bytes, Input, create_player, resolve_gain_checked};
+use crate::decode::{
+    AnalysisCache, BuiltPlayer, Bytes, Input, SeekControl, StartAt, create_player,
+    resolve_gain_checked,
+};
 use crate::error::Error;
 use crate::event::Event;
 use crate::silence;
@@ -31,6 +34,7 @@ pub struct Loaded {
 
 struct Built {
     player: Player,
+    seek: SeekControl,
     duration: Option<f64>,
     gain: f32,
 }
@@ -78,8 +82,14 @@ impl Engine {
         let duration = built.duration;
         let previous = self.commit(bytes, built, cache, volume);
         match (previous, crossfade) {
-            (Some(previous), Some(crossfade)) => crossfade::begin(core, previous, crossfade),
-            (Some(previous), None) => previous.stop(),
+            (Some(previous), Some(crossfade)) => {
+                previous.seek.cancel();
+                crossfade::begin(core, previous.player, crossfade);
+            }
+            (Some(previous), None) => {
+                previous.seek.cancel();
+                previous.player.stop();
+            }
             _ => {}
         }
         silence::scan(core);
@@ -130,11 +140,21 @@ impl Engine {
             if !still_current() {
                 return Err(Error::Superseded);
             }
-            let (player, duration) =
-                create_player(&bytes, &mixer, volume, gain, start_paused, sound, analyser)?;
+            let built = create_player(
+                &bytes,
+                &mixer,
+                volume,
+                gain,
+                start_paused,
+                sound,
+                analyser,
+                StartAt::Zero,
+                true,
+            )?;
             Ok(Built {
-                player,
-                duration,
+                player: built.player,
+                seek: built.seek,
+                duration: built.duration,
                 gain,
             })
         })
@@ -148,12 +168,17 @@ impl Engine {
         built: Built,
         cache: Option<AnalysisCache>,
         volume: f32,
-    ) -> Option<Player> {
+    ) -> Option<LivePlayer> {
         let core = &self.core;
         let mut slot = core.player.lock().unwrap();
         self.apply_current_rate(&built.player);
         built.player.set_volume(volume);
-        let previous = slot.replace(built.player);
+        let id = core.player_seq.fetch_add(1, Ordering::Relaxed) + 1;
+        let previous = slot.replace(LivePlayer {
+            player: built.player,
+            seek: built.seek,
+            id,
+        });
         *core.source_bytes.lock().unwrap() = Some(bytes);
         *core.normalization_gain.lock().unwrap() = built.gain;
         *core.duration.lock().unwrap() = built.duration;
@@ -188,11 +213,17 @@ impl Engine {
         self.suppress_ended();
         crossfade::finish(&self.core);
         if let Some(old) = self.core.player.lock().unwrap().take() {
-            old.stop();
+            old.seek.cancel();
+            old.player.stop();
         }
     }
 
-    pub(super) fn paused_player(&self, bytes: &Bytes, volume: f32) -> Result<Player, Error> {
+    pub(super) fn paused_player(
+        &self,
+        bytes: &Bytes,
+        volume: f32,
+        start_at: StartAt,
+    ) -> Result<BuiltPlayer, Error> {
         let core = &self.core;
         let mixer = core.mixer.lock().unwrap().clone();
         let sound = core.sound.lock().unwrap().clone();
@@ -200,7 +231,7 @@ impl Engine {
             true => *core.normalization_gain.lock().unwrap(),
             false => 1.0,
         };
-        let (player, _) = create_player(
+        create_player(
             bytes,
             &mixer,
             volume,
@@ -208,56 +239,35 @@ impl Engine {
             true,
             sound,
             core.analyser.clone(),
-        )?;
-        Ok(player)
+            start_at,
+            false,
+        )
     }
 
-    pub(super) fn swap_player(&self, next: Player, was_paused: bool, volume: f32) {
+    pub(super) fn swap_player(
+        &self,
+        next: BuiltPlayer,
+        was_paused: bool,
+        volume: f32,
+        anchor: f64,
+    ) {
         let mut slot = self.core.player.lock().unwrap();
         if let Some(old) = slot.take() {
-            old.stop();
+            old.seek.cancel();
+            old.player.stop();
         }
-        next.set_speed(*self.core.playback_rate.lock().unwrap());
-        next.set_volume(volume);
+        next.player
+            .set_speed(*self.core.playback_rate.lock().unwrap());
+        next.player.set_volume(volume);
         if !was_paused {
-            next.play();
+            next.player.play();
         }
-        *slot = Some(next);
-    }
-
-    pub(super) fn reload_current_track(&self) -> Result<(), Error> {
-        let core = &self.core;
-        self.suppress_ended();
-        self.suppress_stall();
-        crossfade::finish(core);
-        let Some(bytes) = core.source_bytes.lock().unwrap().clone() else {
-            return Ok(());
-        };
-
-        let (rate, source_position, was_paused) = {
-            let slot = core.player.lock().unwrap();
-            let Some(player) = slot.as_ref() else {
-                return Ok(());
-            };
-            (
-                core.current_rate(),
-                core.source_pos(player),
-                player.is_paused(),
-            )
-        };
-
-        let volume = *core.volume.lock().unwrap();
-        let next = self.paused_player(&bytes, volume)?;
-        let output_target = source_position / rate;
-        next.set_speed(rate as f32);
-        if source_position > 0.0 {
-            next.try_seek(Duration::from_secs_f64(output_target)).ok();
-        }
-        self.swap_player(next, was_paused, volume);
-        core.set_pos_anchor(source_position, output_target);
-        core.has_track.store(true, Ordering::Relaxed);
-        core.ended_notified.store(false, Ordering::Relaxed);
-        core.device_error.store(false, Ordering::Relaxed);
-        Ok(())
+        self.core.set_pos_anchor(anchor, 0.0);
+        let id = self.core.player_seq.fetch_add(1, Ordering::Relaxed) + 1;
+        *slot = Some(LivePlayer {
+            player: next.player,
+            seek: next.seek,
+            id,
+        });
     }
 }

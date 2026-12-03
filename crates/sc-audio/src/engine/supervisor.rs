@@ -64,6 +64,7 @@ impl Engine {
         let core = &self.core;
         if core.device_reconnected.swap(false, Ordering::Acquire) {
             self.restore_device();
+            progress.reset(0);
         }
 
         preview::tick(core);
@@ -84,8 +85,13 @@ impl Engine {
                 } else {
                     core.emit(Event::Seeked { position: target });
                 }
-                let output_ms = (target / core.current_rate()).max(0.0) * 1000.0;
-                progress.reset(output_ms as u64);
+                let pos_ms = core
+                    .player
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .map_or(0, |player| player.get_pos().as_millis() as u64);
+                progress.reset(pos_ms);
             }
             Step::Stalled => {
                 tracing::warn!("audio stall detected, reconnecting the output");

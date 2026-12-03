@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use super::Engine;
 use crate::crossfade;
+use crate::decode::{InPlaceSeek, StartAt};
 use crate::error::Error;
 use crate::event::Event;
 use crate::output::Command;
@@ -26,6 +27,7 @@ impl Engine {
         let core = &self.core;
         if let Some(player) = core.player.lock().unwrap().as_ref() {
             player.pause();
+            player.seek.cancel();
         }
         crossfade::set_paused(core, true);
         if self.has_track() {
@@ -39,7 +41,8 @@ impl Engine {
         core.load_gen.fetch_add(1, Ordering::Relaxed);
         crossfade::finish(core);
         if let Some(old) = core.player.lock().unwrap().take() {
-            old.stop();
+            old.seek.cancel();
+            old.player.stop();
         }
         *core.source_bytes.lock().unwrap() = None;
         core.emit(Event::Stopped);
@@ -55,42 +58,83 @@ impl Engine {
 
     pub(super) fn seek_to(&self, position: f64) -> Result<(), Error> {
         let core = &self.core;
-        let (rate, output_target, was_paused) = {
+        let position = position.max(0.0);
+        let live = {
             let slot = core.player.lock().unwrap();
-            let rate = core.current_rate();
-            let output_target = (position / rate).max(0.0);
-            if let Some(player) = slot.as_ref()
-                && !player.empty()
-                && player
-                    .try_seek(Duration::from_secs_f64(output_target))
-                    .is_ok()
-            {
-                core.ended_notified.store(false, Ordering::Relaxed);
-                core.set_pos_anchor(position, output_target);
-                return Ok(());
-            }
-            (
-                rate,
-                output_target,
-                slot.as_ref().is_some_and(|player| player.is_paused()),
-            )
+            slot.as_ref()
+                .filter(|player| !player.empty() && !player.is_paused())
+                .map(|player| (player.id, player.seek.clone()))
         };
+        if let Some((id, seek)) = live {
+            match seek.try_seek(Duration::from_secs_f64(position)) {
+                InPlaceSeek::Done(Ok(())) => {
+                    let slot = core.player.lock().unwrap();
+                    if let Some(player) = slot.as_ref().filter(|player| player.id == id) {
+                        core.set_pos_anchor(position, player.get_pos().as_secs_f64());
+                        core.ended_notified.store(false, Ordering::Relaxed);
+                    }
+                    return Ok(());
+                }
+                InPlaceSeek::Done(Err(error)) => {
+                    return Err(Error::Seek {
+                        position,
+                        message: error.to_string(),
+                    });
+                }
+                InPlaceSeek::Unavailable => {}
+            }
+        }
 
         let Some(bytes) = core.source_bytes.lock().unwrap().clone() else {
             return Err(Error::NoTrack);
         };
-        let next = self.paused_player(&bytes, *core.volume.lock().unwrap())?;
-        next.set_speed(rate as f32);
-        if position > 0.0 {
-            next.try_seek(Duration::from_secs_f64(output_target))
-                .map_err(|error| Error::Seek {
-                    position,
-                    message: error.to_string(),
-                })?;
-        }
-        self.swap_player(next, was_paused, core.main_volume());
-        core.set_pos_anchor(position, output_target);
+        let was_paused = core
+            .player
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|player| player.is_paused());
+        let start_at = if position > 0.0 {
+            StartAt::Required(Duration::from_secs_f64(position))
+        } else {
+            StartAt::Zero
+        };
+        let volume = core.main_volume();
+        let built = self.paused_player(&bytes, volume, start_at)?;
+        self.swap_player(built, was_paused, volume, position);
         core.ended_notified.store(false, Ordering::Relaxed);
+        Ok(())
+    }
+
+    pub(super) fn reload_current_track(&self) -> Result<(), Error> {
+        let core = &self.core;
+        self.suppress_ended();
+        self.suppress_stall();
+        crossfade::finish(core);
+        let Some(bytes) = core.source_bytes.lock().unwrap().clone() else {
+            return Ok(());
+        };
+
+        let (source_position, was_paused) = {
+            let slot = core.player.lock().unwrap();
+            let Some(player) = slot.as_ref() else {
+                return Ok(());
+            };
+            (core.source_pos(player), player.is_paused())
+        };
+
+        let volume = *core.volume.lock().unwrap();
+        let start_at = if source_position > 0.0 {
+            StartAt::BestEffort(Duration::from_secs_f64(source_position))
+        } else {
+            StartAt::Zero
+        };
+        let built = self.paused_player(&bytes, volume, start_at)?;
+        let anchor = if built.seeked { source_position } else { 0.0 };
+        self.swap_player(built, was_paused, volume, anchor);
+        core.has_track.store(true, Ordering::Relaxed);
+        core.ended_notified.store(false, Ordering::Relaxed);
+        core.device_error.store(false, Ordering::Relaxed);
         Ok(())
     }
 }
