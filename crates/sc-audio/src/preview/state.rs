@@ -22,6 +22,7 @@ pub struct PreviewState {
     outgoing: Option<Outgoing>,
     report: bool,
     ended: bool,
+    start_ms: u64,
     end_ms: Option<u64>,
     generation: u64,
 }
@@ -65,6 +66,7 @@ impl PreviewState {
         self.stop_at_zero = false;
         self.report = request.report;
         self.ended = false;
+        self.start_ms = started_ms;
         self.end_ms = request.end_ms.filter(|end| *end > started_ms);
         self.generation = request.generation;
     }
@@ -101,6 +103,7 @@ impl PreviewState {
             self.target = 0.0;
             self.step = 0.0;
             self.stop_at_zero = false;
+            self.start_ms = 0;
             self.end_ms = None;
             return;
         }
@@ -141,7 +144,10 @@ impl PreviewState {
 
     pub fn position_ms(&self) -> Option<u64> {
         let player = self.player.as_ref().filter(|player| !player.empty())?;
-        Some(player.get_pos().as_millis() as u64)
+        Some(
+            self.start_ms
+                .saturating_add(player.get_pos().as_millis() as u64),
+        )
     }
 
     fn fade_outgoing(&mut self) {
@@ -190,7 +196,9 @@ impl PreviewState {
         if player.is_paused() {
             return None;
         }
-        let ms = player.get_pos().as_millis() as u64;
+        let ms = self
+            .start_ms
+            .saturating_add(player.get_pos().as_millis() as u64);
         if self.end_ms.is_some_and(|end| ms >= end) {
             if let Some(done) = self.player.take() {
                 done.stop();

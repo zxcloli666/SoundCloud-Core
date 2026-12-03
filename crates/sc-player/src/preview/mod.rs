@@ -38,6 +38,7 @@ struct Shared {
 struct State {
     epoch: u64,
     owner: Option<PlayerPreviewKind>,
+    pending: Option<(u64, PlayerPreviewKind)>,
     live: Option<Live>,
     paused_main: Option<(String, PlayerPreviewKind)>,
     pinned_volume: bool,

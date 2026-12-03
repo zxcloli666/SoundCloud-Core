@@ -18,6 +18,7 @@ pub struct Shelf {
     pub broken: HashSet<i64>,
     pub fresh: HashMap<i64, Value>,
     pub fresh_gate: Option<Arc<Semaphore>>,
+    pub audio_gate: Option<Arc<Semaphore>>,
     pub resolved: Option<Value>,
     pub playback: Option<&'static str>,
     pub stuck_after: Option<Duration>,
@@ -64,6 +65,9 @@ pub fn answer(shelf: &Shelf, rows: &AtomicU64, hit: &Hit) -> Reply {
         }
         if let Some(trickle) = shelf.trickled.get(&id) {
             return reply.trickled(*trickle);
+        }
+        if let Some(gate) = &shelf.audio_gate {
+            return reply.held(gate);
         }
         return reply;
     }

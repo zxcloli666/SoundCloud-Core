@@ -48,11 +48,24 @@ pub(super) async fn run(weak: Weak<Shared>, mut inbox: Inbox) {
 impl Channel {
     pub(super) fn stop(&self, args: PlayerPreviewStop) {
         let mut state = self.state();
-        if args.kind.is_some_and(|kind| state.owner != Some(kind)) {
-            return;
+        if let Some(kind) = args.kind {
+            let owns_live = state.owner == Some(kind);
+            let owns_pending = matches!(state.pending, Some((_, pending)) if pending == kind);
+            if !owns_live && !owns_pending {
+                return;
+            }
+            if !owns_pending && state.pending.is_some() {
+                state.live = None;
+                state.owner = None;
+                drop(state);
+                self.0.engine.preview().stop(args.fade_ms, 0);
+                self.show_idle();
+                return;
+            }
         }
         state.epoch += 1;
         let epoch = state.epoch;
+        state.pending = None;
         state.live = None;
         let owner = state.owner.take();
         let moment_pause = match owner {
@@ -142,10 +155,11 @@ impl Channel {
     fn hand_off(&self) {
         let mut state = self.state();
         state.paused_main = None;
-        if state.live.is_none() {
+        if state.live.is_none() && state.pending.is_none() {
             return;
         }
         state.epoch += 1;
+        state.pending = None;
         state.live = None;
         state.owner = None;
         drop(state);
@@ -157,6 +171,10 @@ impl Channel {
         let mut state = self.state();
         state.paused_main = None;
         let Some(live) = state.live.as_ref() else {
+            if matches!(state.pending, Some((_, PlayerPreviewKind::Hover))) {
+                state.epoch += 1;
+                state.pending = None;
+            }
             return;
         };
         match live.kind {
@@ -166,6 +184,9 @@ impl Channel {
             }
             PlayerPreviewKind::Hover => {
                 state.epoch += 1;
+                if matches!(state.pending, Some((_, PlayerPreviewKind::Hover))) {
+                    state.pending = None;
+                }
                 state.live = None;
                 state.owner = None;
                 drop(state);

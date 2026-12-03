@@ -1,8 +1,10 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use rodio::mixer::Mixer;
 use rodio::{Player, Source};
 
+use super::seek::{SeekControl, SeekSource};
 use super::{Bytes, open_source, scanned_duration};
 use crate::analyser::{AnalyserBuffer, AnalyserSource};
 use crate::declick::DeclickSource;
@@ -12,27 +14,37 @@ use crate::error::Error;
 use crate::pitch::PitchSource;
 use crate::sound::Sound;
 
-pub fn create_player(
+#[derive(Clone, Copy, Debug)]
+pub enum StartAt {
+    Zero,
+    Required(Duration),
+    BestEffort(Duration),
+}
+
+pub struct BuiltPlayer {
+    pub player: Player,
+    pub seek: SeekControl,
+    pub duration: Option<f64>,
+    pub seeked: bool,
+}
+
+fn build_chain(
     bytes: &Bytes,
-    mixer: &Mixer,
-    volume: f32,
     normalization_gain: f32,
-    start_paused: bool,
     sound: Sound,
     analyser: Arc<AnalyserBuffer>,
-) -> Result<(Player, Option<f64>), Error> {
-    let player = Player::connect_new(mixer);
-    player.set_volume(volume);
-    if start_paused {
-        player.pause();
-    }
-
+    with_duration: bool,
+) -> Result<(impl Source<Item = f32> + Send + 'static, Option<f64>), Error> {
     let source = open_source(bytes)?;
-    let duration = source
-        .total_duration()
-        .or_else(|| scanned_duration(bytes))
-        .map(|d| d.as_secs_f64());
-    player.append(DeclickSource::new(AnalyserSource::new(
+    let duration = if with_duration {
+        source
+            .total_duration()
+            .or_else(|| scanned_duration(bytes))
+            .map(|d| d.as_secs_f64())
+    } else {
+        None
+    };
+    let chain = DeclickSource::new(AnalyserSource::new(
         EffectsSource::new(
             EqSource::new(
                 PitchSource::new(GainSource::new(source, normalization_gain), sound.pitch),
@@ -41,7 +53,62 @@ pub fn create_player(
             sound.effects,
         ),
         analyser,
-    )));
+    ));
+    Ok((chain, duration))
+}
 
-    Ok((player, duration))
+#[allow(clippy::too_many_arguments)]
+pub fn create_player(
+    bytes: &Bytes,
+    mixer: &Mixer,
+    volume: f32,
+    normalization_gain: f32,
+    start_paused: bool,
+    sound: Sound,
+    analyser: Arc<AnalyserBuffer>,
+    start_at: StartAt,
+    with_duration: bool,
+) -> Result<BuiltPlayer, Error> {
+    let (mut chain, duration) = build_chain(
+        bytes,
+        normalization_gain,
+        sound.clone(),
+        analyser.clone(),
+        with_duration,
+    )?;
+    let seeked = match start_at {
+        StartAt::Zero => false,
+        StartAt::Required(pos) if pos.is_zero() => false,
+        StartAt::BestEffort(pos) if pos.is_zero() => false,
+        StartAt::Required(pos) => {
+            chain.try_seek(pos).map_err(|error| Error::Seek {
+                position: pos.as_secs_f64(),
+                message: error.to_string(),
+            })?;
+            true
+        }
+        StartAt::BestEffort(pos) => match chain.try_seek(pos) {
+            Ok(()) => true,
+            Err(_) => {
+                chain = build_chain(bytes, normalization_gain, sound, analyser, false)?.0;
+                false
+            }
+        },
+    };
+
+    let (player, output) = Player::new();
+    let (seek_source, guarded, seek) = SeekSource::wrap(chain, output);
+    mixer.add(guarded);
+    player.set_volume(volume);
+    if start_paused {
+        player.pause();
+    }
+    player.append(seek_source);
+
+    Ok(BuiltPlayer {
+        player,
+        seek,
+        duration,
+        seeked,
+    })
 }

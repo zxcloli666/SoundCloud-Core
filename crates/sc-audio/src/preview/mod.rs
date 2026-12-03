@@ -8,7 +8,7 @@ use tokio::sync::broadcast;
 use tokio::task;
 
 use crate::analyser::AnalyserBuffer;
-use crate::decode::{Input, create_player};
+use crate::decode::{Input, StartAt, create_player};
 use crate::engine::Core;
 use crate::error::Error;
 use crate::sound::Sound;
@@ -64,8 +64,13 @@ impl Preview {
         let fade_in_ms = request.fade_in_ms.max(request.crossfade_ms);
         let initial = if fade_in_ms > 0 { MIN_STEP } else { target };
         let start_ms = request.start_ms;
+        let start_at = if start_ms > 0 {
+            StartAt::BestEffort(Duration::from_millis(start_ms))
+        } else {
+            StartAt::Zero
+        };
         let (player, started_ms) = task::spawn_blocking(move || {
-            let (player, _) = create_player(
+            let built = create_player(
                 &bytes,
                 &mixer,
                 initial,
@@ -73,13 +78,11 @@ impl Preview {
                 true,
                 sound,
                 AnalyserBuffer::new(),
+                start_at,
+                false,
             )?;
-            let started_ms =
-                match start_ms > 0 && player.try_seek(Duration::from_millis(start_ms)).is_ok() {
-                    true => start_ms,
-                    false => 0,
-                };
-            Ok::<_, Error>((player, started_ms))
+            let started_ms = if built.seeked { start_ms } else { 0 };
+            Ok::<_, Error>((built.player, started_ms))
         })
         .await
         .map_err(|error| Error::Task(error.to_string()))??;
