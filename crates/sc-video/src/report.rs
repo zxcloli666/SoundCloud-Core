@@ -1,11 +1,11 @@
 use tokio::time::Instant;
 
-use crate::state::State;
+use crate::state::{State, read_moment_feed};
 use crate::sync::{
     DRIFT_HOLD_SEC, SyncDecision, phase_of, safe_rate, signed_drift, sync_step, valid_duration,
     video_target,
 };
-use crate::types::{VideoReportArgs, VideoSyncPhase};
+use crate::types::{VideoHost, VideoReportArgs, VideoSyncPhase};
 use crate::video::Video;
 
 impl Video {
@@ -24,14 +24,22 @@ impl Video {
                     clock,
                     audio,
                     visible,
+                    last_host,
                     curtain,
                     active,
                     anchor,
                     ..
                 } = &mut *state;
                 let now_ms = clock.now_ms(now);
-                let audio_s = audio.position(now);
-                let base_rate = safe_rate(audio.rate);
+                let is_moments = *last_host == VideoHost::Moments;
+                let (audio_s, base_rate) = if is_moments {
+                    let main = self.0.player.current();
+                    let pos = read_moment_feed(&self.0.store, main.as_ref(), now_ms)
+                        .map_or(0.0, |m| m.audio_s);
+                    (pos, 1.0)
+                } else {
+                    (audio.position(now), safe_rate(audio.rate))
+                };
                 let want_play = anchor.playing;
                 let Some(active) = active.as_mut() else {
                     return;

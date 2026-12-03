@@ -2,7 +2,7 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use sc_app::{Change, WINDOW_KEY};
-use sc_player::{CLOCK_KEY, DECK_KEY, NOW_KEY, PlayerEvent, QUEUE_KEY};
+use sc_player::{CLOCK_KEY, DECK_KEY, NOW_KEY, PREVIEW_KEY, PlayerEvent, QUEUE_KEY};
 use tokio::sync::Notify;
 use tokio::sync::broadcast::{Receiver, error::RecvError};
 use tokio::time::{Instant, sleep_until};
@@ -79,7 +79,8 @@ pub(crate) async fn run(
             change = bus.recv() => match change {
                 Ok(Change::Slice(slice)) => match &*slice.key {
                     CLOCK_KEY => Step::Clock,
-                    NOW_KEY | QUEUE_KEY | DECK_KEY | sc_settings::SLICE_KEY | WINDOW_KEY => Step::Reconcile,
+                    NOW_KEY | PREVIEW_KEY | QUEUE_KEY | DECK_KEY | sc_settings::SLICE_KEY
+                    | WINDOW_KEY => Step::Reconcile,
                     _ => continue,
                 },
                 Ok(Change::Event(_)) => continue,
