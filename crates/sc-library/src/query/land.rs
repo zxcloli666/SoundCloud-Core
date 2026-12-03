@@ -92,6 +92,9 @@ impl Library {
         for item in items {
             match item {
                 Item::Playlist(playlist) => self.put_playlist(playlist, job.started_at),
+                Item::Track(track) => {
+                    self.put_track(track, job.started_at);
+                }
                 other => self.0.entities.put(other),
             }
         }

@@ -37,6 +37,13 @@ impl Library {
         self.write(Call::put(path).json(&body).silent(&ANSWERED))
             .await
             .map_err(|error| track_error(&error))?;
+        self.guard_track_details(
+            track,
+            details.title.clone(),
+            details.description.clone(),
+            details.genre.clone(),
+            tag_list.clone(),
+        );
         self.0.entities.update_track(track, |entity| {
             entity.title = details.title;
             entity.description = Some(details.description);
@@ -56,6 +63,7 @@ impl Library {
             Visibility::Public => Sharing::Public,
             Visibility::Private => Sharing::Private,
         };
+        self.guard_track_sharing(track, sharing);
         self.0
             .entities
             .update_track(track, |entity| entity.sharing = Some(sharing));
@@ -68,6 +76,7 @@ impl Library {
         self.write(Call::delete(path).silent(&ANSWERED))
             .await
             .map_err(|error| track_error(&error))?;
+        self.drop_track_guard(track);
         self.drop_everywhere(track);
         self.invalidate(|key| {
             matches!(

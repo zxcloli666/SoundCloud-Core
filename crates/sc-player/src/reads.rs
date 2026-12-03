@@ -19,6 +19,14 @@ impl Player {
         self.0.queue.get()
     }
 
+    pub fn playing_copy(&self) -> Option<String> {
+        let slice = self.0.app_store.get(crate::deck::DECK_KEY)?;
+        if !slice.value.get("copy")?.as_bool()? {
+            return None;
+        }
+        slice.value.get("file")?.as_str().map(str::to_owned)
+    }
+
     pub fn tracks(&self) -> Vec<Arc<Track>> {
         self.read(|state| state.queue.tracks.clone())
     }

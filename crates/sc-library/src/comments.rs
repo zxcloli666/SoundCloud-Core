@@ -58,11 +58,11 @@ impl Library {
             urn: track.to_string(),
         };
         self.0.entities.put(&Item::Comment(Box::new(comment)));
+        self.count_comment(track, true);
         self.patch_list(&key, |query| {
             query.items.insert(0, pending.clone());
             true
         });
-        self.count_comment(track, true);
         let path = format!("/tracks/{}/comments", segment(track));
         let call = Call::post(path)
             .json(&json!({ "comment": { "body": body, "timestamp": timestamp.unwrap_or(0) } }));
@@ -70,13 +70,13 @@ impl Library {
         let posted = match result {
             Ok(posted) => posted,
             Err(error) => {
+                self.count_comment(track, false);
                 self.patch_list(&key, |query| {
                     let before = query.items.len();
                     query.items.retain(|urn| *urn != pending);
                     query.items.len() != before
                 });
                 self.0.entities.comments.remove(&pending);
-                self.count_comment(track, false);
                 return Err(RpcError::new("failed", error.to_string()));
             }
         };
@@ -193,6 +193,7 @@ impl Library {
         lock(&self.0.comment_deletes).hidden.remove(&comment);
         match result {
             Ok(_) => {
+                self.count_comment(&track, false);
                 for key in [
                     ListKey::Comments { urn: track.clone() },
                     ListKey::TimedComments { urn: track.clone() },
@@ -203,7 +204,6 @@ impl Library {
                         query.items.len() != before
                     });
                 }
-                self.count_comment(&track, false);
                 self.0.entities.comments.remove(&comment);
             }
             Err(error) => {
@@ -224,13 +224,19 @@ impl Library {
     }
 
     fn count_comment(&self, track: &str, up: bool) {
+        let mut next = None;
         self.0.entities.update_track(track, |entity| {
             let count = entity.comment_count.unwrap_or_default();
-            entity.comment_count = Some(if up {
+            let updated = if up {
                 count + 1
             } else {
                 count.saturating_sub(1)
-            });
+            };
+            entity.comment_count = Some(updated);
+            next = Some(updated);
         });
+        if let Some(count) = next {
+            self.guard_track_comment_count(track, count);
+        }
     }
 }

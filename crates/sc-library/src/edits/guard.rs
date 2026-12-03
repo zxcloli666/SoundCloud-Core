@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use sc_model::Playlist;
+use sc_model::{Playlist, Sharing, Track};
 
 use crate::edits::Visibility;
 use crate::library::Library;
@@ -48,7 +48,98 @@ impl PlaylistGuard {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub(crate) struct TrackGuard {
+    title: Option<Guarded<String>>,
+    description: Option<Guarded<String>>,
+    genre: Option<Guarded<String>>,
+    tag_list: Option<Guarded<String>>,
+    sharing: Option<Guarded<Sharing>>,
+    comment_count: Option<Guarded<u32>>,
+}
+
+impl TrackGuard {
+    fn is_empty(&self) -> bool {
+        self.title.is_none()
+            && self.description.is_none()
+            && self.genre.is_none()
+            && self.tag_list.is_none()
+            && self.sharing.is_none()
+            && self.comment_count.is_none()
+    }
+}
+
 impl Library {
+    pub(crate) fn guard_track_details(
+        &self,
+        track: &str,
+        title: String,
+        description: String,
+        genre: String,
+        tag_list: String,
+    ) {
+        let mut edits = self.edits();
+        let entry = edits.track_guards.entry(track.to_string()).or_default();
+        entry.title = Some(Guarded::new(title));
+        entry.description = Some(Guarded::new(description));
+        entry.genre = Some(Guarded::new(genre));
+        entry.tag_list = Some(Guarded::new(tag_list));
+    }
+
+    pub(crate) fn guard_track_sharing(&self, track: &str, sharing: Sharing) {
+        let mut edits = self.edits();
+        let entry = edits.track_guards.entry(track.to_string()).or_default();
+        entry.sharing = Some(Guarded::new(sharing));
+    }
+
+    pub(crate) fn guard_track_comment_count(&self, track: &str, count: u32) {
+        let mut edits = self.edits();
+        let entry = edits.track_guards.entry(track.to_string()).or_default();
+        entry.comment_count = Some(Guarded::new(count));
+    }
+
+    pub(crate) fn drop_track_guard(&self, track: &str) {
+        self.edits().track_guards.remove(track);
+    }
+
+    pub(crate) fn put_track(&self, fresh: &Track, started_at: Instant) -> Track {
+        let mut next = match self.0.entities.track(&fresh.urn) {
+            Some(known) => crate::merge::merged_track(&known, fresh),
+            None => fresh.clone(),
+        };
+        self.apply_track_entity_guard(&fresh.urn, started_at, &mut next);
+        self.0.entities.set_track_if_changed(&fresh.urn, next)
+    }
+
+    fn apply_track_entity_guard(&self, urn: &str, started_at: Instant, track: &mut Track) {
+        let now = Instant::now();
+        let mut edits = self.edits();
+        let Some(guard) = edits.track_guards.get_mut(urn) else {
+            return;
+        };
+        apply_field(&mut guard.title, now, started_at, |v| {
+            track.title = v.clone();
+        });
+        apply_field(&mut guard.description, now, started_at, |v| {
+            track.description = Some(v.clone());
+        });
+        apply_field(&mut guard.genre, now, started_at, |v| {
+            track.genre = Some(v.clone());
+        });
+        apply_field(&mut guard.tag_list, now, started_at, |v| {
+            track.tag_list = Some(v.clone());
+        });
+        apply_field(&mut guard.sharing, now, started_at, |v| {
+            track.sharing = Some(*v);
+        });
+        apply_field(&mut guard.comment_count, now, started_at, |v| {
+            track.comment_count = Some(*v);
+        });
+        if guard.is_empty() {
+            edits.track_guards.remove(urn);
+        }
+    }
+
     pub(crate) fn guard_playlist_details(
         &self,
         playlist: &str,

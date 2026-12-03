@@ -111,7 +111,7 @@ impl Library {
         self.publish_counts();
     }
 
-    fn patch_likes(&self, urn: &str, liked: bool) {
+    pub(crate) fn patch_likes(&self, urn: &str, liked: bool) {
         let known = liked && self.0.entities.track(urn).is_some();
         self.patch_list(&ListKey::Likes, |query| {
             let at = query.items.iter().position(|item| item == urn);
@@ -133,7 +133,7 @@ impl Library {
         });
     }
 
-    fn shift_my_likes(&self, delta: i64) {
+    pub(crate) fn shift_my_likes(&self, delta: i64) {
         let Some(me) = self.me() else {
             return;
         };
