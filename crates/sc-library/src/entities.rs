@@ -129,6 +129,16 @@ impl Entities {
         self.playlists.update(urn, change);
     }
 
+    pub fn set_playlist_if_changed(&self, urn: &str, next: Playlist) {
+        if self
+            .playlists
+            .read(urn, |known| *known != next)
+            .unwrap_or(true)
+        {
+            self.playlists.set(urn, next);
+        }
+    }
+
     pub fn update_user(&self, urn: &str, change: impl FnOnce(&mut UserProfile)) {
         self.users.update(urn, change);
     }

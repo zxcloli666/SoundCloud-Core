@@ -1,3 +1,8 @@
+#[path = "aura_palette.rs"]
+mod palette;
+
+pub use palette::{AuraPalette, aura_presets, resolve_aura};
+
 use sc_api::Call;
 use sc_rpc::RpcError;
 use serde::{Deserialize, Serialize};

@@ -26,6 +26,7 @@ pub(crate) struct Job {
     pub generation: u64,
     pub next: Option<Next>,
     pub pages: usize,
+    pub started_at: std::time::Instant,
 }
 
 impl Library {
@@ -55,7 +56,15 @@ impl Library {
             }
             query.run = None;
             match result {
-                Ok(pages) => apply(query, job.load, pages),
+                Ok(pages) => {
+                    apply(query, job.load, pages);
+                    if let ListKey::PlaylistTracks { urn } = &job.key
+                        && job.load != Load::More
+                        && query.next.is_none()
+                    {
+                        self.apply_playlist_tracks_guard(urn, job.started_at, &mut query.items);
+                    }
+                }
                 Err(error) => {
                     tracing::warn!(list = %job.key.id(), "[Library] list load failed: {error}");
                     query.error = Some(list_error(&error, job.plan.search));
@@ -81,7 +90,10 @@ impl Library {
                 .collect()
         };
         for item in items {
-            self.0.entities.put(item);
+            match item {
+                Item::Playlist(playlist) => self.put_playlist(playlist, job.started_at),
+                other => self.0.entities.put(other),
+            }
         }
         self.seed(&job.key, job.load, pages);
         if !held.is_empty() {

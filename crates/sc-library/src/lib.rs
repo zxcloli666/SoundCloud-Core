@@ -52,9 +52,9 @@ pub use args::{
     LibraryBlock, LibraryCommentDelete, LibraryCommentLikes, LibraryCommentUndo, LibraryFilter,
     LibraryGenreAura, LibraryLikeComment, LibraryList, LibraryMoments, LibraryMoveSuperlike,
     LibraryOrder, LibraryOrderReset, LibraryPlay, LibraryPlayCluster, LibraryPlaylistArrange,
-    LibraryRandom, LibraryReact, LibraryResolve, LibrarySearchFrom, LibrarySearchPrefs,
-    LibrarySearchQuery, LibraryStation, LibrarySyncRetry, LibraryToggle, LibraryType,
-    LibraryUnblock, LibraryUndoDislike, LibraryUrn,
+    LibraryPlaylistMove, LibraryRandom, LibraryReact, LibraryResolve, LibrarySearchFrom,
+    LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibrarySyncRetry, LibraryToggle,
+    LibraryType, LibraryUnblock, LibraryUndoDislike, LibraryUrn,
 };
 pub use discovery::filter::*;
 pub use discovery::genre::{
@@ -87,10 +87,10 @@ pub use kinds::{AlbumKind, AlbumSort, ArtistSort, SearchMode, SearchSource, Stri
 pub use library::{Library, Timing};
 pub use pages::{
     Album, AlbumArtist, Artist, ArtistAlbum, ArtistScAccount, ArtistSocial, ArtistStar, Aura,
-    CatalogAlbum, CatalogAlbumArtist, CatalogArtist, CatalogTag, Cluster, ClusterId,
+    AuraPalette, CatalogAlbum, CatalogAlbumArtist, CatalogArtist, CatalogTag, Cluster, ClusterId,
     ClusterNeighbor, DiscoverSummary, GenreShelf, ListenerKind, PageData, RelatedArtist, Rhythm,
     SpotlightItem, Stats, StatsDelta, StatsTotals, StatsUnit, TimelineBar, TopArtist, TopTrack,
-    WaveTrouble, YearBucket,
+    WaveTrouble, YearBucket, aura_presets, resolve_aura,
 };
 pub use reactions::comments::{COMMENT_LIKE_FAMILY, CommentLike};
 pub use reactions::moments::{

@@ -14,7 +14,7 @@ use crate::sort::{LibraryArrangeMode, arrange_urns, sort_urns};
 pub(crate) struct PendingOrder {
     seq: u64,
     base: Vec<String>,
-    tracks: Vec<String>,
+    pub(crate) tracks: Vec<String>,
 }
 
 impl Library {
@@ -44,9 +44,15 @@ impl Library {
             );
             seq
         };
+        let next_len = tracks.len();
         self.patch_list(&key, |query| {
             query.items = tracks;
             true
+        });
+        self.0.entities.update_playlist(playlist, |entity| {
+            if entity.track_count as usize != next_len {
+                entity.track_count = next_len as u32;
+            }
         });
         tokio::time::sleep(self.0.timing.order_debounce).await;
         let tracks = match self.edits().orders.get(playlist) {
@@ -65,19 +71,47 @@ impl Library {
         };
         match result {
             Ok(()) => {
+                if let Some(pending) = &pending {
+                    self.guard_playlist_tracks(playlist, tracks.clone());
+                    if pending.base.len() != tracks.len() {
+                        self.guard_playlist_track_count(playlist, tracks.len() as u32);
+                    }
+                }
                 self.playlist_changed(playlist, pending.is_some());
                 Ok(true)
             }
             Err(error) => {
                 if let Some(pending) = pending {
+                    let base_len = pending.base.len() as u32;
                     self.patch_list(&key, |query| {
                         query.items = pending.base;
                         true
+                    });
+                    self.0.entities.update_playlist(playlist, |entity| {
+                        entity.track_count = base_len;
                     });
                 }
                 Err(playlist_error(&error))
             }
         }
+    }
+
+    pub async fn move_playlist_track(
+        &self,
+        playlist: &str,
+        from: usize,
+        to: usize,
+    ) -> Result<bool, RpcError> {
+        let key = ListKey::PlaylistTracks {
+            urn: playlist.to_string(),
+        };
+        let mut tracks = self.list_items(&key).unwrap_or_default();
+        if from == to || from >= tracks.len() || to >= tracks.len() {
+            return Ok(false);
+        }
+        let item = tracks.remove(from);
+        tracks.insert(to, item);
+        self.order_playlist(playlist, tracks).await
     }
 
     pub async fn arrange_playlist(
@@ -214,6 +248,14 @@ impl Library {
             .map
             .get(key)
             .filter(|query| query.loaded_at.is_some())
+            .map(|query| query.items.clone())
+    }
+
+    pub(crate) fn complete_list_items(&self, key: &ListKey) -> Option<Vec<String>> {
+        self.queries()
+            .map
+            .get(key)
+            .filter(|query| query.loaded_at.is_some() && query.next.is_none())
             .map(|query| query.items.clone())
     }
 }

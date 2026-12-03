@@ -35,6 +35,14 @@ pub struct LibraryPlaylistOrder {
 
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryPlaylistMove {
+    pub playlist: String,
+    pub from: usize,
+    pub to: usize,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LibraryDropCopies {
     pub playlist: String,
     pub indices: Vec<usize>,

@@ -1,3 +1,6 @@
+#[path = "play_collection.rs"]
+mod collection;
+
 use std::collections::HashSet;
 
 use sc_model::{Track, TrackAvailability, track_id};
@@ -195,7 +198,7 @@ impl Library {
                 .read(|settings| settings.search_playback == SearchPlayback::Similar)
     }
 
-    fn context_of(&self, key: &ListKey) -> Option<QueueContext> {
+    pub(crate) fn context_of(&self, key: &ListKey) -> Option<QueueContext> {
         let sorted = self.sort_for(key) != TrackSort::Default;
         let (kind, id) = match key {
             ListKey::Likes if !sorted => (QueueContextKind::Likes, None),
