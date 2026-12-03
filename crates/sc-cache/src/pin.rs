@@ -84,7 +84,7 @@ impl Cache {
         true
     }
 
-    pub(crate) async fn save_offline(
+    pub async fn save_offline(
         &self,
         req: Request,
         refetch: bool,

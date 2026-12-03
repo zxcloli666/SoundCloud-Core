@@ -86,28 +86,29 @@ impl Entities {
     }
 
     pub fn put_track(&self, track: &Track) -> Track {
-        let merged = match self.tracks.get(&track.urn) {
-            Some(known) => {
-                let next = merged_track(&known.track, track);
-                let entity = TrackEntity::from_track(next.clone());
-                if entity != known {
-                    self.tracks.set(&track.urn, entity);
-                }
-                next
-            }
-            None => {
-                self.tracks
-                    .set(&track.urn, TrackEntity::from_track(track.clone()));
-                track.clone()
-            }
+        let next = match self.tracks.get(&track.urn) {
+            Some(known) => merged_track(&known.track, track),
+            None => track.clone(),
         };
-        match &merged.scd_meta {
-            Some(meta) => replace(&self.ratings, &merged.urn, &rating_of(meta)),
+        self.set_track_if_changed(&track.urn, next)
+    }
+
+    pub fn set_track_if_changed(&self, urn: &str, next: Track) -> Track {
+        let entity = TrackEntity::from_track(next.clone());
+        if self
+            .tracks
+            .read(urn, |known| *known != entity)
+            .unwrap_or(true)
+        {
+            self.tracks.set(urn, entity);
+        }
+        match &next.scd_meta {
+            Some(meta) => replace(&self.ratings, urn, &rating_of(meta)),
             None => {
-                self.ratings.remove(&merged.urn);
+                self.ratings.remove(urn);
             }
         }
-        merged
+        next
     }
 
     pub fn track(&self, urn: &str) -> Option<Track> {

@@ -1,10 +1,81 @@
 use sc_model::Track;
+use sc_player::QueueContextKind;
 
 use crate::discovery::filter::{query_terms, track_matches};
 use crate::keys::ListKey;
 use crate::library::Library;
 
 impl Library {
+    pub fn toggle_track_play(&self, urn: &str) -> bool {
+        let player = &self.0.player;
+        let now = player.now();
+        let is_this =
+            now.track.as_deref() == Some(urn) || player.playing_copy().as_deref() == Some(urn);
+        if is_this {
+            if now.playing {
+                player.pause();
+            } else {
+                player.resume();
+            }
+            return true;
+        }
+        let Some(track) = self.0.entities.track(urn) else {
+            return false;
+        };
+        if track.is_locked() {
+            return false;
+        }
+        player.play(track.clone(), Some(vec![track]), None);
+        true
+    }
+
+    pub fn seek_track(&self, urn: &str, seconds: f64) -> bool {
+        if !seconds.is_finite() {
+            return false;
+        }
+        let at = seconds.max(0.0);
+        let player = &self.0.player;
+        let now = player.now();
+        let is_this =
+            now.track.as_deref() == Some(urn) || player.playing_copy().as_deref() == Some(urn);
+        if is_this {
+            player.seek(at);
+            if !now.playing {
+                player.resume();
+            }
+            return true;
+        }
+        let Some(track) = self.0.entities.track(urn) else {
+            return false;
+        };
+        if track.is_locked() {
+            return false;
+        }
+        player.play_at(track, at);
+        true
+    }
+
+    pub async fn play_similar_wave(&self, urn: &str) -> bool {
+        let key = ListKey::SimilarWave {
+            urn: urn.to_string(),
+        };
+        let player = &self.0.player;
+        let now = player.now();
+        let on_wave = now.track.is_some()
+            && player.queue().context.is_some_and(|ctx| {
+                ctx.kind == QueueContextKind::Similar && ctx.id.as_deref() == Some(urn)
+            });
+        if on_wave {
+            if now.playing {
+                player.pause();
+            } else {
+                player.resume();
+            }
+            return true;
+        }
+        self.play(&key, None, false).await
+    }
+
     pub async fn play_at(&self, key: &ListKey, query: Option<&str>, index: usize) -> bool {
         let rows = self.filtered_rows(key, query).await;
         if index >= rows.len() {

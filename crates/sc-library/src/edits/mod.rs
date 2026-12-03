@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::edits::cover::CoverJob;
-use crate::edits::guard::PlaylistGuard;
+use crate::edits::guard::{PlaylistGuard, TrackGuard};
 use crate::edits::order::PendingOrder;
 
 pub use create::Created;
@@ -57,6 +57,7 @@ pub(crate) struct Edits {
     pub orders: HashMap<String, PendingOrder>,
     pub order_undo: HashMap<String, Vec<String>>,
     pub playlist_guards: HashMap<String, PlaylistGuard>,
+    pub track_guards: HashMap<String, TrackGuard>,
     pub covers: HashMap<String, CoverJob>,
     pub aura: Option<(u64, Option<crate::pages::Aura>)>,
     pub seq: u64,

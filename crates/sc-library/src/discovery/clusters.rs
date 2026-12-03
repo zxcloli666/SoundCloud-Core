@@ -129,7 +129,7 @@ impl Library {
         let (wave, cursor) = shown
             .iter()
             .find(|cluster| cluster.id == ClusterId::Wave)
-            .or(shown.first())
+            .or_else(|| shown.iter().find(|cluster| cluster.neighbors.is_empty()))
             .map(|cluster| (cluster.tracks.clone(), cluster.cursor.clone()))
             .unwrap_or_default();
         let tracks: Vec<Track> = wave

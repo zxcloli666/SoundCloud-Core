@@ -236,7 +236,7 @@ impl Library {
 pub(crate) fn wave_context(key: &ListKey) -> Option<QueueContext> {
     let (kind, id) = match key {
         ListKey::HomeWave => (QueueContextKind::Wave, None),
-        ListKey::SimilarWave { .. } => (QueueContextKind::Similar, None),
+        ListKey::SimilarWave { urn } => (QueueContextKind::Similar, Some(urn.clone())),
         ListKey::ArtistWave { id } => (QueueContextKind::ArtistWave, Some(id.clone())),
         _ => return None,
     };

@@ -94,9 +94,8 @@ impl Library {
 
     async fn add_superlike(&self, urn: &str) -> bool {
         let liked = self.reaction(urn).liked;
-        self.mark_superliked(urn, true);
+        self.mark_superliked(urn, true, !liked, true);
         if !liked {
-            self.mark_liked(urn, true);
             self.clear_dislike(urn);
         }
         let call = Call::post(format!("/superlikes/{}", segment(urn))).silent(&[402]);
@@ -114,10 +113,7 @@ impl Library {
             }
             Err(error) => {
                 tracing::warn!("[Library] superlike failed, rolling back: {error}");
-                self.flag(urn, |flags| flags.superliked = false);
-                if !liked {
-                    self.mark_liked(urn, false);
-                }
+                self.mark_superliked(urn, false, !liked, false);
                 if error.code().as_deref() == Some(LIMIT_REACHED) {
                     self.recheck_superlikes();
                     self.0.notice.emit(&LibraryNotice::SuperlikeLimit {
@@ -130,7 +126,7 @@ impl Library {
     }
 
     async fn remove_superlike(&self, urn: &str) -> bool {
-        self.mark_superliked(urn, false);
+        self.mark_superliked(urn, false, false, true);
         let call = Call::delete(format!("/superlikes/{}", segment(urn)));
         let answer = self.0.api.call::<SuperlikeQuota>(call).await;
         self.marks().writing.remove(urn);
@@ -149,12 +145,29 @@ impl Library {
         }
     }
 
-    fn mark_superliked(&self, urn: &str, on: bool) {
-        let mut marks = self.marks();
-        marks.writing.insert(urn.to_string());
-        marks.dropped.remove(urn);
-        marks.touched.insert(urn.to_string());
-        self.set_flags(&mut marks, urn, |flags| flags.superliked = on);
+    fn mark_superliked(&self, urn: &str, on: bool, flip_like: bool, writing: bool) {
+        let before = {
+            let mut marks = self.marks();
+            if writing {
+                marks.writing.insert(urn.to_string());
+                if on {
+                    marks.dropped.remove(urn);
+                }
+            }
+            marks.touched.insert(urn.to_string());
+            self.set_flags(&mut marks, urn, |flags| {
+                flags.superliked = on;
+                if flip_like {
+                    flags.liked = on;
+                }
+            })
+        };
+        if flip_like && before.liked != on {
+            self.shift_my_likes(if on { 1 } else { -1 });
+            self.patch_likes(urn, on);
+            self.drop_all_likes();
+            self.publish_counts();
+        }
     }
 
     fn remember_quota(&self, quota: SuperlikeQuota) {
