@@ -3,8 +3,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sc_api::Call;
+use sc_model::Track;
 use sc_model::display::{fold_name, strip_noise_tags, track_display};
-use sc_model::{Access, Track};
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::time::Instant;
@@ -138,7 +138,7 @@ pub(crate) fn pick(
     let mut fitting: Vec<Track> = candidates
         .filter(|candidate| {
             candidate.urn != track.urn
-                && !locked(candidate)
+                && !candidate.is_locked()
                 && gap(candidate) <= DURATION_SLACK_MS
                 && same_song(candidate, song)
         })
@@ -178,11 +178,6 @@ pub(crate) fn same_song(candidate: &Track, song: &Song) -> bool {
 
 fn usable(player: &Player, candidate: &Track) -> bool {
     !player.inputs().skips(candidate)
-}
-
-fn locked(track: &Track) -> bool {
-    matches!(track.access, Some(Access::Preview | Access::Blocked))
-        || matches!(track.policy.as_deref(), Some("SNIP" | "BLOCK"))
 }
 
 pub(crate) fn length(track: &Track) -> u32 {

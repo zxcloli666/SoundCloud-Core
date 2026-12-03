@@ -86,3 +86,10 @@ pub struct Track {
     #[ts(rename = "_scd_meta")]
     pub scd_meta: Option<TrackScdMeta>,
 }
+
+impl Track {
+    pub fn is_locked(&self) -> bool {
+        matches!(self.access, Some(Access::Preview | Access::Blocked))
+            || matches!(self.policy.as_deref(), Some("SNIP" | "BLOCK"))
+    }
+}
