@@ -49,7 +49,7 @@ impl Cache {
         }
     }
 
-    pub(crate) async fn mp3_supported(&self) -> bool {
+    pub async fn mp3_supported(&self) -> bool {
         let Some(transcoder) = self.ready_transcoder() else {
             return false;
         };

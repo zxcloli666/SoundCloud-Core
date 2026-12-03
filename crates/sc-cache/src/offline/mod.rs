@@ -178,4 +178,13 @@ impl Cache {
     pub fn offline_forget_liked(&self, urn: &str) {
         self.offline.forget_liked_urn(urn);
     }
+
+    pub fn offline_remember_collection(
+        &self,
+        scope: &str,
+        meta: CollectionMeta,
+        tracks: Vec<Track>,
+    ) {
+        self.offline.remember_collection(scope, meta, tracks);
+    }
 }

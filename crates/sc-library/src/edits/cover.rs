@@ -3,13 +3,12 @@ use std::time::Duration;
 use sc_api::{ApiError, Call};
 use sc_model::Playlist;
 use sc_rpc::RpcError;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::task::AbortHandle;
 use tokio::time::Instant;
 use ts_rs::TS;
 
-use crate::items::Item;
 use crate::keys::{ListKey, segment};
 use crate::library::Library;
 
@@ -18,7 +17,7 @@ pub const COVER_FAMILY: &str = "cover_change:";
 const UPLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 const QUIET: [u16; 6] = [400, 404, 413, 415, 422, 503];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum CoverPhase {
     Sending,
@@ -26,7 +25,7 @@ pub enum CoverPhase {
     Failed,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum CoverProblem {
     TooSmall,
@@ -36,7 +35,7 @@ pub enum CoverProblem {
     NotSaved,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(optional_fields = nullable)]
 pub struct CoverChange {
@@ -182,9 +181,10 @@ impl Library {
     }
 
     async fn fetch_playlist(&self, playlist: &str) {
+        let started_at = std::time::Instant::now();
         let path = format!("/playlists/{}", segment(playlist));
         match self.0.api.call::<Playlist>(Call::get(path)).await {
-            Ok(fresh) => self.0.entities.put(&Item::Playlist(Box::new(fresh))),
+            Ok(fresh) => self.put_playlist(&fresh, started_at),
             Err(error) => tracing::debug!("[Library] cover look failed: {error}"),
         }
     }

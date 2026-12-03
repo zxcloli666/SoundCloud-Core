@@ -15,7 +15,7 @@ use crate::keys::{ItemKind, ListKey};
 
 pub use album::{Album, AlbumArtist};
 pub use artist::{Artist, ArtistAlbum, ArtistScAccount, ArtistSocial, ArtistStar, RelatedArtist};
-pub use aura::Aura;
+pub use aura::{Aura, AuraPalette, aura_presets, resolve_aura};
 pub use catalog::{
     CatalogAlbum, CatalogAlbumArtist, CatalogArtist, CatalogTag, DiscoverSummary, SpotlightItem,
     YearBucket,

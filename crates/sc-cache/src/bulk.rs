@@ -13,15 +13,15 @@ enum Outcome {
 }
 
 impl Cache {
-    pub(crate) fn bulk_cache_status(&self) -> Option<BulkStatus> {
+    pub fn bulk_cache_status(&self) -> Option<BulkStatus> {
         lock(&self.bulk_status).clone()
     }
 
-    pub(crate) fn cancel_bulk_cache(&self) {
+    pub fn cancel_bulk_cache(&self) {
         self.bulk_cancel.store(true, Ordering::Relaxed);
     }
 
-    pub(crate) fn begin_bulk_cache(&self, scope: String, total: u32) -> Result<(), String> {
+    pub fn begin_bulk_cache(&self, scope: String, total: u32) -> Result<(), String> {
         let mut slot = lock(&self.bulk_status);
         if let Some(running) = slot.as_ref() {
             return Err(format!("busy:{}", running.scope));
@@ -37,7 +37,7 @@ impl Cache {
         Ok(())
     }
 
-    pub(crate) async fn run_bulk_cache(&self, entries: Vec<Entry>) -> Option<BulkStatus> {
+    pub async fn run_bulk_cache(&self, entries: Vec<Entry>) -> Option<BulkStatus> {
         let started = Instant::now();
         self.publish_bulk(BulkPhase::Start);
         let mut handles = Vec::with_capacity(entries.len());

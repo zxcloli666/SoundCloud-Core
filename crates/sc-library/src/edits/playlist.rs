@@ -22,10 +22,12 @@ impl Library {
         self.write(Call::put(path).json(&body).silent(&ANSWERED))
             .await
             .map_err(|error| playlist_error(&error))?;
+        let next_desc = (!description.is_empty()).then(|| description.to_string());
         self.0.entities.update_playlist(playlist, |entity| {
             entity.title = title.clone();
-            entity.description = (!description.is_empty()).then(|| description.to_string());
+            entity.description = next_desc.clone();
         });
+        self.guard_playlist_details(playlist, title.clone(), next_desc);
         self.0.notice.emit(&LibraryNotice::PlaylistRenamed {
             urn: playlist.to_string(),
             title,
@@ -46,6 +48,7 @@ impl Library {
         self.0.entities.update_playlist(playlist, |entity| {
             entity.sharing = Some(sharing.word().to_string())
         });
+        self.guard_playlist_sharing(playlist, sharing);
         self.playlist_lists_changed(playlist);
         Ok(())
     }
@@ -55,6 +58,7 @@ impl Library {
         self.write(Call::delete(path))
             .await
             .map_err(|error| playlist_error(&error))?;
+        self.drop_playlist_guard(playlist);
         self.drop_everywhere(playlist);
         self.invalidate(|key| matches!(key, ListKey::MyPlaylists | ListKey::UserPlaylists { .. }));
         self.0.notice.emit(&LibraryNotice::PlaylistDeleted {

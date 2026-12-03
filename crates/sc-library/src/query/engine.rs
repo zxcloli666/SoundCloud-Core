@@ -184,6 +184,7 @@ impl Library {
                 generation,
                 next: query.next.clone(),
                 pages: query.syncs.len(),
+                started_at: std::time::Instant::now(),
             };
             let weak = self.weak();
             let task = self

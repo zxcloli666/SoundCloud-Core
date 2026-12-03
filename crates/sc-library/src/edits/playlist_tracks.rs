@@ -59,9 +59,11 @@ impl Library {
             true
         });
         self.mark_holder(track, playlist, true);
-        self.0
-            .entities
-            .update_playlist(playlist, |entity| entity.track_count += 1);
+        let mut next_count = None;
+        self.0.entities.update_playlist(playlist, |entity| {
+            entity.track_count += 1;
+            next_count = Some(entity.track_count);
+        });
         if let Err(error) = self.edit_tracks(playlist, &body).await {
             if placed {
                 self.patch_list(&tracks, |query| {
@@ -77,6 +79,12 @@ impl Library {
                 entity.track_count = entity.track_count.saturating_sub(1)
             });
             return Err(playlist_error(&error));
+        }
+        if let Some(count) = next_count {
+            self.guard_playlist_track_count(playlist, count);
+        }
+        if placed && let Some(items) = self.complete_list_items(&tracks) {
+            self.guard_playlist_tracks(playlist, items);
         }
         self.playlist_changed(playlist, true);
         Ok(())
@@ -101,8 +109,10 @@ impl Library {
         if !copies_left {
             self.mark_holder(track, playlist, false);
         }
+        let mut next_count = None;
         self.0.entities.update_playlist(playlist, |entity| {
-            entity.track_count = entity.track_count.saturating_sub(1)
+            entity.track_count = entity.track_count.saturating_sub(1);
+            next_count = Some(entity.track_count);
         });
         let result = self
             .edit_tracks(playlist, &json!({ "remove": track }))
@@ -120,6 +130,14 @@ impl Library {
                 .entities
                 .update_playlist(playlist, |entity| entity.track_count += 1);
             return Err(playlist_error(&error));
+        }
+        if let Some(count) = next_count {
+            self.guard_playlist_track_count(playlist, count);
+        }
+        if removed.is_some()
+            && let Some(items) = self.complete_list_items(&tracks)
+        {
+            self.guard_playlist_tracks(playlist, items);
         }
         self.playlist_changed(playlist, false);
         Ok(())

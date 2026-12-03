@@ -47,7 +47,6 @@ async fn playlist_add_uses_settings_place_and_arrange_and_dedupe_support_undo() 
             &tracks_page(1),
             [
                 paged(initial.clone(), false, Value::Null),
-                paged(initial.clone(), false, Value::Null),
                 paged(deduped, false, Value::Null),
                 paged(initial.clone(), false, Value::Null),
                 paged(by_duration, false, Value::Null),
@@ -55,7 +54,12 @@ async fn playlist_add_uses_settings_place_and_arrange_and_dedupe_support_undo() 
                 paged(by_plays, false, Value::Null),
             ],
         )
-        .on(&format!("POST {}", tracks_path(1)), [ok("{}")]))
+        .on(
+            &tracks_page(2),
+            [paged(initial.clone(), false, Value::Null)],
+        )
+        .on(&format!("POST {}", tracks_path(1)), [ok("{}")])
+        .on(&format!("POST {}", tracks_path(2)), [ok("{}")]))
     .await;
     rig.sign_in().await;
     rig.call(
@@ -63,26 +67,32 @@ async fn playlist_add_uses_settings_place_and_arrange_and_dedupe_support_undo() 
         json!({ "language": "ru", "playlistPlace": "start" }),
     )
     .await;
-    open(
-        &rig,
-        json!({ "list": "playlistTracks", "urn": playlist_urn(1) }),
-    )
-    .await;
-    loaded(&rig, &tracks_list(1), 4).await;
+    for id in [1, 2] {
+        open(
+            &rig,
+            json!({ "list": "playlistTracks", "urn": playlist_urn(id) }),
+        )
+        .await;
+        loaded(&rig, &tracks_list(id), 4).await;
+    }
 
     rig.call(
         "library.playlist_add",
-        json!({ "playlist": playlist_urn(1), "track": urn(9) }),
+        json!({ "playlist": playlist_urn(2), "track": urn(9) }),
     )
     .await;
     assert_eq!(
-        hit_body(&rig, "POST", &tracks_path(1))[0],
+        hit_body(&rig, "POST", &tracks_path(2))[0],
         json!({ "order": [urn(9)] })
     );
     settle("playlist refetched after add", || {
-        rig.items(&tracks_list(1)) == [urn(1), urn(2), urn(3), urn(4)]
+        rig.writes("GET", &tracks_path(2)) >= 2
     })
     .await;
+    assert_eq!(
+        rig.items(&tracks_list(2)),
+        [urn(9), urn(1), urn(2), urn(3), urn(4)]
+    );
 
     let mut bus = rig.app.store().bus().subscribe();
     let prev = rig
@@ -98,7 +108,7 @@ async fn playlist_add_uses_settings_place_and_arrange_and_dedupe_support_undo() 
     assert_eq!(emitted[0]["message"], "Дубли удалены");
     assert_eq!(emitted[0]["undoLabel"], "Отменить");
     settle("refetched after drop copies", || {
-        rig.writes("GET", &tracks_path(1)) >= 3
+        rig.writes("GET", &tracks_path(1)) >= 2
     })
     .await;
 
@@ -107,7 +117,7 @@ async fn playlist_add_uses_settings_place_and_arrange_and_dedupe_support_undo() 
         .await;
     assert_eq!(undone, json!(true));
     settle("refetched after undo drop", || {
-        rig.writes("GET", &tracks_path(1)) >= 4
+        rig.writes("GET", &tracks_path(1)) >= 3
     })
     .await;
     assert_eq!(rig.items(&tracks_list(1)), [urn(1), urn(2), urn(3), urn(4)]);
@@ -125,7 +135,7 @@ async fn playlist_add_uses_settings_place_and_arrange_and_dedupe_support_undo() 
         .await;
     assert_eq!(arranged_prev, json!([urn(1), urn(2), urn(3), urn(4)]));
     settle("refetched after arrange", || {
-        rig.writes("GET", &tracks_path(1)) >= 5
+        rig.writes("GET", &tracks_path(1)) >= 4
     })
     .await;
     assert_eq!(rig.items(&tracks_list(1)), [urn(2), urn(4), urn(3), urn(1)]);
@@ -142,7 +152,7 @@ async fn playlist_add_uses_settings_place_and_arrange_and_dedupe_support_undo() 
         .await;
     assert_eq!(undone, json!(true));
     settle("refetched after undo arrange", || {
-        rig.writes("GET", &tracks_path(1)) >= 6
+        rig.writes("GET", &tracks_path(1)) >= 5
     })
     .await;
     assert_eq!(rig.items(&tracks_list(1)), [urn(1), urn(2), urn(3), urn(4)]);
@@ -162,7 +172,7 @@ async fn playlist_add_uses_settings_place_and_arrange_and_dedupe_support_undo() 
     )
     .await;
     settle("refetched after save sort", || {
-        rig.writes("GET", &tracks_path(1)) >= 7
+        rig.writes("GET", &tracks_path(1)) >= 6
     })
     .await;
     assert_eq!(rig.items(&tracks_list(1)), [urn(3), urn(2), urn(1), urn(4)]);

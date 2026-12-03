@@ -1,6 +1,7 @@
 pub(crate) mod cover;
 mod create;
 pub(crate) mod duplicates;
+mod guard;
 mod order;
 pub(crate) mod pick;
 mod playlist;
@@ -17,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::edits::cover::CoverJob;
+use crate::edits::guard::PlaylistGuard;
 use crate::edits::order::PendingOrder;
 
 pub use create::Created;
@@ -54,6 +56,7 @@ impl Visibility {
 pub(crate) struct Edits {
     pub orders: HashMap<String, PendingOrder>,
     pub order_undo: HashMap<String, Vec<String>>,
+    pub playlist_guards: HashMap<String, PlaylistGuard>,
     pub covers: HashMap<String, CoverJob>,
     pub aura: Option<(u64, Option<crate::pages::Aura>)>,
     pub seq: u64,
