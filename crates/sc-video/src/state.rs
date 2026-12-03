@@ -3,7 +3,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sc_app::Store as AppStore;
-use sc_player::{CLOCK_KEY, PlayerClock};
+use sc_model::Track;
+use sc_player::{CLOCK_KEY, PREVIEW_KEY, PlayerClock};
 use sc_settings::VideoKind;
 use tokio::time::Instant;
 
@@ -143,6 +144,49 @@ pub(crate) fn record_failure(
         failed.clear();
     }
     failed.entry(urn.to_owned()).or_default().insert(kind);
+}
+
+pub(crate) struct MomentFeed {
+    pub track: Arc<Track>,
+    pub audio_s: f64,
+    pub playing: bool,
+}
+
+pub(crate) fn read_moment_feed(
+    store: &AppStore,
+    fallback: Option<&Arc<Track>>,
+    now_ms: u64,
+) -> Option<MomentFeed> {
+    let slice = store.get(PREVIEW_KEY)?;
+    let v = &slice.value;
+    if v.get("kind").and_then(|k| k.as_str()) != Some("moment") {
+        return None;
+    }
+    let phase = v.get("phase").and_then(|p| p.as_str())?;
+    let playing = match phase {
+        "playing" => true,
+        "paused" => false,
+        _ => return None,
+    };
+    let urn = v.get("urn").and_then(|u| u.as_str())?;
+    let pos_ms = v.get("pos").and_then(|n| n.as_u64()).unwrap_or(0);
+    let at_ms = v.get("at").and_then(|n| n.as_u64()).unwrap_or(now_ms);
+    let elapsed_ms = if playing {
+        now_ms.saturating_sub(at_ms)
+    } else {
+        0
+    };
+    let audio_s = (pos_ms.saturating_add(elapsed_ms)) as f64 / 1000.0;
+    let track = store
+        .get(&format!("track:{urn}"))
+        .and_then(|s| serde_json::from_value::<Track>((*s.value).clone()).ok())
+        .map(Arc::new)
+        .or_else(|| fallback.filter(|t| t.urn == urn).cloned())?;
+    Some(MomentFeed {
+        track,
+        audio_s,
+        playing,
+    })
 }
 
 pub(crate) fn read_player_clock(store: &AppStore) -> Option<PlayerClock> {

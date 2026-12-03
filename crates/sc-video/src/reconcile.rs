@@ -9,9 +9,9 @@ use crate::anchor::{LONGEST_WAIT_SECS, SLACK, check_prefetch, update_anchor};
 use crate::effects::SideEffects;
 use crate::pick::pick_video;
 use crate::source::route_url;
-use crate::state::{ActiveVideo, State, record_failure};
+use crate::state::{ActiveVideo, State, read_moment_feed, record_failure};
 use crate::sync::safe_rate;
-use crate::types::{VideoNow, VideoStatus, VideoSyncPhase};
+use crate::types::{VideoHost, VideoNow, VideoStatus, VideoSyncPhase};
 use crate::video::Video;
 
 impl Video {
@@ -33,12 +33,41 @@ impl Video {
         for _ in 0..4 {
             let now = Instant::now();
             let settings = self.0.settings.get();
-            let track = self.0.player.current();
+            let main_track = self.0.player.current();
             let player_now = self.0.player.now();
             let visible = self.0.window.read(|w| w.visible);
             let deck_duration = read_deck_duration(&self.0.store);
             let upcoming = self.0.player.upcoming();
             let now_ms = state.clock.now_ms(now);
+
+            let (owner, host, fit) = state.claims.owner(settings.video_place);
+            let is_moments = host == VideoHost::Moments;
+            let moment_feed = if is_moments {
+                read_moment_feed(&self.0.store, main_track.as_ref(), now_ms)
+            } else {
+                None
+            };
+            let track = if is_moments {
+                moment_feed.as_ref().map(|m| m.track.clone())
+            } else {
+                main_track
+            };
+            let play_seq = if is_moments { 0 } else { player_now.play_seq };
+            let base_rate = if is_moments {
+                1.0
+            } else {
+                safe_rate(player_now.rate)
+            };
+            let audio_s = if is_moments {
+                moment_feed.as_ref().map_or(0.0, |m| m.audio_s)
+            } else {
+                state.audio.position(now)
+            };
+            let audio_playing = if is_moments {
+                moment_feed.as_ref().is_some_and(|m| m.playing)
+            } else {
+                state.audio.playing && player_now.playing
+            };
 
             if settings.video_enabled
                 && !state.was_enabled
@@ -73,12 +102,11 @@ impl Video {
             };
 
             let mut new_active = false;
-            let base_rate = safe_rate(player_now.rate);
             match (track.as_ref(), picked) {
                 (Some(track), Some(picked)) => {
                     let same = state.active.as_ref().is_some_and(|active| {
                         active.track == track.urn
-                            && active.play_seq == player_now.play_seq
+                            && active.play_seq == play_seq
                             && active.picked == picked
                     });
                     if !same {
@@ -102,7 +130,7 @@ impl Video {
                         let src_ready = src.is_some();
                         state.active = Some(ActiveVideo {
                             track: track.urn.clone(),
-                            play_seq: player_now.play_seq,
+                            play_seq,
                             picked,
                             open_seq: seq,
                             src,
@@ -122,7 +150,6 @@ impl Video {
                 }
             }
 
-            let (owner, host, fit) = state.claims.owner(settings.video_place);
             let host_changed = host != state.last_host;
             let owner_changed = owner != state.last_owner && state.last_owner.is_some();
             if host_changed || owner_changed {
@@ -132,8 +159,6 @@ impl Video {
             state.last_host = host;
 
             let still = !settings.video_user_set && state.reduced_motion;
-            let audio_s = state.audio.position(now);
-            let audio_playing = state.audio.playing && player_now.playing;
 
             let (wanted, boundary_wait) = update_anchor(
                 state,
@@ -170,7 +195,7 @@ impl Video {
                 continue;
             }
 
-            let prefetch_deadline = if allowed {
+            let prefetch_deadline = if allowed && !is_moments {
                 check_prefetch(
                     state,
                     track.as_deref(),
