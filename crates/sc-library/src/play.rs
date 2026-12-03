@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use sc_model::{Track, TrackAvailability, track_id};
 use sc_player::{QueueContext, QueueContextKind};
 use sc_settings::{SearchPlayback, TrackSort};
@@ -54,6 +56,22 @@ impl Library {
         true
     }
 
+    pub async fn play_history_shelf(&self, start: &str) -> bool {
+        let mut seen = HashSet::new();
+        let tracks: Vec<Track> = self
+            .rows_of(&ListKey::History)
+            .await
+            .into_iter()
+            .map(|(_, track)| track)
+            .filter(|track| seen.insert(track.urn.clone()))
+            .collect();
+        let Some(first) = tracks.iter().find(|track| track.urn == start).cloned() else {
+            return false;
+        };
+        self.0.player.play(first, Some(tracks), None);
+        true
+    }
+
     pub(crate) async fn rows_of(&self, key: &ListKey) -> Vec<(String, Track)> {
         let mut rows = self.list_tracks(key);
         if rows.is_empty() && *key == ListKey::Likes {
@@ -73,6 +91,7 @@ impl Library {
         if matches!(key, ListKey::Album { .. }) {
             rows.retain(|(_, track)| !wanted(track));
         }
+        rows.retain(|(_, track)| !track.is_locked());
         rows
     }
 

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use sc_api::Call;
 use sc_model::Track;
 use sc_player::{QueueContext, QueueContextKind};
@@ -30,23 +32,72 @@ struct Listed {
 }
 
 impl Library {
+    pub async fn play_artist(&self, artist_id: &str, start: Option<&str>) -> bool {
+        let call = Call::get(at("/artists", artist_id, "/tracks"))
+            .query("role", "primary")
+            .query("sort", "popular")
+            .query("limit", "60");
+        let fetched = match self.0.api.call::<Listed>(call).await {
+            Ok(listed) => listed.collection,
+            Err(error) => {
+                tracing::debug!(artist_id, "[Library] artist tracks failed: {error}");
+                Vec::new()
+            }
+        };
+        let mut queue = Vec::new();
+        let mut seen = HashSet::new();
+        if let Some(urn) = start {
+            let lead = fetched
+                .iter()
+                .find(|track| track.urn == urn)
+                .cloned()
+                .or_else(|| self.0.entities.track(urn));
+            if let Some(track) = lead.filter(|track| !track.is_locked()) {
+                seen.insert(track.urn.clone());
+                queue.push(track);
+            }
+        }
+        for track in fetched {
+            if !track.is_locked() && seen.insert(track.urn.clone()) {
+                queue.push(track);
+            }
+        }
+        let Some(first) = queue.first().cloned() else {
+            return false;
+        };
+        self.0.player.play(first, Some(queue), None);
+        true
+    }
+
     pub async fn play_cluster(&self, key: &ListKey, cluster: ClusterId, start: &str) -> bool {
-        let urns = {
+        let (urns, neighbor) = {
             let queries = self.queries();
             let Some(PageData::Clusters { clusters, .. }) =
                 queries.map.get(key).and_then(|query| query.page.as_ref())
             else {
                 return false;
             };
-            clusters
+            let Some(known) = clusters.iter().find(|known| known.id == cluster) else {
+                return false;
+            };
+            let neighbor = known
+                .neighbors
                 .iter()
-                .find(|known| known.id == cluster)
-                .map(|known| known.tracks.clone())
-                .unwrap_or_default()
+                .find(|entry| entry.track_urn == start)
+                .map(|entry| entry.artist_id.clone());
+            (known.tracks.clone(), neighbor)
         };
+        if let Some(artist_id) = neighbor {
+            let started = self.play_artist(&artist_id, Some(start)).await;
+            if started {
+                self.cluster_feedback(cluster, Some(start), ClusterFeedback::Click);
+            }
+            return started;
+        }
         let tracks: Vec<Track> = urns
             .iter()
             .filter_map(|urn| self.0.entities.track(urn))
+            .filter(|track| !track.is_locked())
             .collect();
         let Some(first) = tracks.iter().find(|track| track.urn == start).cloned() else {
             return false;
@@ -100,7 +151,12 @@ impl Library {
                     known
                         .tracks
                         .iter()
-                        .find(|urn| self.0.entities.track(urn).is_some())
+                        .find(|urn| {
+                            self.0
+                                .entities
+                                .track(urn)
+                                .is_some_and(|track| !track.is_locked())
+                        })
                         .cloned()
                 })
         };
@@ -125,7 +181,12 @@ impl Library {
         else {
             return false;
         };
-        if let Some(track) = self.0.entities.track(&id) {
+        if let Some(track) = self
+            .0
+            .entities
+            .track(&id)
+            .filter(|track| !track.is_locked())
+        {
             self.0.player.play(track.clone(), Some(vec![track]), None);
             return true;
         }
@@ -133,8 +194,12 @@ impl Library {
             return false;
         }
         let call = Call::get(at("/playlists", &id, "/tracks"));
-        let tracks = match self.0.api.call::<Listed>(call).await {
-            Ok(listed) => listed.collection,
+        let tracks: Vec<Track> = match self.0.api.call::<Listed>(call).await {
+            Ok(listed) => listed
+                .collection
+                .into_iter()
+                .filter(|track| !track.is_locked())
+                .collect(),
             Err(error) => {
                 tracing::warn!("[Library] featured playlist tracks failed: {error}");
                 return false;
