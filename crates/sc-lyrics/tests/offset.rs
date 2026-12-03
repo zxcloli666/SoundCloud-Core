@@ -15,10 +15,10 @@ fn first_time(rig: &Rig) -> f64 {
         .unwrap()
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn the_offset_shifts_the_lines_steps_by_half_a_second_and_resets() {
     let script = Script::default().on(&lyrics_path(1), [found(SONG)]);
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     rig.call("lyrics.open", json!({ "urn": urn(1) })).await;
     rig.status_is(1, "synced").await;
     let rev = rig.entry(1)["rev"].clone();
@@ -59,7 +59,7 @@ async fn the_offset_shifts_the_lines_steps_by_half_a_second_and_resets() {
     );
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn the_offset_survives_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     {
@@ -80,7 +80,7 @@ async fn the_offset_survives_a_restart() {
     assert_eq!(first_time(&rig), 11.5);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn the_old_offset_file_is_imported_once_in_its_order_and_capped() {
     let dir = tempfile::tempdir().unwrap();
     let mut offsets = serde_json::Map::new();
@@ -118,7 +118,7 @@ async fn the_old_offset_file_is_imported_once_in_its_order_and_capped() {
     assert_eq!(again.lyrics.offset("soundcloud:tracks:z1"), -2.0);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn an_unknown_old_offset_version_is_left_alone() {
     let dir = tempfile::tempdir().unwrap();
     write_old(

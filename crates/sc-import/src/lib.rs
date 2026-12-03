@@ -191,10 +191,11 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Import, StoreError> {
         chunks,
         notice,
         state: Mutex::new(runtime_state),
+        tasks: Mutex::new(Vec::new()),
     }));
 
-    import.watch_account(app.store().clone());
-    import.watch_library_sync(app.store().clone());
+    import.watch_account(app.store());
+    import.watch_library_sync(app.store());
     import.watch_auth();
     import.start_sync_loop();
     app.provide(import.clone());

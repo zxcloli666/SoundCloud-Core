@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::error::{PaySbpFailure, sbp_failure_of_reason};
 use crate::link_views::PaySbpLinkPhase;
 use crate::sbp_link::apply_qr;
@@ -10,15 +12,31 @@ const ERRORS_IN_A_ROW: u32 = 5;
 
 impl Pay {
     pub(crate) fn spawn_sbp_poll(&self, generation: u64, session_id: i64) {
-        let pay = self.detached();
+        let weak = Arc::downgrade(&self.0);
+        let clock = self.0.clock.clone();
         let handle = self.0.runtime.spawn(async move {
             let mut errors: u32 = 0;
             loop {
-                pay.0.clock.sleep(SBP_POLL_MS).await;
+                clock.sleep(SBP_POLL_MS).await;
+                let client = {
+                    let Some(inner) = weak.upgrade() else {
+                        return;
+                    };
+                    let pay = Pay(inner, None);
+                    if pay.lock().tasks.sbp_gen != generation {
+                        return;
+                    }
+                    pay.0.client.clone()
+                };
+                let step = client.bind_step(session_id).await;
+                let Some(inner) = weak.upgrade() else {
+                    return;
+                };
+                let pay = Pay(inner, None);
                 if pay.lock().tasks.sbp_gen != generation {
                     return;
                 }
-                match pay.0.client.bind_step(session_id).await {
+                match step {
                     Ok(step) => {
                         errors = 0;
                         match step.state {

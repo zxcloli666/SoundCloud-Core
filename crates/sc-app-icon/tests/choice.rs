@@ -5,7 +5,7 @@ use sc_app_icon::{DEFAULT, preset_ids};
 use serde_json::json;
 use tempfile::tempdir;
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn a_fresh_start_shows_ember_and_applies_it() {
     let dir = tempdir().unwrap();
     let h = Harness::start(dir.path(), true);
@@ -31,7 +31,7 @@ async fn a_fresh_start_shows_ember_and_applies_it() {
     assert_eq!(h.settings.get().app_icon, "ember");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn choosing_a_preset_applies_it_once() {
     let dir = tempdir().unwrap();
     let h = Harness::start(dir.path(), true);
@@ -55,7 +55,7 @@ async fn choosing_a_preset_applies_it_once() {
     assert_eq!(h.driver.applied().len(), 2);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn the_old_app_icon_value_is_carried_over() {
     let dir = tempdir().unwrap();
     write_legacy(dir.path(), json!({ "appIcon": "vinyl" }));
@@ -65,7 +65,7 @@ async fn the_old_app_icon_value_is_carried_over() {
     assert_eq!(h.driver.applied()[0].preset, Some("vinyl"));
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn an_unknown_id_falls_back_to_ember() {
     let dir = tempdir().unwrap();
     write_legacy(dir.path(), json!({ "appIcon": "bogus" }));
@@ -92,7 +92,7 @@ async fn an_unknown_id_falls_back_to_ember() {
     assert_eq!(error.code, "unknown_preset");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn a_preset_comes_back_after_a_restart() {
     let dir = tempdir().unwrap();
     let h = Harness::start(dir.path(), true);
@@ -107,7 +107,7 @@ async fn a_preset_comes_back_after_a_restart() {
     assert_eq!(h.driver.applied()[0].preset, Some("gold"));
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn names_follow_the_language_and_only_visible_changes_reach_the_slice() {
     let dir = tempdir().unwrap();
     let h = Harness::start(dir.path(), true);

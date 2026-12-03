@@ -1,3 +1,4 @@
+use std::sync::Weak;
 use std::time::Duration;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
@@ -5,7 +6,7 @@ use sc_api::{ApiError, Call};
 use tokio::time::Instant;
 
 use crate::content::Content;
-use crate::lyrics::{Demand, Lyrics, Slot, State, is_local};
+use crate::lyrics::{Demand, Inner, Lyrics, Slot, State, is_local};
 use crate::timing::Timing;
 use crate::wire::Wire;
 
@@ -101,12 +102,12 @@ impl Lyrics {
         slot.round += 1;
         slot.fetching = true;
         let round = slot.round;
-        let lyrics = self.clone();
+        let weak = self.weak();
         let urn = urn.to_owned();
         let handle = self
             .0
             .runtime
-            .spawn(async move { lyrics.run(urn, round).await });
+            .spawn(async move { run_load(weak, urn, round).await });
         slot.task = Some(handle.abort_handle());
     }
 
@@ -140,19 +141,6 @@ impl Lyrics {
         slot.started = Some(Instant::now());
         self.spawn_load(slot, urn);
         self.publish(&mut state, urn);
-    }
-
-    async fn run(self, urn: String, round: u64) {
-        loop {
-            if !self.begin(&urn, round) {
-                return;
-            }
-            let result = self.fetch(&urn).await;
-            match self.land(&urn, round, result) {
-                Some(delay) => tokio::time::sleep(delay).await,
-                None => return,
-            }
-        }
     }
 
     fn begin(&self, urn: &str, round: u64) -> bool {
@@ -204,26 +192,54 @@ impl Lyrics {
         delay
     }
 
-    async fn fetch(&self, urn: &str) -> Result<Content, ApiError> {
-        if let Some(waiting) = self.pending_own(urn) {
-            return Ok(Content::local_own(&waiting.input, true));
-        }
-        match self.once(urn).await {
-            Ok(content) => Ok(content),
-            Err(_) => {
-                tokio::time::sleep(self.0.timing.retry).await;
-                self.once(urn).await
-            }
-        }
-    }
-
-    async fn once(&self, urn: &str) -> Result<Content, ApiError> {
+    async fn once_api(api: &sc_api::Api, urn: &str) -> Result<Content, ApiError> {
         let call = Call::get(format!("/lyrics/{}", segment(urn))).silent(&[404]);
-        match self.0.api.call::<Option<Wire>>(call).await {
+        match api.call::<Option<Wire>>(call).await {
             Ok(Some(wire)) => Ok(Content::from_wire(wire, false)),
             Ok(None) => Ok(Content::none()),
             Err(error) if error.status() == Some(404) => Ok(Content::none()),
             Err(error) => Err(error),
+        }
+    }
+}
+
+async fn run_load(weak: Weak<Inner>, urn: String, round: u64) {
+    loop {
+        let (waiting, api, retry) = {
+            let Some(lyrics) = weak.upgrade().map(Lyrics) else {
+                return;
+            };
+            if !lyrics.begin(&urn, round) {
+                return;
+            }
+            (
+                lyrics.pending_own(&urn),
+                lyrics.0.api.clone(),
+                lyrics.0.timing.retry,
+            )
+        };
+        let result = match waiting {
+            Some(waiting) => Ok(Content::local_own(&waiting.input, true)),
+            None => match Lyrics::once_api(&api, &urn).await {
+                Ok(content) => Ok(content),
+                Err(_) => {
+                    tokio::time::sleep(retry).await;
+                    if weak.strong_count() == 0 {
+                        return;
+                    }
+                    Lyrics::once_api(&api, &urn).await
+                }
+            },
+        };
+        let delay = {
+            let Some(lyrics) = weak.upgrade().map(Lyrics) else {
+                return;
+            };
+            lyrics.land(&urn, round, result)
+        };
+        match delay {
+            Some(delay) => tokio::time::sleep(delay).await,
+            None => return,
         }
     }
 }

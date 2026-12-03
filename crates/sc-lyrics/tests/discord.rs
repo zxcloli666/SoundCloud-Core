@@ -14,10 +14,10 @@ async fn line(rig: &Rig, want: Option<&str>) {
         .unwrap();
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn the_discord_line_is_the_sung_text_only_when_the_setting_is_on() {
     let script = Script::default().on(&lyrics_path(1), [found(SONG)]);
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     rig.play(1);
     rig.player.resume();
     rig.at(11.0, false);
@@ -39,10 +39,10 @@ async fn the_discord_line_is_the_sung_text_only_when_the_setting_is_on() {
     assert_eq!(*rig.lyrics.discord_line().borrow(), None);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn a_paused_player_shows_no_discord_line() {
     let script = Script::default().on(&lyrics_path(1), [found(SONG)]);
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     rig.lyrics.set_discord(true);
     rig.play(1);
     rig.player.resume();
@@ -52,13 +52,13 @@ async fn a_paused_player_shows_no_discord_line() {
     line(&rig, None).await;
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn a_blank_source_line_ends_the_sung_text() {
     let script = Script::default().on(
         &lyrics_path(1),
         [found("[00:10.00]sing\n[00:12.00]\n[00:30.00]again")],
     );
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     rig.lyrics.set_discord(true);
     rig.play(1);
     rig.player.resume();
@@ -68,10 +68,10 @@ async fn a_blank_source_line_ends_the_sung_text() {
     line(&rig, None).await;
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn a_pending_track_is_polled_quietly_for_discord() {
     let script = Script::default().on(&lyrics_path(1), [pending(), pending(), found(SONG)]);
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     rig.lyrics.set_discord(true);
     rig.play(1);
     rig.player.resume();

@@ -1,131 +1,19 @@
+mod state;
+
 use std::time::Duration;
 
 use sc_api::Call;
 use sc_model::Track;
 use sc_rpc::RpcError;
-use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
+pub(crate) use self::state::Find;
+use self::state::{Cached, Phase};
 use crate::lyrics::{Lyrics, State};
-use crate::own::OwnInput;
-use crate::own_text::{check, length_label, preview};
-use crate::view::{FindPick, FindView};
 use crate::wire::{Candidate, Candidates};
 
 const CACHE_CAP: usize = 12;
-const PREVIEW_LINES: usize = 4;
-const MATCH_SECONDS: f64 = 3.0;
 const SEARCH_BUDGET: Duration = Duration::from_secs(30);
-
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Phase {
-    #[default]
-    Idle,
-    Searching,
-    Done,
-    Failed,
-}
-
-struct Cached {
-    term: String,
-    duration_ms: u32,
-    at: Instant,
-    candidates: Vec<Candidate>,
-}
-
-#[derive(Default)]
-pub(crate) struct Find {
-    pub urn: Option<String>,
-    query: String,
-    term: String,
-    duration_ms: u32,
-    seq: u64,
-    phase: Phase,
-    candidates: Vec<Candidate>,
-    debounce: Option<AbortHandle>,
-    cache: Vec<Cached>,
-}
-
-struct Pick<'a> {
-    candidate: &'a Candidate,
-    input: OwnInput,
-    synced: bool,
-    preview: Vec<String>,
-}
-
-fn pick(candidate: &Candidate) -> Option<Pick<'_>> {
-    let synced = candidate
-        .synced_lrc
-        .as_deref()
-        .filter(|lrc| check(lrc).can_save);
-    let plain = candidate
-        .plain_text
-        .as_deref()
-        .filter(|text| !text.trim().is_empty());
-    if synced.is_none() && plain.is_none() {
-        return None;
-    }
-    Some(Pick {
-        candidate,
-        input: OwnInput {
-            plain_text: plain.map(str::to_owned),
-            synced_lrc: synced.map(str::to_owned),
-            lrclib_id: Some(candidate.lrclib_id),
-        },
-        synced: synced.is_some(),
-        preview: preview(synced, plain, PREVIEW_LINES),
-    })
-}
-
-impl Find {
-    fn picks(&self) -> Vec<Pick<'_>> {
-        if self.term.is_empty() {
-            return Vec::new();
-        }
-        self.candidates.iter().filter_map(pick).collect()
-    }
-
-    fn view(&self, current: Option<i64>) -> FindView {
-        let picks = self.picks();
-        let searching = !self.term.is_empty() && self.phase == Phase::Searching;
-        let track_seconds = f64::from(self.duration_ms) / 1000.0;
-        let shown: Vec<FindPick> = picks
-            .iter()
-            .map(|pick| {
-                let candidate = pick.candidate;
-                FindPick {
-                    lrclib_id: candidate.lrclib_id,
-                    artist: candidate.artist.clone(),
-                    title: candidate.title.clone(),
-                    album: candidate.album.clone(),
-                    length: length_label(candidate.duration_sec),
-                    same_length: candidate.duration_sec.is_some_and(|seconds| {
-                        track_seconds > 0.0 && (seconds - track_seconds).abs() <= MATCH_SECONDS
-                    }),
-                    synced: pick.synced,
-                    preview: pick.preview.clone(),
-                    current: current == Some(candidate.lrclib_id),
-                }
-            })
-            .collect();
-        FindView {
-            urn: self.urn.clone(),
-            query: self.query.clone(),
-            loading: searching && shown.is_empty(),
-            searching,
-            failed: !self.term.is_empty() && self.phase == Phase::Failed,
-            empty: !self.term.is_empty() && self.phase == Phase::Done && shown.is_empty(),
-            picks: shown,
-        }
-    }
-
-    fn stop(&mut self) {
-        if let Some(task) = self.debounce.take() {
-            task.abort();
-        }
-        self.seq += 1;
-    }
-}
 
 impl Lyrics {
     pub fn find_open(&self, urn: &str) {
@@ -156,11 +44,13 @@ impl Lyrics {
             task.abort();
         }
         state.find.query = query.to_owned();
-        let lyrics = self.clone();
+        let weak = self.weak();
         let wait = self.0.timing.find_debounce;
         let task = self.0.runtime.spawn(async move {
             tokio::time::sleep(wait).await;
-            lyrics.settle_term();
+            if let Some(inner) = weak.upgrade() {
+                Lyrics(inner).settle_term();
+            }
         });
         state.find.debounce = Some(task.abort_handle());
         self.publish_find(&mut state);
@@ -245,27 +135,14 @@ impl Lyrics {
         let term = find.term.clone();
         let duration_ms = find.duration_ms;
         self.publish_find(state);
-        let lyrics = self.clone();
+        let weak = self.weak();
+        let api = self.0.api.clone();
         self.0.runtime.spawn(async move {
-            let result = lyrics.candidates(&term, duration_ms).await;
-            lyrics.found(seq, term, duration_ms, result);
+            let result = fetch_candidates(&api, &term, duration_ms).await;
+            if let Some(inner) = weak.upgrade() {
+                Lyrics(inner).found(seq, term, duration_ms, result);
+            }
         });
-    }
-
-    async fn candidates(&self, term: &str, duration_ms: u32) -> Result<Vec<Candidate>, String> {
-        let mut call = Call::get("/lyrics/candidates")
-            .query("q", term)
-            .quiet()
-            .timeout(SEARCH_BUDGET);
-        if duration_ms > 0 {
-            call = call.query("duration", duration_ms);
-        }
-        self.0
-            .api
-            .call::<Candidates>(call)
-            .await
-            .map(|reply| reply.candidates)
-            .map_err(|error| error.to_string())
     }
 
     fn found(
@@ -327,6 +204,24 @@ impl Lyrics {
         let slice = self.0.store.get(&format!("track:{urn}"))?;
         serde_json::from_value(serde_json::Value::clone(&slice.value)).ok()
     }
+}
+
+async fn fetch_candidates(
+    api: &sc_api::Api,
+    term: &str,
+    duration_ms: u32,
+) -> Result<Vec<Candidate>, String> {
+    let mut call = Call::get("/lyrics/candidates")
+        .query("q", term)
+        .quiet()
+        .timeout(SEARCH_BUDGET);
+    if duration_ms > 0 {
+        call = call.query("duration", duration_ms);
+    }
+    api.call::<Candidates>(call)
+        .await
+        .map(|reply| reply.candidates)
+        .map_err(|error| error.to_string())
 }
 
 fn default_query(track: &Track) -> String {

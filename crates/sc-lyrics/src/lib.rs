@@ -30,7 +30,7 @@ mod own_text_tests;
 #[cfg(test)]
 mod parse_tests;
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use sc_api::Api;
 use sc_app::Builder;
@@ -99,13 +99,17 @@ pub fn register(app: &mut Builder, store: &Store, parts: Parts) -> Result<Lyrics
         find: app.slice(FIND_KEY, FindView::default()),
         notice: app.event(NOTICE_EVENT),
         discord: watch::Sender::new(None),
-        wake: Notify::new(),
+        wake: Arc::new(Notify::new()),
     };
-    let lyrics = Lyrics(std::sync::Arc::new(inner));
+    let lyrics = Lyrics(Arc::new(inner));
     let bus = app.store().bus().subscribe();
+    let auth = lyrics.0.auth.subscribe();
+    let hosts = lyrics.0.api.hosts();
+    let wake = lyrics.0.wake.clone();
     app.provide(lyrics.clone());
     rpc::register_methods(app);
-    app.runtime().spawn(run::run(lyrics.clone(), bus));
+    app.runtime()
+        .spawn(run::run(lyrics.weak(), wake, bus, auth, hosts));
     Ok(lyrics)
 }
 

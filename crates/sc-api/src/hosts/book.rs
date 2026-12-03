@@ -40,6 +40,14 @@ pub(crate) struct Book {
     pub remote_cache: Option<(Instant, Status)>,
 }
 
+impl Drop for Book {
+    fn drop(&mut self) {
+        if let Some(recheck) = self.recheck.take() {
+            recheck.abort();
+        }
+    }
+}
+
 impl Default for Book {
     fn default() -> Self {
         Self {

@@ -185,8 +185,11 @@ impl Library {
                 next: query.next.clone(),
                 pages: query.syncs.len(),
             };
-            let library = self.clone();
-            let task = self.0.runtime.spawn(async move { library.run(job).await });
+            let weak = self.weak();
+            let task = self
+                .0
+                .runtime
+                .spawn(async move { Library::run_weak(weak, job).await });
             query.run = Some(Run {
                 load,
                 task: task.abort_handle(),

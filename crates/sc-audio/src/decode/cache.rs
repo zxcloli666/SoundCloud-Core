@@ -23,9 +23,17 @@ impl AnalysisCache {
     }
 
     pub fn write(&self, extension: &str, text: &str) {
-        if std::fs::create_dir_all(&self.dir).is_ok() {
-            let _ = std::fs::write(self.file(extension), text);
+        if !self.dir.is_dir() {
+            if !self.dir.parent().is_some_and(std::path::Path::is_dir) {
+                return;
+            }
+            if let Err(error) = std::fs::create_dir(&self.dir)
+                && error.kind() != std::io::ErrorKind::AlreadyExists
+            {
+                return;
+            }
         }
+        let _ = std::fs::write(self.file(extension), text);
     }
 }
 
@@ -59,5 +67,17 @@ mod tests {
         let name = cache.file("gain");
         assert!(!name.to_string_lossy().contains("secret"));
         assert_eq!(name.extension().unwrap(), "gain");
+    }
+
+    #[test]
+    fn does_not_recreate_a_deleted_root() {
+        let root = temp_dir("deleted-root");
+        std::fs::create_dir_all(&root).unwrap();
+        let dir = root.join("audio-normalization");
+        let cache = AnalysisCache::new(dir.clone(), "track:1".into());
+        std::fs::remove_dir_all(&root).unwrap();
+        cache.write("gain", "3:1.5");
+        assert!(!root.exists());
+        assert!(!dir.exists());
     }
 }

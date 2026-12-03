@@ -95,26 +95,43 @@ pub(crate) fn open(store: &Store, data_dir: &Path) -> Result<Doc<Blocklist>, Sto
 }
 
 impl Library {
-    pub(crate) async fn load_blocked(&self, owner: &str) {
-        if self
-            .0
-            .blocklist
-            .read(|list| list.owner.as_deref() != Some(owner))
-        {
-            self.change_blocked(|list| {
-                list.owner = Some(owner.to_string());
-                list.entries.clear();
-            });
-        }
+    pub(crate) async fn load_blocked_weak(
+        weak: std::sync::Weak<crate::library::Inner>,
+        owner: String,
+    ) {
+        let api = {
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            let library = Library(inner);
+            if library
+                .0
+                .blocklist
+                .read(|list| list.owner.as_deref() != Some(owner.as_str()))
+            {
+                library.change_blocked(|list| {
+                    list.owner = Some(owner.clone());
+                    list.entries.clear();
+                });
+            }
+            library.0.api.clone()
+        };
         let call = Call::get("/blocked-artists");
-        match self.0.api.call::<WirePage>(call).await {
-            Ok(page) if self.me().as_deref() == Some(owner) => self.change_blocked(|list| {
-                list.entries = page
-                    .collection
-                    .into_iter()
-                    .map(BlockedArtist::from)
-                    .collect();
-            }),
+        let answer = api.call::<WirePage>(call).await;
+        let Some(inner) = weak.upgrade() else {
+            return;
+        };
+        let library = Library(inner);
+        match answer {
+            Ok(page) if library.me().as_deref() == Some(owner.as_str()) => {
+                library.change_blocked(|list| {
+                    list.entries = page
+                        .collection
+                        .into_iter()
+                        .map(BlockedArtist::from)
+                        .collect();
+                })
+            }
             Ok(_) => {}
             Err(error) => tracing::debug!("[Library] blocked artists failed: {error}"),
         }

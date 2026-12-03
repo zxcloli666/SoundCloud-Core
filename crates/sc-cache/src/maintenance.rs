@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use sc_app::{Change, Slice, WINDOW_KEY, WindowState};
+use sc_app::{Change, WINDOW_KEY, WindowState};
 use serde_json::Value;
 use tokio::runtime::Handle;
 use tokio::sync::broadcast::Receiver;
@@ -21,15 +21,15 @@ const IMAGES_EVERY: Duration = Duration::from_secs(15 * 60);
 pub(crate) fn start(
     cache: &Cache,
     runtime: &Handle,
-    window: &Slice<WindowState>,
     changes: Receiver<Change>,
 ) -> Vec<AbortHandle> {
     let audio_prefs = cache.prefs.clone();
+    let initial_visible = cache.window.read(|state| state.visible);
     let audio = runtime
         .spawn(audio_loop(
             cache.downgrade(),
             audio_prefs,
-            window.clone(),
+            initial_visible,
             changes,
         ))
         .abort_handle();
@@ -48,10 +48,9 @@ pub(crate) fn start(
 async fn audio_loop(
     weak: CacheWeak,
     mut prefs: watch::Receiver<Prefs>,
-    window: Slice<WindowState>,
+    mut visible: bool,
     mut changes: Receiver<Change>,
 ) {
-    let mut visible = window.read(|state| state.visible);
     let mut tick = interval(TICK);
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     tick.tick().await;
@@ -89,7 +88,12 @@ async fn audio_loop(
                 let shown = match change {
                     Ok(Change::Slice(slice)) if &*slice.key == WINDOW_KEY => is_visible(&slice.value),
                     Ok(_) => continue,
-                    Err(RecvError::Lagged(_)) => window.read(|state| state.visible),
+                    Err(RecvError::Lagged(_)) => {
+                        let Some(cache) = weak.upgrade() else {
+                            return;
+                        };
+                        cache.window.read(|state| state.visible)
+                    }
                     Err(RecvError::Closed) => return,
                 };
                 if shown && !visible {

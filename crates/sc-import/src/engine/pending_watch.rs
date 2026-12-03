@@ -11,35 +11,40 @@ use crate::types::{ImportPendingCreate, ImportPhase};
 const SYNC_STATUS_CACHE_MS: u64 = 30_000;
 
 impl Import {
-    pub(crate) fn watch_library_sync(&self, app_store: AppStore) {
+    pub(crate) fn watch_library_sync(&self, app_store: &AppStore) {
         let mut changes = app_store.bus().subscribe();
         let weak = Arc::downgrade(&self.0);
-        self.0.runtime.spawn(async move {
-            loop {
-                match changes.recv().await {
-                    Ok(Change::Slice(slice)) if &*slice.key == LIBRARY_SYNC_KEY => {
-                        let Some(inner) = weak.upgrade() else {
-                            return;
-                        };
-                        let import = Import(inner);
-                        if let Some(status) = import.0.library.sync_view().status {
-                            import.apply_library_sync(&status);
+        let handle = self
+            .0
+            .runtime
+            .spawn(async move {
+                loop {
+                    match changes.recv().await {
+                        Ok(Change::Slice(slice)) if &*slice.key == LIBRARY_SYNC_KEY => {
+                            let Some(inner) = weak.upgrade() else {
+                                return;
+                            };
+                            let import = Import(inner);
+                            if let Some(status) = import.0.library.sync_view().status {
+                                import.apply_library_sync(&status);
+                            }
                         }
-                    }
-                    Ok(_) => {}
-                    Err(RecvError::Lagged(_)) => {
-                        let Some(inner) = weak.upgrade() else {
-                            return;
-                        };
-                        let import = Import(inner);
-                        if let Some(status) = import.0.library.sync_view().status {
-                            import.apply_library_sync(&status);
+                        Ok(_) => {}
+                        Err(RecvError::Lagged(_)) => {
+                            let Some(inner) = weak.upgrade() else {
+                                return;
+                            };
+                            let import = Import(inner);
+                            if let Some(status) = import.0.library.sync_view().status {
+                                import.apply_library_sync(&status);
+                            }
                         }
+                        Err(RecvError::Closed) => return,
                     }
-                    Err(RecvError::Closed) => return,
                 }
-            }
-        });
+            })
+            .abort_handle();
+        self.track_task(handle);
     }
 
     fn apply_library_sync(&self, status: &SyncStatus) {

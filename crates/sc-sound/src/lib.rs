@@ -106,6 +106,7 @@ pub fn register(app: &mut Builder, store: &Store, parts: Parts) -> Result<Sound,
     sound.start();
     app.provide(sound.clone());
     rpc::register_methods(app);
-    app.runtime().spawn(watch::watch(sound.clone(), bus, auth));
+    app.runtime()
+        .spawn(watch::watch(Arc::downgrade(&sound.0), bus, auth));
     Ok(sound)
 }

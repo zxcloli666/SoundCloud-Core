@@ -59,10 +59,18 @@ impl Import {
     }
 
     pub(crate) fn remember_details(&self, epoch: u64, urns: Vec<String>) {
-        let import = self.clone();
+        let weak = Arc::downgrade(&self.0);
+        let api = self.0.api.clone();
         self.0.runtime.spawn(async move {
-            let tracks = fetch_tracks_by_urns(&import.0.api, &urns).await;
-            if !tracks.is_empty() && import.lock().epoch == epoch {
+            let tracks = fetch_tracks_by_urns(&api, &urns).await;
+            if tracks.is_empty() {
+                return;
+            }
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            let import = Import(inner);
+            if import.lock().epoch == epoch {
                 import.0.library.remember_tracks(&tracks);
             }
         });

@@ -1,8 +1,8 @@
-use std::sync::PoisonError;
+use std::sync::{Arc, PoisonError, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::played::{Playback, PlayedTrack};
-use crate::scrobbler::Scrobbler;
+use crate::scrobbler::{Inner, Scrobbler};
 use crate::tracker::{Action, Tracker};
 
 fn now_ms() -> u64 {
@@ -59,11 +59,11 @@ impl Scrobbler {
             actions
         };
         for action in actions {
-            let scrobbler = self.clone();
+            let weak: Weak<Inner> = Arc::downgrade(&self.0);
             self.0.runtime.spawn(async move {
                 match action {
-                    Action::NowPlaying(track) => scrobbler.now_playing(track).await,
-                    Action::Submit(track) => scrobbler.enqueue(track).await,
+                    Action::NowPlaying(track) => Scrobbler::now_playing_weak(weak, track).await,
+                    Action::Submit(track) => Scrobbler::enqueue_weak(weak, track).await,
                 }
             });
         }

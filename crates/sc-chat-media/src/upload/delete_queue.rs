@@ -109,7 +109,15 @@ impl DeleteQueue {
 
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let dir = path.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
-    fs::create_dir_all(dir)?;
+    let root = dir.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+    if !root.is_dir() {
+        return Err(std::io::ErrorKind::NotFound.into());
+    }
+    match fs::create_dir(dir) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error),
+    }
     let mut part = path.as_os_str().to_owned();
     part.push(PART);
     let part = PathBuf::from(part);

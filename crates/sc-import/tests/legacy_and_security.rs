@@ -47,7 +47,7 @@ impl Subscriber for LogCapture {
     fn exit(&self, _: &Id) {}
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn legacy_imports_once_and_ym_token_never_leaks_to_slices_disk_or_logs() {
     let secret = "y0_SUPER_SECRET_YM_TOKEN_987654321";
     let dir = tempfile::tempdir().unwrap();

@@ -23,11 +23,62 @@ pub(crate) enum Check {
     Cooled,
 }
 
+async fn check_weak(weak: std::sync::Weak<crate::auth::Inner>, generation: u64, check: Check) {
+    let api = {
+        let Some(inner) = weak.upgrade() else {
+            return;
+        };
+        let auth = Auth(inner);
+        let now = Instant::now();
+        let mut state = auth.state();
+        let cooling = check == Check::Cooled
+            && state
+                .premium_at
+                .is_some_and(|at| now.saturating_duration_since(at) < COOLDOWN);
+        if state.generation != generation || !auth.logged_in() || state.premium_busy || cooling {
+            return;
+        }
+        state.premium_busy = true;
+        state.premium_at = Some(now);
+        auth.0.api.clone()
+    };
+    let mut call = Call::get(SUBSCRIPTION_PATH);
+    if check == Check::Boot {
+        call = call.timeout(BOOT_TIMEOUT);
+    }
+    let answer = api.call::<Subscription>(call).await;
+    let Some(inner) = weak.upgrade() else {
+        return;
+    };
+    let auth = Auth(inner);
+    {
+        let mut state = auth.state();
+        if state.generation != generation {
+            return;
+        }
+        state.premium_busy = false;
+    }
+    match answer {
+        Ok(subscription) => {
+            auth.apply_premium(generation, subscription.premium);
+        }
+        Err(error) => tracing::info!(
+            "[Premium] check failed, keeping premium={}: {error}",
+            auth.premium()
+        ),
+    }
+}
+
 impl Auth {
     pub async fn refresh_premium(&self) -> bool {
         let generation = self.state().generation;
         self.check(generation, Check::Now).await;
         self.premium()
+    }
+
+    pub fn trigger_premium_check(&self) {
+        let generation = self.state().generation;
+        self.check_premium(generation, Check::Now);
     }
 
     pub(crate) fn suspect_premium(&self) {
@@ -36,10 +87,10 @@ impl Auth {
     }
 
     pub(crate) fn check_premium(&self, generation: u64, check: Check) {
-        let auth = self.clone();
-        self.0
-            .runtime
-            .spawn(async move { auth.check(generation, check).await });
+        let weak = Arc::downgrade(&self.0);
+        self.0.runtime.spawn(async move {
+            check_weak(weak, generation, check).await;
+        });
     }
 
     pub(crate) fn poll_premium(&self) {
@@ -100,11 +151,11 @@ impl Auth {
         }
     }
 
-    async fn set_premium(&self, generation: u64, premium: bool) {
+    fn apply_premium(&self, generation: u64, premium: bool) -> bool {
         let token = {
             let state = self.state();
             if state.generation != generation {
-                return;
+                return false;
             }
             self.0.doc.update(|stored| {
                 if stored.premium == premium || stored.token.is_none() {
@@ -115,12 +166,18 @@ impl Auth {
             })
         };
         let Some(token) = token else {
-            return;
+            return false;
         };
         tracing::info!("[Premium] premium={premium}");
         self.0.api.set_session(Some(Session { token, premium }));
         self.send(AuthChange::Premium(premium));
         self.publish();
-        self.flush().await;
+        true
+    }
+
+    async fn set_premium(&self, generation: u64, premium: bool) {
+        if self.apply_premium(generation, premium) {
+            self.flush().await;
+        }
     }
 }

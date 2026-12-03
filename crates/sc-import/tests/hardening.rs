@@ -31,7 +31,7 @@ fn sync_entry(id: &str) -> Value {
     })
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn a_broken_legacy_entry_is_skipped_and_the_rest_survives() {
     let (dir, data) = legacy_dir();
     let good = |id: &str| json!({ "id": id, "at": 1_700_000_000_000u64, "kind": "text", "title": id, "total": 1, "found": 1 });
@@ -77,7 +77,7 @@ async fn a_broken_legacy_entry_is_skipped_and_the_rest_survives() {
     assert_eq!(sync["entries"].as_array().unwrap().len(), 2);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn sync_now_is_refused_without_star() {
     let (dir, data) = legacy_dir();
     fs::write(
@@ -113,7 +113,7 @@ async fn sync_now_is_refused_without_star() {
     assert_eq!(slice(&rig.app, SYNC_KEY)["running"], Value::Null);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn a_409_retry_after_is_capped() {
     let created: Arc<Mutex<Vec<Value>>> = Arc::default();
     let puts = Arc::new(AtomicUsize::new(0));
@@ -180,7 +180,7 @@ async fn a_409_retry_after_is_capped() {
     assert_eq!(puts.load(Ordering::SeqCst), 2);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn an_oversized_third_party_reply_is_refused() {
     let spotify = Server::start(|_| Reply::html(200, &"a".repeat(21 * 1024 * 1024))).await;
     let api = Server::start(|hit| base_reply(hit, true)).await;

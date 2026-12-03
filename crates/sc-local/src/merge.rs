@@ -2,10 +2,11 @@ use std::collections::{HashMap, HashSet};
 
 use crate::describe::Scanned;
 use crate::fs::{file_name_of, path_key, under_folder};
-use crate::local::{Local, put_slice};
+use crate::local::Local;
 use crate::model::{local_urn, track_to_model};
 use crate::scan::SKIP_DETAIL_CAP;
 use crate::stored::{now_ms, unique_paths};
+use crate::sync::put_slice;
 use crate::text::import_message;
 use crate::types::{LocalImportOutcome, LocalImportResult, LocalImportSkip, LocalSkipReason};
 

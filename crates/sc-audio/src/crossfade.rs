@@ -91,11 +91,11 @@ pub fn begin(core: &Arc<Core>, outgoing: Player, crossfade: Crossfade) {
         });
         slot.r#gen
     };
-    let core = core.clone();
+    let weak = Arc::downgrade(core);
     std::thread::Builder::new()
         .name("audio-crossfade".into())
         .spawn(move || {
-            while advance(&core, r#gen) {
+            while weak.upgrade().is_some_and(|core| advance(&core, r#gen)) {
                 std::thread::sleep(STEP);
             }
         })

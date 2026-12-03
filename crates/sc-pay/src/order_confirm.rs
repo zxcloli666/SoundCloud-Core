@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use serde_json::json;
 
 use crate::error::{PayOrderFailure, order_failure_of_reason};
@@ -20,20 +22,29 @@ impl Pay {
         stop(&mut self.lock().tasks.order_confirm);
         self.0.runner.abort();
         self.set_confirm_state(generation, &url, PayConfirmState::Opening);
-        let pay = self.detached();
+        let weak = Arc::downgrade(&self.0);
+        let runner = self.0.runner.clone();
+        let env = self.card_env();
         let handle = self.0.runtime.spawn(async move {
-            if pay
-                .0
-                .runner
-                .open(bundle, json!({}), pay.card_env())
-                .await
-                .is_err()
-            {
+            if weak.strong_count() == 0 {
+                return;
+            }
+            let opened = runner.open(bundle, json!({}), env).await;
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            let pay = Pay(inner, None);
+            if opened.is_err() {
                 pay.set_confirm_state(generation, &url, PayConfirmState::Failed);
                 return;
             }
             pay.set_confirm_state(generation, &url, PayConfirmState::Open);
-            let visit = pay.0.runner.page(&url).await;
+            drop(pay);
+            let visit = runner.page(&url).await;
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            let pay = Pay(inner, None);
             if pay.lock().tasks.order_gen != generation {
                 return;
             }

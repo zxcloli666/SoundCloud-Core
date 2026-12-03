@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use sc_chat::api::wire::b64;
 use sc_chat::crypto::{Ck, MessageAt, seal_message};
@@ -250,6 +251,7 @@ impl Rig {
                 tokio::select! {
                     _ = polls.changed() => {}
                     _ = seen.changed() => {}
+                    () = tokio::time::sleep(Duration::from_millis(200)) => {}
                 }
             };
             tokio::time::timeout_at(deadline, moved)
@@ -259,10 +261,17 @@ impl Rig {
         let body = seen.borrow().clone().unwrap();
         let item: Uuid = serde_json::from_value(body["client_id"].clone()).unwrap();
         while self.due(item) {
-            tokio::time::timeout_at(deadline, polls.changed())
+            let moved = async {
+                tokio::select! {
+                    changed = polls.changed() => { changed.unwrap(); }
+                    () = tokio::time::sleep(Duration::from_millis(200)) => {
+                        self.chat().runtime().kick();
+                    }
+                }
+            };
+            tokio::time::timeout_at(deadline, moved)
                 .await
-                .expect("the scripted answer is applied")
-                .unwrap();
+                .expect("the scripted answer is applied");
         }
     }
 

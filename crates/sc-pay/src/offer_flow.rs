@@ -1,12 +1,46 @@
+use std::sync::{Arc, Weak};
+
 use crate::error::ClientError;
 use crate::offer::PayOffer;
 use crate::offer::PayOfferSlice;
 use crate::peaks::Peaks;
 use crate::publish::set_if_changed;
-use crate::state::Pay;
+use crate::state::{Inner, Pay};
 use crate::types::PayIntent;
 
 impl Pay {
+    pub(crate) async fn refresh_offer_weak(weak: Weak<Inner>) {
+        let (account, seq, client) = {
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            let pay = Pay(inner, None);
+            if !pay.0.auth.logged_in() {
+                return;
+            }
+            if pay.0.auth.premium() {
+                pay.lock().moments.offer = None;
+                pay.publish_offer();
+                return;
+            }
+            let account = pay.account();
+            let seq = {
+                let mut st = pay.lock();
+                if st.moments.offer_inflight {
+                    return;
+                }
+                st.moments.offer_inflight = true;
+                st.moments.offer_seq
+            };
+            (account, seq, pay.0.client.clone())
+        };
+        let result = client.offer().await;
+        let Some(inner) = weak.upgrade() else {
+            return;
+        };
+        Pay(inner, None).apply_offer(account, seq, result);
+    }
+
     pub async fn refresh_offer(&self) {
         if !self.0.auth.logged_in() {
             return;
@@ -26,6 +60,15 @@ impl Pay {
             st.moments.offer_seq
         };
         let result = self.0.client.offer().await;
+        self.apply_offer(account, seq, result);
+    }
+
+    fn apply_offer(
+        &self,
+        account: u64,
+        seq: u64,
+        result: Result<crate::offer::OfferPayload, ClientError>,
+    ) {
         let now_ms = self.0.clock.now_ms();
         {
             let Some(mut st) = self.lock_for(account) else {
@@ -115,9 +158,15 @@ impl Pay {
                 return;
             }
         }
-        let pay = self.detached();
+        let weak = Arc::downgrade(&self.0);
+        let client = self.0.client.clone();
         self.0.runtime.spawn(async move {
-            match pay.0.client.offer_shown(&id).await {
+            let result = client.offer_shown(&id).await;
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            let pay = Pay(inner, None);
+            match result {
                 Ok(payload) => {
                     let Some(mut st) = pay.lock_for(account) else {
                         return;

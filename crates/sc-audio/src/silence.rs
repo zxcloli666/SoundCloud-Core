@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use rodio::Source;
 
@@ -77,33 +77,54 @@ pub fn scan(core: &Arc<Core>) {
     let Some(bytes) = core.source_bytes.lock().unwrap().clone() else {
         return;
     };
-    let core = core.clone();
+    let weak = Arc::downgrade(core);
     std::thread::Builder::new()
         .name("silence-scan".into())
         .spawn(move || {
             let edges = cache.as_ref().and_then(read_cache).or_else(|| {
-                let edges = analyze(&bytes)?;
+                let edges = analyze(&bytes, || still_wanted(&weak, track))?;
+                if !still_wanted(&weak, track) {
+                    return None;
+                }
                 if let Some(cache) = &cache {
                     cache.write(CACHE_EXTENSION, &encode(edges));
                 }
                 Some(edges)
             });
+            let Some(edges) = edges else {
+                return;
+            };
+            let Some(core) = weak.upgrade() else {
+                return;
+            };
             let mut silence = core.silence.lock().unwrap();
             if silence.track == track {
-                silence.edges = edges;
+                silence.edges = Some(edges);
             }
         })
         .ok();
 }
 
-fn analyze(bytes: &Bytes) -> Option<SilenceEdges> {
+fn still_wanted(weak: &Weak<Core>, track: u64) -> bool {
+    weak.upgrade().is_some_and(|core| {
+        let silence = core.silence.lock().unwrap();
+        silence.enabled && silence.track == track
+    })
+}
+
+fn analyze(bytes: &Bytes, keep_going: impl FnMut() -> bool) -> Option<SilenceEdges> {
     let source = open_source(bytes).ok()?;
     let channels = source.channels().get() as usize;
     let rate = source.sample_rate().get() as f64;
-    Some(find_edges(source, channels, rate))
+    find_edges(source, channels, rate, keep_going)
 }
 
-fn find_edges(samples: impl Iterator<Item = f32>, channels: usize, rate: f64) -> SilenceEdges {
+fn find_edges(
+    samples: impl Iterator<Item = f32>,
+    channels: usize,
+    rate: f64,
+    mut keep_going: impl FnMut() -> bool,
+) -> Option<SilenceEdges> {
     let window = ((rate * WINDOW_SECS) as usize).max(1) * channels;
     let window_secs = (window / channels) as f64 / rate;
     let mut first = None;
@@ -119,6 +140,9 @@ fn find_edges(samples: impl Iterator<Item = f32>, channels: usize, rate: f64) ->
         count += 1;
         total += 1;
         if count == window {
+            if !keep_going() {
+                return None;
+            }
             if sum / count as f64 > THRESHOLD_POWER {
                 first.get_or_insert(index);
                 last = Some(index);
@@ -134,15 +158,15 @@ fn find_edges(samples: impl Iterator<Item = f32>, channels: usize, rate: f64) ->
     }
 
     let (Some(first), Some(last)) = (first, last) else {
-        return SilenceEdges::default();
+        return Some(SilenceEdges::default());
     };
     let duration = (total / channels) as f64 / rate;
     let lead = (first as f64 * window_secs - LEAD_PAD_SECS).max(0.0);
     let tail = ((last + 1) as f64 * window_secs + TAIL_PAD_SECS).min(duration);
-    SilenceEdges {
+    Some(SilenceEdges {
         lead: (lead >= MIN_EDGE_SECS).then_some(lead),
         tail: (duration - tail >= MIN_EDGE_SECS).then_some(tail),
-    }
+    })
 }
 
 fn format_edge(edge: Option<f64>) -> String {
@@ -200,7 +224,7 @@ mod tests {
     }
 
     fn edges_of(parts: &[(f64, f32)]) -> SilenceEdges {
-        find_edges(track(parts).into_iter(), 2, RATE)
+        find_edges(track(parts).into_iter(), 2, RATE, || true).unwrap()
     }
 
     fn close(value: Option<f64>, expected: f64) -> bool {

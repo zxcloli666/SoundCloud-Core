@@ -1,8 +1,10 @@
+use std::sync::{Arc, Weak};
+
 use sc_app::Change;
 use sc_player::{NOW_KEY, QUEUE_KEY};
 use tokio::sync::broadcast::{Receiver, error::RecvError};
 
-use crate::palette::Palette;
+use crate::palette::{Inner, Palette};
 use crate::types::{CurrentPalette, art, cover_src};
 
 #[derive(Default, PartialEq, Eq)]
@@ -11,18 +13,30 @@ struct Sources {
     scene: Option<String>,
 }
 
-pub(crate) async fn run(palette: Palette, mut bus: Receiver<Change>) {
+pub(crate) async fn run(weak: Weak<Inner>, mut bus: Receiver<Change>) {
     let mut last = Sources::default();
-    sync(&palette, &mut last);
+    if let Some(inner) = weak.upgrade() {
+        sync(&Palette(inner), &mut last);
+    } else {
+        return;
+    }
     loop {
         match bus.recv().await {
             Ok(Change::Slice(slice)) => {
                 if matches!(&*slice.key, NOW_KEY | QUEUE_KEY) {
-                    sync(&palette, &mut last);
+                    let Some(inner) = weak.upgrade() else {
+                        return;
+                    };
+                    sync(&Palette(inner), &mut last);
                 }
             }
             Ok(Change::Event(_)) => {}
-            Err(RecvError::Lagged(_)) => sync(&palette, &mut last),
+            Err(RecvError::Lagged(_)) => {
+                let Some(inner) = weak.upgrade() else {
+                    return;
+                };
+                sync(&Palette(inner), &mut last);
+            }
             Err(RecvError::Closed) => return,
         }
     }
@@ -41,8 +55,11 @@ fn sync(palette: &Palette, last: &mut Sources) {
     let cover_url = last.cover.clone();
     let scene_url = last.scene.clone();
     let seq = palette.advance(false);
-    let task = palette.clone();
+    let weak = Arc::downgrade(&palette.0);
     palette.0.runtime.spawn(async move {
+        let Some(task) = weak.upgrade().map(Palette) else {
+            return;
+        };
         let (cover, scene) = match (cover_url.as_deref(), scene_url.as_deref()) {
             (Some(c), Some(s)) if c == s => task.load_both(c).await,
             (c, s) => tokio::join!(

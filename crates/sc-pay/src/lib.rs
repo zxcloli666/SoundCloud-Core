@@ -1,6 +1,7 @@
 mod account;
 mod aura;
 mod aura_flow;
+mod card_finish;
 mod card_follow;
 mod card_link;
 mod card_submit;
@@ -29,6 +30,7 @@ mod moments;
 mod moments_flow;
 mod offer;
 mod offer_flow;
+mod order_apply;
 mod order_confirm;
 mod order_poll;
 mod peaks;
@@ -37,6 +39,7 @@ mod profiles_flow;
 mod publish;
 mod redact;
 mod redeem;
+mod refresh;
 mod rpc;
 mod rpc_args;
 mod rpc_star;
@@ -225,7 +228,9 @@ fn watch_account(app: &Builder, auth: &Auth, pay: &Pay) {
                     let pay = Pay(inner, None);
                     pay.publish_subscription();
                     pay.reload_own_profile();
-                    tokio::spawn(async move { pay.refresh_core().await });
+                    drop(pay);
+                    let next = weak.clone();
+                    tokio::spawn(async move { Pay::refresh_core_weak(next).await });
                 }
                 Ok(_) => {}
                 Err(RecvError::Closed) => return,

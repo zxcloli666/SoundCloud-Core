@@ -70,7 +70,14 @@ impl MediaCache {
     pub fn put(&self, media_id: Uuid, part: Part, ciphertext: &[u8]) -> ChatResult<()> {
         let name = name(media_id, part);
         drop(self.index()?);
-        fs::create_dir_all(&self.dir).map_err(|_| ChatError::Store)?;
+        if !self.chat_dir.is_dir() {
+            return Err(ChatError::Store);
+        }
+        match fs::create_dir(&self.dir) {
+            Ok(()) => {}
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+            Err(_) => return Err(ChatError::Store),
+        }
         let tmp = self
             .dir
             .join(format!("{name}.{}.{TMP}", Uuid::new_v4().simple()));

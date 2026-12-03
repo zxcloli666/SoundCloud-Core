@@ -1,25 +1,21 @@
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Weak};
 
-use sc_api::{ApiError, pacing};
+use sc_api::ApiError;
 use sc_model::Track;
-use sc_net::NetKind;
 use tokio::time::Instant;
 
-use crate::fetch::{self, Next, Page};
+use crate::fetch::{Next, Page};
 use crate::items::Item;
 use crate::keys::ListKey;
-use crate::library::{Library, now_ms};
+use crate::library::{Inner, Library, now_ms};
 use crate::pages::PageData;
-use crate::plans::{Paging, Plan};
+use crate::plans::Plan;
+use crate::query::pull::list_error;
 use crate::query::{Load, Query};
 use crate::reactions::likes::snapshot_of;
-use crate::view::{ListError, Trouble};
 
-const REFRESH_PENDING_RETRIES: u32 = 8;
-const SEARCH_RETRY_MOST: u64 = 10;
 pub(crate) const VIBE_POLLS: u32 = 6;
 
 pub(crate) struct Job {
@@ -33,57 +29,12 @@ pub(crate) struct Job {
 }
 
 impl Library {
-    pub(crate) async fn run(self, job: Job) {
-        let result = self.pull(&job).await;
-        self.land(job, result);
-    }
-
-    async fn pull(&self, job: &Job) -> Result<Vec<Page>, ApiError> {
-        let (mut at, count) = match job.load {
-            Load::More => (job.next.clone(), 1),
-            Load::First => (None, job.plan.all.unwrap_or(1)),
-            Load::Refresh => (None, job.plan.all.unwrap_or(job.pages.max(1))),
+    pub(crate) async fn run_weak(weak: Weak<Inner>, job: Job) {
+        let Some(result) = Self::pull_weak(&weak, &job).await else {
+            return;
         };
-        let mut pages = Vec::new();
-        while pages.len() < count {
-            let page = self.page(&job.key, &job.plan, at.as_ref()).await?;
-            at = page.next.clone();
-            pages.push(page);
-            if at.is_none() {
-                break;
-            }
-        }
-        Ok(pages)
-    }
-
-    pub(crate) async fn page(
-        &self,
-        key: &ListKey,
-        plan: &Plan,
-        at: Option<&Next>,
-    ) -> Result<Page, ApiError> {
-        if matches!(
-            plan.paging,
-            Paging::Wave(_) | Paging::Seeds(_) | Paging::Own
-        ) {
-            return self.own_page(key, plan, at).await;
-        }
-        let mut failures = 0;
-        loop {
-            let error = match fetch::page(&self.0.api, key, plan, at).await {
-                Ok(page) => return Ok(page),
-                Err(error) => error,
-            };
-            let wait = if plan.search {
-                search_retry(failures, &error)
-            } else {
-                retry_wait(failures, &error)
-            };
-            let Some(wait) = wait else {
-                return Err(error);
-            };
-            failures += 1;
-            tokio::time::sleep(wait).await;
+        if let Some(inner) = weak.upgrade() {
+            Library(inner).land(job, result);
         }
     }
 
@@ -262,52 +213,5 @@ fn timed(item: &Item) -> bool {
     match item {
         Item::Comment(comment) => comment.timestamp.is_some() && !comment.body.trim().is_empty(),
         _ => false,
-    }
-}
-
-fn retry_wait(failures: u32, error: &ApiError) -> Option<Duration> {
-    if error.refresh_pending() {
-        let seconds = error.retry_after().unwrap_or(5).clamp(3, 30);
-        return (failures < REFRESH_PENDING_RETRIES).then(|| Duration::from_secs(seconds));
-    }
-    let retryable = match error {
-        ApiError::Net { .. } => true,
-        ApiError::Status { status, .. } => *status >= 500 || *status == 408 || *status == 429,
-        ApiError::Decode(_) => false,
-    };
-    (failures < 1 && retryable).then(|| pacing::retry_delay(failures, error, fastrand::f64()))
-}
-
-fn search_retry(failures: u32, error: &ApiError) -> Option<Duration> {
-    let retryable = match error {
-        ApiError::Status { status, .. } => *status == 503 && error.code().is_some(),
-        ApiError::Net { kind, .. } => *kind != NetKind::Timeout,
-        ApiError::Decode(_) => false,
-    };
-    let seconds = error.retry_after().unwrap_or(1).min(SEARCH_RETRY_MOST);
-    (failures < 1 && retryable).then(|| Duration::from_secs(seconds))
-}
-
-pub(crate) fn list_error(error: &ApiError, search: bool) -> ListError {
-    ListError {
-        status: error.status(),
-        code: error.code(),
-        message: error.to_string(),
-        trouble: search.then(|| trouble_of(error)),
-    }
-}
-
-fn trouble_of(error: &ApiError) -> Trouble {
-    match error {
-        ApiError::Net { kind, .. } if *kind == NetKind::Timeout => Trouble::Timeout,
-        ApiError::Net { .. } => Trouble::Offline,
-        _ => match error.code().as_deref() {
-            Some("search_timeout") => Trouble::Timeout,
-            Some("search_busy") => Trouble::Busy,
-            Some("soundcloud_search_unavailable") => Trouble::Soundcloud,
-            Some("soundcloud_search_busy") => Trouble::ScBusy,
-            Some("vibe_unavailable") => Trouble::Vibe,
-            _ => Trouble::Failed,
-        },
     }
 }

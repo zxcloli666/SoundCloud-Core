@@ -6,7 +6,7 @@ use common::{rig, settle};
 
 #[tokio::test]
 async fn a_preset_changes_the_speed_and_off_brings_it_back() {
-    let (rig, _dir) = rig(true).await;
+    let (_dir, rig) = rig(true).await;
     rig.player.set_rate(1.1);
 
     rig.call("sound.select_effect", json!({ "preset": "slowedReverb" }))
@@ -32,7 +32,7 @@ async fn a_preset_changes_the_speed_and_off_brings_it_back() {
 
 #[tokio::test]
 async fn toggle_turns_effects_on_and_gives_the_speed_back() {
-    let (rig, _dir) = rig(true).await;
+    let (_dir, rig) = rig(true).await;
     rig.call("sound.toggle_effects", json!(null)).await;
     assert_eq!(rig.slice("sound.effects")["active"], "slowedReverb");
     assert_eq!(rig.rate(), 0.85);
@@ -46,7 +46,7 @@ async fn toggle_turns_effects_on_and_gives_the_speed_back() {
 
 #[tokio::test]
 async fn a_slider_makes_the_effect_custom() {
-    let (rig, _dir) = rig(true).await;
+    let (_dir, rig) = rig(true).await;
     rig.call("sound.select_effect", json!({ "preset": "eightD" }))
         .await;
     rig.call("sound.set_fx", json!({ "reverb": 0.3, "bassDb": 40 }))
@@ -65,7 +65,7 @@ async fn a_slider_makes_the_effect_custom() {
 
 #[tokio::test]
 async fn without_star_only_off_goes_through() {
-    let (rig, _dir) = rig(false).await;
+    let (_dir, rig) = rig(false).await;
     assert_eq!(
         rig.fail("sound.select_effect", json!({ "preset": "bass" }))
             .await,
@@ -89,7 +89,7 @@ async fn without_star_only_off_goes_through() {
 
 #[tokio::test]
 async fn effects_lock_again_when_star_ends() {
-    let (rig, _dir) = rig(true).await;
+    let (_dir, rig) = rig(true).await;
     rig.call("sound.select_effect", json!({ "preset": "bass" }))
         .await;
     assert_eq!(rig.slice("sound.tokens")["tokens"][0]["id"], "fx");
@@ -107,7 +107,7 @@ async fn effects_lock_again_when_star_ends() {
 
 #[tokio::test]
 async fn reset_turns_everything_back() {
-    let (rig, _dir) = rig(true).await;
+    let (_dir, rig) = rig(true).await;
     rig.player.set_rate(1.2);
     rig.call("sound.select_effect", json!({ "preset": "spedUp" }))
         .await;
@@ -134,7 +134,7 @@ async fn reset_turns_everything_back() {
 
 #[tokio::test]
 async fn tokens_follow_the_effect_rate_and_loop() {
-    let (rig, _dir) = rig(true).await;
+    let (_dir, rig) = rig(true).await;
     rig.play(&[1]);
     rig.call("sound.select_effect", json!({ "preset": "slowedReverb" }))
         .await;
@@ -170,7 +170,7 @@ fn has_sleep_token(rig: &common::Rig) -> bool {
 
 #[tokio::test]
 async fn the_sleep_token_follows_the_player_timer() {
-    let (rig, _dir) = rig(false).await;
+    let (_dir, rig) = rig(false).await;
     assert!(!has_sleep_token(&rig));
 
     rig.call("sleep.start", json!({ "minutes": 15 })).await;

@@ -78,6 +78,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Cache, sc_store::Error>
         saved,
         downloads,
         bulk_view,
+        window: app.window().clone(),
         offline: Offline::new(doc, offline_slice),
     });
     cache.refresh_saved();
@@ -99,7 +100,6 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Cache, sc_store::Error>
     tasks.extend(maintenance::start(
         &cache,
         &runtime,
-        app.window(),
         app.store().bus().subscribe(),
     ));
     app.provide(CacheTasks {

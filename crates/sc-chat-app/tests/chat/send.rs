@@ -49,8 +49,8 @@ async fn a_message_is_sent_acked_edited_and_deleted() {
         .await;
     assert_eq!(compose["mode"], "new");
 
-    rig.clock.advance(5_000);
     let ack = rig.script("POST", &path, acked(4));
+    rig.clock.advance(5_000);
     rig.landed(ack).await;
     let sent = rig
         .msg_until(conv, mine, "the ack", |msg| msg["tick"] == "sent")
@@ -88,8 +88,8 @@ async fn a_message_is_sent_acked_edited_and_deleted() {
     assert_eq!(compose["mode"], "edit");
     assert_eq!(compose["text"], "hello again");
 
-    rig.clock.advance(5_000);
     let ack = rig.script("POST", &path, acked(5));
+    rig.clock.advance(5_000);
     rig.landed(ack).await;
     let compose = rig
         .compose_until(conv, "the edit is done", |c| c["mode"] == "new")

@@ -222,8 +222,21 @@ fn text_error(status: u16, body: &[u8]) -> ProxyResult {
 }
 
 async fn write_cached_asset(cache_path: PathBuf, data: Vec<u8>) {
-    if let Some(parent) = cache_path.parent() {
-        let _ = fs::create_dir_all(parent).await;
+    let Some(parent) = cache_path.parent() else {
+        return;
+    };
+    if !fs::metadata(parent).await.is_ok_and(|meta| meta.is_dir()) {
+        let Some(root) = parent.parent() else {
+            return;
+        };
+        if !fs::metadata(root).await.is_ok_and(|meta| meta.is_dir()) {
+            return;
+        }
+        if let Err(error) = fs::create_dir(parent).await
+            && error.kind() != std::io::ErrorKind::AlreadyExists
+        {
+            return;
+        }
     }
     let seq = NEXT_TMP.fetch_add(1, Ordering::Relaxed);
     let tmp = PathBuf::from(format!(

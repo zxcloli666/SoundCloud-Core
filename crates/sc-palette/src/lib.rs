@@ -16,6 +16,8 @@ mod decode_tests;
 #[cfg(test)]
 mod scene_tests;
 
+use std::sync::Arc;
+
 use sc_app::Builder;
 use sc_net::Net;
 use sc_player::Player;
@@ -44,6 +46,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Palette {
     let bus = app.store().bus().subscribe();
     app.provide(palette.clone());
     rpc::register_methods(app);
-    app.runtime().spawn(run::run(palette.clone(), bus));
+    app.runtime()
+        .spawn(run::run(Arc::downgrade(&palette.0), bus));
     palette
 }

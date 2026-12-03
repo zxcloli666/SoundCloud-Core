@@ -6,7 +6,7 @@ use common::{open, rig, settle, urn};
 
 #[tokio::test]
 async fn a_remembered_track_brings_its_sound_back_and_others_get_the_baseline() {
-    let (rig, _dir) = rig(true).await;
+    let (_dir, rig) = rig(true).await;
     rig.player.set_rate(1.2);
     rig.call("sound.apply_eq_preset", json!({ "id": "bassBoost" }))
         .await;
@@ -38,7 +38,7 @@ async fn a_remembered_track_brings_its_sound_back_and_others_get_the_baseline() 
 
 #[tokio::test]
 async fn forgetting_the_playing_track_restores_the_baseline() {
-    let (rig, _dir) = rig(true).await;
+    let (_dir, rig) = rig(true).await;
     rig.play(&[1, 2]);
     rig.on_track(1).await;
     rig.call("sound.remember", json!(null)).await;
@@ -56,7 +56,7 @@ async fn forgetting_the_playing_track_restores_the_baseline() {
 
 #[tokio::test]
 async fn consecutive_remembered_tracks_keep_the_first_baseline() {
-    let (rig, _dir) = rig(true).await;
+    let (_dir, rig) = rig(true).await;
     rig.play(&[1, 2, 3]);
     rig.on_track(1).await;
     rig.call("sound.remember", json!(null)).await;
@@ -79,7 +79,7 @@ async fn consecutive_remembered_tracks_keep_the_first_baseline() {
 
 #[tokio::test]
 async fn remembering_needs_a_track() {
-    let (rig, _dir) = rig(true).await;
+    let (_dir, rig) = rig(true).await;
     assert_eq!(rig.fail("sound.remember", json!(null)).await, "bad_args");
 }
 

@@ -25,6 +25,13 @@ impl Pay {
         tokio::join!(self.refresh_subscription(), self.refresh_offer());
     }
 
+    pub(crate) async fn refresh_core_weak(weak: Weak<Inner>) {
+        tokio::join!(
+            Pay::refresh_subscription_weak(weak.clone()),
+            Pay::refresh_offer_weak(weak)
+        );
+    }
+
     pub(crate) fn on_focus(&self) {
         if !self.0.auth.logged_in() {
             return;
@@ -39,17 +46,17 @@ impl Pay {
                 stale(st.sub_at_ms, SUBSCRIPTION_STALE_MS) && !st.subscription.loading,
             )
         };
-        let pay = self.detached();
+        let weak = Arc::downgrade(&self.0);
         self.0.runtime.spawn(async move {
             tokio::join!(
                 async {
                     if sub_stale {
-                        pay.refresh_subscription().await;
+                        Pay::refresh_subscription_weak(weak.clone()).await;
                     }
                 },
                 async {
                     if offer_stale {
-                        pay.refresh_offer().await;
+                        Pay::refresh_offer_weak(weak.clone()).await;
                     }
                 }
             );
@@ -68,25 +75,20 @@ impl Pay {
         wait.max(1)
     }
 
-    async fn after_expiry(&self) {
-        let expired = {
-            let mut st = self.lock();
-            let now = self.0.clock.now_secs();
-            let expired = st
-                .moments
-                .offer
-                .as_ref()
-                .filter(|offer| offer.expired(now))
-                .map(|offer| format!("{}:{:?}", offer.id, offer.ends_at));
-            let fresh = expired.is_some() && expired != st.moments.expiry_checked;
-            if fresh {
-                st.moments.expiry_checked = expired;
-            }
-            fresh
-        };
-        if expired {
-            self.refresh_offer().await;
+    fn expiry_ready(&self) -> bool {
+        let mut st = self.lock();
+        let now = self.0.clock.now_secs();
+        let expired = st
+            .moments
+            .offer
+            .as_ref()
+            .filter(|offer| offer.expired(now))
+            .map(|offer| format!("{}:{:?}", offer.id, offer.ends_at));
+        let fresh = expired.is_some() && expired != st.moments.expiry_checked;
+        if fresh {
+            st.moments.expiry_checked = expired;
         }
+        fresh
     }
 }
 
@@ -95,11 +97,7 @@ fn upgrade(weak: &Weak<Inner>) -> Option<Pay> {
 }
 
 async fn drive(weak: Weak<Inner>, clock: Arc<dyn Clock>, account: u64) {
-    let Some(pay) = upgrade(&weak) else {
-        return;
-    };
-    pay.refresh_core().await;
-    drop(pay);
+    Pay::refresh_core_weak(weak.clone()).await;
     let mut poll_at = clock.now_ms() + POLL_MS;
     let mut slept = 0;
     loop {
@@ -110,19 +108,34 @@ async fn drive(weak: Weak<Inner>, clock: Arc<dyn Clock>, account: u64) {
         drop(pay);
         clock.sleep(wait).await;
         slept += wait;
-        let Some(pay) = upgrade(&weak) else {
-            return;
+        let should_refresh = {
+            let Some(pay) = upgrade(&weak) else {
+                return;
+            };
+            if pay.account() != account {
+                return;
+            }
+            let now = clock.now_ms();
+            if now >= poll_at || slept >= POLL_MS {
+                poll_at = now + POLL_MS;
+                slept = 0;
+                true
+            } else {
+                false
+            }
         };
-        if pay.account() != account {
-            return;
+        if should_refresh {
+            Pay::refresh_core_weak(weak.clone()).await;
         }
-        let now = clock.now_ms();
-        if now >= poll_at || slept >= POLL_MS {
-            poll_at = now + POLL_MS;
-            slept = 0;
-            pay.refresh_core().await;
+        let expired = {
+            let Some(pay) = upgrade(&weak) else {
+                return;
+            };
+            pay.publish_subscription();
+            pay.expiry_ready()
+        };
+        if expired {
+            Pay::refresh_offer_weak(weak.clone()).await;
         }
-        pay.publish_subscription();
-        pay.after_expiry().await;
     }
 }

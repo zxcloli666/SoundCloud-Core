@@ -5,7 +5,7 @@ use sc_app_icon::decode;
 use serde_json::json;
 use tempfile::tempdir;
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn a_picked_picture_becomes_the_icon() {
     let dir = tempdir().unwrap();
     let h = Harness::start(dir.path(), true);
@@ -31,7 +31,7 @@ async fn a_picked_picture_becomes_the_icon() {
     assert_eq!(tray.rgba.len(), 64 * 64 * 4);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn the_same_picture_twice_and_a_cancelled_dialog_change_nothing() {
     let dir = tempdir().unwrap();
     let h = Harness::start(dir.path(), true);
@@ -51,7 +51,7 @@ async fn the_same_picture_twice_and_a_cancelled_dialog_change_nothing() {
     assert_eq!(h.driver.applied().len(), applied);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn a_driver_without_custom_pictures_refuses_them() {
     let dir = tempdir().unwrap();
     let h = Harness::start(dir.path(), false);
@@ -66,7 +66,7 @@ async fn a_driver_without_custom_pictures_refuses_them() {
     assert!(!h.data.join("app-icon.png").exists());
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn a_broken_file_is_refused_in_the_language_of_the_app() {
     let dir = tempdir().unwrap();
     let h = Harness::start(dir.path(), true);
@@ -86,7 +86,7 @@ async fn a_broken_file_is_refused_in_the_language_of_the_app() {
     assert_eq!(error.code, "empty");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn reset_and_a_preset_drop_the_custom_picture() {
     let dir = tempdir().unwrap();
     let h = Harness::start(dir.path(), true);
@@ -109,7 +109,7 @@ async fn reset_and_a_preset_drop_the_custom_picture() {
     assert_eq!(h.settings.get().app_icon, "moon");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn a_custom_picture_comes_back_after_a_restart() {
     let dir = tempdir().unwrap();
     let h = Harness::start(dir.path(), true);
@@ -128,7 +128,7 @@ async fn a_custom_picture_comes_back_after_a_restart() {
     assert_eq!(h.serve("current").await.2, before);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn an_old_custom_file_is_kept_and_a_stale_one_is_removed() {
     let dir = tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("data")).unwrap();

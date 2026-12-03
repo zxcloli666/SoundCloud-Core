@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tokio::sync::Mutex;
@@ -9,7 +9,7 @@ use serde::de::IgnoredAny;
 
 use crate::content::Content;
 use crate::load::segment;
-use crate::lyrics::Lyrics;
+use crate::lyrics::{Inner, Lyrics};
 use crate::own::{OwnInput, Pending};
 use crate::view::LyricsNotice;
 use crate::wire::Wire;
@@ -39,10 +39,10 @@ impl Lyrics {
         };
         self.0.own.update(|doc| doc.keep(entry.clone()));
         self.show(urn, Content::local_own(&entry.input, true));
-        let lyrics = self.clone();
+        let weak = self.weak();
         self.0
             .runtime
-            .spawn(async move { lyrics.deliver(entry).await });
+            .spawn(async move { deliver_weak(weak, entry).await });
         Ok(())
     }
 
@@ -106,36 +106,14 @@ impl Lyrics {
     }
 
     pub async fn flush_own(&self) {
-        let Some(user) = self.user() else {
-            return;
-        };
-        if !self.0.api.hosts().borrow().reachable {
-            return;
-        }
-        {
-            let mut state = self.state();
-            if state.flushing {
-                return;
-            }
-            state.flushing = true;
-        }
-        let mut failed = false;
-        for entry in self.0.own.read(|doc| doc.of_user(&user)) {
-            if self.send(&entry).await.is_err() {
-                failed = true;
-            }
-        }
-        self.state().flushing = false;
-        if failed {
-            self.retry_own_later();
-        }
+        flush_own_weak(self.weak()).await;
     }
 
     pub(crate) fn flush_soon(&self) {
-        let lyrics = self.clone();
-        self.0
-            .runtime
-            .spawn(async move { lyrics.flush_own().await });
+        let weak = self.weak();
+        self.0.runtime.spawn(async move {
+            flush_own_weak(weak).await;
+        });
     }
 
     fn retry_own_later(&self) {
@@ -146,69 +124,18 @@ impl Lyrics {
             }
             state.retrying = true;
         }
-        let lyrics = self.clone();
+        let weak = self.weak();
+        let wait = self.0.timing.own_retry;
         self.0.runtime.spawn(async move {
-            tokio::time::sleep(lyrics.0.timing.own_retry).await;
-            lyrics.state().retrying = false;
-            lyrics.flush_own().await;
-        });
-    }
-
-    async fn deliver(&self, entry: Pending) {
-        if self.send(&entry).await.is_ok() {
-            return;
-        }
-        if let Some(waiting) = self.pending_own(&entry.urn) {
-            self.show(&entry.urn, Content::local_own(&waiting.input, true));
-        }
-        self.retry_own_later();
-    }
-
-    async fn send(&self, entry: &Pending) -> Result<(), ApiError> {
-        let lock = self.turn(&entry.urn);
-        let result = {
-            let _turn = lock.lock().await;
-            self.send_turn(entry).await
-        };
-        self.release(&entry.urn, lock);
-        result
-    }
-
-    async fn send_turn(&self, entry: &Pending) -> Result<(), ApiError> {
-        let waiting = self.0.own.read(|doc| {
-            doc.pending.iter().any(|known| {
-                known.user == entry.user && known.urn == entry.urn && known.at == entry.at
-            })
-        });
-        if !waiting {
-            return Ok(());
-        }
-        let round = self.round(&entry.urn);
-        let call = Call::put(format!("/lyrics/{}/own", segment(&entry.urn))).json(&entry.input);
-        match self.0.api.call::<Option<Wire>>(call).await {
-            Ok(saved) => {
-                self.0.own.update(|doc| doc.drop_entry(entry));
-                if self.round(&entry.urn) == round && self.pending_own(&entry.urn).is_none() {
-                    let content =
-                        saved.map_or_else(Content::none, |wire| Content::from_wire(wire, false));
-                    self.show(&entry.urn, content);
-                }
-                Ok(())
-            }
-            Err(error)
-                if error
-                    .status()
-                    .is_some_and(|status| REFUSED.contains(&status)) =>
+            tokio::time::sleep(wait).await;
             {
-                self.0.own.update(|doc| doc.drop_entry(entry));
-                self.0.notice.emit(&LyricsNotice::SaveRefused {
-                    urn: entry.urn.clone(),
-                });
-                self.invalidate(&entry.urn);
-                Ok(())
+                let Some(inner) = weak.upgrade() else {
+                    return;
+                };
+                Lyrics(inner).state().retrying = false;
             }
-            Err(error) => Err(error),
-        }
+            flush_own_weak(weak).await;
+        });
     }
 
     fn next_at(&self) -> u64 {
@@ -218,5 +145,121 @@ impl Lyrics {
         let mut state = self.state();
         state.last_at = now.max(state.last_at + 1);
         state.last_at
+    }
+}
+
+async fn flush_own_weak(weak: Weak<Inner>) {
+    let entries = {
+        let Some(inner) = weak.upgrade() else {
+            return;
+        };
+        let lyrics = Lyrics(inner);
+        let Some(user) = lyrics.user() else {
+            return;
+        };
+        if !lyrics.0.api.hosts().borrow().reachable {
+            return;
+        }
+        {
+            let mut state = lyrics.state();
+            if state.flushing {
+                return;
+            }
+            state.flushing = true;
+        }
+        lyrics.0.own.read(|doc| doc.of_user(&user))
+    };
+    let mut failed = false;
+    for entry in entries {
+        if send_weak(&weak, &entry).await.is_err() {
+            failed = true;
+        }
+    }
+    let Some(inner) = weak.upgrade() else {
+        return;
+    };
+    let lyrics = Lyrics(inner);
+    lyrics.state().flushing = false;
+    if failed {
+        lyrics.retry_own_later();
+    }
+}
+
+async fn deliver_weak(weak: Weak<Inner>, entry: Pending) {
+    if send_weak(&weak, &entry).await.is_ok() {
+        return;
+    }
+    let Some(inner) = weak.upgrade() else {
+        return;
+    };
+    let lyrics = Lyrics(inner);
+    if let Some(waiting) = lyrics.pending_own(&entry.urn) {
+        lyrics.show(&entry.urn, Content::local_own(&waiting.input, true));
+    }
+    lyrics.retry_own_later();
+}
+
+async fn send_weak(weak: &Weak<Inner>, entry: &Pending) -> Result<(), ApiError> {
+    let lock = {
+        let Some(inner) = weak.upgrade() else {
+            return Ok(());
+        };
+        Lyrics(inner).turn(&entry.urn)
+    };
+    let result = {
+        let _turn = lock.lock().await;
+        send_turn_weak(weak, entry).await
+    };
+    if let Some(inner) = weak.upgrade() {
+        Lyrics(inner).release(&entry.urn, lock);
+    }
+    result
+}
+
+async fn send_turn_weak(weak: &Weak<Inner>, entry: &Pending) -> Result<(), ApiError> {
+    let (round, api) = {
+        let Some(inner) = weak.upgrade() else {
+            return Ok(());
+        };
+        let lyrics = Lyrics(inner);
+        let waiting = lyrics.0.own.read(|doc| {
+            doc.pending.iter().any(|known| {
+                known.user == entry.user && known.urn == entry.urn && known.at == entry.at
+            })
+        });
+        if !waiting {
+            return Ok(());
+        }
+        (lyrics.round(&entry.urn), lyrics.0.api.clone())
+    };
+    let call = Call::put(format!("/lyrics/{}/own", segment(&entry.urn))).json(&entry.input);
+    let answer = api.call::<Option<Wire>>(call).await;
+    let Some(inner) = weak.upgrade() else {
+        return Ok(());
+    };
+    let lyrics = Lyrics(inner);
+    match answer {
+        Ok(saved) => {
+            lyrics.0.own.update(|doc| doc.drop_entry(entry));
+            if lyrics.round(&entry.urn) == round && lyrics.pending_own(&entry.urn).is_none() {
+                let content =
+                    saved.map_or_else(Content::none, |wire| Content::from_wire(wire, false));
+                lyrics.show(&entry.urn, content);
+            }
+            Ok(())
+        }
+        Err(error)
+            if error
+                .status()
+                .is_some_and(|status| REFUSED.contains(&status)) =>
+        {
+            lyrics.0.own.update(|doc| doc.drop_entry(entry));
+            lyrics.0.notice.emit(&LyricsNotice::SaveRefused {
+                urn: entry.urn.clone(),
+            });
+            lyrics.invalidate(&entry.urn);
+            Ok(())
+        }
+        Err(error) => Err(error),
     }
 }

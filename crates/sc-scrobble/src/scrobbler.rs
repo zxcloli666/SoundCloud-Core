@@ -1,8 +1,9 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
-use sc_app::{Opener, Slice};
+use sc_app::{Opener, Slice, Store as AppStore};
 use sc_store::Doc;
 use tokio::runtime::Handle;
+use tokio::task::AbortHandle;
 
 use crate::config::Timing;
 use crate::lastfm::Lastfm;
@@ -14,6 +15,7 @@ use crate::tracker::Tracker;
 pub(crate) struct Flow {
     pub attempt: u64,
     pub token: Option<String>,
+    pub poll: Option<AbortHandle>,
 }
 
 pub(crate) struct Inner {
@@ -23,12 +25,29 @@ pub(crate) struct Inner {
     pub opener: Arc<dyn Opener>,
     pub timing: Timing,
     pub doc: Doc<Stored>,
+    pub app_store: AppStore,
     pub state: Slice<ScrobbleStatus>,
     pub live: Slice<Live>,
-    pub flushing: tokio::sync::Mutex<()>,
-    pub checking: tokio::sync::Mutex<()>,
+    pub flushing: Arc<tokio::sync::Mutex<()>>,
+    pub checking: Arc<tokio::sync::Mutex<()>>,
     pub flow: Mutex<Flow>,
     pub tracker: Mutex<Tracker>,
+    pub tasks: Mutex<Vec<AbortHandle>>,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        if let Ok(mut flow) = self.flow.lock()
+            && let Some(poll) = flow.poll.take()
+        {
+            poll.abort();
+        }
+        if let Ok(tasks) = self.tasks.lock() {
+            for handle in tasks.iter() {
+                handle.abort();
+            }
+        }
+    }
 }
 
 pub(crate) enum Login {
@@ -43,6 +62,7 @@ pub(crate) struct Parts {
     pub opener: Arc<dyn Opener>,
     pub timing: Timing,
     pub doc: Doc<Stored>,
+    pub app_store: AppStore,
     pub state: Slice<ScrobbleStatus>,
     pub live: Slice<Live>,
 }
@@ -59,15 +79,18 @@ impl Scrobbler {
             opener: parts.opener,
             timing: parts.timing,
             doc: parts.doc,
+            app_store: parts.app_store,
             state: parts.state,
             live: parts.live,
-            flushing: tokio::sync::Mutex::new(()),
-            checking: tokio::sync::Mutex::new(()),
+            flushing: Arc::new(tokio::sync::Mutex::new(())),
+            checking: Arc::new(tokio::sync::Mutex::new(())),
             flow: Mutex::new(Flow {
                 attempt: 0,
                 token: None,
+                poll: None,
             }),
             tracker: Mutex::new(Tracker::default()),
+            tasks: Mutex::new(Vec::new()),
         }));
         scrobbler.publish();
         scrobbler
@@ -148,6 +171,14 @@ impl Scrobbler {
         }
     }
 
+    pub(crate) fn apply_lastfm(&self, key: String, profile: Profile) {
+        self.0.doc.update(|stored| {
+            stored.accounts.lastfm = Some(crate::stored::LastfmAccount { key, profile });
+        });
+        self.clear_error(Service::Lastfm);
+        self.publish();
+    }
+
     pub(crate) async fn connect_lastfm(&self, key: String, profile: Profile) {
         self.0.doc.update(|stored| {
             stored.accounts.lastfm = Some(crate::stored::LastfmAccount { key, profile });
@@ -179,6 +210,12 @@ impl Scrobbler {
         self.save().await;
         self.publish();
         self.status()
+    }
+
+    pub(crate) fn apply_drop_session(&self, service: Service) {
+        self.0.doc.update(|stored| stored.accounts.forget(service));
+        self.fail(service, ErrorKind::Session, "session expired".into());
+        self.publish();
     }
 
     pub(crate) async fn drop_session(&self, service: Service) {

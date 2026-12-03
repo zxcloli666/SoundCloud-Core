@@ -19,11 +19,26 @@ const TARGET_PEAK: f64 = 0.95;
 const MAX_BOOST_DB: f64 = 9.0;
 const MAX_ATTENUATION_DB: f64 = -8.0;
 
+#[cfg(test)]
 pub fn resolve_gain(bytes: &Bytes, cache: Option<&AnalysisCache>) -> Result<f32, Error> {
+    resolve_gain_checked(bytes, cache, || true)
+}
+
+pub fn resolve_gain_checked(
+    bytes: &Bytes,
+    cache: Option<&AnalysisCache>,
+    mut keep_going: impl FnMut() -> bool,
+) -> Result<f32, Error> {
+    if !keep_going() {
+        return Err(Error::Superseded);
+    }
     if let Some(gain) = cache.and_then(read_cached) {
         return Ok(gain);
     }
-    let gain = measure(bytes)?;
+    let gain = measure(bytes, &mut keep_going)?;
+    if !keep_going() {
+        return Err(Error::Superseded);
+    }
     if let Some(cache) = cache {
         cache.write(CACHE_EXTENSION, &format!("{CACHE_VERSION}:{gain:.6}"));
     }
@@ -39,7 +54,7 @@ fn read_cached(cache: &AnalysisCache) -> Option<f32> {
     value.parse::<f32>().ok()
 }
 
-fn measure(bytes: &Bytes) -> Result<f32, Error> {
+fn measure(bytes: &Bytes, keep_going: &mut impl FnMut() -> bool) -> Result<f32, Error> {
     if !is_ogg_opus(bytes)
         && let Ok(source) = open_decoder(bytes)
     {
@@ -48,10 +63,10 @@ fn measure(bytes: &Bytes) -> Result<f32, Error> {
             .is_none()
             .then(|| scanned_duration(bytes))
             .flatten();
-        return Ok(gain_from_samples(source, scanned));
+        return gain_from_samples(source, scanned, keep_going);
     }
     let source = OpusSource::new(bytes.clone()).map_err(Error::Decode)?;
-    Ok(gain_from_samples(source, None))
+    gain_from_samples(source, None, keep_going)
 }
 
 fn spread_samples<S: Source<Item = f32>>(
@@ -83,7 +98,11 @@ fn spread_samples<S: Source<Item = f32>>(
     })
 }
 
-fn gain_from_samples<S: Source<Item = f32>>(source: S, fallback_duration: Option<Duration>) -> f32 {
+fn gain_from_samples<S: Source<Item = f32>>(
+    source: S,
+    fallback_duration: Option<Duration>,
+    keep_going: &mut impl FnMut() -> bool,
+) -> Result<f32, Error> {
     let mut peak = 0.0f64;
     let mut count = 0usize;
     let mut block_sum_sq = 0.0f64;
@@ -99,6 +118,9 @@ fn gain_from_samples<S: Source<Item = f32>>(source: S, fallback_duration: Option
         count += 1;
 
         if block_count >= BLOCK_SAMPLES {
+            if !keep_going() {
+                return Err(Error::Superseded);
+            }
             block_powers.push(block_sum_sq / block_count as f64);
             block_sum_sq = 0.0;
             block_count = 0;
@@ -110,11 +132,11 @@ fn gain_from_samples<S: Source<Item = f32>>(source: S, fallback_duration: Option
     }
 
     if count == 0 {
-        return 1.0;
+        return Ok(1.0);
     }
 
     if block_powers.is_empty() {
-        return 1.0;
+        return Ok(1.0);
     }
 
     block_powers.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
@@ -136,9 +158,9 @@ fn gain_from_samples<S: Source<Item = f32>>(source: S, fallback_duration: Option
         .clamp(max_attenuation, max_boost);
 
     if (gain - 1.0).abs() < 0.05 {
-        1.0
+        Ok(1.0)
     } else {
-        gain as f32
+        Ok(gain as f32)
     }
 }
 

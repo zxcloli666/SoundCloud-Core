@@ -19,7 +19,7 @@ use opus::OpusSource;
 
 pub use cache::AnalysisCache;
 pub use input::Input;
-pub use normalization::resolve_gain;
+pub use normalization::resolve_gain_checked;
 pub use opus::is_ogg_opus;
 pub use player::create_player;
 

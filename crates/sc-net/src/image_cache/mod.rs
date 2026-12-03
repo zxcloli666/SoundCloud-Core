@@ -1,22 +1,21 @@
+mod disk;
 pub mod maintenance;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use percent_encoding::percent_decode_str;
-use sha2::{Digest, Sha256};
-use tokio::fs::{self, File};
-use tokio::io::AsyncWriteExt;
+use tokio::fs;
 use wreq::Method;
 use wreq::header::HeaderMap;
 
+pub(crate) use self::disk::spawn_mark_used;
+use self::disk::{cache_key, cache_path, write_atomic};
 use crate::attempt::Role;
 use crate::constants::{is_domain_whitelisted, is_image_upstream};
 use crate::edge::{Edge, Hop};
-use crate::file_lru::{last_used, mark_used};
 use crate::pro::ProClient;
 use crate::proxy::{extract_host, sniff_content_type};
 use crate::traced::Tracer;
@@ -25,9 +24,6 @@ const SOURCE: &str = "image";
 const FOLLOW: bool = false;
 pub const DEFAULT_UPSTREAM: &str = "https://images.scnative.dev";
 const HEDGE_DELAY: Duration = Duration::from_millis(300);
-const MARK_USED_INTERVAL: Duration = Duration::from_secs(60 * 60);
-
-static NEXT_TMP: AtomicU64 = AtomicU64::new(1);
 
 pub struct ImageResult {
     pub status: u16,
@@ -139,10 +135,11 @@ impl ImageCache {
         };
 
         if status == 200 && !data.is_empty() && content_type.starts_with("image/") {
+            let root = self.dir.clone();
             let path_clone = path.clone();
             let data_clone = data.clone();
             tokio::spawn(async move {
-                if let Err(e) = write_atomic(&path_clone, &data_clone).await {
+                if let Err(e) = write_atomic(&root, &path_clone, &data_clone).await {
                     tracing::warn!("[ImageCache] write failed: {e}");
                 }
             });
@@ -233,22 +230,6 @@ impl ImageCache {
     }
 }
 
-pub(crate) fn spawn_mark_used(path: PathBuf) {
-    tokio::task::spawn_blocking(move || {
-        if !used_recently(&path) {
-            mark_used(&path);
-        }
-    });
-}
-
-fn cache_key(url: &str) -> String {
-    hex::encode(Sha256::digest(url.as_bytes()))
-}
-
-fn cache_path(dir: &Path, key: &str) -> PathBuf {
-    dir.join(&key[..2]).join(key)
-}
-
 fn text_error(status: u16, body: &[u8]) -> ImageResult {
     ImageResult {
         status,
@@ -265,29 +246,4 @@ fn decode_payload(encoded: &str) -> Result<Vec<String>, ImageResult> {
         .decode(decoded.as_bytes())
         .map_err(|_| text_error(400, b"invalid base64"))?;
     serde_json::from_slice(&bytes).map_err(|_| text_error(400, b"invalid payload"))
-}
-
-fn used_recently(path: &Path) -> bool {
-    std::fs::metadata(path)
-        .ok()
-        .and_then(|meta| SystemTime::now().duration_since(last_used(&meta)).ok())
-        .is_some_and(|age| age < MARK_USED_INTERVAL)
-}
-
-async fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).await?;
-    }
-    let seq = NEXT_TMP.fetch_add(1, Ordering::Relaxed);
-    let tmp = path.with_extension(format!("tmp-{}-{seq}", std::process::id()));
-    {
-        let mut f = File::create(&tmp).await?;
-        f.write_all(data).await?;
-        f.sync_all().await?;
-    }
-    if let Err(e) = fs::rename(&tmp, path).await {
-        let _ = fs::remove_file(&tmp).await;
-        return Err(e);
-    }
-    Ok(())
 }

@@ -15,9 +15,9 @@ use crate::inbox::Inbox;
 pub(super) const TTL_MS: u64 = 15 * 60_000;
 
 #[derive(Clone)]
-pub struct Phone(pub(super) Arc<Inner>);
+pub struct Phone(pub(crate) Arc<Inner>);
 
-pub(super) struct Inner {
+pub(crate) struct Inner {
     pub(super) ctx: Ctx,
     pub(super) api: Api,
     pub(super) inbox: Inbox,

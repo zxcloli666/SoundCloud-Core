@@ -8,7 +8,7 @@ use common::{
     RigSpec, build_rig, build_rig_in, me_reply, slice, subscription_reply, track_json, wait_slice,
 };
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn streams_chunks_with_progress_stops_mid_run_and_resumes_after_restart() {
     let gate = Gate::closed();
     let gate_ref = gate.clone();

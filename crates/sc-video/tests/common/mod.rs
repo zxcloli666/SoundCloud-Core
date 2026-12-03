@@ -33,11 +33,11 @@ pub fn calm() -> Timing {
 }
 
 pub struct Harness {
-    pub dir: TempDir,
     pub app: App,
     pub player: Player,
     pub settings: SettingsHandle,
     pub video: Video,
+    pub dir: TempDir,
 }
 
 impl Harness {

@@ -6,14 +6,14 @@ use serde_json::json;
 
 const LRC: &str = "[00:01.00]hello\n[00:05.00]world";
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn a_pasted_text_shows_at_once_survives_a_failure_and_syncs_on_retry() {
     let sent = Gate::closed();
     let script = Script::default().on(&lyrics_path(1), [status(404)]).on(
         &format!("PUT {}", own_path(1)),
         [status(500), saved(LRC).until(&sent)],
     );
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     rig.sign_in().await;
     rig.call("lyrics.open", json!({ "urn": urn(1) })).await;
     rig.status_is(1, "none").await;
@@ -36,7 +36,7 @@ async fn a_pasted_text_shows_at_once_survives_a_failure_and_syncs_on_retry() {
     assert_eq!(rig.edit(1), LRC);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn a_plain_text_is_saved_as_plain() {
     let script = Script::default().on(
         &format!("PUT {}", own_path(1)),
@@ -45,7 +45,7 @@ async fn a_plain_text_is_saved_as_plain() {
                 .to_string(),
         )],
     );
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     rig.sign_in().await;
     rig.call("lyrics.paste", json!({ "urn": urn(1), "text": "la la" }))
         .await;
@@ -58,9 +58,9 @@ async fn a_plain_text_is_saved_as_plain() {
     .await;
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn bad_input_and_a_signed_out_user_are_refused() {
-    let (rig, _dir) = rig(Script::default()).await;
+    let (_dir, rig) = rig(Script::default()).await;
     assert_eq!(
         rig.fail("lyrics.paste", json!({ "urn": urn(1), "text": LRC }))
             .await,
@@ -77,12 +77,12 @@ async fn bad_input_and_a_signed_out_user_are_refused() {
     assert_eq!(rig.server.count(&own_path(1)), 0);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn a_refused_save_is_dropped_with_a_notice_and_not_retried() {
     let script = Script::default()
         .on(&lyrics_path(1), [status(404)])
         .on(&format!("PUT {}", own_path(1)), [status(422)]);
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     rig.sign_in().await;
     rig.call("lyrics.open", json!({ "urn": urn(1) })).await;
     rig.status_is(1, "none").await;
@@ -95,12 +95,12 @@ async fn a_refused_save_is_dropped_with_a_notice_and_not_retried() {
     assert_eq!(rig.server.count(&own_path(1)), 1);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn a_reset_deletes_the_own_text_and_a_failed_reset_says_so() {
     let script = Script::default()
         .on(&lyrics_path(1), [saved(LRC), found(SONG)])
         .on(&format!("DELETE {}", own_path(1)), [status(500), ok("{}")]);
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     rig.sign_in().await;
     rig.call("lyrics.open", json!({ "urn": urn(1) })).await;
     rig.until("own text", || rig.entry(1)["own"] == true).await;
@@ -120,7 +120,7 @@ async fn a_reset_deletes_the_own_text_and_a_failed_reset_says_so() {
     assert_eq!(rig.server.count(&own_path(1)), 2);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn the_old_pending_file_is_sent_after_sign_in_for_its_user_only() {
     let dir = tempfile::tempdir().unwrap();
     let old = |user: &str, id: i64, at: u64| json!({ "user": user, "urn": urn(id), "input": { "plainText": format!("text {id}") }, "at": at });
@@ -148,7 +148,7 @@ async fn the_old_pending_file_is_sent_after_sign_in_for_its_user_only() {
     assert_eq!(rig.server.count(&own_path(2)), 0);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn a_pending_text_survives_a_restart_and_is_sent_by_the_next_run() {
     let dir = tempfile::tempdir().unwrap();
     {
@@ -166,14 +166,14 @@ async fn a_pending_text_survives_a_restart_and_is_sent_by_the_next_run() {
     rig.hits_of("PUT", &own_path(1), 1).await;
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::test]
 async fn a_delete_that_overtakes_a_send_in_flight_leaves_the_text_deleted() {
     let held = Gate::closed();
     let script = Script::default()
         .on(&lyrics_path(1), [status(404)])
         .on(&format!("PUT {}", own_path(1)), [saved(LRC).until(&held)])
         .on(&format!("DELETE {}", own_path(1)), [ok("{}")]);
-    let (rig, _dir) = rig(script).await;
+    let (_dir, rig) = rig(script).await;
     rig.sign_in().await;
     rig.call("lyrics.open", json!({ "urn": urn(1) })).await;
     rig.status_is(1, "none").await;

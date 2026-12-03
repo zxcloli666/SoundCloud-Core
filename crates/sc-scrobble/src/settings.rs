@@ -1,4 +1,4 @@
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, PoisonError, Weak};
 
 use sc_app::{Builder, Change};
 use serde::Deserialize;
@@ -30,30 +30,45 @@ fn apply(scrobbler: &Scrobbler, value: &Value) {
 }
 
 pub(crate) fn follow(app: &Builder, scrobbler: &Scrobbler) {
-    let store = app.store().clone();
-    let mut changes = store.bus().subscribe();
+    let mut changes = app.store().bus().subscribe();
     let keys = [sc_settings::SLICE_KEY.to_owned()];
-    if let Some(slice) = store.snapshot(&keys).slices.first() {
+    if let Some(slice) = app.store().snapshot(&keys).slices.first() {
         apply(scrobbler, &slice.value);
     }
     let weak: Weak<Inner> = Arc::downgrade(&scrobbler.0);
-    app.runtime().spawn(async move {
-        loop {
-            let value = match changes.recv().await {
-                Ok(Change::Slice(slice)) if &*slice.key == sc_settings::SLICE_KEY => {
-                    Some((*slice.value).clone())
+    let handle = app
+        .runtime()
+        .spawn(async move {
+            loop {
+                let change = match changes.recv().await {
+                    Ok(Change::Slice(slice)) if &*slice.key == sc_settings::SLICE_KEY => {
+                        Some(Some((*slice.value).clone()))
+                    }
+                    Ok(_) => None,
+                    Err(RecvError::Lagged(_)) => Some(None),
+                    Err(RecvError::Closed) => return,
+                };
+                let Some(maybe_value) = change else { continue };
+                let Some(inner) = weak.upgrade() else { return };
+                let value = match maybe_value {
+                    Some(value) => Some(value),
+                    None => inner
+                        .app_store
+                        .snapshot(&keys)
+                        .slices
+                        .first()
+                        .map(|slice| (*slice.value).clone()),
+                };
+                if let Some(value) = value {
+                    apply(&Scrobbler(inner), &value);
                 }
-                Ok(_) => None,
-                Err(RecvError::Lagged(_)) => store
-                    .snapshot(&keys)
-                    .slices
-                    .first()
-                    .map(|slice| (*slice.value).clone()),
-                Err(RecvError::Closed) => return,
-            };
-            let Some(value) = value else { continue };
-            let Some(inner) = weak.upgrade() else { return };
-            apply(&Scrobbler(inner), &value);
-        }
-    });
+            }
+        })
+        .abort_handle();
+    scrobbler
+        .0
+        .tasks
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(handle);
 }

@@ -54,6 +54,8 @@ async fn the_sealed_relogin_runs_through_the_chat_channel_and_keeps_the_session(
     assert_eq!(rig.opened(), ["https://sealed.test/go"]);
     assert_eq!(*sealed.targets.lock().unwrap(), [LoginTarget::Current]);
     rig.fire().await;
+    rig.until("login.state", "done", |view| view["phase"] == "done")
+        .await;
     rig.until_token("kept", "sealed-1").await;
     assert_eq!(rig.hits("GET", "/auth/login").len(), 0);
     assert_eq!(rig.hits("GET", "/auth/login/status").len(), 0);

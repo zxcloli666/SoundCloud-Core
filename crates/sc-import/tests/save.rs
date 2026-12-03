@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use common::{RigSpec, build_rig, me_reply, slice, subscription_reply, track_json, wait_slice};
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn saves_to_new_existing_and_likes_refreshes_library_notifies_once_and_reruns_history() {
     let created_playlists: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::default());
     let added_tracks: Arc<Mutex<Vec<(String, String)>>> = Arc::new(Mutex::default());

@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::sync::PoisonError;
+use std::sync::{Arc, PoisonError};
 
 use sc_rpc::RpcError;
 
@@ -100,16 +100,19 @@ impl Local {
         if items.is_empty() {
             return;
         }
-        let local = self.clone();
+        let weak_state = Arc::downgrade(&self.0.state);
+        let cover_lock = self.0.cover_lock.clone();
+        let dir = self.0.covers_dir.clone();
         self.0.runtime.spawn_blocking(move || {
-            let _cover = local
-                .0
-                .cover_lock
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            let dir = local.0.covers_dir.clone();
+            let _cover = cover_lock.lock().unwrap_or_else(PoisonError::into_inner);
+            if !dir.is_dir() {
+                return;
+            }
             let to_delete: Vec<String> = {
-                let state = local.lock();
+                let Some(state_arc) = weak_state.upgrade() else {
+                    return;
+                };
+                let state = state_arc.lock().unwrap_or_else(PoisonError::into_inner);
                 items
                     .into_iter()
                     .filter(|(id, rev)| {

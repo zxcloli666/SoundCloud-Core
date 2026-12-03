@@ -12,7 +12,7 @@ mod rpc;
 mod run;
 mod types;
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use sc_app::Builder;
 use sc_i18n::Lang;
@@ -73,7 +73,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> AppIcon {
         picker: app.ports().picker.clone(),
         slice,
         runtime: app.runtime().clone(),
-        gate: tokio::sync::Mutex::new(()),
+        gate: Arc::new(tokio::sync::Mutex::new(())),
         now: Mutex::new(Now {
             choice,
             version: 0,
@@ -81,17 +81,25 @@ pub fn register(app: &mut Builder, deps: Deps) -> AppIcon {
             png,
             custom: stored.clone(),
         }),
+        tasks: Mutex::new(Vec::new()),
     });
 
     let icon = AppIcon(inner);
     app.provide(icon.clone());
     app.route(ROUTE, route::serve);
     rpc::register_methods(app);
-    app.runtime()
-        .spawn(run::run(Arc::downgrade(&icon.0), changes));
-    let restoring = icon.clone();
-    app.runtime()
-        .spawn(async move { restoring.restore().await });
+    let watcher = app
+        .runtime()
+        .spawn(run::run(Arc::downgrade(&icon.0), changes))
+        .abort_handle();
+    let restoring = app
+        .runtime()
+        .spawn(run::restore_weak(Arc::downgrade(&icon.0)))
+        .abort_handle();
+    let mut tasks = icon.0.tasks.lock().unwrap_or_else(PoisonError::into_inner);
+    tasks.push(watcher);
+    tasks.push(restoring);
+    drop(tasks);
     icon
 }
 
