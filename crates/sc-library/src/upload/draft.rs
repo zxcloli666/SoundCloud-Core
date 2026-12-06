@@ -83,6 +83,14 @@ impl Library {
         Ok(id)
     }
 
+    pub fn upload_ids(&self) -> Vec<String> {
+        self.0.upload_ids.get()
+    }
+
+    pub fn upload(&self, id: &str) -> Option<super::Upload> {
+        self.0.uploads.get(id)
+    }
+
     async fn pick_upload_file(
         &self,
         text: PickText,

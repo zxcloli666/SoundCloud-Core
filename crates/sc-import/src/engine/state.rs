@@ -130,6 +130,7 @@ impl RuntimeState {
                 self.progress.as_ref().map_or(0, |p| p.not_found),
             )
         };
+        let first_matched_urn = self.rows.iter().find_map(|row| row.urn.clone());
         ImportState {
             phase: self.phase,
             stage: self.stage(),
@@ -141,6 +142,7 @@ impl RuntimeState {
             row_count: self.rows.len(),
             found_count,
             missed_count,
+            first_matched_urn,
             destination: self.destination.clone(),
             save_done: self.save_done,
             save_total: self.save_total,
@@ -150,5 +152,70 @@ impl RuntimeState {
             prefill: self.prefill.clone(),
             dropping: self.dropping,
         }
+    }
+
+    pub fn missed_positions(&self) -> Vec<usize> {
+        self.rows
+            .iter()
+            .filter(|row| row.urn.is_none())
+            .map(|row| row.position)
+            .collect()
+    }
+
+    pub fn missed_text(&self) -> String {
+        self.rows
+            .iter()
+            .filter(|row| row.urn.is_none())
+            .map(|row| {
+                let artist = row.artist.trim();
+                let title = row.title.trim();
+                if artist.is_empty() {
+                    title.to_string()
+                } else {
+                    format!("{artist} - {title}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
+const ETA_MIN_ROWS: usize = 20;
+
+pub(crate) fn reading_progress() -> ImportProgress {
+    ImportProgress {
+        stage: ImportStage::Reading,
+        title: String::new(),
+        total: 0,
+        current: 0,
+        found: 0,
+        not_found: 0,
+        errors: 0,
+        partial: false,
+        eta_ms: None,
+    }
+}
+
+pub(crate) fn eta_ms(started_at: u64, now_ms: u64, current: usize, total: usize) -> Option<u64> {
+    if started_at == 0 || current < ETA_MIN_ROWS || total <= current {
+        return None;
+    }
+    let elapsed = now_ms.saturating_sub(started_at) as u128;
+    let remaining = (total - current) as u128;
+    let ms = elapsed.saturating_mul(remaining) / (current as u128);
+    Some(u64::try_from(ms).unwrap_or(u64::MAX))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::eta_ms;
+
+    #[test]
+    fn eta_is_none_before_twenty_rows_and_when_done() {
+        assert_eq!(eta_ms(1_000, 5_000, 0, 100), None);
+        assert_eq!(eta_ms(1_000, 5_000, 19, 100), None);
+        assert_eq!(eta_ms(0, 5_000, 20, 100), None);
+        assert_eq!(eta_ms(1_000, 5_000, 100, 100), None);
+        assert_eq!(eta_ms(1_000, 5_000, 20, 100), Some(16_000));
     }
 }

@@ -5,9 +5,9 @@ use crate::types::ImportRowChunk;
 impl Import {
     pub(crate) fn publish_state_with(&self, state: &RuntimeState) {
         let next = state.view();
-        if self.0.state_slice.read(|shown| *shown != next) {
-            self.0.state_slice.set(next);
-        }
+        self.0.state_slice.set_if_changed(next);
+        let missed = state.missed_positions();
+        self.0.missed_slice.set_if_changed(missed);
     }
 
     pub(crate) fn publish_state(&self) {
@@ -17,9 +17,7 @@ impl Import {
 
     pub(crate) fn publish_history_with(&self, state: &RuntimeState) {
         let next = self.0.doc.read(|stored| stored.history_of(&state.owner));
-        if self.0.history_slice.read(|shown| *shown != next) {
-            self.0.history_slice.set(next);
-        }
+        self.0.history_slice.set_if_changed(next);
     }
 
     pub(crate) fn publish_sync_with(&self, state: &RuntimeState) {
@@ -30,9 +28,7 @@ impl Import {
             ym_connected: state.ym_connected,
             premium: state.premium,
         };
-        if self.0.sync_slice.read(|shown| *shown != next) {
-            self.0.sync_slice.set(next);
-        }
+        self.0.sync_slice.set_if_changed(next);
     }
 
     pub(crate) fn publish_chunk(&self, state: &mut RuntimeState, chunk: ImportRowChunk) {

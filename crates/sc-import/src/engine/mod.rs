@@ -39,6 +39,7 @@ pub(crate) use state::RuntimeState;
 pub const STATE_KEY: &str = "import.state";
 pub const HISTORY_KEY: &str = "import.history";
 pub const SYNC_KEY: &str = "import.sync";
+pub const MISSED_KEY: &str = "import.missed";
 pub const CHUNK_FAMILY: &str = "import_chunk:";
 pub const NOTICE_EVENT: &str = "import.notice";
 
@@ -63,6 +64,7 @@ pub(crate) struct Inner {
     pub state_slice: Slice<ImportState>,
     pub history_slice: Slice<Vec<ImportHistoryEntry>>,
     pub sync_slice: Slice<ImportSyncState>,
+    pub missed_slice: Slice<Vec<usize>>,
     pub chunks: Family<ImportRowChunk>,
     pub notice: Event<ImportNotice>,
     pub state: Mutex<RuntimeState>,
@@ -91,6 +93,10 @@ impl Drop for Inner {
 pub struct Import(pub(crate) Arc<Inner>);
 
 impl Import {
+    pub fn state(&self) -> ImportState {
+        self.0.state_slice.get()
+    }
+
     pub(crate) fn lock(&self) -> MutexGuard<'_, RuntimeState> {
         self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
     }

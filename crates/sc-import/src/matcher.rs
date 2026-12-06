@@ -132,6 +132,7 @@ fn rows_of(index: usize, chunk: &[ExtTrack], urns: Vec<Option<String>>) -> Impor
             position: offset + at,
             artist: track.artist.clone(),
             title: track.title.clone(),
+            finder_query: crate::matcher_finder::finder_query(&track.artist, &track.title),
             urn,
         })
         .collect();

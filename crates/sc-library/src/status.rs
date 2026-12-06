@@ -70,6 +70,7 @@ pub struct SyncView {
     pub status: Option<SyncStatus>,
     pub phase: SyncPhase,
     pub cooling: bool,
+    pub failed_only: u32,
 }
 
 #[derive(Default)]
@@ -108,14 +109,16 @@ impl Library {
             self.invalidate(|key| *key == ListKey::MyPlaylists);
         }
         let phase = status.as_ref().map(phase_of).unwrap_or_default();
-        if self
-            .0
-            .sync
-            .read(|view| view.status != status || view.phase != phase)
-        {
+        let failed_only = status
+            .as_ref()
+            .map_or(0, |s| s.failed_count.saturating_sub(s.dead_count));
+        if self.0.sync.read(|view| {
+            view.status != status || view.phase != phase || view.failed_only != failed_only
+        }) {
             self.0.sync.update(|view| {
                 view.status = status;
                 view.phase = phase;
+                view.failed_only = failed_only;
             });
         }
     }

@@ -88,6 +88,9 @@ pub(crate) fn register_methods(app: &mut Builder) {
         app.state::<Import>().discard();
         Ok(())
     });
+    app.method("import.missed_text", |app: App, _: ()| async move {
+        Ok(app.state::<Import>().missed_text())
+    });
     app.method(
         "import.rerun_history",
         |app: App, arg: ImportIdArg| async move {

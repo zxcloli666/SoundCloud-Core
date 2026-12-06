@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 
-use super::state::RuntimeState;
+use super::state::{RuntimeState, eta_ms, reading_progress};
 use crate::engine::{Import, Inner, LIKES_TITLE, MAX_TITLE_LENGTH};
 use crate::failure::{Failure, ImportFailureCode};
 use crate::matcher::match_list;
@@ -53,7 +53,7 @@ impl Import {
         state.kind = Some(kind_of(&request));
         state.started_at = self.0.clock.now_ms();
         state.last_request = Some(strip_token(&request));
-        state.progress = Some(ImportProgress::reading());
+        state.progress = Some(reading_progress());
         self.publish_state_with(&state);
         drop(state);
         self.clear_session(&owner);
@@ -162,7 +162,7 @@ async fn run_job_weak(
             stage: ImportStage::Reading,
             current,
             total,
-            ..ImportProgress::reading()
+            ..reading_progress()
         });
         import.publish_state_with(&state);
     };
@@ -198,6 +198,7 @@ async fn run_job_weak(
         not_found: 0,
         errors: 0,
         partial: list.partial,
+        eta_ms: None,
     };
     {
         let Some(inner) = weak.upgrade() else {
@@ -229,7 +230,14 @@ async fn run_job_weak(
             }
             state.rows.extend(chunk.rows.clone());
             state.rows.sort_by_key(|row| row.position);
-            state.progress = Some(latest.clone());
+            let mut next = latest.clone();
+            next.eta_ms = eta_ms(
+                state.started_at,
+                import.0.clock.now_ms(),
+                next.current,
+                next.total,
+            );
+            state.progress = Some(next);
             import.publish_chunk(&mut state, chunk);
             import.publish_state_with(&state);
             state.epoch
@@ -251,6 +259,7 @@ async fn run_job_weak(
         if state.run != run_id {
             return;
         }
+        progress.eta_ms = None;
         state.progress = Some(progress);
     }
     import.finish_run(run_id, failure);
