@@ -1,13 +1,16 @@
 use std::sync::{Arc, Weak};
 
-use sc_pay_card::{Card, Outcome};
+use sc_pay_card::{Card, CardError, Outcome};
 
 use crate::error::{PayCardFailure, card_failure_of_reason, card_token_failure};
 use crate::link_views::{PayCardField, PayCardLinkPhase, PayCardWorkerPhase};
 use crate::state::{Inner, Pay};
 
 impl Pay {
-    pub async fn submit_card(&self, card: Card) {
+    pub async fn submit_card(&self, mut card: Card) {
+        let tz = self.tz();
+        let (year, month) = self.0.clock.now_ym(tz);
+        let tidy_err = card.tidy(year, month).err();
         let (generation, session_id) = {
             let mut st = self.lock();
             if st.card_link.phase != PayCardLinkPhase::Form {
@@ -16,6 +19,17 @@ impl Pay {
             let Some(session_id) = st.tasks.card_session_id else {
                 return;
             };
+            if let Some(err) = tidy_err {
+                let field = match err {
+                    CardError::Number => PayCardField::Number,
+                    CardError::Expiry => PayCardField::Expiry,
+                    CardError::Cvv => PayCardField::Cvv,
+                };
+                st.card_link.invalid_fields = vec![field];
+                drop(st);
+                self.publish_card_link();
+                return;
+            }
             let last4 = card.last4();
             st.tasks.held_card = Some(card.clone_secret());
             st.card_link.phase = PayCardLinkPhase::Working;
@@ -32,7 +46,6 @@ impl Pay {
         let weak = Arc::downgrade(&self.0);
         let runner = self.0.runner.clone();
         let client = self.0.client.clone();
-        let tz = self.tz();
         let handle = self.0.runtime.spawn(async move {
             run_card_submit_weak(weak, runner, client, tz, generation, session_id, card).await;
         });

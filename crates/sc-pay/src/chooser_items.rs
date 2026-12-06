@@ -2,7 +2,7 @@ use crate::chooser::{ChooserEnv, ChooserState};
 use crate::format::{charge_amount, per_month, per_person, plan_price, price_in};
 use crate::shared_types::PayOfferTerms;
 use crate::status::PayTrialOffer;
-use crate::types::{PayCurrency, PayMethodId, PayPlan, PayTierId};
+use crate::types::{PayCurrency, PayMethodId, PayPlan, PayStep, PayTierId};
 use crate::views::{PayPlanItem, PayTierOption};
 
 const TRIAL_PLAN_ID: &str = "m1";
@@ -163,18 +163,68 @@ pub(crate) fn resolve_trial_method(
     trial.methods.first().copied()
 }
 
-pub(crate) fn trial_amount(method: Option<PayMethodId>, env: &ChooserEnv<'_>) -> String {
+pub(crate) fn trial_currency(method: Option<PayMethodId>, env: &ChooserEnv<'_>) -> PayCurrency {
     let Some(method) = method else {
-        return String::new();
+        return PayCurrency::RUB;
     };
-    let Some(plan) = env.plans.iter().find(|p| p.id == TRIAL_PLAN_ID) else {
-        return String::new();
-    };
-    let currency = env
-        .methods
+    env.methods
         .iter()
         .find(|m| m.id == method)
         .and_then(|m| m.bind.as_ref())
-        .map_or(PayCurrency::RUB, |b| b.currency);
-    plan_price(plan, currency)
+        .map_or(PayCurrency::RUB, |b| b.currency)
+}
+
+pub(crate) fn trial_amount(method: Option<PayMethodId>, env: &ChooserEnv<'_>) -> String {
+    if method.is_none() {
+        return String::new();
+    }
+    let Some(plan) = env.plans.iter().find(|p| p.id == TRIAL_PLAN_ID) else {
+        return String::new();
+    };
+    plan_price(plan, trial_currency(method, env))
+}
+
+pub(crate) fn is_buying(step: PayStep, link_for_checkout: bool, link_trial: bool) -> bool {
+    match step {
+        PayStep::Overview | PayStep::Method | PayStep::Pay | PayStep::Trial => true,
+        PayStep::Card | PayStep::Sbp => link_for_checkout || link_trial,
+        PayStep::Success
+        | PayStep::Redeem
+        | PayStep::Manage
+        | PayStep::Invite
+        | PayStep::Gifts
+        | PayStep::Plan => false,
+    }
+}
+
+pub(crate) fn back_of(
+    step: PayStep,
+    premium: bool,
+    link_for_checkout: bool,
+    link_trial: bool,
+) -> Option<PayStep> {
+    match step {
+        PayStep::Card | PayStep::Sbp => Some(if link_for_checkout {
+            PayStep::Method
+        } else if link_trial {
+            PayStep::Trial
+        } else {
+            PayStep::Manage
+        }),
+        PayStep::Pay => Some(PayStep::Method),
+        PayStep::Trial => Some(PayStep::Overview),
+        PayStep::Redeem | PayStep::Invite | PayStep::Gifts | PayStep::Plan => Some(if premium {
+            PayStep::Manage
+        } else {
+            PayStep::Overview
+        }),
+        PayStep::Overview | PayStep::Method if premium => Some(PayStep::Manage),
+        PayStep::Overview | PayStep::Method | PayStep::Manage | PayStep::Success => None,
+    }
+}
+
+pub(crate) fn next_renewal(now_secs: i64, period_days: i64, tz_offset: i32) -> i64 {
+    let shift = i64::from(tz_offset) * 60;
+    let local_day = (now_secs - shift).div_euclid(86_400);
+    (local_day + period_days) * 86_400 + shift
 }

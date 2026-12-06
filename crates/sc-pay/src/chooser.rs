@@ -1,6 +1,6 @@
 use crate::chooser_items::{
-    active_offer, build_plan_items, build_tiers, effective_plans, resolve_trial_method,
-    resolved_plan_id, trial_amount,
+    active_offer, back_of, build_plan_items, build_tiers, effective_plans, is_buying, next_renewal,
+    resolve_trial_method, resolved_plan_id, trial_amount, trial_currency,
 };
 use crate::error::{PayOrderFailure, PayTrialRefusal};
 use crate::format::{charge_amount, plan_price, price_in};
@@ -14,8 +14,6 @@ use crate::types::{
     PayTierId,
 };
 use crate::views::{PayChooserView, PayMethodOption, PayReceiptView};
-
-const DAY_SECS: i64 = 86_400;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PurchaseRequest {
@@ -94,6 +92,9 @@ pub struct ChooserEnv<'a> {
     pub trial: Option<&'a PayTrialOffer>,
     pub offer: Option<&'a PayOfferTerms>,
     pub is_shared_member: bool,
+    pub premium: bool,
+    pub link_for_checkout: bool,
+    pub link_trial: bool,
     pub now_secs: i64,
     pub tz_offset: i32,
 }
@@ -190,9 +191,21 @@ pub fn derive_chooser(state: &ChooserState, env: &ChooserEnv<'_>) -> PayChooserV
         .collect();
     let trial_method = resolve_trial_method(state.trial_method, env.trial);
     let trial_amount_text = trial_amount(trial_method, env);
+    let trial_zero_text = charge_amount(0, trial_currency(trial_method, env));
+    let trial_next_at = env
+        .trial
+        .filter(|t| t.available && t.days > 0)
+        .map(|t| next_renewal(env.now_secs, t.days, env.tz_offset));
     let trial_blocked = state
         .trial_blocked
         .or_else(|| env.trial.filter(|t| !t.available).and_then(|t| t.reason));
+    let buying = is_buying(state.step, env.link_for_checkout, env.link_trial);
+    let back_step = back_of(
+        state.step,
+        env.premium,
+        env.link_for_checkout,
+        env.link_trial,
+    );
     let ref_days = if let Some(bonus) = &state.ref_bonus
         && !state.is_gift()
         && offer.is_none()
@@ -249,18 +262,16 @@ pub fn derive_chooser(state: &ChooserState, env: &ChooserEnv<'_>) -> PayChooserV
         pay_error: state.pay_error,
         trial_method,
         trial_amount_text,
+        trial_zero_text,
+        trial_next_at,
         trial_blocked,
         ask_trial: state.ask_trial,
+        buying,
+        back_step,
         offer_renews_text,
         offer_grant_days: offer.map_or(0, |o| o.grant_days),
         receipt,
     }
-}
-
-fn next_renewal(now_secs: i64, period_days: i64, tz_offset: i32) -> i64 {
-    let shift = i64::from(tz_offset) * 60;
-    let local_day = (now_secs - shift).div_euclid(DAY_SECS);
-    (local_day + period_days) * DAY_SECS + shift
 }
 
 pub fn purchase_now(state: &ChooserState, env: &ChooserEnv<'_>) -> Option<PurchaseRequest> {

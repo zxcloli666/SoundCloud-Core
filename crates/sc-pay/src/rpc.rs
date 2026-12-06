@@ -23,6 +23,10 @@ pub(crate) fn register(app: &mut Builder) {
         app.state::<Pay>().set_step(args.step);
         Ok(())
     })
+    .method("pay.back", |app: App, _: ()| async move {
+        app.state::<Pay>().go_back().await;
+        Ok(())
+    })
     .method("pay.set_tier", |app: App, args: PayTierArgs| async move {
         app.state::<Pay>().set_tier(args.tier);
         Ok(())
@@ -111,7 +115,7 @@ pub(crate) fn register(app: &mut Builder) {
         Ok(())
     })
     .method("pay.checkout_cancel", |app: App, _: ()| async move {
-        app.state::<Pay>().checkout_cancel();
+        app.state::<Pay>().checkout_cancel().await;
         Ok(())
     })
     .method("pay.confirm_renewal", |app: App, _: ()| async move {

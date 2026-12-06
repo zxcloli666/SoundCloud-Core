@@ -5,7 +5,8 @@ use common::star::{DAY, StarRig};
 use common::star_data::{Sub, World, gone, renewal};
 use sc_pay::{
     DISCORD_KEY, MOMENT_KEY, OFFER_KEY, PayDiscordView, PayMomentView, PayOfferSlice,
-    PayStarStatus, PaySubscriptionView, PayWinbackView, SUBSCRIPTION_KEY, WINBACK_KEY, tenure_of,
+    PaySharedView, PaySourceCategory, PayStarStatus, PaySubscriptionView, PayWinbackView,
+    SHARED_KEY, SUBSCRIPTION_KEY, WINBACK_KEY, tenure_of,
 };
 use serde_json::{Value, json};
 
@@ -170,4 +171,103 @@ async fn switching_accounts_clears_the_whole_star_state() {
             .slices
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn primary_source_picks_latest_end_and_days_left_updates_across_midnight() {
+    let midnight = 1_800_057_600;
+    let before_midnight = midnight - 30;
+    let sub_json = json!({
+        "api": 2,
+        "premium": true,
+        "premium_until": midnight,
+        "star_since": before_midnight - 10 * DAY,
+        "last_ended_at": null,
+        "sources": [
+            { "category": "trial", "ends_at": midnight - 10, "renews": false },
+            { "category": "shared", "ends_at": midnight + DAY, "renews": false },
+            { "category": "gift", "ends_at": midnight, "renews": false }
+        ],
+        "renewal": null,
+        "trial": { "available": false, "days": 3, "methods": [], "reason": null, "active": null },
+        "discord": null
+    });
+    let shared_json = json!({
+        "api": 2,
+        "role": "member",
+        "owner": null,
+        "member_of": {
+            "owner_sc_user_id": "soundcloud:users:1",
+            "tier": "family",
+            "ends_at": midnight
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let rig = StarRig::start(
+        dir.path(),
+        before_midnight,
+        move |hit| {
+            let path = common::route(hit);
+            match path {
+                "/api/me/subscription" => common::star_data::ok(&sub_json),
+                "/api/shared" => common::star_data::ok(&shared_json),
+                _ => common::star_data::base(path, &sub_json).unwrap_or_else(|| gone(hit)),
+            }
+        },
+        gone,
+    )
+    .await;
+    rig.premium.store(true, std::sync::atomic::Ordering::SeqCst);
+    rig.sign_in().await;
+    rig.wait_slice::<PaySubscriptionView>(SUBSCRIPTION_KEY, |v| v.loaded && !v.loading)
+        .await;
+    rig.call("pay.refresh_shared", Value::Null).await;
+
+    let sub: PaySubscriptionView = rig.slice(SUBSCRIPTION_KEY);
+    let primary = sub.primary_source.as_ref().expect("primary source");
+    assert_eq!(primary.category, PaySourceCategory::Shared);
+    assert_eq!(primary.ends_at, midnight + DAY);
+    assert_eq!(sub.days_left, 2);
+
+    let shared: PaySharedView = rig.slice(SHARED_KEY);
+    assert_eq!(shared.member_days_left, 1);
+
+    rig.clock.wait_sleep(30_000).await;
+    rig.clock.advance(30_000);
+
+    let sub_after = rig
+        .wait_slice::<PaySubscriptionView>(SUBSCRIPTION_KEY, |v| v.days_left == 1)
+        .await;
+    assert_eq!(sub_after.days_left, 1);
+    let shared_after = rig
+        .wait_slice::<PaySharedView>(SHARED_KEY, |v| v.member_days_left == 0)
+        .await;
+    assert_eq!(shared_after.member_days_left, 0);
+
+    let last_day_dir = tempfile::tempdir().unwrap();
+    let sub_last = common::star_data::Sub::star(midnight, None).json();
+    let last_rig = StarRig::start(
+        last_day_dir.path(),
+        before_midnight,
+        move |hit| {
+            let path = common::route(hit);
+            common::star_data::base(path, &sub_last).unwrap_or_else(|| gone(hit))
+        },
+        gone,
+    )
+    .await;
+    last_rig
+        .premium
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    last_rig.sign_in().await;
+    let before = last_rig
+        .wait_slice::<PaySubscriptionView>(SUBSCRIPTION_KEY, |v| v.loaded && !v.loading)
+        .await;
+    assert_eq!(before.days_left, 1);
+    last_rig.clock.wait_sleep(30_000).await;
+    last_rig.clock.advance(30_000);
+    let after = last_rig
+        .wait_slice::<PaySubscriptionView>(SUBSCRIPTION_KEY, |v| v.days_left == 0)
+        .await;
+    assert_eq!(after.days_left, 0);
 }

@@ -101,8 +101,13 @@ pub struct PayChooserView {
     pub pay_error: Option<PayOrderFailure>,
     pub trial_method: Option<PayMethodId>,
     pub trial_amount_text: String,
+    pub trial_zero_text: String,
+    #[ts(type = "number | null")]
+    pub trial_next_at: Option<i64>,
     pub trial_blocked: Option<PayTrialRefusal>,
     pub ask_trial: bool,
+    pub buying: bool,
+    pub back_step: Option<PayStep>,
     pub offer_renews_text: Option<String>,
     #[ts(type = "number")]
     pub offer_grant_days: i64,
@@ -204,6 +209,8 @@ pub struct PaySubscriptionView {
     #[ts(type = "number | null")]
     pub last_ended_at: Option<i64>,
     pub sources: Vec<PaySource>,
+    pub primary_source: Option<PaySource>,
+    pub days_left: u32,
     pub renewal: Option<PayRenewal>,
     pub trial: Option<PayTrialOffer>,
     pub discord: Option<PayDiscordLink>,
