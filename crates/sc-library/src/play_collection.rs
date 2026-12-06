@@ -2,8 +2,9 @@ use sc_model::Track;
 use sc_player::QueueContextKind;
 
 use crate::discovery::filter::{query_terms, track_matches};
-use crate::keys::ListKey;
+use crate::keys::{ArtistRole, ListKey, TracksSort};
 use crate::library::Library;
+use crate::pages::group_tracks_by_year;
 
 impl Library {
     pub fn toggle_track_play(&self, urn: &str) -> bool {
@@ -74,6 +75,67 @@ impl Library {
             return true;
         }
         self.play(&key, None, false).await
+    }
+
+    pub async fn play_artist_wave(&self, artist_id: &str) -> bool {
+        let key = ListKey::ArtistWave {
+            id: artist_id.to_string(),
+        };
+        let player = &self.0.player;
+        let now = player.now();
+        let on_wave = now.track.is_some()
+            && player.queue().context.is_some_and(|ctx| {
+                ctx.kind == QueueContextKind::ArtistWave && ctx.id.as_deref() == Some(artist_id)
+            });
+        if on_wave {
+            if now.playing {
+                player.pause();
+            } else {
+                player.resume();
+            }
+            return true;
+        }
+        self.play(&key, None, false).await
+    }
+
+    pub async fn play_artist_years(
+        &self,
+        artist_id: &str,
+        role: ArtistRole,
+        start: Option<&str>,
+    ) -> bool {
+        let key = ListKey::ArtistTracks {
+            id: artist_id.to_string(),
+            role,
+            sort: TracksSort::Recent,
+        };
+        let tracks: Vec<Track> = self
+            .rows_of(&key)
+            .await
+            .into_iter()
+            .map(|(_, track)| track)
+            .collect();
+        if tracks.is_empty() {
+            return false;
+        }
+        let ordered_urns: Vec<String> = group_tracks_by_year(&tracks)
+            .into_iter()
+            .flat_map(|bucket| bucket.urns)
+            .collect();
+        let ordered: Vec<Track> = ordered_urns
+            .iter()
+            .filter_map(|urn| tracks.iter().find(|t| t.urn == *urn).cloned())
+            .collect();
+        let at = match start {
+            Some(urn) => ordered.iter().position(|t| t.urn == urn),
+            None => (!ordered.is_empty()).then_some(0),
+        };
+        let Some(at) = at else {
+            return false;
+        };
+        let picked = ordered[at].clone();
+        self.0.player.play(picked, Some(ordered), None);
+        true
     }
 
     pub async fn play_at(&self, key: &ListKey, query: Option<&str>, index: usize) -> bool {

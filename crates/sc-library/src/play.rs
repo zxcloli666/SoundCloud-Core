@@ -136,7 +136,10 @@ impl Library {
         } else if rows.is_empty() {
             rows = self.opened_tracks(key).await;
         }
-        if matches!(key, ListKey::Album { .. }) {
+        if matches!(
+            key,
+            ListKey::Album { .. } | ListKey::ArtistTracks { .. } | ListKey::ArtistCovers { .. }
+        ) {
             rows.retain(|(_, track)| !wanted(track));
         }
         rows.retain(|(_, track)| !track.is_locked());

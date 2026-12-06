@@ -95,6 +95,7 @@ impl Library {
                 Item::Track(track) => {
                     self.put_track(track, job.started_at);
                 }
+                Item::User(user) => self.put_user(user, job.started_at),
                 other => self.0.entities.put(other),
             }
         }

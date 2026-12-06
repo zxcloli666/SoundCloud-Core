@@ -44,7 +44,7 @@ let library = sc_library::register(&mut builder, sc_library::Deps {
 - `sweep_loop`: sweeps idle queries and dead entities every 60 s (`gc = 180 s`, `idle_cap = 64`).
 - `status::poll_loop`: polls `/me/sync` every 30 s (also woken 6 s after writes).
 - `watch_releases` (when signed in, premium, and `release_notifications` enabled): first check after 60 s, then every 30 min.
-- On-demand timers: query probes (10 s..60 s up to 15 min), cover-change poll (4 s..60 s up to 10 min), upload delivery probe (15 s up to 10 min), vibe search poll (2.5 s), search/discover debounces (350 ms / 220 ms), order/aura debounces (600 ms / 500 ms), and 5 s comment-delete undo window.
+- On-demand timers: query probes (10 s..60 s up to 15 min), cover-change poll (4 s..60 s up to 10 min), upload delivery probe (15 s up to 10 min), vibe search poll (2.5 s), search/discover debounces (350 ms / 220 ms), order/aura debounces (600 ms / 500 ms), a 30 s user guard after a follow (refetched follower counts that lag behind the write are ignored), and 5 s comment-delete undo window.
 
 ## Platforms
 

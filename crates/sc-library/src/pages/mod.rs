@@ -1,5 +1,6 @@
 mod album;
 mod artist;
+mod artist_groups;
 pub(crate) mod aura;
 pub(crate) mod catalog;
 pub(crate) mod stats;
@@ -15,6 +16,7 @@ use crate::keys::{ItemKind, ListKey};
 
 pub use album::{Album, AlbumArtist};
 pub use artist::{Artist, ArtistAlbum, ArtistScAccount, ArtistSocial, ArtistStar, RelatedArtist};
+pub use artist_groups::{YearAlbums, YearTracks, group_albums_by_year, group_tracks_by_year};
 pub use aura::{Aura, AuraPalette, aura_presets, resolve_aura};
 pub use catalog::{
     CatalogAlbum, CatalogAlbumArtist, CatalogArtist, CatalogTag, DiscoverSummary, SpotlightItem,
