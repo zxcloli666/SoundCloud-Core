@@ -27,7 +27,7 @@ let cache = sc_cache::register(&mut builder, sc_cache::Deps {
 
 ## Owns
 
-- Slices: `cache.saved`, `cache.offline`, `cache.bulk`.
+- Slices: `cache.saved`, `cache.forge` (`TranscodeStatus`, updated on transcoder state changes, transcode start/finish, incoming staging/removal, cache remove/clear, and eviction), `cache.offline`, `cache.bulk`.
 - Family: `download:` (`DownloadProgress`).
 - RPC methods (30): `cache.ensure`, `cache.upgrade`, `cache.save_offline`, `cache.pinned`, `cache.mark_played`, `cache.is_cached`, `cache.info`, `cache.path`, `cache.preload`, `cache.size`, `cache.liked_size`, `cache.clear`, `cache.remove`, `cache.demote_liked`, `cache.clear_liked`, `cache.list`, `cache.inventory`, `cache.enforce_limit`, `cache.purge_played`, `cache.bulk_start`, `cache.bulk_status`, `cache.bulk_cancel`, `cache.transcode_status`, `cache.mp3_supported`, `cache.offline_tracks`, `cache.offline_liked_tracks`, `cache.offline_save_order`, `cache.offline_remember_collection`, `cache.offline_forget_collection`, `cache.offline_kept`.
 - Broadcast event (`Cache::subscribe()`): `CacheEvent::RequestFailed`.
@@ -43,7 +43,7 @@ let cache = sc_cache::register(&mut builder, sc_cache::Deps {
 - `audio_loop`: runs cache limit/eviction maintenance on start, every 60 s while `App::drawing()` is `true`, on drawing gain, and 800 ms after `prefs` changes while drawing.
 - `image_loop`: trims `sc-net` image cache after 30 s, then every 15 min while `App::drawing()` is `true`, and 800 ms after `image_limit_mb` changes while drawing.
 - On-demand workers: preloads (up to 20 parallel), bulk downloads (up to 4 parallel), background HQ upgrades (1), and transcodes (up to 2 parallel, 30 s incoming grace).
-- Drawing gate: while `App::drawing()` is `false`, periodic `audio_loop` and `image_loop` maintenance wakeups sleep and run one catch-up pass when drawing turns `true`. Audio downloads, preloads, offline cache writes (`save_offline`, bulk downloads), and transcodes never stop.
+- Drawing gate: while `App::drawing()` is `false`, periodic `audio_loop` and `image_loop` maintenance wakeups sleep and run one catch-up pass when drawing turns `true`. Audio downloads, preloads, offline cache writes (`save_offline`, bulk downloads), and transcodes never stop. `cache.forge` is written on events only (no new timer), so it needs no drawing gate.
 
 ## Platforms
 

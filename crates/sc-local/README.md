@@ -27,7 +27,7 @@ let local = sc_local::register(&mut builder, &store, sc_local::Deps {
 - RPC methods (24):
   - Import & files: `local.pick_files`, `local.pick_folders`, `local.rescan`, `local.check_missing`, `local.remove_tracks`, `local.remove_folder`, `local.clear_import`, `local.reveal`, `local.reorder`.
   - Playlists: `local.playlist_create`, `local.playlist_rename`, `local.playlist_delete`, `local.playlist_add`, `local.playlist_remove`, `local.playlist_reorder`.
-  - View & playback: `local.set_query`, `local.set_sort`, `local.set_filter`, `local.open_playlist`, `local.set_selection`, `local.toggle_selection`, `local.clear_selection`, `local.play`, `local.play_next`.
+  - View & playback: `local.set_query`, `local.set_sort`, `local.set_filter`, `local.open_playlist`, `local.set_selection`, `local.toggle_selection`, `local.clear_selection`, `local.play` (supports optional `shuffle: bool` to shuffle the playable queue copy), `local.play_next`.
 - Host-called methods (not RPC): `drop_enter`, `drop_leave`, `drop_paths`, `import_paths`, `cover_path`.
 - Store doc: `local` (v1).
 - Legacy import: one-time import of `<data_dir>/sc-local-library.json` (Zustand v0 or v1).
@@ -38,7 +38,7 @@ let local = sc_local::register(&mut builder, &store, sc_local::Deps {
 
 - `language_loop`: event-driven watcher on `settings.core` re-localizing track and view labels on language changes.
 - Startup one-shot `check_missing_weak` task when `deps.check_on_start` is true and tracks exist (existence checks run on `spawn_blocking`).
-- On-demand `spawn_blocking` workers for scans, cover reads, and cover cleanup.
+- On-demand `spawn_blocking` workers for scans, cover reads, and cover cleanup. No timers run on their own.
 
 ## Platforms
 

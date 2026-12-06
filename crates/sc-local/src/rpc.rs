@@ -141,6 +141,7 @@ pub(crate) fn register_methods(app: &mut Builder) {
                 arg.scope.unwrap_or_default(),
                 arg.playlist_id,
                 arg.urns,
+                arg.shuffle,
             )
         },
     );

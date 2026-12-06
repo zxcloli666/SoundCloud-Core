@@ -27,7 +27,7 @@ impl Cache {
         (*transcoder.state().borrow() == TranscoderState::Ready).then(|| transcoder.clone())
     }
 
-    pub(crate) fn transcode_status(&self) -> TranscodeStatus {
+    pub fn transcode_status(&self) -> TranscodeStatus {
         let ffmpeg = self
             .transcoder
             .as_ref()
@@ -85,12 +85,14 @@ impl Cache {
         if !lock(&self.transcoding).insert(urn.clone()) {
             return;
         }
+        self.refresh_forge();
         let cache = self.clone();
         tokio::spawn(async move {
             if let Err(error) = cache.run_transcode(transcoder.as_ref(), &urn).await {
                 tracing::warn!("[TrackCache] transcode failed for {urn}: {error}");
             }
             lock(&cache.transcoding).remove(&urn);
+            cache.refresh_forge();
         });
     }
 
@@ -183,6 +185,7 @@ impl Cache {
             let in_flight = lock(&cache.transcoding).contains(&urn);
             if !in_flight && cache.resolve_clean_path(&urn).is_some() {
                 cache.remove_incoming(&urn).await;
+                cache.refresh_forge();
             }
         });
     }

@@ -42,15 +42,20 @@ impl Reporter {
         } else {
             (downloaded as f64 / total as f64).min(1.0)
         };
-        self.family.set(
-            &self.urn,
-            DownloadProgress {
-                downloaded,
-                total,
-                progress,
-                source: Some(source),
-            },
-        );
+        let next = DownloadProgress {
+            downloaded,
+            total,
+            progress,
+            source: Some(source),
+        };
+        if self
+            .family
+            .read(&self.urn, |cur| *cur == next)
+            .unwrap_or(false)
+        {
+            return;
+        }
+        self.family.set(&self.urn, next);
     }
 
     pub(crate) fn fraction(&self, source: DownloadSource) -> impl Fn(f64) + Send + Sync + 'static {

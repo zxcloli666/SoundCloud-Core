@@ -49,6 +49,7 @@ impl Local {
         scope: LocalPlayScope,
         playlist_id: Option<String>,
         urns: Option<Vec<String>>,
+        shuffle: bool,
     ) -> Result<(), RpcError> {
         let Some(player) = &self.0.player else {
             return Err(RpcError::new("unavailable", "player is not attached"));
@@ -100,7 +101,7 @@ impl Local {
                     }
                 },
             };
-            let queue: Vec<Track> = list
+            let mut queue: Vec<Track> = list
                 .iter()
                 .filter_map(|tid| {
                     state
@@ -110,15 +111,22 @@ impl Local {
                         .map(|track| track_to_model(track, state.lang))
                 })
                 .collect();
+            if shuffle && queue.len() > 1 {
+                fastrand::shuffle(&mut queue);
+            }
             let target = match id {
                 Some(raw) => {
                     let tid = normalize_id(&raw);
                     if state.missing.contains(tid) {
                         return Err(RpcError::new("missing", "local file is missing"));
                     }
+                    let target_urn = local_urn(tid);
+                    if shuffle && let Some(pos) = queue.iter().position(|t| t.urn == target_urn) {
+                        queue.swap(0, pos);
+                    }
                     queue
                         .iter()
-                        .find(|t| t.urn == local_urn(tid))
+                        .find(|t| t.urn == target_urn)
                         .cloned()
                         .or_else(|| {
                             state

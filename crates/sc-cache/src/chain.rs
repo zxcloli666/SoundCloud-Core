@@ -130,6 +130,7 @@ impl Cache {
             meta.expected_duration_ms = expected_duration_ms;
         }
         write_meta(incoming_path, &meta).await;
+        self.refresh_forge();
     }
 
     pub(crate) async fn stamp_expected_duration(&self, urn: &str, expected: Option<u64>) {
