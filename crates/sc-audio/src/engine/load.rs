@@ -246,16 +246,21 @@ impl Engine {
 
     pub(super) fn swap_player(
         &self,
+        expected_id: u64,
         next: BuiltPlayer,
-        was_paused: bool,
         volume: f32,
         anchor: f64,
-    ) {
+    ) -> bool {
         let mut slot = self.core.player.lock().unwrap();
-        if let Some(old) = slot.take() {
-            old.seek.cancel();
-            old.player.stop();
+        if !slot.as_ref().is_some_and(|old| old.id == expected_id) {
+            drop(slot);
+            next.player.stop();
+            return false;
         }
+        let old = slot.take().unwrap();
+        let was_paused = old.is_paused();
+        old.seek.cancel();
+        old.player.stop();
         next.player
             .set_speed(*self.core.playback_rate.lock().unwrap());
         next.player.set_volume(volume);
@@ -269,5 +274,6 @@ impl Engine {
             seek: next.seek,
             id,
         });
+        true
     }
 }

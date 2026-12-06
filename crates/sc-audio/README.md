@@ -29,6 +29,7 @@ engine.seek(42.0)?;
   - `engine.preview().subscribe()` -> `PreviewEvent::Ended { generation }` (plus `play`, `stop`, `pause`, `set_volume`, `position_ms`).
 - Analysis cache files under `EngineConfig.cache_dir` (when `LoadOptions::cache_key` is set): `<sha256(key)>.gain` (v3 loudness gain) and `<sha256(key)>.silence` (v1 silence-edge scan).
 - Helpers: `master()` (duck, speech, echo reference), `eq::{import, export, auto_preamp, decode}`, `simulate_outputs` / `simulate_default_output` for silent test runs.
+- Seeks and track reloads after an output switch or device restore run one at a time: the last seek that returned `Ok` wins; a seek whose track was stopped or replaced meanwhile returns `NoTrack` or `Superseded`.
 - No `sc-app` slices, families, RPC methods, routes, or `sc-store` docs.
 
 ## Runs on its own

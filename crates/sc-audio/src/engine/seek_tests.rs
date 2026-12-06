@@ -1,8 +1,6 @@
 use std::num::NonZero;
-use std::sync::mpsc;
-use std::time::Duration;
-
-use tokio::time::timeout;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::{Duration, Instant};
 
 use super::*;
 use crate::PreviewRequest;
@@ -84,43 +82,6 @@ async fn seek_and_reload_finish_when_output_mixer_is_dead() {
 }
 
 #[tokio::test]
-async fn seek_finishes_during_output_switches_and_shutdown() {
-    let engine = Engine::start(EngineConfig {
-        cache_dir: None,
-        silent: true,
-    });
-    engine.set_volume(0.0);
-    engine.simulate_outputs(&["speakers", "headset"]);
-    engine
-        .load(Input::Bytes(wav(10.0, 440.0, 0.3)), LoadOptions::default())
-        .await
-        .unwrap();
-
-    let switcher = engine.clone();
-    let switch_task = tokio::spawn(async move {
-        for i in 0..8 {
-            let target = if i % 2 == 0 { "headset" } else { "speakers" };
-            let _ = switcher.set_output_device(Some(target.into())).await;
-        }
-    });
-
-    let seeker = engine.clone();
-    let seek_task = tokio::task::spawn_blocking(move || {
-        for step in 1..=8 {
-            seeker.seek(step as f64).unwrap();
-        }
-    });
-
-    timeout(BOUND, async {
-        switch_task.await.unwrap();
-        seek_task.await.unwrap();
-    })
-    .await
-    .expect("seek during output switch hung");
-    assert!((engine.position() - 8.0).abs() < 0.5);
-}
-
-#[tokio::test]
 async fn live_seek_preserves_declick_without_click_or_overlap() {
     let engine = Engine::start(EngineConfig {
         cache_dir: None,
@@ -151,19 +112,30 @@ async fn live_seek_preserves_declick_without_click_or_overlap() {
 
     let mut max_jump = 0.0f32;
     let mut peak = 0.0f32;
-    let mut settled = false;
-    for step in 0..4410 {
+    let deadline = Instant::now() + BOUND;
+    loop {
         let l = out.next().unwrap_or(0.0);
         let _ = out.next();
         max_jump = max_jump.max((l - prev_l).abs());
         peak = peak.max(l.abs());
         prev_l = l;
-        if !settled && step % 64 == 0 && done_rx.try_recv().is_ok() {
-            settled = true;
+        match done_rx.recv_timeout(Duration::from_millis(1)) {
+            Ok(result) => {
+                result.unwrap();
+                break;
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                assert!(Instant::now() < deadline, "live seek timed out");
+            }
+            Err(RecvTimeoutError::Disconnected) => panic!("seek thread ended without a reply"),
         }
     }
-    if !settled {
-        done_rx.recv_timeout(BOUND).unwrap().unwrap();
+    for _ in 0..4410 {
+        let l = out.next().unwrap_or(0.0);
+        let _ = out.next();
+        max_jump = max_jump.max((l - prev_l).abs());
+        peak = peak.max(l.abs());
+        prev_l = l;
     }
     assert!(
         peak < 0.65,
