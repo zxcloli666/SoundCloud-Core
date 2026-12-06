@@ -22,7 +22,7 @@ use crate::ports::{ExportJob, Transcoder};
 use crate::prefs::Prefs;
 use crate::roots::Roots;
 use crate::sync::lock;
-use crate::types::{BulkView, DownloadProgress, Saved, TranscoderState};
+use crate::types::{BulkView, DownloadProgress, Saved, TranscodeStatus, TranscoderState};
 
 pub(crate) struct Rig {
     pub cache: Cache,
@@ -81,6 +81,7 @@ pub(crate) fn fixture_with(
     let doc = offline::open(&store, &dir.path().join("data")).unwrap();
     let offline_slice = builder.slice("cache.offline", Offline::initial(&doc));
     let saved = builder.slice("cache.saved", Saved::default());
+    let forge = builder.slice("cache.forge", TranscodeStatus::default());
     let bulk_view = builder.slice("cache.bulk", BulkView::default());
     let downloads = builder.family::<DownloadProgress>("download:");
     let (prefs, prefs_rx) = watch::channel(Prefs::default());
@@ -97,6 +98,7 @@ pub(crate) fn fixture_with(
         prefs: prefs_rx,
         playing: playing_rx,
         saved,
+        forge,
         downloads,
         bulk_view,
         offline: Offline::new(doc, offline_slice),

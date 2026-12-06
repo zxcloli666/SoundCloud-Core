@@ -116,16 +116,27 @@ impl Cache {
         self.promote_to_liked(urn).await;
     }
 
-    pub(crate) fn clear_cache(&self) {
+    pub fn clear_cache(&self) {
         clear_audio_dir(&self.roots.audio);
         clear_audio_dir(&self.roots.incoming);
         self.refresh_saved();
     }
 
-    pub(crate) fn clear_liked_cache(&self) {
+    pub fn clear_liked_cache(&self) {
         clear_audio_dir(&self.roots.liked);
         self.offline.forget_all_pinned();
         self.refresh_saved();
+    }
+
+    pub fn remove_collection_and_orphans(&self, scope: &str) -> usize {
+        let orphans = self.offline.forget_collection(scope);
+        let mut removed = 0usize;
+        for urn in orphans {
+            if self.remove_cached(&urn) {
+                removed += 1;
+            }
+        }
+        removed
     }
 
     pub fn remove_cached(&self, urn: &str) -> bool {
@@ -154,7 +165,7 @@ impl Cache {
         urns
     }
 
-    pub(crate) fn cache_inventory(&self) -> Vec<CacheInventoryEntry> {
+    pub fn cache_inventory(&self) -> Vec<CacheInventoryEntry> {
         let mut seen = HashSet::new();
         let mut out = Vec::new();
         for (dir, stage, in_liked_dir) in [

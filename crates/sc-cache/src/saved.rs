@@ -34,8 +34,11 @@ impl Cache {
 
     pub fn refresh_saved(&self) {
         let urns = self.saved_urns();
-        if self.saved.read(|saved| saved.urns != urns) {
-            self.saved.set(Saved { urns });
-        }
+        self.saved.set_if_changed(Saved { urns });
+        self.refresh_forge();
+    }
+
+    pub(crate) fn refresh_forge(&self) {
+        self.forge.set_if_changed(self.transcode_status());
     }
 }

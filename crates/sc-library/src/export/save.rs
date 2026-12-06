@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use sc_cache::{ExportFormat, ExportTags};
+use sc_model::Track;
 use sc_rpc::RpcError;
 use serde::Serialize;
 use ts_rs::TS;
@@ -19,8 +20,15 @@ pub struct SaveNames {
 }
 
 impl Library {
+    fn track_for_save(&self, urn: &str) -> Option<Track> {
+        self.0
+            .entities
+            .track(urn)
+            .or_else(|| self.0.cache.offline_track(urn))
+    }
+
     pub fn save_names(&self, urn: &str) -> Option<SaveNames> {
-        let track = self.0.entities.track(urn)?;
+        let track = self.track_for_save(urn)?;
         let (artist, title) = label_of(&track);
         let stem = sanitize_filename(&format!("{artist} - {title}"));
         let extension = track.artwork_url.as_deref().map(artwork_extension);
@@ -35,9 +43,7 @@ impl Library {
 
     pub async fn save_track(&self, urn: &str, dest: &Path) -> Result<(), RpcError> {
         let track = self
-            .0
-            .entities
-            .track(urn)
+            .track_for_save(urn)
             .ok_or_else(|| RpcError::new("unknown_track", format!("no track {urn}")))?;
         let (artist, title) = label_of(&track);
         let tags = ExportTags {
@@ -60,9 +66,7 @@ impl Library {
 
     pub async fn save_cover(&self, urn: &str, dest: &Path) -> Result<(), RpcError> {
         let artwork = self
-            .0
-            .entities
-            .track(urn)
+            .track_for_save(urn)
             .and_then(|track| track.artwork_url)
             .filter(|url| !url.is_empty())
             .ok_or_else(|| RpcError::new("no_cover", format!("no cover for {urn}")))?;

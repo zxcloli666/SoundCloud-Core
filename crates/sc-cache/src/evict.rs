@@ -84,6 +84,9 @@ impl Cache {
                 removed += 1;
             }
         }
+        if removed > 0 {
+            self.refresh_forge();
+        }
         tracing::info!(
             "[TrackCache] evicted {removed} files, freed {} MB",
             (before - total) / (1024 * 1024)
@@ -98,6 +101,7 @@ impl Cache {
             .filter(|file| remove_audio_file(&file.path))
             .count() as u32;
         if removed > 0 {
+            self.refresh_forge();
             tracing::info!("[TrackCache] cache off: removed {removed} played files");
         }
         removed

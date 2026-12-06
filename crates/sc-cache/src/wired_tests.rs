@@ -61,6 +61,7 @@ async fn the_typescript_carries_the_cache_types_and_keys() {
         "DownloadProgress",
         "OfflineView",
         "\"cache.saved\"",
+        "\"cache.forge\"",
         "\"cache.offline\"",
         "\"cache.bulk\"",
         "\"download:\"",

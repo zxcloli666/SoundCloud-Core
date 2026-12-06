@@ -20,7 +20,7 @@ use crate::refusal::Refusal;
 use crate::roots::Roots;
 use crate::sources::anon::Anon;
 use crate::storage::StorageCooldown;
-use crate::types::{BulkStatus, BulkView, DownloadProgress, Saved};
+use crate::types::{BulkStatus, BulkView, DownloadProgress, Saved, TranscodeStatus};
 
 const MAX_PARALLEL_PRELOADS: usize = 20;
 const MAX_PARALLEL_BULK: usize = 4;
@@ -55,6 +55,7 @@ pub(crate) struct Parts {
     pub prefs: watch::Receiver<Prefs>,
     pub playing: watch::Receiver<Option<String>>,
     pub saved: Slice<Saved>,
+    pub forge: Slice<TranscodeStatus>,
     pub downloads: Family<DownloadProgress>,
     pub bulk_view: Slice<BulkView>,
     pub offline: Offline,
@@ -70,6 +71,7 @@ pub struct Inner {
     pub(crate) prefs: watch::Receiver<Prefs>,
     pub(crate) playing: watch::Receiver<Option<String>>,
     pub(crate) saved: Slice<Saved>,
+    pub(crate) forge: Slice<TranscodeStatus>,
     pub(crate) downloads: Family<DownloadProgress>,
     pub(crate) bulk_view: Slice<BulkView>,
     pub(crate) offline: Offline,
@@ -142,6 +144,7 @@ impl Cache {
             prefs: parts.prefs,
             playing: parts.playing,
             saved: parts.saved,
+            forge: parts.forge,
             downloads: parts.downloads,
             bulk_view: parts.bulk_view,
             offline: parts.offline,

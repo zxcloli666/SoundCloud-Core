@@ -150,9 +150,40 @@ impl Offline {
     pub(crate) fn liked_tracks(&self) -> Vec<Track> {
         self.doc.read(|index| index.tracks_of(&index.liked_urns))
     }
+    pub(crate) fn track_of(&self, urn: &str) -> Option<Track> {
+        self.doc.read(|index| index.tracks_by_urn.get(urn).cloned())
+    }
+
+    pub(crate) fn view(&self) -> OfflineView {
+        self.view.get()
+    }
 }
 
 impl Cache {
+    pub fn offline_tracks(&self, urns: &[String]) -> Vec<Track> {
+        self.offline.tracks_of(urns)
+    }
+
+    pub fn offline_track(&self, urn: &str) -> Option<Track> {
+        self.offline.track_of(urn)
+    }
+
+    pub fn offline_liked_tracks(&self) -> Vec<Track> {
+        self.offline.liked_tracks()
+    }
+
+    pub fn offline_save_order(&self, urns: Vec<String>) {
+        self.offline.save_cache_order(urns);
+    }
+
+    pub fn offline_kept(&self) -> Vec<String> {
+        self.offline.kept_urns()
+    }
+
+    pub fn offline_view(&self) -> OfflineView {
+        self.offline.view()
+    }
+
     pub fn offline_remember_tracks(&self, tracks: Vec<Track>) {
         self.offline.remember_tracks(tracks);
     }

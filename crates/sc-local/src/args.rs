@@ -87,4 +87,6 @@ pub struct LocalPlayArg {
     #[serde(default)]
     #[ts(optional)]
     pub urns: Option<Vec<String>>,
+    #[serde(default)]
+    pub shuffle: bool,
 }

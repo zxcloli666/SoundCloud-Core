@@ -16,9 +16,10 @@ use crate::ports::{Decryptor, Transcoder};
 use crate::prefs::Prefs;
 use crate::roots::Roots;
 use crate::rpc::register_methods;
-use crate::types::{BulkView, DownloadProgress, Saved};
+use crate::types::{BulkView, DownloadProgress, Saved, TranscodeStatus};
 
 pub const SAVED_KEY: &str = "cache.saved";
+pub const FORGE_KEY: &str = "cache.forge";
 pub const OFFLINE_KEY: &str = "cache.offline";
 pub const BULK_KEY: &str = "cache.bulk";
 pub const DOWNLOAD_PREFIX: &str = "download:";
@@ -64,6 +65,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Cache, sc_store::Error>
     let doc = offline::open(&deps.store, &app.config().data_dir)?;
     let offline_slice = app.slice(OFFLINE_KEY, Offline::initial(&doc));
     let saved = app.slice(SAVED_KEY, Saved::default());
+    let forge = app.slice(FORGE_KEY, TranscodeStatus::default());
     let bulk_view = app.slice(BULK_KEY, BulkView::default());
     let downloads = app.family::<DownloadProgress>(DOWNLOAD_PREFIX);
     let cache = Cache::new(Parts {
@@ -76,6 +78,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Cache, sc_store::Error>
         prefs: deps.prefs,
         playing: deps.playing,
         saved,
+        forge,
         downloads,
         bulk_view,
         offline: Offline::new(doc, offline_slice),
@@ -128,12 +131,15 @@ async fn watch_transcoder(
     mut state: watch::Receiver<crate::types::TranscoderState>,
 ) {
     loop {
-        if *state.borrow_and_update() == crate::types::TranscoderState::Ready {
-            let Some(cache) = weak.upgrade() else {
-                return;
-            };
+        let current = *state.borrow_and_update();
+        let Some(cache) = weak.upgrade() else {
+            return;
+        };
+        cache.refresh_forge();
+        if current == crate::types::TranscoderState::Ready {
             cache.recover_incoming();
         }
+        drop(cache);
         if state.changed().await.is_err() {
             return;
         }
