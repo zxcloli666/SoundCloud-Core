@@ -239,6 +239,7 @@ impl Pay {
     pub fn set_tz_offset(&self, minutes: i32) {
         if self.0.tz_offset.swap(minutes, Ordering::Relaxed) != minutes {
             self.publish_subscription();
+            self.publish_shared();
         }
     }
 

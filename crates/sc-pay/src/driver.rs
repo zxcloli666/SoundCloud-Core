@@ -72,7 +72,9 @@ impl Pay {
         if !visible {
             return until_poll.max(1);
         }
-        let mut wait = HEARTBEAT_MS.min(until_poll);
+        let mut wait = HEARTBEAT_MS
+            .min(until_poll)
+            .min(until_local_midnight_ms(now, self.tz()));
         let ends = self.effective_offer().and_then(|offer| offer.ends_at);
         if let Some(ends_ms) = ends.map(|ends| (ends.max(0) as u64).saturating_mul(1_000))
             && ends_ms > now
@@ -101,6 +103,13 @@ impl Pay {
 
 fn upgrade(weak: &Weak<Inner>) -> Option<Pay> {
     weak.upgrade().map(|inner| Pay(inner, None))
+}
+
+fn until_local_midnight_ms(now_ms: u64, tz_offset: i32) -> u64 {
+    const DAY_MS: i128 = 86_400_000;
+    let local = i128::from(now_ms) - i128::from(tz_offset) * 60_000;
+    let rem = local.rem_euclid(DAY_MS);
+    (DAY_MS - rem) as u64
 }
 
 async fn drive(
@@ -142,6 +151,7 @@ async fn drive(
                         return;
                     }
                     pay.publish_subscription();
+                    pay.publish_shared();
                     pay.expiry_ready()
                 };
                 if expired {
@@ -177,10 +187,27 @@ async fn drive(
                 return;
             };
             pay.publish_subscription();
+            pay.publish_shared();
             pay.expiry_ready()
         };
         if expired {
             Pay::refresh_offer_weak(weak.clone()).await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::until_local_midnight_ms;
+
+    #[test]
+    fn local_midnight_wait_follows_timezone_offset() {
+        let utc_midnight = 1_800_057_600_000u64;
+        assert_eq!(until_local_midnight_ms(utc_midnight - 30_000, 0), 30_000);
+        assert_eq!(until_local_midnight_ms(utc_midnight, 0), 86_400_000);
+        let msk_before = utc_midnight - 3 * 3_600_000 - 45_000;
+        assert_eq!(until_local_midnight_ms(msk_before, -180), 45_000);
+        let est_before = utc_midnight + 5 * 3_600_000 - 15_000;
+        assert_eq!(until_local_midnight_ms(est_before, 300), 15_000);
     }
 }

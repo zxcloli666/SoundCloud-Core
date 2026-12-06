@@ -53,7 +53,14 @@ impl Pay {
     }
 
     pub(crate) fn publish_shared(&self) {
-        set_if_changed(&self.0.slices.shared, self.lock().shared.clone());
+        let now_ms = self.0.clock.now_ms();
+        let view = {
+            let mut st = self.lock();
+            st.shared.member_days_left =
+                crate::format::days_until(st.shared.member_of.as_ref().map(|m| m.ends_at), now_ms);
+            st.shared.clone()
+        };
+        set_if_changed(&self.0.slices.shared, view);
     }
 
     pub(crate) fn publish_redeem(&self) {
@@ -77,6 +84,13 @@ impl Pay {
             let mut st = self.lock();
             let is_member = st.shared.role == PaySharedRole::Member;
             let sub = &mut st.subscription;
+            sub.primary_source = crate::status::primary_source(&sub.sources).cloned();
+            let ends_at = sub
+                .primary_source
+                .as_ref()
+                .map(|s| s.ends_at)
+                .or(Some(sub.premium_until));
+            sub.days_left = crate::format::days_until(ends_at, now_ms);
             sub.status = crate::status::compute_star_status(
                 sub.premium,
                 sub.premium_until,

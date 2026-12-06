@@ -4,7 +4,7 @@ use common::fixtures::{card_start_reply, not_found, standard, token_card_bundle}
 use common::{Rig, ScriptedFetch, route};
 use sc_api::testing::{Gate, Reply};
 use sc_pay::{
-    CARD_LINK_KEY, PayCardFailure, PayCardLinkPhase, PayCardLinkView, PaySbpFailure,
+    CARD_LINK_KEY, PayCardFailure, PayCardField, PayCardLinkPhase, PayCardLinkView, PaySbpFailure,
     PaySbpLinkPhase, PaySbpLinkView, SBP_LINK_KEY,
 };
 use sc_pay_card::Response;
@@ -122,4 +122,62 @@ async fn double_card_submit_sends_one_token_request() {
     })
     .await;
     assert_eq!(rig.pay_server.count("/api/binds/token"), 1);
+}
+
+#[tokio::test]
+async fn card_submit_validates_before_working_with_zero_server_calls() {
+    let bundle = token_card_bundle();
+    let fetch = tokenize_ok();
+    let rig = Rig::start(
+        move |hit| {
+            let path = route(hit);
+            standard(path).unwrap_or_else(|| match path {
+                "/api/binds/start" => card_start_reply(51, "card_ru", &bundle),
+                "/api/binds/token" | "/api/binds/step" => {
+                    Reply::json(200, r#"{"api":2,"state":"pending"}"#)
+                }
+                _ => not_found(),
+            })
+        },
+        vec![],
+        Some(fetch.clone()),
+    )
+    .await;
+
+    rig.sign_in().await;
+    rig.call(
+        "pay.card_link_start",
+        json!({ "method": "card_ru", "trial": false, "for_checkout": false }),
+    )
+    .await;
+    assert_eq!(
+        rig.slice::<PayCardLinkView>(CARD_LINK_KEY).phase,
+        PayCardLinkPhase::Form
+    );
+
+    for (args, expected) in [
+        (
+            json!({ "number": "4242424242424240", "expiry": "12/30", "cvv": "737" }),
+            PayCardField::Number,
+        ),
+        (
+            json!({ "number": "4242424242424242", "expiry": "01/20", "cvv": "737" }),
+            PayCardField::Expiry,
+        ),
+        (
+            json!({ "number": "4242424242424242", "expiry": "12/30", "cvv": "73" }),
+            PayCardField::Cvv,
+        ),
+    ] {
+        rig.call("pay.card_link_submit", args).await;
+        let view: PayCardLinkView = rig.slice(CARD_LINK_KEY);
+        assert_eq!(view.phase, PayCardLinkPhase::Form);
+        assert_eq!(view.worker_phase, None);
+        assert_eq!(view.invalid_fields, vec![expected]);
+        assert_eq!(view.held_last4, None);
+    }
+
+    assert_eq!(rig.pay_server.count("/api/binds/token"), 0);
+    assert_eq!(rig.pay_server.count("/api/binds/step"), 0);
+    assert!(fetch.urls().is_empty());
 }

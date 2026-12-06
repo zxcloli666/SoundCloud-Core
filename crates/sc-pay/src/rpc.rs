@@ -115,7 +115,7 @@ pub(crate) fn register(app: &mut Builder) {
         Ok(())
     })
     .method("pay.checkout_cancel", |app: App, _: ()| async move {
-        app.state::<Pay>().checkout_cancel();
+        app.state::<Pay>().checkout_cancel().await;
         Ok(())
     })
     .method("pay.confirm_renewal", |app: App, _: ()| async move {

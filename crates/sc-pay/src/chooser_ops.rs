@@ -111,7 +111,7 @@ impl Pay {
         match step {
             PayStep::Card => self.cancel_card_link().await,
             PayStep::Sbp => self.cancel_sbp_link().await,
-            PayStep::Pay => self.checkout_cancel(),
+            PayStep::Pay => self.checkout_cancel().await,
             _ => {
                 if let Some(target) = next {
                     self.set_step(target);

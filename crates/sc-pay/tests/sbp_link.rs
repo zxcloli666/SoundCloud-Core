@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use common::fixtures::{binds_payload, subscription_payload, trial_available, trial_grant};
 use common::{Rig, START_SECS};
 use sc_api::testing::Reply;
+use sc_app::Change;
 use sc_pay::{
     PaySbpLinkPhase, PaySbpLinkView, PayTrialOutcome, PayTrialRefusal, SBP_LINK_KEY, SBP_POLL_MS,
 };
@@ -135,4 +136,86 @@ async fn sbp_bind_trial_grant_refusal_and_cancel() {
     assert!(canceled.load(Ordering::SeqCst));
     let idle: PaySbpLinkView = rig.slice(SBP_LINK_KEY);
     assert_eq!(idle.phase, PaySbpLinkPhase::Idle);
+}
+
+#[tokio::test]
+async fn sbp_qr_rotation_replaces_matrix_once_and_skips_same_uri() {
+    let step_n = Arc::new(AtomicUsize::new(0));
+    let step_h = step_n.clone();
+
+    let rig = Rig::start(
+        move |hit| {
+            let path = hit.path.split('?').next().unwrap_or("");
+            match path {
+                "/api/binds/start" => Reply::json(
+                    200,
+                    &json!({
+                        "api": 2,
+                        "state": "open",
+                        "session_id": 88,
+                        "method": "sbp",
+                        "flow": "qr",
+                        "expires_at": START_SECS + 300,
+                        "qr": { "uri": "https://qr.nspk.ru/rot-1", "png": "" }
+                    })
+                    .to_string(),
+                ),
+                "/api/binds/step" => {
+                    let _ = step_h.fetch_add(1, Ordering::SeqCst);
+                    Reply::json(
+                        200,
+                        &json!({
+                            "api": 2,
+                            "state": "pending",
+                            "qr": { "uri": "https://qr.nspk.ru/rot-2", "png": "" }
+                        })
+                        .to_string(),
+                    )
+                }
+                _ => Reply::json(200, "{}"),
+            }
+        },
+        vec![],
+        None,
+    )
+    .await;
+
+    rig.sign_in().await;
+    rig.call(
+        "pay.sbp_link_start",
+        json!({ "method": "sbp", "trial": false, "for_checkout": false }),
+    )
+    .await;
+
+    let first: PaySbpLinkView = rig.slice(SBP_LINK_KEY);
+    assert_eq!(first.qr_uri.as_deref(), Some("https://qr.nspk.ru/rot-1"));
+
+    let mut rx = rig.app.store().bus().subscribe();
+    let count_sbp = |rx: &mut tokio::sync::broadcast::Receiver<Change>| -> usize {
+        let mut n = 0;
+        while let Ok(msg) = rx.try_recv() {
+            if let Change::Slice(s) = msg
+                && s.key.as_ref() == SBP_LINK_KEY
+            {
+                n += 1;
+            }
+        }
+        n
+    };
+
+    rig.clock.wait_sleep(SBP_POLL_MS).await;
+    rig.clock.advance(SBP_POLL_MS);
+    let rotated: PaySbpLinkView = rig
+        .wait_slice(SBP_LINK_KEY, |v: &PaySbpLinkView| {
+            v.qr_uri.as_deref() == Some("https://qr.nspk.ru/rot-2")
+        })
+        .await;
+    assert_ne!(rotated.qr_matrix, first.qr_matrix);
+    assert_eq!(count_sbp(&mut rx), 1);
+
+    rig.clock.wait_sleep(SBP_POLL_MS).await;
+    rig.clock.advance(SBP_POLL_MS);
+    rig.clock.wait_sleep(SBP_POLL_MS).await;
+    assert_eq!(step_n.load(Ordering::SeqCst), 2);
+    assert_eq!(count_sbp(&mut rx), 0);
 }

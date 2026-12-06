@@ -69,7 +69,7 @@ impl Pay {
         }
     }
 
-    pub fn checkout_cancel(&self) {
+    pub async fn checkout_cancel(&self) {
         let relink = {
             let mut st = self.lock();
             let relink = st.order.relink;
@@ -89,10 +89,7 @@ impl Pay {
         self.publish_chooser();
         self.publish_order();
         if relink && self.0.auth.logged_in() {
-            let pay = self.detached();
-            self.0.runtime.spawn(async move {
-                pay.refresh_binds().await;
-            });
+            self.refresh_binds().await;
         }
     }
 

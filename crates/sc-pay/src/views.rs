@@ -209,6 +209,8 @@ pub struct PaySubscriptionView {
     #[ts(type = "number | null")]
     pub last_ended_at: Option<i64>,
     pub sources: Vec<PaySource>,
+    pub primary_source: Option<PaySource>,
+    pub days_left: u32,
     pub renewal: Option<PayRenewal>,
     pub trial: Option<PayTrialOffer>,
     pub discord: Option<PayDiscordLink>,

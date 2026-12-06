@@ -109,6 +109,7 @@ pub struct PaySharedView {
     pub role: PaySharedRole,
     pub owner: Option<PaySharedOwner>,
     pub member_of: Option<PaySharedMembership>,
+    pub member_days_left: u32,
     pub busy: bool,
     pub members: Vec<PaySharedMember>,
 }
