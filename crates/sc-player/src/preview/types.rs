@@ -35,7 +35,7 @@ pub struct PlayerPreview {
     pub end_ms: Option<u64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerPreviewEnded {
     pub urn: String,

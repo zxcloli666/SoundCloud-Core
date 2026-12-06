@@ -82,10 +82,12 @@ impl Cache {
         };
         let finished = lock(&self.bulk_status).take();
         if let Some(status) = &finished {
+            let progress = BulkProgress::of(phase, status);
             self.bulk_view.set(BulkView {
                 active: None,
-                finished: Some(BulkProgress::of(phase, status)),
+                finished: Some(progress.clone()),
             });
+            self.bulk_finished.emit(&progress);
             tracing::info!(
                 "[TrackCache] bulk cache {} {} done={}/{} failed={} skipped={} in {}ms",
                 status.scope,
@@ -178,6 +180,7 @@ mod tests {
             vec![0u8; MIN_AUDIO_SIZE as usize],
         )
         .unwrap();
+        let mut events = rig._builder.store().bus().subscribe_events();
         cache.begin_bulk_cache("likes".into(), 1).unwrap();
         let entry = Entry {
             urn: urn.into(),
@@ -189,5 +192,9 @@ mod tests {
         let finished = view.finished.unwrap();
         assert_eq!(finished.phase, BulkPhase::Done);
         assert_eq!((finished.total, finished.done, finished.skipped), (1, 1, 1));
+        let event = events.try_recv().unwrap();
+        assert_eq!(event.name.as_ref(), crate::BULK_FINISHED_EVENT);
+        let parsed: crate::BulkProgress = serde_json::from_value((*event.payload).clone()).unwrap();
+        assert_eq!(parsed, finished);
     }
 }

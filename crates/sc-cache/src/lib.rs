@@ -56,7 +56,10 @@ pub use numbering::renumber;
 pub use offline::{CollectionKind, CollectionMeta, OfflineCollection, OfflineView, Place};
 pub use ports::{Decryptor, ExportJob, Transcoder};
 pub use prefs::{AUDIO_CACHE_OFF, CACHE_UNLIMITED, Prefs, StreamMode};
-pub use register::{BULK_KEY, DOWNLOAD_PREFIX, Deps, FORGE_KEY, OFFLINE_KEY, SAVED_KEY, register};
+pub use register::{
+    BULK_FINISHED_EVENT, BULK_KEY, DOWNLOAD_PREFIX, Deps, FORGE_KEY, OFFLINE_KEY, SAVED_KEY,
+    register,
+};
 pub use request::{Ask, Entry, Priority, Request};
 pub use roots::Roots;
 pub use rpc_args::{

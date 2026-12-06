@@ -309,8 +309,13 @@ async fn an_export_writes_numbered_files_once_and_skips_them_the_next_time() {
     assert_eq!(rig.call("library.export_pick", export).await, json!(true));
     settle("second export", || export_job(&rig)["status"] == "done").await;
     assert_eq!(export_job(&rig)["skipped"], 2);
-    let first_path = export_job(&rig)["firstPath"].as_str().unwrap().to_string();
-    assert!(first_path.ends_with(".m4a"));
+    assert_eq!(export_job(&rig)["hasFile"], true);
+    assert!(export_job(&rig).get("firstPath").is_none());
+    assert_eq!(
+        rig.call("library.export_reveal", Value::Null).await,
+        json!(true)
+    );
+    assert_eq!(rig.opener.revealed(), vec![first]);
     let mp3 = json!({
         "key": { "list": "userTracks", "urn": user },
         "title": "Mp3",

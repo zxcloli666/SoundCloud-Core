@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sc_api::Api;
-use sc_app::{Event, Family, FilePicker, Slice, WindowState};
+use sc_app::{Event, Family, FilePicker, Opener, Slice, WindowState};
 use sc_auth::Auth;
 use sc_cache::Cache;
 use sc_i18n::Lang;
@@ -134,6 +135,7 @@ pub(crate) struct Inner {
     pub upload_draft: Slice<UploadDraft>,
     pub export: Slice<Option<CollectionExport>>,
     pub export_cancel: AtomicBool,
+    pub export_first_path: Mutex<Option<PathBuf>>,
     pub counts: Slice<ReactionCounts>,
     pub blocked: Slice<Vec<BlockedArtist>>,
     pub sync: Slice<SyncView>,
@@ -180,6 +182,7 @@ pub(crate) struct Inner {
     pub sort_prefs: Mutex<SortPrefs>,
     pub comment_deletes: Mutex<CommentDeletes>,
     pub picker: Arc<dyn FilePicker>,
+    pub opener: Arc<dyn Opener>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

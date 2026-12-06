@@ -1,6 +1,7 @@
 pub(crate) mod names;
 mod pick;
 mod save;
+mod types;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -8,47 +9,22 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use sc_api::ApiError;
 use sc_cache::{Ask, ExportFormat, ExportTags, PlaybackQuality, Priority, Request, renumber};
-use sc_model::display::track_display;
-use sc_model::{Track, TrackAvailability};
-use serde::Serialize;
-use ts_rs::TS;
+use sc_model::Track;
+use sc_rpc::RpcError;
 
 use crate::export::names::{numbered_file_names, sanitize_filename};
 use crate::items::Item;
 use crate::keys::ListKey;
 use crate::library::Library;
+use crate::notice::LibraryNotice;
 
 pub use save::SaveNames;
+pub use types::{CollectionExport, ExportStatus};
+pub(crate) use types::{cover_source, label_of, playable};
 
 pub const EXPORT_KEY: &str = "library.export";
 
 const PARALLEL_EXPORTS: usize = 2;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub enum ExportStatus {
-    Preparing,
-    Running,
-    Done,
-    Cancelled,
-    Failed,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(optional_fields = nullable)]
-pub struct CollectionExport {
-    pub scope: String,
-    pub title: String,
-    pub format: ExportFormat,
-    pub status: ExportStatus,
-    pub cancelling: bool,
-    pub total: usize,
-    pub done: usize,
-    pub failed: usize,
-    pub skipped: usize,
-    pub first_path: Option<String>,
-}
 
 struct Plan {
     tracks: Vec<Track>,
@@ -70,6 +46,11 @@ impl Library {
             return false;
         }
         self.0.export_cancel.store(false, Ordering::SeqCst);
+        *self
+            .0
+            .export_first_path
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = None;
         self.0.export.set(Some(CollectionExport {
             scope: key.id(),
             title: title.to_string(),
@@ -80,7 +61,7 @@ impl Library {
             done: 0,
             failed: 0,
             skipped: 0,
-            first_path: None,
+            has_file: false,
         }));
         let library = self.clone();
         let dir = root.join(sanitize_filename(title));
@@ -98,6 +79,20 @@ impl Library {
         self.patch_export(|job| job.cancelling = true);
     }
 
+    pub fn reveal_export(&self) -> Result<bool, RpcError> {
+        let path = self
+            .0
+            .export_first_path
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let Some(path) = path else {
+            return Ok(false);
+        };
+        self.0.opener.reveal_path(&path)?;
+        Ok(true)
+    }
+
     pub(crate) fn export_running(&self) -> bool {
         self.0.export.read(|job| {
             job.as_ref().is_some_and(|job| {
@@ -111,7 +106,12 @@ impl Library {
             Ok(plan) => plan,
             Err(error) => {
                 tracing::warn!(list = %key.id(), "[Library] export aborted: {error}");
-                self.patch_export(|job| job.status = ExportStatus::Failed);
+                let status = if self.0.export_cancel.load(Ordering::SeqCst) {
+                    ExportStatus::Cancelled
+                } else {
+                    ExportStatus::Failed
+                };
+                self.finish_export(status);
                 return;
             }
         };
@@ -124,13 +124,29 @@ impl Library {
         let workers = (0..PARALLEL_EXPORTS).map(|_| self.export_worker(&plan, &next));
         futures_util::future::join_all(workers).await;
         let cancelled = self.0.export_cancel.load(Ordering::SeqCst);
-        self.patch_export(|job| {
-            job.status = if cancelled {
-                ExportStatus::Cancelled
-            } else {
-                ExportStatus::Done
-            };
+        self.finish_export(if cancelled {
+            ExportStatus::Cancelled
+        } else {
+            ExportStatus::Done
         });
+    }
+
+    fn finish_export(&self, status: ExportStatus) {
+        self.patch_export(|job| job.status = status);
+        let final_job = self.0.export.get();
+        if let Some(job) = final_job {
+            self.0.notice.emit(&LibraryNotice::ExportFinished {
+                scope: job.scope,
+                title: job.title,
+                format: job.format,
+                status,
+                total: job.total,
+                done: job.done,
+                failed: job.failed,
+                skipped: job.skipped,
+                has_file: job.has_file,
+            });
+        }
     }
 
     async fn export_worker(&self, plan: &Plan, next: &AtomicUsize) {
@@ -151,6 +167,14 @@ impl Library {
                     &plan.tags[index],
                 )
                 .await;
+            if let Ok(outcome) = &outcome {
+                let mut first = self
+                    .0
+                    .export_first_path
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                first.get_or_insert_with(|| PathBuf::from(&outcome.path));
+            }
             self.patch_export(|job| {
                 job.done += 1;
                 match &outcome {
@@ -158,7 +182,7 @@ impl Library {
                         if outcome.skipped {
                             job.skipped += 1;
                         }
-                        job.first_path.get_or_insert_with(|| outcome.path.clone());
+                        job.has_file = true;
                     }
                     Err(_) => job.failed += 1,
                 }
@@ -218,7 +242,7 @@ impl Library {
         })
     }
 
-    async fn collect_tracks(&self, key: &ListKey) -> Result<Vec<Track>, ApiError> {
+    pub async fn collect_tracks(&self, key: &ListKey) -> Result<Vec<Track>, ApiError> {
         if *key == ListKey::Likes {
             return Ok(self.all_liked().await?.tracks.to_vec());
         }
@@ -263,35 +287,4 @@ impl Library {
             }
         });
     }
-}
-
-pub(crate) fn label_of(track: &Track) -> (String, String) {
-    let display = track_display(track);
-    let title = if display.title.is_empty() {
-        track.title.clone()
-    } else {
-        display.title
-    };
-    let artist = if display.artist_line.is_empty() {
-        track.user.username.clone()
-    } else {
-        display.artist_line
-    };
-    (artist, title)
-}
-
-pub(crate) fn cover_source(track: &Track) -> Option<String> {
-    track
-        .artwork_url
-        .as_ref()
-        .filter(|url| !url.is_empty())
-        .map(|url| url.replace("-large", "-t500x500"))
-}
-
-fn playable(track: &Track) -> bool {
-    track
-        .enrichment
-        .as_ref()
-        .and_then(|enrichment| enrichment.availability)
-        .is_none_or(|availability| availability != TrackAvailability::Wanted)
 }

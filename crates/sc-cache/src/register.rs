@@ -22,6 +22,7 @@ pub const SAVED_KEY: &str = "cache.saved";
 pub const FORGE_KEY: &str = "cache.forge";
 pub const OFFLINE_KEY: &str = "cache.offline";
 pub const BULK_KEY: &str = "cache.bulk";
+pub const BULK_FINISHED_EVENT: &str = "cache.bulk_finished";
 pub const DOWNLOAD_PREFIX: &str = "download:";
 
 pub struct Deps {
@@ -67,6 +68,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Cache, sc_store::Error>
     let saved = app.slice(SAVED_KEY, Saved::default());
     let forge = app.slice(FORGE_KEY, TranscodeStatus::default());
     let bulk_view = app.slice(BULK_KEY, BulkView::default());
+    let bulk_finished = app.event(BULK_FINISHED_EVENT);
     let downloads = app.family::<DownloadProgress>(DOWNLOAD_PREFIX);
     let cache = Cache::new(Parts {
         roots,
@@ -81,6 +83,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Cache, sc_store::Error>
         forge,
         downloads,
         bulk_view,
+        bulk_finished,
         offline: Offline::new(doc, offline_slice),
     });
     cache.refresh_saved();

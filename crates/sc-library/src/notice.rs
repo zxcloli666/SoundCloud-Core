@@ -1,6 +1,8 @@
+use sc_cache::ExportFormat;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::export::ExportStatus;
 use crate::reactions::order::OrderList;
 
 pub const NOTICE_EVENT: &str = "library.notice";
@@ -57,5 +59,22 @@ pub enum LibraryNotice {
         #[serde(rename = "openLabel")]
         #[ts(rename = "openLabel")]
         open_label: String,
+    },
+    ExportFinished {
+        scope: String,
+        title: String,
+        format: ExportFormat,
+        status: ExportStatus,
+        #[ts(type = "number")]
+        total: usize,
+        #[ts(type = "number")]
+        done: usize,
+        #[ts(type = "number")]
+        failed: usize,
+        #[ts(type = "number")]
+        skipped: usize,
+        #[serde(rename = "hasFile")]
+        #[ts(rename = "hasFile")]
+        has_file: bool,
     },
 }
