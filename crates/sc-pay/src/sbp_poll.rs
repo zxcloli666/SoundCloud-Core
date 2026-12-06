@@ -68,7 +68,8 @@ impl Pay {
                                     let changed = {
                                         let mut st = pay.lock();
                                         if st.tasks.sbp_gen == generation
-                                            && st.sbp_link.qr_uri.is_none()
+                                            && st.sbp_link.qr_uri.as_deref()
+                                                != Some(qr.uri.as_str())
                                         {
                                             apply_qr(&mut st.sbp_link, Some(qr));
                                             true

@@ -36,6 +36,7 @@ async fn typescript_exports_pay_without_duplicate_type_names() {
         "\"pay.notice\"",
         "\"pay.open\"",
         "\"pay.close\"",
+        "\"pay.back\"",
         "\"pay.checkout\"",
         "\"pay.card_link_submit\"",
         "\"pay.sbp_link_start\"",

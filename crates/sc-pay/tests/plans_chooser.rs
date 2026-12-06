@@ -169,3 +169,88 @@ async fn api_two_marker_is_enforced_and_slices_stay_stable_without_changes() {
     let plans: PayPlansView = bad_rig.slice(PLANS_KEY);
     assert_eq!(plans.error, Some(PayOrderFailure::Shape));
 }
+
+#[tokio::test]
+async fn chooser_back_navigation_trial_formatting_and_step_loads() {
+    let rig = Rig::start(
+        |hit| {
+            let path = hit.path.split('?').next().unwrap_or("");
+            match path {
+                "/api/me/gifts" => Reply::json(
+                    200,
+                    &json!({
+                        "api": 2,
+                        "gifts": [
+                            {
+                                "order_id": "gift-1",
+                                "plan_id": "m1",
+                                "period_days": 30,
+                                "code": "STAR-GIFT-1111-2222-3333",
+                                "created_at": START_SECS,
+                                "redeemed": false,
+                                "redeemed_at": Value::Null
+                            }
+                        ]
+                    })
+                    .to_string(),
+                ),
+                "/api/me/referral" => Reply::json(
+                    200,
+                    &json!({
+                        "api": 2,
+                        "code": "REF777",
+                        "invited": 1,
+                        "days_earned": 7,
+                        "bonus_days": 7,
+                        "cap": 10
+                    })
+                    .to_string(),
+                ),
+                _ => standard_handler(hit),
+            }
+        },
+        vec![],
+        None,
+    )
+    .await;
+    rig.sign_in().await;
+    rig.call("pay.open", json!({})).await;
+
+    let chooser: PayChooserView = rig.slice(CHOOSER_KEY);
+    assert!(chooser.buying);
+    assert_eq!(chooser.back_step, None);
+    assert_eq!(chooser.trial_zero_text, "0 ₽");
+    assert!(chooser.trial_next_at.is_some());
+
+    rig.call("pay.set_step", json!({ "step": "trial" })).await;
+    let chooser: PayChooserView = rig.slice(CHOOSER_KEY);
+    assert!(chooser.buying);
+    assert_eq!(chooser.back_step, Some(PayStep::Overview));
+
+    rig.call("pay.back", json!(null)).await;
+    let chooser: PayChooserView = rig.slice(CHOOSER_KEY);
+    assert_eq!(chooser.step, PayStep::Overview);
+
+    rig.call("pay.set_step", json!({ "step": "gifts" })).await;
+    let growth: sc_pay::PayGrowthView = rig
+        .wait_slice(sc_pay::GROWTH_KEY, |g: &sc_pay::PayGrowthView| {
+            !g.gifts.is_empty()
+        })
+        .await;
+    assert_eq!(growth.gifts[0].code, "STAR-GIFT-1111-2222-3333");
+    let chooser: PayChooserView = rig.slice(CHOOSER_KEY);
+    assert!(!chooser.buying);
+    assert_eq!(chooser.back_step, Some(PayStep::Overview));
+
+    rig.call("pay.set_step", json!({ "step": "invite" })).await;
+    let growth: sc_pay::PayGrowthView = rig
+        .wait_slice(sc_pay::GROWTH_KEY, |g: &sc_pay::PayGrowthView| {
+            g.referral.is_some()
+        })
+        .await;
+    assert_eq!(growth.referral.unwrap().code, "REF777");
+
+    rig.call("pay.back", json!(null)).await;
+    let chooser: PayChooserView = rig.slice(CHOOSER_KEY);
+    assert_eq!(chooser.step, PayStep::Overview);
+}

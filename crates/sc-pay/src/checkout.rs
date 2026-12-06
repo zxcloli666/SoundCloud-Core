@@ -70,8 +70,9 @@ impl Pay {
     }
 
     pub fn checkout_cancel(&self) {
-        {
+        let relink = {
             let mut st = self.lock();
+            let relink = st.order.relink;
             stop(&mut st.tasks.order_poll);
             stop(&mut st.tasks.order_confirm);
             st.tasks.order_gen += 1;
@@ -82,10 +83,17 @@ impl Pay {
             st.chooser.pay_error = None;
             st.chooser.step = PayStep::Method;
             st.order = PayOrderView::default();
-        }
+            relink
+        };
         self.0.runner.close();
         self.publish_chooser();
         self.publish_order();
+        if relink && self.0.auth.logged_in() {
+            let pay = self.detached();
+            self.0.runtime.spawn(async move {
+                pay.refresh_binds().await;
+            });
+        }
     }
 
     pub async fn confirm_renewal(&self) {

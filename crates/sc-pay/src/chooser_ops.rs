@@ -29,6 +29,9 @@ impl Pay {
                 self.refresh_binds(),
                 self.refresh_shared()
             );
+            if intent == Some(PayIntent::Invite) {
+                self.refresh_referral().await;
+            }
         }
     }
 
@@ -65,14 +68,56 @@ impl Pay {
     }
 
     pub fn set_step(&self, step: PayStep) {
-        {
+        let (fetch_gifts, fetch_referral, fetch_shared) = {
             let mut st = self.lock();
             if step == PayStep::Trial {
                 st.chooser.trial_blocked = None;
             }
             st.chooser.step = step;
-        }
+            let logged = self.0.auth.logged_in();
+            (
+                logged && step == PayStep::Gifts && !st.growth.gifts_loading,
+                logged && step == PayStep::Invite && !st.growth.referral_loading,
+                logged && step == PayStep::Plan && !st.shared.loaded && !st.shared.loading,
+            )
+        };
         self.publish_chooser();
+        if fetch_gifts {
+            let pay = self.detached();
+            self.0.runtime.spawn(async move {
+                pay.refresh_gifts().await;
+            });
+        }
+        if fetch_referral {
+            let pay = self.detached();
+            self.0.runtime.spawn(async move {
+                pay.refresh_referral().await;
+            });
+        }
+        if fetch_shared {
+            let pay = self.detached();
+            self.0.runtime.spawn(async move {
+                pay.refresh_shared().await;
+            });
+        }
+    }
+
+    pub async fn go_back(&self) {
+        let (step, next) = {
+            let st = self.lock();
+            let view = crate::chooser::derive_chooser(&st.chooser, &self.chooser_env(&st));
+            (st.chooser.step, view.back_step)
+        };
+        match step {
+            PayStep::Card => self.cancel_card_link().await,
+            PayStep::Sbp => self.cancel_sbp_link().await,
+            PayStep::Pay => self.checkout_cancel(),
+            _ => {
+                if let Some(target) = next {
+                    self.set_step(target);
+                }
+            }
+        }
     }
 
     pub fn set_tier(&self, tier: PayTierId) {

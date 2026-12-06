@@ -29,8 +29,8 @@ let pay = sc_pay::register(&mut builder, &net, &auth, &api, sc_pay::PayConfig {
 - Slices (16): `pay.plans`, `pay.chooser`, `pay.order`, `pay.subscription`, `pay.binds`, `pay.card_link`, `pay.sbp_link`, `pay.shared`, `pay.redeem`, `pay.growth`, `pay.offer` (`PayOfferSlice { offer: Option<PayOfferView> }`), `pay.moment` (`PayMomentView { moment: Option<PayMoment> }`), `pay.winback`, `pay.discord`, `pay.viewer_aura`, `pay.aura_presets`.
 - Families (2): `pay_profile:` (`PayProfileView`), `pay_artist:` (`PayArtistView`).
 - Event: `pay.notice` (`PayNotice`).
-- RPC methods (53):
-  - Chooser & refresh (18): `pay.open`, `pay.close`, `pay.set_step`, `pay.set_tier`, `pay.set_recipient`, `pay.pick_plan`, `pay.pick_method`, `pay.set_renew`, `pay.pick_trial_method`, `pay.ask_trial`, `pay.set_ref_bonus`, `pay.check_ref`, `pay.refresh_plans`, `pay.refresh_subscription`, `pay.refresh_binds`, `pay.refresh_shared`, `pay.refresh_gifts`, `pay.refresh_referral`.
+- RPC methods (54):
+  - Chooser & refresh (19): `pay.open`, `pay.close`, `pay.set_step`, `pay.back`, `pay.set_tier`, `pay.set_recipient`, `pay.pick_plan`, `pay.pick_method`, `pay.set_renew`, `pay.pick_trial_method`, `pay.ask_trial`, `pay.set_ref_bonus`, `pay.check_ref`, `pay.refresh_plans`, `pay.refresh_subscription`, `pay.refresh_binds`, `pay.refresh_shared`, `pay.refresh_gifts`, `pay.refresh_referral`.
   - Checkout & orders (8): `pay.checkout`, `pay.checkout_once`, `pay.checkout_retry`, `pay.checkout_cancel`, `pay.confirm_renewal`, `pay.confirm_reopen`, `pay.open_checkout_url`, `pay.open_boosty`.
   - Card & SBP binds (8): `pay.card_link_start`, `pay.card_link_submit`, `pay.card_link_retry`, `pay.card_link_cancel`, `pay.sbp_link_start`, `pay.sbp_link_relink`, `pay.sbp_link_cancel`, `pay.bind_remove`.
   - Subscription, redeem & shared seats (8): `pay.cancel_subscription`, `pay.redeem_input`, `pay.redeem_submit`, `pay.shared_preview`, `pay.shared_join`, `pay.shared_leave`, `pay.shared_remove`, `pay.shared_regenerate_invite`.

@@ -6,6 +6,11 @@ use crate::state::{Pay, PayState};
 
 impl Pay {
     pub(crate) fn chooser_env<'a>(&self, st: &'a PayState) -> ChooserEnv<'a> {
+        let (link_for_checkout, link_trial) = match st.chooser.step {
+            crate::types::PayStep::Card => (st.card_link.for_checkout, st.card_link.trial),
+            crate::types::PayStep::Sbp => (st.sbp_link.for_checkout, st.sbp_link.trial),
+            _ => (false, false),
+        };
         ChooserEnv {
             plans: &st.plans.plans,
             shared: &st.plans.shared,
@@ -19,6 +24,9 @@ impl Pay {
             },
             offer: st.offer.as_ref(),
             is_shared_member: st.shared.role == PaySharedRole::Member,
+            premium: st.subscription.premium || self.0.auth.premium(),
+            link_for_checkout,
+            link_trial,
             now_secs: self.0.clock.now_secs(),
             tz_offset: self.tz(),
         }
