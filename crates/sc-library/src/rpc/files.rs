@@ -25,6 +25,9 @@ pub(super) fn register_files(app: &mut Builder) {
         app.state::<Library>().cancel_export();
         Done::Ok(())
     })
+    .method("library.export_reveal", |app: App, _: ()| async move {
+        app.state::<Library>().reveal_export()
+    })
     .method(
         "library.save_track_pick",
         |app: App, args: LibrarySavePick| async move {

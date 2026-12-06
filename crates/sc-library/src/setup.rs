@@ -91,6 +91,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         upload_draft: app.slice(UPLOAD_DRAFT_KEY, UploadDraft::default()),
         export: app.slice(EXPORT_KEY, None),
         export_cancel: AtomicBool::new(false),
+        export_first_path: Mutex::default(),
         counts: app.slice(COUNTS_KEY, ReactionCounts::default()),
         blocked: app.slice(BLOCKED_KEY, entries),
         sync: app.slice(SYNC_KEY, SyncView::default()),
@@ -137,6 +138,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         sort_prefs: Mutex::new(sort_prefs),
         comment_deletes: Mutex::default(),
         picker: app.ports().picker.clone(),
+        opener: app.ports().opener.clone(),
     };
     let library = Library(Arc::new(inner));
     let weak = library.weak();

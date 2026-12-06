@@ -29,7 +29,7 @@ pub(crate) struct Rig {
     pub api: Api,
     _prefs: watch::Sender<Prefs>,
     _playing: watch::Sender<Option<String>>,
-    _builder: Builder,
+    pub(crate) _builder: Builder,
     pub dir: TempDir,
 }
 
@@ -83,6 +83,7 @@ pub(crate) fn fixture_with(
     let saved = builder.slice("cache.saved", Saved::default());
     let forge = builder.slice("cache.forge", TranscodeStatus::default());
     let bulk_view = builder.slice("cache.bulk", BulkView::default());
+    let bulk_finished = builder.event("cache.bulk_finished");
     let downloads = builder.family::<DownloadProgress>("download:");
     let (prefs, prefs_rx) = watch::channel(Prefs::default());
     let (playing, playing_rx) = watch::channel(None);
@@ -101,6 +102,7 @@ pub(crate) fn fixture_with(
         forge,
         downloads,
         bulk_view,
+        bulk_finished,
         offline: Offline::new(doc, offline_slice),
     });
     Rig {

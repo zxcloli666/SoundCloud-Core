@@ -1,6 +1,8 @@
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use sc_app::{Opener, PortError, Window};
 use sc_notify::{Alert, ClickHandler, Notifier};
 use tokio::runtime::{Builder, EnterGuard, Handle, Runtime};
 use tokio::sync::watch;
@@ -72,5 +74,55 @@ impl Notifier for TestNotifier {
         for handler in handlers {
             handler(id);
         }
+    }
+}
+
+#[derive(Default)]
+pub struct TestOpener {
+    revealed: Mutex<Vec<PathBuf>>,
+}
+
+impl TestOpener {
+    pub fn revealed(&self) -> Vec<PathBuf> {
+        self.revealed.lock().unwrap().clone()
+    }
+}
+
+impl Opener for TestOpener {
+    fn open_url(&self, _url: &str) -> Result<(), PortError> {
+        Ok(())
+    }
+
+    fn reveal_path(&self, path: &Path) -> Result<(), PortError> {
+        self.revealed.lock().unwrap().push(path.to_path_buf());
+        Ok(())
+    }
+}
+
+pub struct TestWindow;
+
+impl Window for TestWindow {
+    fn minimize(&self) -> Result<(), PortError> {
+        Ok(())
+    }
+
+    fn toggle_maximize(&self) -> Result<(), PortError> {
+        Ok(())
+    }
+
+    fn close(&self) -> Result<(), PortError> {
+        Ok(())
+    }
+
+    fn start_drag(&self) -> Result<(), PortError> {
+        Ok(())
+    }
+
+    fn set_fullscreen(&self, _fullscreen: bool) -> Result<(), PortError> {
+        Ok(())
+    }
+
+    fn is_fullscreen(&self) -> Result<bool, PortError> {
+        Ok(false)
     }
 }

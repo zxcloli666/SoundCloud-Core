@@ -127,7 +127,7 @@ pub struct Saved {
     pub urns: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(rename_all = "lowercase")]
 pub enum BulkPhase {
@@ -137,7 +137,7 @@ pub enum BulkPhase {
     Cancelled,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct BulkStatus {
     pub scope: String,
@@ -147,7 +147,7 @@ pub struct BulkStatus {
     pub skipped: u32,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct BulkProgress {
     pub phase: BulkPhase,
@@ -171,7 +171,7 @@ impl BulkProgress {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct BulkView {
     pub active: Option<BulkProgress>,

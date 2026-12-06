@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, Weak};
 
 use sc_api::Api;
-use sc_app::{Family, Slice};
+use sc_app::{Event, Family, Slice};
 use sc_net::Net;
 use tokio::sync::{Mutex as AsyncMutex, Notify, OnceCell, Semaphore, broadcast, watch};
 use tokio::task::AbortHandle;
@@ -13,6 +13,7 @@ use tokio::task::AbortHandle;
 use crate::background::BackgroundQueue;
 use crate::bases::Bases;
 use crate::fsops;
+use crate::meta::PlaybackQuality;
 use crate::offline::Offline;
 use crate::ports::{Decryptor, Transcoder};
 use crate::prefs::Prefs;
@@ -20,7 +21,7 @@ use crate::refusal::Refusal;
 use crate::roots::Roots;
 use crate::sources::anon::Anon;
 use crate::storage::StorageCooldown;
-use crate::types::{BulkStatus, BulkView, DownloadProgress, Saved, TranscodeStatus};
+use crate::types::{BulkProgress, BulkStatus, BulkView, DownloadProgress, Saved, TranscodeStatus};
 
 const MAX_PARALLEL_PRELOADS: usize = 20;
 const MAX_PARALLEL_BULK: usize = 4;
@@ -58,6 +59,7 @@ pub(crate) struct Parts {
     pub forge: Slice<TranscodeStatus>,
     pub downloads: Family<DownloadProgress>,
     pub bulk_view: Slice<BulkView>,
+    pub bulk_finished: Event<BulkProgress>,
     pub offline: Offline,
 }
 
@@ -74,6 +76,7 @@ pub struct Inner {
     pub(crate) forge: Slice<TranscodeStatus>,
     pub(crate) downloads: Family<DownloadProgress>,
     pub(crate) bulk_view: Slice<BulkView>,
+    pub(crate) bulk_finished: Event<BulkProgress>,
     pub(crate) offline: Offline,
     pub(crate) anon: Anon,
     pub(crate) active: AsyncMutex<HashMap<String, ActiveDownload>>,
@@ -147,6 +150,7 @@ impl Cache {
             forge: parts.forge,
             downloads: parts.downloads,
             bulk_view: parts.bulk_view,
+            bulk_finished: parts.bulk_finished,
             offline: parts.offline,
             anon,
             active: AsyncMutex::default(),
@@ -188,6 +192,10 @@ impl Cache {
 
     pub(crate) fn premium(&self) -> bool {
         self.api.session().is_some_and(|session| session.premium)
+    }
+
+    pub fn requested_quality(&self) -> PlaybackQuality {
+        self.prefs.borrow().requested_quality(self.premium())
     }
 }
 

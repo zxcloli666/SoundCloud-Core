@@ -1,8 +1,8 @@
 #![allow(dead_code)]
 
 mod runtime;
-use runtime::OwnedRuntime;
-pub use runtime::TestNotifier;
+use runtime::{OwnedRuntime, TestWindow};
+pub use runtime::{TestNotifier, TestOpener};
 
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sc_api::Api;
-use sc_api::testing::{Hit, Reply, Server, app_builder_with, endpoints, net};
+use sc_api::testing::{Hit, Reply, Server, endpoints, net};
 use sc_app::testing::ScriptedPicker;
-use sc_app::{App, Builder, Change};
+use sc_app::{App, Builder, Change, Config, Ports};
 use sc_audio::{Engine, EngineConfig};
 use sc_auth::Auth;
 use sc_cache::{Bases, Cache, Prefs};
@@ -99,6 +99,7 @@ pub struct Rig {
     pub cache: Cache,
     pub server: Server,
     pub picker: ScriptedPicker,
+    pub opener: Arc<TestOpener>,
     pub notifier: Arc<TestNotifier>,
     _prefs: watch::Sender<Prefs>,
     _rt: OwnedRuntime,
@@ -173,7 +174,20 @@ async fn build_in(
     let store =
         Store::new(root.join("state"), rt.handle()).with_throttle(Duration::from_millis(20));
     let picker = ScriptedPicker::default();
-    let mut builder = app_builder_with(root, Arc::new(picker.clone()));
+    let opener = Arc::new(TestOpener::default());
+    let mut builder = App::builder(
+        Config {
+            version: "0.0.0".to_string(),
+            data_dir: root.join("data"),
+            cache_dir: root.join("cache"),
+        },
+        tokio::runtime::Handle::current(),
+        Ports {
+            window: Arc::new(TestWindow),
+            opener: opener.clone(),
+            picker: Arc::new(picker.clone()),
+        },
+    );
     let settings = sc_settings::register(&mut builder, &store, None).unwrap();
     sc_api::register(&mut builder, &store, &api).unwrap();
     let auth = sc_auth::register(&mut builder, &store, &api).unwrap();
@@ -223,6 +237,7 @@ async fn build_in(
         server,
         dir,
         picker,
+        opener,
         notifier,
         _prefs: prefs,
         _rt: rt,

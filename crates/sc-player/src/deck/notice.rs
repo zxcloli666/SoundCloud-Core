@@ -16,7 +16,7 @@ pub struct PlayerDeck {
     pub duration: Option<f64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum NoticeKind {
     LoadError,
@@ -29,7 +29,7 @@ pub enum NoticeKind {
     LocalMissing,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerNotice {
     pub kind: NoticeKind,
