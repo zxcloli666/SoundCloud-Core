@@ -32,18 +32,21 @@ mod wait;
 
 pub use args::{
     LibraryBlock, LibraryCommentDelete, LibraryCommentLikes, LibraryCommentUndo, LibraryFilter,
-    LibraryGenreAura, LibraryLikeComment, LibraryList, LibraryMoments, LibraryMoveSuperlike,
-    LibraryOrder, LibraryOrderReset, LibraryPlay, LibraryPlayCluster, LibraryPlaylistArrange,
+    LibraryGenreAura, LibraryLikeComment, LibraryList, LibraryMomentLeave, LibraryMomentListenFull,
+    LibraryMoments, LibraryMoveSuperlike, LibraryOrder, LibraryOrderReset, LibraryPlay,
+    LibraryPlayAlbum, LibraryPlayCluster, LibraryPlayGenreShelf, LibraryPlaylistArrange,
     LibraryPlaylistMove, LibraryRandom, LibraryReact, LibraryResolve, LibrarySearchFrom,
     LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibrarySyncRetry, LibraryToggle,
     LibraryType, LibraryUnblock, LibraryUndoDislike, LibraryUrn,
 };
+pub use discovery::feed::TERRITORY_CAP;
 pub use discovery::filter::*;
 pub use discovery::genre::{
     GENRES, GenreAura, GenreChip, GenreShare, genre_color, genre_energy, top_genres, vibe_energy,
 };
 pub use discovery::home::{HOME_KEY, HomeState};
 pub use discovery::link::*;
+pub use discovery::moments::{MOMENT_WINDOW_MS, MomentWindow, moment_window};
 pub use discovery::play::RandomKind;
 pub use discovery::releases::{Announcement, RELEASES_EVENT};
 pub use discovery::releases_notify::RELEASES_OPEN_EVENT;
@@ -71,10 +74,11 @@ pub use notice::{LibraryNotice, NOTICE_EVENT};
 pub use pages::{
     Album, AlbumArtist, Artist, ArtistAlbum, ArtistScAccount, ArtistSocial, ArtistStar, Aura,
     AuraPalette, CatalogAlbum, CatalogAlbumArtist, CatalogArtist, CatalogTag, Cluster, ClusterId,
-    ClusterNeighbor, DiscoverSummary, GenreShelf, ListenerKind, PageData, RelatedArtist, Rhythm,
-    SpotlightItem, Stats, StatsDelta, StatsTotals, StatsUnit, TimelineBar, TopArtist, TopTrack,
-    WaveTrouble, YearAlbums, YearBucket, YearTracks, aura_presets, group_albums_by_year,
-    group_tracks_by_year, resolve_aura,
+    ClusterNeighbor, DiscoverSummary, GenreShelf, ListenerKind, PageData, RECAP_MIN_PLAYS,
+    RecapRhythm, RecapSlideKind, RecapSummary, RelatedArtist, Rhythm, SpotlightItem, Stats,
+    StatsDelta, StatsTotals, StatsUnit, TimelineBar, TopArtist, TopTrack, WaveTrouble, YearAlbums,
+    YearBucket, YearTracks, aura_presets, build_recap, group_albums_by_year, group_tracks_by_year,
+    recap_window_year, resolve_aura,
 };
 pub use reactions::comments::{COMMENT_LIKE_FAMILY, CommentLike};
 pub use reactions::moments::{

@@ -1,3 +1,4 @@
+mod recap;
 mod rhythm;
 mod timeline;
 
@@ -6,6 +7,9 @@ use ts_rs::TS;
 
 use crate::keys::StatsPeriod;
 
+pub use recap::{
+    RECAP_MIN_PLAYS, RecapRhythm, RecapSlideKind, RecapSummary, build_recap, recap_window_year,
+};
 pub use rhythm::{ListenerKind, Rhythm, RhythmCell};
 pub use timeline::{TimelineBar, TimelinePoint};
 

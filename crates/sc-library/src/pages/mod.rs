@@ -23,8 +23,9 @@ pub use catalog::{
     YearBucket,
 };
 pub use stats::{
-    ListenerKind, Rhythm, Stats, StatsDelta, StatsTotals, StatsUnit, TimelineBar, TopArtist,
-    TopTrack,
+    ListenerKind, RECAP_MIN_PLAYS, RecapRhythm, RecapSlideKind, RecapSummary, Rhythm, Stats,
+    StatsDelta, StatsTotals, StatsUnit, TimelineBar, TopArtist, TopTrack, build_recap,
+    recap_window_year,
 };
 pub use wave::{Cluster, ClusterId, ClusterNeighbor, GenreShelf, WaveTrouble};
 

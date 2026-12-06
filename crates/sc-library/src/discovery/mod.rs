@@ -1,15 +1,18 @@
 mod clusters;
-mod feed;
+pub(crate) mod feed;
 pub(crate) mod filter;
 pub(crate) mod genre;
 pub(crate) mod home;
 pub(crate) mod link;
+pub(crate) mod moments;
 pub(crate) mod play;
+mod play_shelf;
 pub(crate) mod releases;
 pub(crate) mod releases_notify;
 pub(crate) mod search;
 pub(crate) mod session;
 pub(crate) mod typing;
+mod wave_steer;
 
 use sc_api::ApiError;
 use sc_player::{WaveAsk, WaveSeed};
@@ -69,6 +72,14 @@ impl Library {
             moments: true,
         };
         let batch = self.0.player.wave(ask).await;
+        let urns: Vec<String> = batch.tracks.iter().map(|t| t.urn.clone()).collect();
+        if matches!(key, ListKey::Moments { .. }) {
+            if at.is_none() {
+                self.start_session(key, &urns, batch.cursor.clone());
+            } else {
+                self.extend_session(key, &urns, Some(batch.cursor.as_str()));
+            }
+        }
         let next = (!batch.tracks.is_empty() && !batch.cursor.is_empty())
             .then_some(Next::Href(batch.cursor));
         let page = Page::of(tracks_of(batch.tracks), next, None);
