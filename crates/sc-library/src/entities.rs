@@ -140,8 +140,18 @@ impl Entities {
         }
     }
 
+    pub fn user(&self, urn: &str) -> Option<UserProfile> {
+        self.users.get(urn)
+    }
+
     pub fn update_user(&self, urn: &str, change: impl FnOnce(&mut UserProfile)) {
         self.users.update(urn, change);
+    }
+
+    pub fn set_user_if_changed(&self, urn: &str, next: UserProfile) {
+        if self.users.read(urn, |known| *known != next).unwrap_or(true) {
+            self.users.set(urn, next);
+        }
     }
 
     pub fn put_user(&self, user: &UserProfile) {

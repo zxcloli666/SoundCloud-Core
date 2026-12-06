@@ -11,6 +11,7 @@ const TRACK: Duration = Duration::from_secs(30);
 const COVER: Duration = Duration::from_secs(30 * 60);
 const TIMED_PAGES: usize = 6;
 const ARTIST_LIMIT: usize = 80;
+const ARTIST_RECENT_LIMIT: usize = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Paging {
@@ -129,8 +130,12 @@ impl ListKey {
             Self::UserAura { urn } => of(at("/users", urn, "/aura"), Single, Page, Some(MEDIUM)),
             Self::Artist { id } => of(at("/artists", id, ""), Single, Track, Some(MINUTE)),
             Self::ArtistTracks { id, role, sort } => {
+                let limit = match sort {
+                    crate::keys::TracksSort::Recent => ARTIST_RECENT_LIMIT,
+                    crate::keys::TracksSort::Popular => ARTIST_LIMIT,
+                };
                 let rest = format!(
-                    "/tracks?role={}&sort={}&limit={ARTIST_LIMIT}",
+                    "/tracks?role={}&sort={}&limit={limit}",
                     word(role),
                     word(sort)
                 );

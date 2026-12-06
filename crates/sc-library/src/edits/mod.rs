@@ -9,6 +9,7 @@ mod playlist_tracks;
 pub(crate) mod rating;
 pub(crate) mod tags;
 mod track;
+mod user_guard;
 
 use std::collections::HashMap;
 
@@ -20,6 +21,7 @@ use ts_rs::TS;
 use crate::edits::cover::CoverJob;
 use crate::edits::guard::{PlaylistGuard, TrackGuard};
 use crate::edits::order::PendingOrder;
+use crate::edits::user_guard::UserGuard;
 
 pub use create::Created;
 pub use playlist_tracks::PlaylistPlace;
@@ -58,6 +60,7 @@ pub(crate) struct Edits {
     pub order_undo: HashMap<String, Vec<String>>,
     pub playlist_guards: HashMap<String, PlaylistGuard>,
     pub track_guards: HashMap<String, TrackGuard>,
+    pub user_guards: HashMap<String, UserGuard>,
     pub covers: HashMap<String, CoverJob>,
     pub aura: Option<(u64, Option<crate::pages::Aura>)>,
     pub seq: u64,
