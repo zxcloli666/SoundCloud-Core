@@ -1,6 +1,8 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::player::Player;
+use tokio::sync::watch;
+
+use crate::player::{Player, PlayerWeak};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Clock {
@@ -52,6 +54,7 @@ impl Player {
         let now = now_ms();
         state.clock.place(pos.max(0.0), now);
         state.clock.running = running;
+        self.notify_clock(&state);
         self.send_clock(&mut state, now);
     }
 
@@ -61,12 +64,29 @@ impl Player {
         }
         let mut state = self.state();
         let now = now_ms();
+        let was_running = state.clock.running;
         let resync = self.0.timing.resync.as_millis() as u64;
-        let due = !state.clock.running || now.saturating_sub(state.clock.sent) >= resync;
+        let due = !was_running || now.saturating_sub(state.clock.sent) >= resync;
         state.clock.pos = pos.max(0.0);
         state.clock.at = now;
         state.clock.running = true;
         state.clock.dirty |= due;
+        if !was_running {
+            self.notify_clock(&state);
+        }
+        self.send_clock(&mut state, now);
+    }
+
+    pub(crate) fn flush_clock(&self) {
+        let mut state = self.state();
+        if !state.clock.dirty && !(state.playing && state.clock.running) {
+            return;
+        }
+        let now = now_ms();
+        if state.playing && state.clock.running {
+            let pos = state.clock.position(state.playing, state.rate, now);
+            state.clock.place(pos, now);
+        }
         self.send_clock(&mut state, now);
     }
 
@@ -78,5 +98,20 @@ impl Player {
 
     pub fn position(&self) -> f64 {
         self.read(|state| state.position())
+    }
+}
+
+pub(crate) async fn watch_drawing(weak: PlayerWeak, mut drawing: watch::Receiver<bool>) {
+    let _ = *drawing.borrow_and_update();
+    loop {
+        if drawing.changed().await.is_err() {
+            return;
+        }
+        if *drawing.borrow_and_update() {
+            let Some(player) = weak.upgrade() else {
+                return;
+            };
+            player.flush_clock();
+        }
     }
 }

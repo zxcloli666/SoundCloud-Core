@@ -1,5 +1,7 @@
 use std::sync::{Arc, Weak};
 
+use tokio::sync::watch;
+
 use crate::clock::Clock;
 use crate::state::{Inner, Pay, stop};
 
@@ -15,6 +17,7 @@ impl Pay {
             Arc::downgrade(&self.0),
             self.0.clock.clone(),
             account,
+            self.0.drawing.clone(),
         ));
         let mut st = self.lock();
         stop(&mut st.driver);
@@ -63,9 +66,13 @@ impl Pay {
         });
     }
 
-    fn next_wait(&self, poll_at: u64) -> u64 {
+    fn next_wait(&self, poll_at: u64, visible: bool) -> u64 {
         let now = self.0.clock.now_ms();
-        let mut wait = HEARTBEAT_MS.min(poll_at.saturating_sub(now));
+        let until_poll = poll_at.saturating_sub(now);
+        if !visible {
+            return until_poll.max(1);
+        }
+        let mut wait = HEARTBEAT_MS.min(until_poll);
         let ends = self.effective_offer().and_then(|offer| offer.ends_at);
         if let Some(ends_ms) = ends.map(|ends| (ends.max(0) as u64).saturating_mul(1_000))
             && ends_ms > now
@@ -96,18 +103,53 @@ fn upgrade(weak: &Weak<Inner>) -> Option<Pay> {
     weak.upgrade().map(|inner| Pay(inner, None))
 }
 
-async fn drive(weak: Weak<Inner>, clock: Arc<dyn Clock>, account: u64) {
+async fn drive(
+    weak: Weak<Inner>,
+    clock: Arc<dyn Clock>,
+    account: u64,
+    mut drawing: watch::Receiver<bool>,
+) {
     Pay::refresh_core_weak(weak.clone()).await;
     let mut poll_at = clock.now_ms() + POLL_MS;
     let mut slept = 0;
     loop {
+        let visible = *drawing.borrow_and_update();
         let Some(pay) = upgrade(&weak) else {
             return;
         };
-        let wait = pay.next_wait(poll_at);
+        let wait = pay.next_wait(poll_at, visible);
         drop(pay);
-        clock.sleep(wait).await;
-        slept += wait;
+        let woke_drawing = tokio::select! {
+            () = clock.sleep(wait) => {
+                slept += wait;
+                false
+            }
+            changed = drawing.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+                true
+            }
+        };
+        let shown = *drawing.borrow_and_update();
+        if woke_drawing {
+            if shown {
+                let expired = {
+                    let Some(pay) = upgrade(&weak) else {
+                        return;
+                    };
+                    if pay.account() != account {
+                        return;
+                    }
+                    pay.publish_subscription();
+                    pay.expiry_ready()
+                };
+                if expired {
+                    Pay::refresh_offer_weak(weak.clone()).await;
+                }
+            }
+            continue;
+        }
         let should_refresh = {
             let Some(pay) = upgrade(&weak) else {
                 return;
@@ -126,6 +168,9 @@ async fn drive(weak: Weak<Inner>, clock: Arc<dyn Clock>, account: u64) {
         };
         if should_refresh {
             Pay::refresh_core_weak(weak.clone()).await;
+        }
+        if !shown {
+            continue;
         }
         let expired = {
             let Some(pay) = upgrade(&weak) else {

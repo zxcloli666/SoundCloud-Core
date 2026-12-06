@@ -30,6 +30,7 @@ let scrobbler = sc_scrobble::register(
 - Queue flush loop: sleeps 20 s (`first_flush`), then flushes queued scrobbles every 120 s (`flush_every`).
 - Settings follower: event-driven watcher on `settings.core` (`scrobbleEnabled`, `scrobbleNowPlaying`).
 - On-demand tasks: Last.fm auth poller (every 3 s up to 300 s timeout) and now-playing/enqueue submission tasks. All persistent tasks abort on drop.
+- Drawing gate: while `App::drawing()` is `false`, `scrobble.live` slice writes stop and reconcile once on show. Playback threshold tracking, now-playing pings, scrobble submissions, and retry queue flushes never stop.
 
 ## Platforms
 

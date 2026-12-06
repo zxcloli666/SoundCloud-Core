@@ -96,10 +96,12 @@ pub fn register(
 ) -> Result<Player, StoreError> {
     let doc = stored::open(store, &app.config().data_dir)?;
     let state = doc.get().into_state();
+    let initial_clock = view::PlayerClock::of(&state);
+    let drawing = app.watch_drawing();
     let inner = Inner {
         now: app.slice(NOW_KEY, view::PlayerNow::of(&state)),
         queue: app.slice(QUEUE_KEY, view::PlayerQueue::of(&state)),
-        clock: app.slice(CLOCK_KEY, view::PlayerClock::of(&state)),
+        clock: app.slice(CLOCK_KEY, initial_clock),
         sleep: app.slice(SLEEP_KEY, view::PlayerSleep::default()),
         ended: app.event(ENDED_EVENT),
         skipped: app.event(SKIPPED_EVENT),
@@ -110,6 +112,9 @@ pub fn register(
         notes: broadcast::Sender::new(EVENTS),
         taste: watch::Sender::new(0),
         playing: watch::Sender::new(None),
+        clock_tx: watch::Sender::new(initial_clock),
+        drawing: drawing.clone(),
+        clock_task: Mutex::new(None),
         doc,
         api: api.clone(),
         app_store: app.store().clone(),
@@ -118,6 +123,11 @@ pub fn register(
         timing,
     };
     let player = Player(Arc::new(inner));
+    let clock_task = app
+        .runtime()
+        .spawn(clock::watch_drawing(player.downgrade(), drawing))
+        .abort_handle();
+    *player::lock(&player.0.clock_task) = Some(clock_task);
     player.change(|state| state.queue.touch());
     app.provide(player.clone());
     rpc::register_methods(app);

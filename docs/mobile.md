@@ -105,3 +105,46 @@ The wire contract is documented in [rpc.md](rpc.md). A mobile host talks to the 
   - Call `app.serve(prefix, Request { path, query, headers }).await -> Response` directly from a custom URL scheme / `WKURLSchemeHandler` / Android `WebViewAssetLoader` or native media data source (e.g., `img`, `asset`, `video`, `local`, `app_icon`, `chatmedia`, `news_media`).
 - **Binary streams**:
   - Open `app.listen(Scope::Main, "player.spectrum")` only while a visualizer screen is visible; read `Bytes` frames from `Listener::next().await` and drop the `Listener` when leaving the screen so `sc-audio` stops the FFT thread.
+
+## Lifecycle: screen off and on
+
+Mobile keeps audio playing when the screen locks or the app moves to the background, without running drawing work. `sc-app` owns the shared drawing gate (`App::drawing()`), so the mobile shell only reports its own lifecycle on a single surface id (`"app"`).
+
+### Calls from the mobile shell
+
+1. At startup, if the app opens visible (the normal case):
+   `app.set_surface("app", true);`
+   If launched headless (for example by a media-button or OS playback service):
+   `app.set_surface("app", false);`
+2. When the app goes to the background or the screen turns off (`onStop` / `didEnterBackground` / screen-off broadcast):
+   `app.set_surface("app", false);`
+3. When the app returns to the foreground with the screen on (`onStart` / `willEnterForeground`):
+   `app.set_surface("app", true);`
+4. On shutdown:
+   `app.drop_surface("app");`
+
+If the mobile UI talks to `App` over a local WebSocket or `Feed`, also pause the `Feed` (`feed.set_paused(true)`) and drop binary stream listeners (`player.spectrum`) when hidden, then call `feed.set_paused(false)` and send the single returned `resync` snapshot when returning to the foreground.
+
+Keep `window.state` separate from `"app"` visibility: `window.state` is for main-window focus and foreground refresh behavior, not for gating drawing work.
+
+### What stops while `"app"` is hidden
+
+- Periodic `player.clock` slice writes (the in-memory clock stays exact and flushes once when `"app"` turns `true`)
+- `player.spectrum` binary frames and the FFT thread
+- `sc-palette` cover fetches, decodes, and publishes
+- `sc-lyrics` fetches, active-line timers, and `lyrics.*` slice writes
+- `sc-video` sync wakeups, reconcile, and `video.*` slice writes (current-track video download and next-track prefetch keep warming the disk cache so video opens immediately on resume)
+- `scrobble.live` live progress writes
+- `sc-pay` 60 s heartbeat republish and offer-countdown wakeups
+- `sc-cache` periodic audio and image maintenance loops
+
+### What keeps running
+
+- Audio output, decode, EQ/FX, crossfade, gapless playback, and silence skip
+- Queue advance, next-track audio preload, and wave top-up
+- Sleep timer fade and pause
+- Scrobble tracking and submissions
+- Offline cache writes, playback history, and taste events
+- Rooms sync and OS media controls / lock-screen metadata
+
+When `app.set_surface("app", true)` is called again, each gated module reconciles once against live playback state and publishes only what changed.

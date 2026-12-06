@@ -1,42 +1,39 @@
 use std::sync::{Arc, Weak};
-use std::time::Duration;
 
 use sc_api::Hosts;
 use sc_app::Change;
 use sc_auth::AuthChange;
-use sc_settings::LyricsHighlight;
+use sc_player::{NOW_KEY, PlayerClock, PlayerEvent};
 use tokio::sync::broadcast::{Receiver, error::RecvError};
 use tokio::sync::{Notify, watch};
-use tokio::time::{Instant, sleep_until};
+use tokio::time::sleep_until;
 
-use crate::active::{earliest, locate, sung};
-use crate::lyrics::{Demand, Inner, Lyrics};
-use crate::view::LyricsActive;
-
-const SLACK: Duration = Duration::from_millis(2);
-const LONGEST: f64 = 3600.0;
-const CLOCK_KEY: &str = "player.clock";
-const NOW_KEY: &str = "player.now";
+use crate::lyrics::{Inner, Lyrics};
 
 pub(crate) async fn run(
     weak: Weak<Inner>,
     wake: Arc<Notify>,
-    mut bus: Receiver<Change>,
     mut auth: Receiver<AuthChange>,
     mut hosts: watch::Receiver<Hosts>,
+    mut drawing: watch::Receiver<bool>,
 ) {
     let mut reachable = hosts.borrow().reachable;
-    let (mut known, mut deadline) = {
+    let mut shown = *drawing.borrow_and_update();
+    let (mut known, mut deadline, mut bus, mut events, mut clock) = {
         let Some(inner) = weak.upgrade() else {
             return;
         };
         let lyrics = Lyrics(inner);
         let known = lyrics.user();
+        let discord = lyrics.discord_enabled();
+        let bus = shown.then(|| lyrics.0.store.bus().subscribe());
+        let events = (shown || discord).then(|| lyrics.0.player.subscribe());
+        let clock = (shown || discord).then(|| lyrics.0.player.watch_clock());
         lyrics.flush_soon();
         let out = lyrics.tick();
         drop(lyrics);
         out.publish();
-        (known, out.deadline)
+        (known, out.deadline, bus, events, clock)
     };
     loop {
         let timer = async {
@@ -45,20 +42,66 @@ pub(crate) async fn run(
                 None => std::future::pending().await,
             }
         };
+        let bus_recv = async {
+            match bus.as_mut() {
+                Some(rx) => rx.recv().await,
+                None => std::future::pending().await,
+            }
+        };
+        let event_recv = async {
+            match events.as_mut() {
+                Some(rx) => rx.recv().await,
+                None => std::future::pending().await,
+            }
+        };
+        let clock_recv = async {
+            match clock.as_mut() {
+                Some(rx) => rx.changed().await,
+                None => std::future::pending().await,
+            }
+        };
         enum Step {
             Slice(Arc<str>),
             StaleComments,
             Flush,
             HostChanged,
+            DrawingChanged,
             Tick,
         }
         let step = tokio::select! {
-            change = bus.recv() => match change {
+            change = bus_recv => match change {
                 Ok(Change::Slice(slice)) => Step::Slice(slice.key),
                 Ok(Change::Event(_)) => continue,
                 Err(RecvError::Lagged(_)) => Step::StaleComments,
                 Err(RecvError::Closed) => return,
             },
+            event = event_recv => match event {
+                Ok(
+                    PlayerEvent::Track(_)
+                    | PlayerEvent::Playing(_)
+                    | PlayerEvent::Seek(_)
+                    | PlayerEvent::Align(_)
+                    | PlayerEvent::Replay
+                    | PlayerEvent::Speed { .. }
+                    | PlayerEvent::Clear
+                    | PlayerEvent::Ended(_),
+                )
+                | Err(RecvError::Lagged(_)) => Step::Tick,
+                Ok(_) => continue,
+                Err(RecvError::Closed) => return,
+            },
+            changed = clock_recv => {
+                if changed.is_err() {
+                    return;
+                }
+                Step::Tick
+            }
+            changed = drawing.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+                Step::DrawingChanged
+            }
             change = auth.recv() => match change {
                 Ok(AuthChange::SignedIn | AuthChange::Recovered) | Err(RecvError::Lagged(_)) => Step::Flush,
                 Ok(_) => Step::Tick,
@@ -87,7 +130,7 @@ pub(crate) async fn run(
                         }
                         known = user;
                     }
-                    let own = matches!(&*key, CLOCK_KEY | NOW_KEY | sc_settings::SLICE_KEY);
+                    let own = matches!(&*key, NOW_KEY | sc_settings::SLICE_KEY);
                     if !own && !lyrics.mark_comments(&key) {
                         continue;
                     }
@@ -101,8 +144,19 @@ pub(crate) async fn run(
                     }
                     reachable = now;
                 }
+                Step::DrawingChanged => {
+                    let next_shown = *drawing.borrow_and_update();
+                    if next_shown && !shown {
+                        lyrics.on_show();
+                    } else if !next_shown && shown {
+                        lyrics.on_hide();
+                    }
+                    shown = next_shown;
+                }
                 Step::Tick => {}
             }
+            let discord = lyrics.discord_enabled();
+            sync_channels(&lyrics, shown, discord, &mut bus, &mut events, &mut clock);
             lyrics.tick()
         };
         out.publish();
@@ -110,118 +164,30 @@ pub(crate) async fn run(
     }
 }
 
-pub(crate) struct TickOutput {
-    pub(crate) deadline: Option<Instant>,
-    active: sc_app::Slice<LyricsActive>,
-    view: LyricsActive,
-    discord: watch::Sender<Option<String>>,
-    shown: Option<String>,
-}
-
-impl TickOutput {
-    pub(crate) fn publish(&self) {
-        if self.active.read(|known| *known != self.view) {
-            self.active.set(self.view.clone());
+fn sync_channels(
+    lyrics: &Lyrics,
+    shown: bool,
+    discord: bool,
+    bus: &mut Option<Receiver<Change>>,
+    events: &mut Option<Receiver<PlayerEvent>>,
+    clock: &mut Option<watch::Receiver<PlayerClock>>,
+) {
+    if shown {
+        if bus.is_none() {
+            *bus = Some(lyrics.0.store.bus().subscribe());
         }
-        self.discord.send_if_modified(|current| {
-            let differs = *current != self.shown;
-            if differs {
-                *current = self.shown.clone();
-            }
-            differs
-        });
+    } else {
+        *bus = None;
     }
-}
-
-impl Lyrics {
-    pub(crate) fn tick(&self) -> TickOutput {
-        let now = self.0.player.now();
-        let pos = self.0.player.position();
-        let (words, floating) = self.0.settings.read(|settings| {
-            (
-                settings.lyrics_highlight == LyricsHighlight::Word,
-                settings.floating_comments,
-            )
-        });
-        let moving = self.moving();
-        let playing = now.track.as_deref();
-        let mut state = self.state();
-        let changed = state.playing.as_deref() != playing;
-        if changed {
-            state.playing = playing.map(str::to_owned);
+    if shown || discord {
+        if events.is_none() {
+            *events = Some(lyrics.0.player.subscribe());
         }
-        if let Some(urn) = playing
-            && (changed || !state.slots.contains_key(urn))
-            && self.demand(&state, urn, playing) != Demand::No
-        {
-            self.ensure_in(&mut state, urn, playing);
+        if clock.is_none() {
+            *clock = Some(lyrics.0.player.watch_clock());
         }
-        self.sync_comments(&mut state, playing);
-        let offset = playing.map_or(0.0, |urn| self.offset(urn));
-        let mut view = LyricsActive {
-            track: playing.map(str::to_owned),
-            ..LyricsActive::default()
-        };
-        let mut next = None;
-        let mut line = None;
-        let crate::lyrics::State { slots, rev, .. } = &mut *state;
-        if let Some(slot) = playing.and_then(|urn| slots.get_mut(urn)) {
-            slot.refresh(offset, rev);
-            if let Some(display) = slot
-                .display
-                .as_ref()
-                .filter(|display| !display.lines.is_empty())
-            {
-                let here = locate(display, pos, words);
-                view.rev = slot.rev;
-                view.line = here.line;
-                view.speech = here.speech;
-                view.word = here.word;
-                next = here.next;
-                line = sung(display, here.line, pos);
-            }
-        }
-        let comment = self.locate_comments(&mut state, pos, floating);
-        let discord = state.discord;
-        drop(state);
-        let boundary = comment.map_or(next, |time| earliest(next, time));
-        let deadline = boundary.filter(|_| moving).map(|boundary| {
-            let wait = ((boundary - pos) / now.rate.max(0.05)).clamp(0.0, LONGEST);
-            Instant::now() + Duration::from_secs_f64(wait) + SLACK
-        });
-        let shown = if discord && now.playing { line } else { None };
-        TickOutput {
-            deadline,
-            active: self.0.active.clone(),
-            view,
-            discord: self.0.discord.clone(),
-            shown,
-        }
-    }
-
-    fn moving(&self) -> bool {
-        self.0
-            .store
-            .get(CLOCK_KEY)
-            .is_some_and(|clock| clock.value["playing"] == true)
-    }
-
-    pub fn set_discord(&self, on: bool) {
-        self.state().discord = on;
-        self.ensure_playing(on);
-        self.wake();
-    }
-
-    pub fn discord_line(&self) -> tokio::sync::watch::Receiver<Option<String>> {
-        self.0.discord.subscribe()
-    }
-
-    pub(crate) fn ensure_playing(&self, wanted: bool) {
-        if !wanted {
-            return;
-        }
-        if let Some(urn) = self.0.player.now().track {
-            self.ensure(&urn);
-        }
+    } else {
+        *events = None;
+        *clock = None;
     }
 }

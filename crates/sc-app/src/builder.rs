@@ -7,6 +7,7 @@ use sc_rpc::{Raw, Router, RpcError, is_name, is_segment};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::runtime::Handle;
+use tokio::sync::watch;
 use ts_rs::TS;
 
 use crate::app::App;
@@ -18,6 +19,7 @@ use crate::route::{Handler, Request, Response};
 use crate::slice::Slice;
 use crate::store::Store;
 use crate::stream::Stream;
+use crate::surfaces::Surfaces;
 
 const BUS_CAPACITY: usize = 4096;
 
@@ -37,6 +39,7 @@ pub struct Builder {
     pub(crate) routes: HashMap<String, Handler>,
     pub(crate) states: HashMap<TypeId, Box<dyn Any + Send + Sync>>,
     pub(crate) window: Slice<WindowState>,
+    pub(crate) surfaces: Surfaces,
     pub(crate) shares: HashSet<String>,
     pub(crate) streams: HashMap<String, Stream>,
 }
@@ -55,6 +58,7 @@ impl Builder {
             routes: HashMap::new(),
             states: HashMap::new(),
             window,
+            surfaces: Surfaces::new(),
             shares: HashSet::new(),
             streams: HashMap::new(),
         };
@@ -181,6 +185,18 @@ impl Builder {
 
     pub fn window(&self) -> &Slice<WindowState> {
         &self.window
+    }
+
+    pub fn set_surface(&self, id: &str, visible: bool) {
+        self.surfaces.set_native(id, visible);
+    }
+
+    pub fn drawing(&self) -> bool {
+        self.surfaces.drawing()
+    }
+
+    pub fn watch_drawing(&self) -> watch::Receiver<bool> {
+        self.surfaces.watch_drawing()
     }
 
     pub fn build(self) -> App {

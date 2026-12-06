@@ -91,12 +91,12 @@ pub fn register(app: &mut Builder, deps: Deps) -> Video {
     cache.start();
     let now = app.slice(NOW_KEY, VideoNow::default());
     let sync = app.slice(SYNC_KEY, VideoSync::default());
-    let events = deps.player.subscribe();
+    let drawing = app.watch_drawing();
     let video = Video::new(
         cache,
         deps.player,
         deps.settings,
-        app.window().clone(),
+        drawing.clone(),
         app.store().clone(),
         app.runtime().clone(),
         now,
@@ -104,12 +104,11 @@ pub fn register(app: &mut Builder, deps: Deps) -> Video {
         deps.timing,
         deps.clock,
     );
-    let bus = app.store().bus().subscribe();
     let weak = Arc::downgrade(&video.0);
     let wake = video.0.wake.clone();
     app.provide(video.clone());
     app.route(VIDEO_ROUTE, route::serve);
     rpc::register_methods(app);
-    app.runtime().spawn(run::run(weak, wake, events, bus));
+    app.runtime().spawn(run::run(weak, wake, drawing));
     video
 }

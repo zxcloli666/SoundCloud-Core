@@ -45,8 +45,9 @@ sc_player::bind(&mut builder, &player, sc_player::Parts {
   - Deck loop: ticks every 250 ms (`pace.tick`), handles preload (800 ms delay), copy-race (10 s), slow-load notice (60 s), seek report (700 ms), stuck watchdog (halts after 3 skips), crossfade scheduling, and 1 s clock resync.
   - Output watcher: restores saved output on start and follows `engine.subscribe()` device events.
   - Preview runner: reacts to `player.subscribe()` and `engine.preview().subscribe()` (400 ms settle).
-  - Spectrum pump: subscribes to `engine.subscribe_spectrum()` only while `player.spectrum` has listeners.
+  - Spectrum pump: subscribes to `engine.subscribe_spectrum()` only while `App::drawing()` is `true` and `player.spectrum` has listeners.
 - On-demand tasks: sleep timer (1 s idle, 250 ms track-end, 100 ms steps during the final 15 s quadratic fade), autopilot top-up (180 ms delay; retries at 1 s, 3 s, 8 s), and taste write wait (2 s).
+- Drawing gate: while `App::drawing()` is `false`, periodic `player.clock` slice writes and the `player.spectrum` FFT pump stop (in-memory `Player::clock()` and `Player::watch_clock()` stay exact and flush once when drawing turns `true`). Audio output, decode, crossfade, gapless/silence skip, queue advance, preload, wave top-up, sleep timer, history/taste events, and scrobble hooks never stop.
 
 ## Platforms
 

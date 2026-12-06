@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sc_app::Store as AppStore;
 use sc_model::Track;
-use sc_player::{CLOCK_KEY, PREVIEW_KEY, PlayerClock};
+use sc_player::PREVIEW_KEY;
 use sc_settings::VideoKind;
 use tokio::time::Instant;
 
@@ -79,15 +79,6 @@ pub(crate) struct AudioClock {
 }
 
 impl AudioClock {
-    pub(crate) fn new(now: Instant) -> Self {
-        Self {
-            pos: 0.0,
-            rate: 1.0,
-            playing: false,
-            received_at: now,
-        }
-    }
-
     pub(crate) fn position(&self, now: Instant) -> f64 {
         if self.playing {
             self.pos
@@ -185,20 +176,6 @@ pub(crate) fn read_moment_feed(
     Some(MomentFeed {
         track,
         audio_s,
-        playing,
-    })
-}
-
-pub(crate) fn read_player_clock(store: &AppStore) -> Option<PlayerClock> {
-    let slice = store.get(CLOCK_KEY)?;
-    let pos = slice.value.get("pos")?.as_f64()?;
-    let at = slice.value.get("at")?.as_u64()?;
-    let rate = slice.value.get("rate")?.as_f64()?;
-    let playing = slice.value.get("playing")?.as_bool()?;
-    Some(PlayerClock {
-        pos,
-        at,
-        rate,
         playing,
     })
 }

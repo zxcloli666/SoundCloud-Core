@@ -42,11 +42,18 @@ pub struct Deps {
 
 pub fn register(app: &mut Builder, deps: Deps) -> Palette {
     let slice = app.slice::<Option<CurrentPalette>>(CURRENT_KEY, None);
-    let palette = Palette::new(deps.net, deps.player, app.runtime().clone(), slice);
-    let bus = app.store().bus().subscribe();
+    let drawing = app.watch_drawing();
+    let palette = Palette::new(
+        deps.net,
+        deps.player,
+        app.runtime().clone(),
+        slice,
+        drawing.clone(),
+    );
+    let store = app.store().clone();
     app.provide(palette.clone());
     rpc::register_methods(app);
     app.runtime()
-        .spawn(run::run(Arc::downgrade(&palette.0), bus));
+        .spawn(run::run(Arc::downgrade(&palette.0), store, drawing));
     palette
 }

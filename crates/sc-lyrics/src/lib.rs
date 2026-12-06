@@ -16,6 +16,7 @@ mod parse;
 mod rpc;
 mod run;
 mod stamp;
+mod tick;
 mod timeline;
 mod timing;
 mod view;
@@ -81,6 +82,7 @@ pub fn register(app: &mut Builder, store: &Store, parts: Parts) -> Result<Lyrics
     let offsets = open_doc::<Offsets>(store, OFFSET_DOC, || legacy::import_offsets(&data_dir))?;
     let eager = store.clone().with_throttle(Duration::ZERO);
     let own = open_doc::<OwnDoc>(&eager, OWN_DOC, || legacy::import_own(&data_dir))?;
+    let drawing = app.watch_drawing();
     let inner = Inner {
         state: Mutex::new(State::default()),
         api: parts.api,
@@ -99,17 +101,17 @@ pub fn register(app: &mut Builder, store: &Store, parts: Parts) -> Result<Lyrics
         find: app.slice(FIND_KEY, FindView::default()),
         notice: app.event(NOTICE_EVENT),
         discord: watch::Sender::new(None),
+        drawing: drawing.clone(),
         wake: Arc::new(Notify::new()),
     };
     let lyrics = Lyrics(Arc::new(inner));
-    let bus = app.store().bus().subscribe();
     let auth = lyrics.0.auth.subscribe();
     let hosts = lyrics.0.api.hosts();
     let wake = lyrics.0.wake.clone();
     app.provide(lyrics.clone());
     rpc::register_methods(app);
     app.runtime()
-        .spawn(run::run(lyrics.weak(), wake, bus, auth, hosts));
+        .spawn(run::run(lyrics.weak(), wake, auth, hosts, drawing));
     Ok(lyrics)
 }
 

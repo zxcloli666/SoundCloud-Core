@@ -108,7 +108,15 @@ impl VideoCache {
         Ok(name)
     }
 
+    pub fn load_front(self: &Arc<Self>, url: &str) -> Result<(), String> {
+        self.load_slot(url, true)
+    }
+
     pub fn load_ahead(self: &Arc<Self>, url: &str) -> Result<(), String> {
+        self.load_slot(url, false)
+    }
+
+    fn load_slot(self: &Arc<Self>, url: &str, front: bool) -> Result<(), String> {
         let url = self.source.check(url)?;
         let name = file_name(url.as_str());
         let (on_cached, on_commit) = self.hooks();
@@ -121,8 +129,12 @@ impl VideoCache {
             Some(on_commit),
         );
         if let Some(reel) = reel {
-            self.desk().put_ahead(&reel);
-            self.bump_poke();
+            if front {
+                self.bring_front(&reel);
+            } else {
+                self.desk().put_ahead(&reel);
+                self.bump_poke();
+            }
         }
         Ok(())
     }

@@ -1,10 +1,6 @@
 use std::time::Duration;
 
-use sc_app::{Change, WINDOW_KEY, WindowState};
-use serde_json::Value;
 use tokio::runtime::Handle;
-use tokio::sync::broadcast::Receiver;
-use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
 use tokio::task::AbortHandle;
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep_until, timeout};
@@ -21,17 +17,11 @@ const IMAGES_EVERY: Duration = Duration::from_secs(15 * 60);
 pub(crate) fn start(
     cache: &Cache,
     runtime: &Handle,
-    changes: Receiver<Change>,
+    drawing: watch::Receiver<bool>,
 ) -> Vec<AbortHandle> {
     let audio_prefs = cache.prefs.clone();
-    let initial_visible = cache.window.read(|state| state.visible);
     let audio = runtime
-        .spawn(audio_loop(
-            cache.downgrade(),
-            audio_prefs,
-            initial_visible,
-            changes,
-        ))
+        .spawn(audio_loop(cache.downgrade(), audio_prefs, drawing.clone()))
         .abort_handle();
     let mut image_prefs = cache.prefs.clone();
     let initial_image_limit = image_prefs.borrow_and_update().image_limit_mb;
@@ -40,6 +30,7 @@ pub(crate) fn start(
             cache.downgrade(),
             image_prefs,
             initial_image_limit,
+            drawing,
         ))
         .abort_handle();
     vec![audio, images]
@@ -48,16 +39,18 @@ pub(crate) fn start(
 async fn audio_loop(
     weak: CacheWeak,
     mut prefs: watch::Receiver<Prefs>,
-    mut visible: bool,
-    mut changes: Receiver<Change>,
+    mut drawing: watch::Receiver<bool>,
 ) {
+    let mut visible = *drawing.borrow_and_update();
     let mut tick = interval(TICK);
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     tick.tick().await;
-    if let Some(cache) = weak.upgrade() {
-        cache.maintenance_pass().await;
-    } else {
-        return;
+    if visible {
+        if let Some(cache) = weak.upgrade() {
+            cache.maintenance_pass().await;
+        } else {
+            return;
+        }
     }
     loop {
         tokio::select! {
@@ -84,19 +77,12 @@ async fn audio_loop(
                 };
                 cache.maintenance_pass().await;
             }
-            change = changes.recv() => {
-                let shown = match change {
-                    Ok(Change::Slice(slice)) if &*slice.key == WINDOW_KEY => is_visible(&slice.value),
-                    Ok(_) => continue,
-                    Err(RecvError::Lagged(_)) => {
-                        let Some(cache) = weak.upgrade() else {
-                            return;
-                        };
-                        cache.window.read(|state| state.visible)
-                    }
-                    Err(RecvError::Closed) => return,
-                };
-                if shown && !visible {
+            changed = drawing.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+                let shown = *drawing.borrow_and_update();
+                if shown {
                     let Some(cache) = weak.upgrade() else {
                         return;
                     };
@@ -109,20 +95,36 @@ async fn audio_loop(
     }
 }
 
-fn is_visible(value: &Value) -> bool {
-    serde_json::from_value::<WindowState>(value.clone()).is_ok_and(|state| state.visible)
-}
-
-async fn image_loop(weak: CacheWeak, mut prefs: watch::Receiver<Prefs>, mut last_limit: i32) {
+async fn image_loop(
+    weak: CacheWeak,
+    mut prefs: watch::Receiver<Prefs>,
+    mut last_limit: i32,
+    mut drawing: watch::Receiver<bool>,
+) {
+    let mut visible = *drawing.borrow_and_update();
     let mut next = Instant::now() + IMAGES_FIRST;
     loop {
         tokio::select! {
-            () = sleep_until(next) => {
+            () = sleep_until(next), if visible => {
                 let Some(cache) = weak.upgrade() else {
                     return;
                 };
                 trim_images(&cache).await;
                 next = Instant::now() + IMAGES_EVERY;
+            }
+            changed = drawing.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+                let shown = *drawing.borrow_and_update();
+                if shown && Instant::now() >= next {
+                    let Some(cache) = weak.upgrade() else {
+                        return;
+                    };
+                    trim_images(&cache).await;
+                    next = Instant::now() + IMAGES_EVERY;
+                }
+                visible = shown;
             }
             changed = prefs.changed() => {
                 if changed.is_err() {

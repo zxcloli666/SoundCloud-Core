@@ -83,6 +83,7 @@ pub(crate) struct Inner {
     pub find: Slice<FindView>,
     pub notice: Event<LyricsNotice>,
     pub discord: watch::Sender<Option<String>>,
+    pub drawing: watch::Receiver<bool>,
     pub wake: Arc<Notify>,
 }
 
@@ -136,6 +137,9 @@ impl Lyrics {
             return;
         };
         slot.refresh(offset, rev);
+        if !*self.0.drawing.borrow() {
+            return;
+        }
         let entry = slot.entry(offset);
         if self.0.entries.read(urn, |known| *known == entry) != Some(true) {
             self.0.entries.set(urn, entry);
@@ -144,8 +148,9 @@ impl Lyrics {
     }
 
     pub(crate) fn demand(&self, state: &State, urn: &str, playing: Option<&str>) -> Demand {
+        let drawing = *self.0.drawing.borrow();
         let current = playing == Some(urn);
-        if state.watch.contains_key(urn) || (state.follow && current) {
+        if drawing && (state.watch.contains_key(urn) || (state.follow && current)) {
             Demand::Full
         } else if state.discord && current {
             Demand::Quiet

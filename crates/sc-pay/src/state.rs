@@ -12,6 +12,7 @@ use sc_notify::Notifier;
 use sc_pay_card::{Bundle, Card, Env, Fetch};
 use sc_store::Doc;
 use tokio::runtime::Handle;
+use tokio::sync::watch;
 use tokio::task::AbortHandle;
 
 use crate::aura::default_aura;
@@ -110,6 +111,7 @@ pub(crate) struct Inner {
     pub tz_offset: AtomicI32,
     pub aura_put: tokio::sync::Mutex<()>,
     pub slices: Slices,
+    pub drawing: watch::Receiver<bool>,
     pub state: Mutex<PayState>,
 }
 
@@ -145,6 +147,7 @@ impl Pay {
         data_dir: PathBuf,
         config: PayConfig,
         slices: Slices,
+        drawing: watch::Receiver<bool>,
     ) -> Self {
         let data_dir_copy = data_dir.clone();
         let fetch = config.card_fetch.or_else(|| {
@@ -195,6 +198,7 @@ impl Pay {
             tz_offset: AtomicI32::new(tz_offset),
             aura_put: tokio::sync::Mutex::new(()),
             slices,
+            drawing,
             state: Mutex::new(initial),
         });
         let pay = Self(inner.clone(), Some(Arc::new(Owner(inner))));

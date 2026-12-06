@@ -6,6 +6,7 @@ use sc_app::{Event, Slice, Store as AppStore};
 use sc_store::{Doc, Error as StoreError};
 use tokio::runtime::Handle;
 use tokio::sync::{broadcast, watch};
+use tokio::task::AbortHandle;
 
 use crate::autopilot::Pilot;
 use crate::clock::now_ms;
@@ -55,12 +56,25 @@ pub(crate) struct Inner {
     pub notes: broadcast::Sender<TasteNote>,
     pub taste: watch::Sender<usize>,
     pub playing: watch::Sender<Option<String>>,
+    pub clock_tx: watch::Sender<PlayerClock>,
+    pub drawing: watch::Receiver<bool>,
+    pub clock_task: Mutex<Option<AbortHandle>>,
     pub doc: Doc<Stored>,
     pub api: Api,
     pub app_store: AppStore,
     pub store: sc_store::Store,
     pub runtime: Handle,
     pub timing: Timing,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        if let Ok(mut task) = self.clock_task.lock()
+            && let Some(handle) = task.take()
+        {
+            handle.abort();
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -82,6 +96,14 @@ impl Player {
 
     pub fn subscribe(&self) -> broadcast::Receiver<PlayerEvent> {
         self.0.events.subscribe()
+    }
+
+    pub fn clock(&self) -> PlayerClock {
+        self.read(PlayerClock::of)
+    }
+
+    pub fn watch_clock(&self) -> watch::Receiver<PlayerClock> {
+        self.0.clock_tx.subscribe()
     }
 
     pub async fn flush(&self) -> Result<(), StoreError> {
@@ -134,18 +156,25 @@ impl Player {
         if self.0.now.read(|known| *known != view) {
             self.0.now.set(view);
         }
+        if state.clock.dirty {
+            self.notify_clock(state);
+        }
         self.send_clock(state, now);
         self.save(state);
         self.announce(state, before);
     }
 
+    pub(crate) fn notify_clock(&self, state: &State) {
+        self.0.clock_tx.send_replace(PlayerClock::of(state));
+    }
+
     pub(crate) fn send_clock(&self, state: &mut State, now: u64) {
-        if !state.clock.dirty {
+        if !state.clock.dirty || !*self.0.drawing.borrow() {
             return;
         }
         state.clock.dirty = false;
         state.clock.sent = now;
-        self.0.clock.set(PlayerClock::of(state));
+        self.0.clock.set_if_changed(PlayerClock::of(state));
     }
 
     fn save(&self, state: &State) {

@@ -31,8 +31,9 @@ let lyrics = sc_lyrics::register(&mut builder, &store, sc_lyrics::Parts {
 
 ## Runs on its own
 
-- `run::run`: watches `player.clock`, `player.now`, `settings.core`, `auth.state`, comment updates, `auth.subscribe()`, and `api.hosts()`; sleeps until the exact next lyric, word, or comment boundary (2 ms slack, capped at 3600 s).
+- `run::run`: driven by `player.subscribe()`, `player.watch_clock()`, `settings.core`, `auth.state`, comment updates, `auth.subscribe()`, and `api.hosts()` (no 1 Hz clock dependency); sleeps until the exact next lyric, word, or comment boundary (2 ms slack, capped at 3600 s).
 - On-demand tasks: pending lyrics poll (3 s for 30 s, then 10 s up to 180 s; 30 s background; 1 s retry), own-lyrics upload retry (30 s, plus sign-in/host-recovery flush), and `find` search debounce (450 ms, 300 s cache TTL).
+- Drawing gate: while `App::drawing()` is `false`, lyrics fetches, active-line timers, and `lyrics.*` slice writes stop and catch up once on show. When Discord lyrics are enabled (`set_discord(true)`), `discord_line()` keeps fetching and updating quietly on line boundaries with zero slice writes; own-lyrics upload retries also keep running.
 
 ## Platforms
 

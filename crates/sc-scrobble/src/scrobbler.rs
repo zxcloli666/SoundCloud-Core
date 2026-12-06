@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use sc_app::{Opener, Slice, Store as AppStore};
 use sc_store::Doc;
 use tokio::runtime::Handle;
+use tokio::sync::watch;
 use tokio::task::AbortHandle;
 
 use crate::config::Timing;
@@ -28,6 +29,7 @@ pub(crate) struct Inner {
     pub app_store: AppStore,
     pub state: Slice<ScrobbleStatus>,
     pub live: Slice<Live>,
+    pub drawing: watch::Receiver<bool>,
     pub flushing: Arc<tokio::sync::Mutex<()>>,
     pub checking: Arc<tokio::sync::Mutex<()>>,
     pub flow: Mutex<Flow>,
@@ -65,6 +67,7 @@ pub(crate) struct Parts {
     pub app_store: AppStore,
     pub state: Slice<ScrobbleStatus>,
     pub live: Slice<Live>,
+    pub drawing: watch::Receiver<bool>,
 }
 
 #[derive(Clone)]
@@ -82,6 +85,7 @@ impl Scrobbler {
             app_store: parts.app_store,
             state: parts.state,
             live: parts.live,
+            drawing: parts.drawing,
             flushing: Arc::new(tokio::sync::Mutex::new(())),
             checking: Arc::new(tokio::sync::Mutex::new(())),
             flow: Mutex::new(Flow {
@@ -126,10 +130,10 @@ impl Scrobbler {
                 .read(|stored| stored.accounts.profile(service).cloned()),
             pending: self.0.doc.read(|stored| stored.queue.list(service).len()),
         });
-        self.0.state.update(|state| {
-            state.lastfm = lastfm;
-            state.listenbrainz = listenbrainz;
-        });
+        let mut next = self.0.state.get();
+        next.lastfm = lastfm;
+        next.listenbrainz = listenbrainz;
+        self.0.state.set_if_changed(next);
         let has_account = SERVICES
             .iter()
             .any(|service| self.login(*service).is_some());
