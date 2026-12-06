@@ -1,36 +1,55 @@
 # sc-audio
 
-Playback engine of the SoundCloud apps. No UI, no Tauri: a handle, a few setters and event streams.
+Standalone audio playback engine for the SoundCloud apps: decode via symphonia/rodio/audiopus (Ogg Opus), loudness normalization, silence-edge skip, 10-band EQ with APO/Peace/graphic preset import and export, speed/pitch, effects chain, crossfade, 64-bin FFT spectrum analyser, secondary `Preview` player, `Master` voice duck/speech/echo-reference mixer, and cpal/pactl output routing. Does not register with `sc-app`, manage queues (`sc-player`), own EQ state persistence (`sc-sound`), or handle OS media keys (`scd-media-keys`).
+
+## Wire it
+
+- Needs: no other workspace crates.
+- Ports: none.
+- Module order: start `Engine::start(config)` and `builder.provide(engine.clone())` before `sc_player::bind` and `sc_sound::register`.
 
 ```rust
-let engine = Engine::start(EngineConfig { cache_dir: Some(dir) });
-let mut events = engine.subscribe();
+use sc_audio::{Engine, EngineConfig, Input, LoadOptions};
 
+let engine = Engine::start(EngineConfig {
+    cache_dir: Some(cache_dir.join("audio-normalization")),
+    silent: false,
+});
+let mut events = engine.subscribe();
 engine.load(Input::Path(path), LoadOptions::default()).await?;
 engine.set_volume(0.5);
 engine.seek(42.0)?;
-engine.position();
 ```
 
-## API
+## Owns
 
-| | |
-|---|---|
-| `Engine::start(config)` | opens the default output, or plays into a silent one until a device appears |
-| `load(Input, LoadOptions)` | path or bytes; crossfade, paused start, normalization cache key; a newer `load` or `stop` makes the older one fail with `Error::Superseded` |
-| `play` `pause` `stop` `seek` | transport; `position()` and `duration()` are in source seconds at any rate |
-| `set_volume` `set_rate` `set_pitch` `set_eq` `set_effects` `set_premium` `set_normalization` `set_skip_silence` `set_ab_loop` | live settings |
-| `output_devices` `set_output_device` `follow_default_output` | cpal devices (Linux: the `pactl` sinks, `pactl set-default-sink` routing and a `pactl subscribe` watch of the default sink, polling every 2 s where `pactl` is missing), switch keeps the track and position, the default output is followed while the flag is on |
-| `simulate_outputs` `simulate_default_output` | a silent engine plays on a made-up device list: the real switch and follow code runs without a sound card, for tests; a silent engine without it lists no devices and never asks the OS |
-| `spectrum_running()` | whether the analyser is collecting samples, true only while a `subscribe_spectrum` receiver lives |
-| `subscribe()` | `Event`: `Loaded`, `Playing`, `Paused`, `Stopped`, `Seeked`, `Ended`, `LeadSkipped`, `DeviceLost`, `DeviceRestored`, `DefaultOutputChanged`, `Error`; no position ticks, the clock is `position()` |
-| `subscribe_spectrum()` | 64 bins at about 30 Hz; the analyser runs only while a receiver exists |
-| `preview()` | second player on the same output for hover previews and moments: `play`, `stop`, `pause`, `set_volume`, `subscribe()` for `PreviewEvent::Ended` |
-| `master()` | duck, speech over music, echo reference for the voice assistant |
-| `eq::{import, export, auto_preamp, decode}` | EQ preset files (APO, Peace, graphic) |
+- Broadcast channels:
+  - `engine.subscribe()` -> `Event::{Loaded, Playing, Paused, Stopped, Seeked, Ended, LeadSkipped, DeviceLost, DeviceRestored, DefaultOutputChanged, Error}` (no position ticks; read `position()`, `duration()`, `is_playing()`, `playback_rate()`, `pitch_ratio()`, `is_crossfading()`, `has_track()`).
+  - `engine.subscribe_spectrum()` -> 64-bin `Arc<[f32]>` frames while at least one receiver lives (`spectrum_running()`).
+  - `engine.preview().subscribe()` -> `PreviewEvent::Ended { generation }` (plus `play`, `stop`, `pause`, `set_volume`, `position_ms`).
+- Analysis cache files under `EngineConfig.cache_dir` (when `LoadOptions::cache_key` is set): `<sha256(key)>.gain` (v3 loudness gain) and `<sha256(key)>.silence` (v1 silence-edge scan).
+- Helpers: `master()` (duck, speech, echo reference), `eq::{import, export, auto_preamp, decode}`, `simulate_outputs` / `simulate_default_output` for silent test runs.
+- No `sc-app` slices, families, RPC methods, routes, or `sc-store` docs.
 
-Not here: system media controls, lyrics and comment timelines. They live in Desktop crates and in `sc-lyrics`.
+## Runs on its own
 
-## Mobile builds
+- `audio-output` OS thread: drives the cpal `DeviceSink` or silent fallback; reconnect backoff starts at 500 ms and doubles up to 10 s within 30 s.
+- `audio-silent-output` OS thread: drains silent mixers every 20 ms whenever no hardware sink is open or `silent: true`.
+- `audio-supervisor` OS thread: ticks every 100 ms for track end, A-B loop jumps, silence lead/tail skips, preview ticks, and stall detection (2000 ms threshold, 10 s cooldown).
+- `audio-default-output` OS thread (when `!silent`): runs `pactl subscribe` on Linux (falling back to 2 s polling) or polls cpal default output every 2 s elsewhere.
+- `audio-fft` OS thread: runs only while a `subscribe_spectrum()` receiver exists, emitting every 33 ms (~30 Hz).
+- On-demand OS threads: `audio-crossfade` (20 ms step, up to 12 s) and `silence-scan` per track when skip-silence is enabled.
+- Windows only: persistent `audio-cpal` OS thread serializing cpal host queries and device opens.
 
-`audiopus` builds libopus with autotools on unix hosts. The CI `cargo check` for Android and iOS points `OPUS_LIB_DIR` at an empty directory to skip it; an app build needs a libopus for its own target.
+## Platforms
+
+- Builds on Windows, macOS, Linux, Android, and iOS; no mobile Rust ports required.
+- Linux: uses `pactl` sinks and `pactl subscribe` (falling back to cpal), falls back to `pipewire`/`pulse` drivers, and requests a 4096-frame buffer.
+- Windows: serializes cpal calls on `audio-cpal` and clamps >2-channel devices to stereo.
+- Android and iOS: `audiopus` builds libopus with autotools on Unix hosts; CI `cargo check` points `OPUS_LIB_DIR` at an empty directory, while real mobile app builds must supply a target-compiled libopus.
+
+## Test
+
+```sh
+cargo test -p sc-audio
+```

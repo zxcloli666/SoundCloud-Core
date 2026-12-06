@@ -1,19 +1,49 @@
 # sc-news
 
-Remote news catalog, disk cache, targeting, markdown AST, read/dismiss state, and typed actions on `sc-app`, `sc-store`, `sc-net`, `sc-auth`, `sc-settings`, and `sc-i18n`.
+Remote news catalog (`news-dist` `v1/index.json` via `sc_net::RawFetcher`), atomic disk index and SHA-256/magic-byte verified media cache served on `/m/news_media`, live targeting (app version, OS, STAR, language, time window), typed markdown AST (`NewsBlock`/`NewsInline`, no HTML), read/seen/dismiss persistence (`sc-store`), and action execution filtered against registered RPC methods. Does not render HTML or navigate UI routes itself (emits `news.navigate`).
 
-## Layout
+## Wire it
 
-- Fetches `refs/heads/news-dist/v1/index.json` and `<rev>/news/<id>/<media>` via `sc_net::RawFetcher` (RU mirror first, direct fallback).
-- Caches `<data>/news/index.json` atomically and content-addressed media at `<data>/news/media/<sha256>.<ext>` (SHA-256 + magic-byte sniff + GC on index swap), served on `/m/news_media/<sha256>.<ext>`.
-- Persists user state in `state/news.json` (`DOC_VERSION = 2`: `dismissed`, `bannerDismissed`, `seenAnnouncements`, `readIds`, `installedAt`, `checkedAt`) with `sc_store` v1 -> v2 migration and one-time legacy `news.json` import (`discord-server-2025-04` starts read and dismissed for migrated users).
-- Boot publishes slices synchronously from disk cache with no network wait; first fetch at 3 s, periodic every 45-60 min, focus-return retry after failure (>= 5 min gap), manual refresh throttled to 30 s, and a single window-boundary timer (capped at 24 h) for offline appearance/expiry.
-- Parses body markdown into typed `NewsBlock` / `NewsInline` values (no HTML).
-- Evaluates targeting live against app version, OS, `auth.session` (STAR), `settings.language` (`lang -> en -> ru -> first`, or exact when `strictLang: true`), and `window`.
+- Needs: `sc-app`, `sc-auth`, `sc-i18n`, `sc-net`, `sc-rpc`, `sc-settings`, `sc-store`.
+- Ports to implement:
+  - `Clock` (`crates/sc-news/src/clock.rs`): optional custom clock (built-in `SystemClock`).
+- Module order: call `sc_news::register(&mut builder, deps, config)` after `sc-store`, `sc-net`, `sc-auth`, and `sc-settings`; after `builder.build()`, call `sc_news::bind(&app)` so action buttons filter against all registered RPC methods via `app.has_method`.
 
-## Slices, RPC, Events
+```rust
+let news = sc_news::register(
+    &mut builder,
+    sc_news::NewsDeps { store: store.clone(), net: net.clone(), settings: settings.clone(), auth: auth.clone() },
+    sc_news::NewsConfig::default(),
+)?;
+let app = builder.build();
+sc_news::bind(&app);
+```
 
-- Slices: `news.channel`, `news.feed`, `news.announcement`, `news.banner`.
-- RPC: `news.refresh`, `news.mark_read`, `news.mark_seen`, `news.dismiss`, `news.act`.
-- Event: `news.navigate`.
-- Call `sc_news::bind(&app)` after `builder.build()` so action buttons are filtered against registered RPC methods via `app.has_method`.
+## Owns
+
+- Slices (4): `news.channel`, `news.feed`, `news.announcement`, `news.banner`.
+- Event: `news.navigate` (`NewsNavigate`).
+- Route: prefix `news_media` (`/m/news_media/<sha256>.<ext>`, immutable cache).
+- RPC methods (5): `news.refresh`, `news.mark_read`, `news.mark_seen`, `news.dismiss`, `news.act`.
+- Store doc: `news` (v2; v1 -> v2 migration marks `discord-server-2025-04` read and dismissed).
+- Disk cache: `<data_dir>/news/index.json` and `<data_dir>/news/media/<sha256>.<ext>` (GC on index swap).
+- Legacy import: one-time import of `<data_dir>/news.json` (Zustand).
+- Texts: `news` namespace in `sc-i18n` across all 7 languages.
+- No families or streams.
+
+## Runs on its own
+
+- `watch_bus` (language changes and focus-return retry after failure with >=5 min gap) and `watch_auth` (`SignedIn | SignedOut | Premium`).
+- `spawn_background_poll`: first fetch after 3 s (`startup_delay`; 30 s `launch_window`), periodic every 45 min + 0..15 min jitter, manual refresh throttled to 30 s.
+- `arm_window_timer`: single timer to next item appearance/expiry boundary capped at 24 h.
+- `spawn_media_prefetch`: prefetches pending media with concurrency 2.
+
+## Platforms
+
+Builds on Windows, macOS, Linux, Android, and iOS with no OS-specific `cfg` guards or extra mobile ports (`NewsConfig::os` defaults to `std::env::consts::OS`). Remember to call `sc_news::bind(&app)` after `builder.build()`.
+
+## Test
+
+```sh
+cargo test -p sc-news
+```

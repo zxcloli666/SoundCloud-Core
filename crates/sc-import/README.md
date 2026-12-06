@@ -1,41 +1,60 @@
 # sc-import
 
-Playlist and library import pipeline for SoundCloud apps: source detection, Spotify / Yandex Music / VK text / YouTube / plain text and list file readers, SoundCloud catalog matching with chunked streaming and stop/resume, saving into new playlists, existing playlists or likes, pending and owned playlist bookkeeping, history with re-run, completion alerts through `sc-notify`, `sc-library` refresh, and periodic 6 h auto-sync with backoff and halting error rules.
+Playlist and library import pipeline over `sc-net`, `sc-api`, `sc-auth`, `sc-library`, `sc-settings`, `sc-notify`, and `sc-i18n`: source detection, Spotify / Yandex Music / VK text / YouTube / plain text and `.txt`/`.csv`/`.tsv` list file readers, SoundCloud catalog matching in 100-row chunks with stop/resume, saving to new/existing playlists or likes, pending/owned playlist bookkeeping, per-account history (last 20), completion alerts, and 6 h STAR auto-sync. Does not implement an OS secret vault (`TokenVault`) or UI dialogs (`FilePicker`).
 
-## Slices, families and events
+## Wire it
 
-| Key | Type | What it holds |
-|---|---|---|
-| `import.state` | `ImportState` | phase, stage, kind, title, progress, row/chunk counts, destination, save progress, result, failure, dialog open, prefill and the `dropping` drag hint |
-| `import.history` | `Vec<ImportHistoryEntry>` | last 20 completed imports with rerunnable requests and sync sources (tokens stripped) |
-| `import.sync` | `ImportSyncState` | auto-sync entries, running/enabling ids, `ymConnected` flag and STAR `premium` flag |
-| `import_chunk:` | `ImportRowChunk` | matched rows in 100-row chunks keyed by chunk index (`0`, `1`, ...) |
-| `import.notice` | `ImportNotice` | `Saved`, `SyncAdded`, `ListFileError` events |
+- Needs: `sc-api`, `sc-app`, `sc-auth`, `sc-i18n`, `sc-library`, `sc-model`, `sc-net`, `sc-notify`, `sc-rpc`, `sc-settings`, `sc-store`.
+- Ports to implement:
+  - `TokenVault` (`crates/sc-import/src/config.rs`): blocking `load`, `save`, `clear` for per-account Yandex Music OAuth tokens (test stub `MemoryVault`; tokens never enter slices, events, logs, or JSON docs).
+  - `Clock` (`crates/sc-import/src/config.rs`): `now_ms` (built-in `SystemClock`).
+  - `sc_notify::Notifier` (`crates/sc-notify/src/notifier.rs`) for completion alerts.
+  - Consumes `sc_app::FilePicker` (`crates/sc-app/src/picker.rs`) for `import.pick_list_file`.
+- Module order: register after `sc-store`, `sc-net`, `sc-api`, `sc-auth`, `sc-settings`, and `sc-library`.
 
-## RPC methods
+```rust
+let import = sc_import::register(&mut builder, sc_import::Deps {
+    store: store.clone(),
+    net: net.clone(),
+    api: api.clone(),
+    auth: auth.clone(),
+    library: library.clone(),
+    settings: settings.clone(),
+    notifier: notifier.clone(),
+    vault,
+    clock: Arc::new(sc_import::SystemClock),
+    endpoints: sc_import::Endpoints::default(),
+    timing: sc_import::Timing::default(),
+})?;
+```
 
-- Detection & inputs: `import.detect`, `import.text_preview`, `import.pick_list_file`, `import.ym_library`, `import.find_tracks`, `import.syncable`
-- Session & saving: `import.open_dialog`, `import.close_dialog`, `import.start`, `import.retry`, `import.stop`, `import.set_destination`, `import.set_match`, `import.save`, `import.discard`, `import.rerun_history`, `import.forget_history`, `import.retry_pending`
-- Auto-sync: `import.sync_enable`, `import.sync_disable`, `import.sync_resume`, `import.sync_now`, `import.sync_reconnect`, `import.sync_disconnect_ym`, `import.sync_acknowledge`, `import.sync_forget`
+## Owns
 
-## File drops (host-called, not RPC)
+- Slices (3): `import.state` (`ImportState`), `import.history` (`Vec<ImportHistoryEntry>`), `import.sync` (`ImportSyncState`).
+- Family: `import_chunk:` (`ImportRowChunk`, 100-row chunks keyed `0`, `1`, ...).
+- Event: `import.notice` (`ImportNotice::{Saved, SyncAdded, ListFileError}`).
+- RPC methods (26):
+  - Detection & inputs: `import.detect`, `import.text_preview`, `import.pick_list_file`, `import.ym_library`, `import.find_tracks`, `import.syncable`.
+  - Session & saving: `import.open_dialog`, `import.close_dialog`, `import.start`, `import.retry`, `import.stop`, `import.set_destination`, `import.set_match`, `import.save`, `import.discard`, `import.rerun_history`, `import.forget_history`, `import.retry_pending`.
+  - Auto-sync: `import.sync_enable`, `import.sync_disable`, `import.sync_resume`, `import.sync_now`, `import.sync_reconnect`, `import.sync_disconnect_ym`, `import.sync_acknowledge`, `import.sync_forget`.
+- Host-called methods (not RPC): `drag_enter`, `drag_leave`, `drop_list` (`.txt`/`.csv`/`.tsv`, 2 MiB limit).
+- Store docs: `import` (v1), `import_session` (v1).
+- Legacy imports: one-time import from `<data_dir>/{import-history.json, import-session.json, import_sync.json, import-sync.json, ym-import-pending.json, ym-import-owned.json}` (moves legacy `ymToken` into `TokenVault` and scrubs the old file).
+- Texts: `import` namespace in `sc-i18n` across all 7 languages.
+- No streams or routes.
 
-- `Import::drag_enter(&[PathBuf])` sets `import.state.dropping` when any path is a `.txt/.csv/.tsv` file; `drag_leave()` clears it.
-- `Import::drop_list(&[PathBuf]) -> bool` clears the hint, takes the first list file, opens the dialog on the `text` tab with its content, or emits `import.notice` `ListFileError` (wrong type, over 2 MB, unreadable). Returns false when no path was a list file.
+## Runs on its own
 
-## Ports and registration
+All tasks spawn in `register` and abort on drop:
+- `watch_account` (watches `auth.session`), `watch_library_sync` (watches `library.sync`, 30 s status cache), and `watch_auth` (`AuthChange::Premium | SignedOut`).
+- `start_sync_loop`: first tick after 20 s, then every 60 s; runs enabled auto-sync entries every 6 h (15 min backoff start, 17 min stagger, 400 ms session persist debounce, 24 h pending TTL, 1 h gone TTL).
 
-- `TokenVault`: host-provided secret store for the Yandex Music OAuth token, one entry per account urn (Desktop implements via `scd-keychain`, tests use `MemoryVault`). Calls are blocking: the crate runs them on blocking threads. The token never enters slices, events, logs or `sc-store` JSON files.
-- `sc_notify::Notifier`: receives one completion alert per saved import.
-- `sc_app::FilePicker`: opens `.txt`, `.csv`, `.tsv` list files in `import.pick_list_file` without exposing paths across RPC.
-- Register after `sc-api`, `sc-auth`, `sc-settings`, and `sc-library`.
+## Platforms
 
-## Persistence and legacy import
+Builds on Windows, macOS, Linux, Android, and iOS with no OS-specific `cfg` guards. Mobile provides `TokenVault` (Android Keystore / iOS Keychain), `Notifier`, and `FilePicker` (or `NoPicker`).
 
-- Persists `import.json` (history, sync entries, pending and owned playlists) and `import_session.json` (resumable review session) via `sc-store`.
-- History, sync entries, review sessions and tokens belong to the account that made them. Logout or an account switch stops the running import and sync, clears the review and the in-memory token, and shows only the new account's data; the old account gets everything back on its next login.
-- One-time import from `$DATA_DIR/{import-history.json, import-session.json, import_sync.json, import-sync.json, ym-import-pending.json, ym-import-owned.json}` in `legacy/`; legacy data has no owner and goes to the first account that signs in; a legacy `ymToken` moves into `TokenVault` under that account, and the old file is rewritten without tokens.
+## Test
 
-## Texts
-
-Namespace `import` in `sc-i18n` across `en`, `ru`, `tr`, `ko`, `pt`, `es`, `fr`.
+```sh
+cargo test -p sc-import
+```

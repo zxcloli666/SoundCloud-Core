@@ -1,6 +1,44 @@
 # sc-chat-wire
 
-Wire format and crypto of the SoundCloud chat. The server (Backend `api`, role `rt`) and every client use this crate or follow this file byte for byte. Backend pins it by git tag (`sc-chat-wire-v0.1.4`), the client core `sc-chat` takes it from this workspace. A client that does not use `sc-chat` implements the same steps and must pass every file in `vectors/`.
+Wire format and crypto of SoundCloud chat shared by Backend and every client: HPKE base-mode sealed requests and XChaCha20-Poly1305 answers (`seal`), Ed25519 request and bind signing (`sign`, `bind`), XChaCha20-Poly1305 conversation key and 256-byte padded message AEAD (`ck`, `msg`, `aead`), pinned OCK X25519 public keys (`ock`), Equi-X proof-of-work verification plus optional `solve` feature (`pow`), and protobuf types (`proto`, package `scd.chat.v1`). Does not do HTTP transport, SQLite storage, sync, or `sc-app` integration (`sc-chat` builds on it).
+
+## Wire it
+
+- Needs: no other workspace crates. Optional Cargo features: `solve` (Equi-X PoW solver), `vectors` (test vectors in `sc_chat_wire::vectors`).
+- Ports: none.
+- Module order: pure crypto and protobuf library, no `register` call. Backend pins it by git tag (`sc-chat-wire-v0.1.5`); `sc-chat` takes it from this workspace. Clients not using `sc-chat` implement the spec below and must pass every file in `vectors/`.
+
+```rust
+use sc_chat_wire::{ock, seal::RequestSealer};
+
+let pin = ock::pinned(ock::OCK_PINS[0].version).unwrap();
+let sealer = RequestSealer::new(pin.version, &pin.pub_key, None)?;
+let sealed = sealer.seal(&inner_bytes)?;
+```
+
+## Owns
+
+- Protobuf schemas: `proto/inner.proto` and `proto/envelope.proto` (`scd.chat.v1`).
+- Pinned OCK keys (`ock::OCK_PINS`: v1 and v2), envelope cap (`MAX_ENVELOPE = 64 KiB`), message limits (`TEXT_MAX = 4096`, `PAD_BLOCK = 256`, `EMBEDS_MAX = 3`), and test vectors in `vectors/`.
+- No slices, families, RPC methods, events, streams, routes, or store docs.
+
+## Runs on its own
+
+None (`pow::solve` uses scoped OS threads only during a synchronous call).
+
+## Platforms
+
+Builds on Windows, macOS, Linux, Android, and iOS with no OS-specific `cfg` guards or mobile ports (`equix` falls back from compiled runtime to interpreter automatically).
+
+## Test
+
+```sh
+cargo test -p sc-chat-wire --features solve,vectors
+```
+
+---
+
+## Protocol spec
 
 All integers inside byte strings are big-endian. `||` is concatenation. `hex()` is lowercase hex. `sha256()` is SHA-256.
 
@@ -201,10 +239,10 @@ Room chats, tag `type`:
 ## Envelope
 
 - `Text`: at most 4096 UTF-16 code units. `Span.start` and `Span.len` count UTF-16 code units. Kinds: bold, italic, code, spoiler, link (`url`), mention (`user_id`).
-- `Edit {target, text}`, `Delete {target}`, `Reaction {target, emoji, on}`, `Pin {target, on}`, `Meta`, `Suggest {track}`.
+- `Edit {target, text}`, `Delete {target}`, `Reaction {target, emoji, on}`, `Pin {target, on}`, `Meta {title, description, avatar_media_id, backdrop_media_id}`, `Suggest {track}`.
 - `reply_to`, `mentions[]`, `embeds[]` (3 at most), `forwarded_from`.
 - `Embed` is a sender-made snapshot of a track, playlist, user or room invite; receivers validate it (https `*.sndcdn.com` artwork only, 3 KB at most) and render it without requests.
-- `Attachment` field numbers are fixed now and filled in phase 2.
+- `Attachment` carries sealed image metadata (`media_id`, key, size, dimensions, `thumbhash`, optional `Thumb`, optional `Motion`).
 - `Attachment.motion` is an optional animated WebP of the same picture: at most 480 px a side, 150 frames, 10 s and the image cap. The `Attachment` itself stays a static image, so a build without `motion` shows the still picture. A receiver that knows `motion` checks its frames, total pixels and duration before it plays it.
 - A body this build does not know decodes to no body. Show "update the app to see this message".
 
