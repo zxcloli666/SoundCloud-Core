@@ -18,9 +18,7 @@ pub(crate) struct Ctx {
 }
 
 pub(crate) fn publish<T: Clone + PartialEq + Serialize>(slice: &Slice<T>, value: &T) {
-    if slice.read(|shown| shown != value) {
-        slice.set(value.clone());
-    }
+    let _ = slice.set_if_changed(value.clone());
 }
 
 pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
