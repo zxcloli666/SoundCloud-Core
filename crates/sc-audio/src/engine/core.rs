@@ -41,6 +41,7 @@ impl Deref for LivePlayer {
 
 pub struct Core {
     pub player: Mutex<Option<LivePlayer>>,
+    pub transport: Mutex<()>,
     pub player_seq: AtomicU64,
     pub mixer: Arc<Mutex<Mixer>>,
     pub sound: Mutex<Sound>,
@@ -94,6 +95,7 @@ impl Core {
         let analyser = AnalyserBuffer::new();
         Self {
             player: Mutex::new(None),
+            transport: Mutex::new(()),
             player_seq: AtomicU64::new(0),
             mixer: parts.mixer,
             sound: Mutex::new(Sound::new()),

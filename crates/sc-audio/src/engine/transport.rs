@@ -58,6 +58,8 @@ impl Engine {
 
     pub(super) fn seek_to(&self, position: f64) -> Result<(), Error> {
         let core = &self.core;
+        let _transport = core.transport.lock().unwrap();
+        self.suppress_ended();
         let position = position.max(0.0);
         let live = {
             let slot = core.player.lock().unwrap();
@@ -72,8 +74,10 @@ impl Engine {
                     if let Some(player) = slot.as_ref().filter(|player| player.id == id) {
                         core.set_pos_anchor(position, player.get_pos().as_secs_f64());
                         core.ended_notified.store(false, Ordering::Relaxed);
+                        return Ok(());
                     }
-                    return Ok(());
+                    drop(slot);
+                    return Err(self.missing_or_superseded());
                 }
                 InPlaceSeek::Done(Err(error)) => {
                     return Err(Error::Seek {
@@ -85,15 +89,16 @@ impl Engine {
             }
         }
 
-        let Some(bytes) = core.source_bytes.lock().unwrap().clone() else {
-            return Err(Error::NoTrack);
+        let (expected_id, bytes) = {
+            let slot = core.player.lock().unwrap();
+            let Some(player) = slot.as_ref() else {
+                return Err(Error::NoTrack);
+            };
+            let Some(bytes) = core.source_bytes.lock().unwrap().clone() else {
+                return Err(Error::NoTrack);
+            };
+            (player.id, bytes)
         };
-        let was_paused = core
-            .player
-            .lock()
-            .unwrap()
-            .as_ref()
-            .is_some_and(|player| player.is_paused());
         let start_at = if position > 0.0 {
             StartAt::Required(Duration::from_secs_f64(position))
         } else {
@@ -101,26 +106,35 @@ impl Engine {
         };
         let volume = core.main_volume();
         let built = self.paused_player(&bytes, volume, start_at)?;
-        self.swap_player(built, was_paused, volume, position);
+        if !self.swap_player(expected_id, built, volume, position) {
+            return Err(self.missing_or_superseded());
+        }
         core.ended_notified.store(false, Ordering::Relaxed);
         Ok(())
     }
 
+    fn missing_or_superseded(&self) -> Error {
+        match self.core.source_bytes.lock().unwrap().is_none() {
+            true => Error::NoTrack,
+            false => Error::Superseded,
+        }
+    }
+
     pub(super) fn reload_current_track(&self) -> Result<(), Error> {
         let core = &self.core;
+        let _transport = core.transport.lock().unwrap();
         self.suppress_ended();
         self.suppress_stall();
         crossfade::finish(core);
-        let Some(bytes) = core.source_bytes.lock().unwrap().clone() else {
-            return Ok(());
-        };
-
-        let (source_position, was_paused) = {
+        let (expected_id, source_position, bytes) = {
             let slot = core.player.lock().unwrap();
             let Some(player) = slot.as_ref() else {
                 return Ok(());
             };
-            (core.source_pos(player), player.is_paused())
+            let Some(bytes) = core.source_bytes.lock().unwrap().clone() else {
+                return Ok(());
+            };
+            (player.id, core.source_pos(player), bytes)
         };
 
         let volume = *core.volume.lock().unwrap();
@@ -131,10 +145,11 @@ impl Engine {
         };
         let built = self.paused_player(&bytes, volume, start_at)?;
         let anchor = if built.seeked { source_position } else { 0.0 };
-        self.swap_player(built, was_paused, volume, anchor);
-        core.has_track.store(true, Ordering::Relaxed);
-        core.ended_notified.store(false, Ordering::Relaxed);
-        core.device_error.store(false, Ordering::Relaxed);
+        if self.swap_player(expected_id, built, volume, anchor) {
+            core.has_track.store(true, Ordering::Relaxed);
+            core.ended_notified.store(false, Ordering::Relaxed);
+            core.device_error.store(false, Ordering::Relaxed);
+        }
         Ok(())
     }
 }

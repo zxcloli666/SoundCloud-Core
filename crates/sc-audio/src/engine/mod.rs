@@ -9,6 +9,8 @@ mod seek_tests;
 mod settings;
 mod supervisor;
 #[cfg(test)]
+mod switch_seek_tests;
+#[cfg(test)]
 mod tests;
 mod transport;
 
