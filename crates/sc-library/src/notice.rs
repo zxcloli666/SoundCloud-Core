@@ -19,6 +19,7 @@ pub enum LibraryNotice {
         changed: bool,
     },
     SyncRetryFailed,
+    UploadCancelled,
     PlaylistRenamed {
         urn: String,
         title: String,

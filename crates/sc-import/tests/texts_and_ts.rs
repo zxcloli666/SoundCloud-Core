@@ -6,8 +6,8 @@ use sc_api::testing::{Reply, Server};
 use sc_i18n::Lang;
 use sc_import::{
     CHUNK_FAMILY, Endpoints, HISTORY_KEY, ImportFailureAction, ImportFailureCode, ImportKind,
-    ImportPendingState, ImportSourceKind, ImportStage, ImportTab, NOTICE_EVENT, STATE_KEY,
-    SYNC_KEY,
+    ImportPendingState, ImportSourceKind, ImportStage, ImportTab, MISSED_KEY, NOTICE_EVENT,
+    STATE_KEY, SYNC_KEY,
 };
 
 use common::{RigSpec, build_rig, me_reply, subscription_reply};
@@ -119,11 +119,13 @@ async fn all_import_i18n_keys_exist_in_7_languages_and_ts_exports_without_duplic
         STATE_KEY,
         HISTORY_KEY,
         SYNC_KEY,
+        MISSED_KEY,
         CHUNK_FAMILY,
         NOTICE_EVENT,
         "import.start",
         "import.stop",
         "import.save",
+        "import.missed_text",
         "import.sync_enable",
         "import.sync_reconnect",
     ] {

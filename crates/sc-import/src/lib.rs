@@ -46,7 +46,9 @@ pub use config::{
     Clock, DEFAULT_SPOTIFY, DEFAULT_YANDEX, DEFAULT_YOUTUBE, Endpoints, LEGACY_ACCOUNT,
     MemoryVault, SystemClock, Timing, TokenVault,
 };
-pub use engine::{CHUNK_FAMILY, HISTORY_KEY, Import, NOTICE_EVENT, STATE_KEY, SYNC_KEY};
+pub use engine::{
+    CHUNK_FAMILY, HISTORY_KEY, Import, MISSED_KEY, NOTICE_EVENT, STATE_KEY, SYNC_KEY,
+};
 pub use failure::{ImportFailure, ImportFailureAction, ImportFailureCode};
 pub use matcher::CHUNK_SIZE;
 pub use matcher_finder::finder_query;
@@ -162,6 +164,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Import, StoreError> {
             premium,
         },
     );
+    let missed_slice = app.slice(MISSED_KEY, Vec::<usize>::new());
     let chunks = app.family(CHUNK_FAMILY);
     let notice = app.event(NOTICE_EVENT);
 
@@ -188,6 +191,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Import, StoreError> {
         state_slice,
         history_slice,
         sync_slice,
+        missed_slice,
         chunks,
         notice,
         state: Mutex::new(runtime_state),

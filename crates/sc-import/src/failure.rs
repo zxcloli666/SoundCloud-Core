@@ -23,9 +23,10 @@ pub enum ImportFailureCode {
     Unknown,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum ImportFailureAction {
+    #[default]
     Retry,
     Reconnect,
     Signin,
@@ -36,6 +37,8 @@ pub enum ImportFailureAction {
 #[serde(rename_all = "camelCase")]
 pub struct ImportFailure {
     pub code: ImportFailureCode,
+    #[serde(default)]
+    pub action: ImportFailureAction,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub status: Option<u16>,
@@ -43,11 +46,19 @@ pub struct ImportFailure {
 
 impl ImportFailure {
     pub fn code(code: ImportFailureCode) -> Self {
-        Self { code, status: None }
+        Self {
+            code,
+            action: code.action(),
+            status: None,
+        }
     }
 
     pub fn with_status(code: ImportFailureCode, status: Option<u16>) -> Self {
-        Self { code, status }
+        Self {
+            code,
+            action: code.action(),
+            status,
+        }
     }
 
     pub fn from_api(error: &ApiError) -> Self {
@@ -128,9 +139,6 @@ impl Failure {
     }
 
     pub fn into_public(self) -> ImportFailure {
-        ImportFailure {
-            code: self.code,
-            status: self.status,
-        }
+        ImportFailure::with_status(self.code, self.status)
     }
 }

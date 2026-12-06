@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common::{
-    Rig, Script, encoded, failing, get, ok, open, page, paged, rig, settle, track_json, urn,
+    Rig, Script, encoded, failing, get, notices, ok, open, page, paged, rig, settle, track_json,
+    urn,
 };
 use sc_api::testing::{Gate, Reply};
 use sc_app::testing::Asked;
@@ -139,12 +140,26 @@ async fn a_cancel_after_the_body_went_out_stops_waiting_for_the_answer() {
     );
     assert_eq!(draft(&rig)["audio"], "loop.wav");
     phase(&rig, &id, "processing").await;
+    let mut bus = rig.app.store().bus().subscribe();
     rig.call("library.upload_cancel", json!({ "id": id })).await;
-    phase(&rig, &id, "cancelled").await;
+    settle("cancelled upload removed", || {
+        upload(&rig, &id).is_null() && get(&rig.app, "library.uploads") == Some(json!([]))
+    })
+    .await;
+    assert!(rig.library.upload(&id).is_none());
+    assert!(rig.library.upload_ids().is_empty());
+    assert_eq!(
+        notices(&mut bus),
+        vec![json!({ "kind": "uploadCancelled" })]
+    );
     let next = rig.call("library.upload_start", second).await;
     assert_ne!(next.as_str(), Some(id.as_str()));
     rig.call("library.upload_cancel", json!({ "id": next }))
         .await;
+    settle("second upload removed", || {
+        rig.library.upload_ids().is_empty()
+    })
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

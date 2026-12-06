@@ -40,9 +40,7 @@ impl Import {
     pub fn open_dialog(&self, prefill: Option<ImportPrefill>) {
         let mut state = self.lock();
         state.dialog_open = true;
-        if let Some(prefill) = prefill {
-            state.prefill = Some(prefill);
-        }
+        state.prefill = prefill;
         self.publish_state_with(&state);
     }
 
@@ -50,6 +48,10 @@ impl Import {
         let mut state = self.lock();
         state.dialog_open = false;
         self.publish_state_with(&state);
+    }
+
+    pub fn missed_text(&self) -> String {
+        self.lock().missed_text()
     }
 
     pub fn set_destination(&self, patch: ImportDestinationPatch) {

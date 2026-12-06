@@ -17,6 +17,7 @@ use crate::edits::Visibility;
 use crate::edits::tags::format_tags;
 use crate::keys::ListKey;
 use crate::library::{Library, now_ms};
+use crate::notice::LibraryNotice;
 
 pub use draft::{UPLOAD_DRAFT_KEY, UploadDraft};
 pub use failure::{UploadAction, UploadProblem};
@@ -28,7 +29,7 @@ pub const AUDIO_EXTENSIONS: [&str; 9] = [
 ];
 pub const ARTWORK_EXTENSIONS: [&str; 3] = ["jpg", "jpeg", "png"];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum UploadPhase {
     Sending,
@@ -38,7 +39,7 @@ pub enum UploadPhase {
     Cancelled,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(optional_fields = nullable)]
 pub struct Upload {
@@ -216,9 +217,8 @@ impl Library {
         }
         match outcome {
             None => {
-                self.0
-                    .uploads
-                    .update(&id, |upload| upload.phase = UploadPhase::Cancelled);
+                self.reset_upload(&id);
+                self.0.notice.emit(&LibraryNotice::UploadCancelled);
             }
             Some(Ok(answer)) => {
                 let urn = answer

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::Import;
 use crate::matcher::CHUNK_SIZE;
-use crate::matcher_finder::fetch_tracks_by_urns;
+use crate::matcher_finder::{fetch_tracks_by_urns, finder_query};
 use crate::stored_session::StoredSession;
 use crate::types::{ImportPhase, ImportProgress, ImportRowChunk, ImportStage};
 
@@ -17,6 +17,11 @@ impl Import {
         }
         let mut rows = session.rows;
         rows.sort_by_key(|row| row.position);
+        for row in &mut rows {
+            if row.finder_query.is_empty() {
+                row.finder_query = finder_query(&row.artist, &row.title);
+            }
+        }
         let found = rows.iter().filter(|row| row.urn.is_some()).count();
         let not_found = rows.len().saturating_sub(found);
         let urns: Vec<String> = rows.iter().filter_map(|row| row.urn.clone()).collect();
@@ -46,6 +51,7 @@ impl Import {
                 not_found,
                 errors: 0,
                 partial: false,
+                eta_ms: None,
             });
             state.rows = rows;
             for chunk in chunks {

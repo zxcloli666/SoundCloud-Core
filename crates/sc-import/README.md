@@ -30,12 +30,12 @@ let import = sc_import::register(&mut builder, sc_import::Deps {
 
 ## Owns
 
-- Slices (3): `import.state` (`ImportState`), `import.history` (`Vec<ImportHistoryEntry>`), `import.sync` (`ImportSyncState`).
+- Slices (4): `import.state` (`ImportState`), `import.history` (`Vec<ImportHistoryEntry>`), `import.sync` (`ImportSyncState`), `import.missed` (`Vec<usize>`).
 - Family: `import_chunk:` (`ImportRowChunk`, 100-row chunks keyed `0`, `1`, ...).
 - Event: `import.notice` (`ImportNotice::{Saved, SyncAdded, ListFileError}`).
-- RPC methods (26):
+- RPC methods (27):
   - Detection & inputs: `import.detect`, `import.text_preview`, `import.pick_list_file`, `import.ym_library`, `import.find_tracks`, `import.syncable`.
-  - Session & saving: `import.open_dialog`, `import.close_dialog`, `import.start`, `import.retry`, `import.stop`, `import.set_destination`, `import.set_match`, `import.save`, `import.discard`, `import.rerun_history`, `import.forget_history`, `import.retry_pending`.
+  - Session & saving: `import.open_dialog`, `import.close_dialog`, `import.start`, `import.retry`, `import.stop`, `import.set_destination`, `import.set_match`, `import.save`, `import.discard`, `import.missed_text`, `import.rerun_history`, `import.forget_history`, `import.retry_pending`.
   - Auto-sync: `import.sync_enable`, `import.sync_disable`, `import.sync_resume`, `import.sync_now`, `import.sync_reconnect`, `import.sync_disconnect_ym`, `import.sync_acknowledge`, `import.sync_forget`.
 - Host-called methods (not RPC): `drag_enter`, `drag_leave`, `drop_list` (`.txt`/`.csv`/`.tsv`, 2 MiB limit).
 - Store docs: `import` (v1), `import_session` (v1).

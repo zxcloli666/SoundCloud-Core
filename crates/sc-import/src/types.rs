@@ -108,21 +108,9 @@ pub struct ImportProgress {
     pub not_found: usize,
     pub errors: usize,
     pub partial: bool,
-}
-
-impl ImportProgress {
-    pub fn reading() -> Self {
-        Self {
-            stage: ImportStage::Reading,
-            title: String::new(),
-            total: 0,
-            current: 0,
-            found: 0,
-            not_found: 0,
-            errors: 0,
-            partial: false,
-        }
-    }
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub eta_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -131,6 +119,8 @@ pub struct ImportRow {
     pub position: usize,
     pub artist: String,
     pub title: String,
+    #[serde(default)]
+    pub finder_query: String,
     pub urn: Option<String>,
 }
 
@@ -204,6 +194,7 @@ pub struct ImportState {
     pub row_count: usize,
     pub found_count: usize,
     pub missed_count: usize,
+    pub first_matched_urn: Option<String>,
     pub destination: ImportDestination,
     pub save_done: usize,
     pub save_total: usize,
