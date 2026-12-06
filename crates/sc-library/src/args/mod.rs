@@ -3,8 +3,9 @@ mod edits;
 mod files;
 
 pub use discovery::{
-    LibraryFilter, LibraryGenreAura, LibraryPlayCluster, LibraryRandom, LibraryResolve,
-    LibrarySearchFrom, LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibraryType,
+    LibraryFilter, LibraryGenreAura, LibraryMomentLeave, LibraryMomentListenFull, LibraryPlayAlbum,
+    LibraryPlayCluster, LibraryPlayGenreShelf, LibraryRandom, LibraryResolve, LibrarySearchFrom,
+    LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibraryType,
 };
 pub use edits::{
     LibraryAura, LibraryComment, LibraryCommentDelete, LibraryCommentUndo, LibraryCover,

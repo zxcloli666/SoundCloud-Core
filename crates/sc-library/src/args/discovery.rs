@@ -91,3 +91,35 @@ pub struct LibraryType {
 pub struct LibraryStation {
     pub station: ClusterId,
 }
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryPlayAlbum {
+    pub id: String,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryPlayGenreShelf {
+    pub genre: String,
+    #[serde(default)]
+    #[ts(optional)]
+    pub start: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryMomentLeave {
+    pub urn: String,
+    pub share: f64,
+    pub finished: bool,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryMomentListenFull {
+    pub urn: String,
+    #[serde(default)]
+    #[ts(type = "number | undefined")]
+    pub start_ms: u64,
+}

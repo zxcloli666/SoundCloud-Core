@@ -2,8 +2,9 @@ use sc_app::{App, Builder};
 use sc_rpc::RpcError;
 
 use crate::args::{
-    LibraryFilter, LibraryGenreAura, LibraryPlayCluster, LibraryRandom, LibraryResolve,
-    LibrarySearchFrom, LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibraryType,
+    LibraryFilter, LibraryGenreAura, LibraryMomentLeave, LibraryMomentListenFull, LibraryPlayAlbum,
+    LibraryPlayCluster, LibraryPlayGenreShelf, LibraryRandom, LibraryResolve, LibrarySearchFrom,
+    LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibraryType,
 };
 use crate::discovery::genre::{GENRES, GenreAura, GenreChip};
 use crate::library::Library;
@@ -113,5 +114,37 @@ pub(crate) fn register_discover(app: &mut Builder) {
     )
     .method("library.genres", |_: App, _: ()| async move {
         Result::<Vec<GenreChip>, RpcError>::Ok(GENRES.to_vec())
-    });
+    })
+    .method(
+        "library.play_album",
+        |app: App, args: LibraryPlayAlbum| async move {
+            Answer::Ok(app.state::<Library>().play_album(&args.id).await)
+        },
+    )
+    .method(
+        "library.play_genre_shelf",
+        |app: App, args: LibraryPlayGenreShelf| async move {
+            Answer::Ok(
+                app.state::<Library>()
+                    .play_genre_shelf(&args.genre, args.start.as_deref()),
+            )
+        },
+    )
+    .method(
+        "library.moment_leave",
+        |app: App, args: LibraryMomentLeave| async move {
+            app.state::<Library>()
+                .moment_leave(&args.urn, args.share, args.finished);
+            Done::Ok(())
+        },
+    )
+    .method(
+        "library.moment_listen_full",
+        |app: App, args: LibraryMomentListenFull| async move {
+            Answer::Ok(
+                app.state::<Library>()
+                    .moment_listen_full(&args.urn, args.start_ms),
+            )
+        },
+    );
 }

@@ -82,10 +82,12 @@ pub enum WaveTrouble {
     Cold,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct GenreShelf {
     pub genre: String,
+    pub share: f64,
+    pub color: String,
     pub tracks: Vec<String>,
 }
 

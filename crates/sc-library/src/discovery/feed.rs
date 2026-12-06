@@ -5,6 +5,7 @@ use sc_model::Track;
 use serde::Deserialize;
 use tokio::task::JoinSet;
 
+use crate::discovery::genre::genre_color;
 use crate::discovery::tracks_of;
 use crate::fetch::Page;
 use crate::library::Library;
@@ -16,6 +17,7 @@ const RELATED: usize = 20;
 const RECOMMENDED: usize = 40;
 const SHELVES: usize = 7;
 const SHELF_MIN: usize = 4;
+pub const TERRITORY_CAP: usize = 24;
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -101,17 +103,31 @@ fn shelves(liked: &[Track], ranked: &[Pooled]) -> Vec<GenreShelf> {
     }
     let mut ranking: Vec<(String, (usize, usize))> = counts.into_iter().collect();
     ranking.sort_by_key(|(_, (count, first))| (std::cmp::Reverse(*count), *first));
-    ranking
+    let picked: Vec<(String, usize, Vec<String>)> = ranking
         .into_iter()
-        .filter_map(|(genre, _)| {
+        .filter_map(|(genre, (count, _))| {
             let tracks: Vec<String> = ranked
                 .iter()
                 .filter(|entry| genre_of(&entry.track).as_deref() == Some(genre.as_str()))
                 .map(|entry| entry.track.urn.clone())
                 .collect();
-            (tracks.len() >= SHELF_MIN).then_some(GenreShelf { genre, tracks })
+            (tracks.len() >= SHELF_MIN).then_some((genre, count.max(1), tracks))
         })
         .take(SHELVES)
+        .collect();
+    let total: usize = picked
+        .iter()
+        .map(|(_, count, _)| *count)
+        .sum::<usize>()
+        .max(1);
+    picked
+        .into_iter()
+        .map(|(genre, count, tracks)| GenreShelf {
+            share: count as f64 / total as f64,
+            color: genre_color(&genre).unwrap_or_default(),
+            genre,
+            tracks,
+        })
         .collect()
 }
 
