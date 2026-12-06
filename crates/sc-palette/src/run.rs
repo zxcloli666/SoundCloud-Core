@@ -1,8 +1,9 @@
 use std::sync::{Arc, Weak};
 
-use sc_app::Change;
+use sc_app::{Change, Store};
 use sc_player::{NOW_KEY, QUEUE_KEY};
-use tokio::sync::broadcast::{Receiver, error::RecvError};
+use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::watch;
 
 use crate::palette::{Inner, Palette};
 use crate::types::{CurrentPalette, art, cover_src};
@@ -13,31 +14,49 @@ struct Sources {
     scene: Option<String>,
 }
 
-pub(crate) async fn run(weak: Weak<Inner>, mut bus: Receiver<Change>) {
+pub(crate) async fn run(weak: Weak<Inner>, store: Store, mut drawing: watch::Receiver<bool>) {
     let mut last = Sources::default();
-    if let Some(inner) = weak.upgrade() {
-        sync(&Palette(inner), &mut last);
-    } else {
-        return;
-    }
     loop {
-        match bus.recv().await {
-            Ok(Change::Slice(slice)) => {
-                if matches!(&*slice.key, NOW_KEY | QUEUE_KEY) {
-                    let Some(inner) = weak.upgrade() else {
+        if !*drawing.borrow_and_update() && drawing.wait_for(|&shown| shown).await.is_err() {
+            return;
+        }
+        let mut bus = store.bus().subscribe();
+        let Some(inner) = weak.upgrade() else {
+            return;
+        };
+        sync(&Palette(inner), &mut last);
+        loop {
+            tokio::select! {
+                change = bus.recv() => match change {
+                    Ok(Change::Slice(slice)) => {
+                        if matches!(&*slice.key, NOW_KEY | QUEUE_KEY) {
+                            let Some(inner) = weak.upgrade() else {
+                                return;
+                            };
+                            sync(&Palette(inner), &mut last);
+                        }
+                    }
+                    Ok(Change::Event(_)) => {}
+                    Err(RecvError::Lagged(_)) => {
+                        let Some(inner) = weak.upgrade() else {
+                            return;
+                        };
+                        sync(&Palette(inner), &mut last);
+                    }
+                    Err(RecvError::Closed) => return,
+                },
+                hidden = drawing.wait_for(|&shown| !shown) => {
+                    if hidden.is_err() {
                         return;
-                    };
-                    sync(&Palette(inner), &mut last);
+                    }
+                    if let Some(inner) = weak.upgrade()
+                        && Palette(inner).cancel_pending()
+                    {
+                        last = Sources::default();
+                    }
+                    break;
                 }
             }
-            Ok(Change::Event(_)) => {}
-            Err(RecvError::Lagged(_)) => {
-                let Some(inner) = weak.upgrade() else {
-                    return;
-                };
-                sync(&Palette(inner), &mut last);
-            }
-            Err(RecvError::Closed) => return,
         }
     }
 }
@@ -56,7 +75,7 @@ fn sync(palette: &Palette, last: &mut Sources) {
     let scene_url = last.scene.clone();
     let seq = palette.advance(false);
     let weak = Arc::downgrade(&palette.0);
-    palette.0.runtime.spawn(async move {
+    let handle = palette.0.runtime.spawn(async move {
         let Some(task) = weak.upgrade().map(Palette) else {
             return;
         };
@@ -89,6 +108,7 @@ fn sync(palette: &Palette, last: &mut Sources) {
         };
         task.commit(seq, next);
     });
+    palette.track_inflight(seq, handle.abort_handle());
 }
 
 fn sources(palette: &Palette) -> Sources {

@@ -99,7 +99,6 @@ pub(crate) fn fixture_with(
         saved,
         downloads,
         bulk_view,
-        window: builder.window().clone(),
         offline: Offline::new(doc, offline_slice),
     });
     Rig {

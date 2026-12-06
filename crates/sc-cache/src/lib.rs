@@ -39,9 +39,13 @@ mod write;
 #[cfg(test)]
 mod flow_tests;
 #[cfg(test)]
+mod maintenance_tests;
+#[cfg(test)]
 mod state_tests;
 #[cfg(test)]
 mod testing;
+#[cfg(test)]
+mod wired_support;
 #[cfg(test)]
 mod wired_tests;
 

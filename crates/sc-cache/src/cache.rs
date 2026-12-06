@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, Weak};
 
 use sc_api::Api;
-use sc_app::{Family, Slice, WindowState};
+use sc_app::{Family, Slice};
 use sc_net::Net;
 use tokio::sync::{Mutex as AsyncMutex, Notify, OnceCell, Semaphore, broadcast, watch};
 use tokio::task::AbortHandle;
@@ -57,7 +57,6 @@ pub(crate) struct Parts {
     pub saved: Slice<Saved>,
     pub downloads: Family<DownloadProgress>,
     pub bulk_view: Slice<BulkView>,
-    pub window: Slice<WindowState>,
     pub offline: Offline,
 }
 
@@ -73,7 +72,6 @@ pub struct Inner {
     pub(crate) saved: Slice<Saved>,
     pub(crate) downloads: Family<DownloadProgress>,
     pub(crate) bulk_view: Slice<BulkView>,
-    pub(crate) window: Slice<WindowState>,
     pub(crate) offline: Offline,
     pub(crate) anon: Anon,
     pub(crate) active: AsyncMutex<HashMap<String, ActiveDownload>>,
@@ -146,7 +144,6 @@ impl Cache {
             saved: parts.saved,
             downloads: parts.downloads,
             bulk_view: parts.bulk_view,
-            window: parts.window,
             offline: parts.offline,
             anon,
             active: AsyncMutex::default(),

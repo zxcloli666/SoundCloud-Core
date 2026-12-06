@@ -42,9 +42,46 @@ impl Scrobbler {
     }
 
     pub(crate) fn sync_live(&self, tracker: &Tracker) {
-        if self.0.live.read(|live| live != tracker.live()) {
-            self.0.live.set(tracker.live().clone());
+        if !*self.0.drawing.borrow() {
+            return;
         }
+        self.0.live.set_if_changed(tracker.live().clone());
+    }
+
+    pub(crate) fn start_drawing_loop(&self) {
+        let weak = Arc::downgrade(&self.0);
+        let mut drawing = self.0.drawing.clone();
+        let handle = self
+            .0
+            .runtime
+            .spawn(async move {
+                let mut was = *drawing.borrow_and_update();
+                loop {
+                    if drawing.changed().await.is_err() {
+                        return;
+                    }
+                    let shown = *drawing.borrow_and_update();
+                    if shown && !was {
+                        let Some(inner) = weak.upgrade() else {
+                            return;
+                        };
+                        let scrobbler = Scrobbler(inner);
+                        let tracker = scrobbler
+                            .0
+                            .tracker
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner);
+                        scrobbler.sync_live(&tracker);
+                    }
+                    was = shown;
+                }
+            })
+            .abort_handle();
+        self.0
+            .tasks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(handle);
     }
 
     fn drive(&self, work: impl FnOnce(&mut Tracker) -> Vec<Action>) {

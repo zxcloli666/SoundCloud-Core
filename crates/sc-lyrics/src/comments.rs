@@ -128,7 +128,7 @@ impl Lyrics {
         comments.view.shown = here.shown;
         if moved || comments.republish {
             comments.republish = false;
-            self.0.comments.set(comments.view.clone());
+            self.0.comments.set_if_changed(comments.view.clone());
         }
         here.next
     }

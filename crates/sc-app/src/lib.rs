@@ -12,6 +12,7 @@ mod scope;
 mod slice;
 mod store;
 mod stream;
+mod surfaces;
 #[cfg(feature = "testing")]
 pub mod testing;
 

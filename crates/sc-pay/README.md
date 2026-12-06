@@ -45,6 +45,7 @@ let pay = sc_pay::register(&mut builder, &net, &auth, &api, sc_pay::PayConfig {
 - Auth watcher: resets state on `SignedIn | SignedOut`, refreshes on `Premium`.
 - Signed-in driver: polls subscription and offer every 30 min (`POLL_MS`), runs a 60 s heartbeat (`HEARTBEAT_MS`), refreshes stale offer (5 min) and subscription (60 s) on focus, wakes at exact offer `ends_at`, and retries failed plans after 5 min.
 - Active flow pollers: order poll (2.5 s), card bind poll (2.5 s; 60 s link wait, 8 min page budget, 15 s closed grace), SBP poll (3 s), and aura save debounce (500 ms, flushed on drop).
+- Drawing gate: while `App::drawing()` is `false`, the 60 s heartbeat republish and offer-countdown wakeups stop and republish once via `set_if_changed` when drawing turns `true`. Active checkout/bind pollers and 30-min subscription/offer refreshes never stop.
 
 ## Platforms
 

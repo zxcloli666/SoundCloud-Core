@@ -5,7 +5,6 @@ use std::time::Duration;
 use common::{
     Harness, VideoReply, VideoServer, seed_cached, track, vid, wait_disk, wait_now, wait_sync,
 };
-use sc_app::WindowState;
 use sc_settings::VideoKind;
 use sc_video::{NOW_KEY, Timing, VideoFit, VideoHost, VideoStatus, VideoSyncPhase, file_name};
 use serde_json::json;
@@ -99,17 +98,9 @@ async fn curtain_claims_clip_offset_window_visibility_and_place_switch() {
     assert_eq!(h.video.now().owner.as_deref(), Some("bg"));
     assert_eq!(h.video.now().fit, VideoFit::Cover);
 
-    h.app.window().set(WindowState {
-        visible: false,
-        focused: false,
-        fullscreen: false,
-    });
+    h.app.set_surface("main", false);
     let hidden = wait_sync(&h.app, |s| !s.playing).await;
-    h.app.window().set(WindowState {
-        visible: true,
-        focused: true,
-        fullscreen: false,
-    });
+    h.app.set_surface("main", true);
     let shown = wait_sync(&h.app, |s| s.playing).await;
     assert!(shown.seek_epoch > hidden.seek_epoch);
 }

@@ -1,17 +1,17 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use sc_app::{Slice, Store as AppStore, WindowState};
+use sc_app::{Slice, Store as AppStore};
 use sc_player::Player;
 use sc_settings::{CACHE_UNLIMITED, SettingsHandle};
 use tokio::runtime::Handle;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 
 use crate::cache::VideoCache;
 use crate::curtain::{Claims, CurtainState};
 use crate::source::route_url;
-use crate::state::{AudioClock, State, Timing, WallClock, read_player_clock, record_failure};
+use crate::state::{AudioClock, State, Timing, WallClock, record_failure};
 use crate::sync::safe_rate;
 use crate::types::{VideoEnvArgs, VideoErrorArgs, VideoHost, VideoNow, VideoSync};
 
@@ -20,7 +20,7 @@ pub(crate) struct Inner {
     pub cache: Arc<VideoCache>,
     pub player: Player,
     pub settings: SettingsHandle,
-    pub window: Slice<WindowState>,
+    pub drawing: watch::Receiver<bool>,
     pub store: AppStore,
     pub runtime: Handle,
     pub now: Slice<VideoNow>,
@@ -45,7 +45,7 @@ impl Video {
         cache: Arc<VideoCache>,
         player: Player,
         settings: SettingsHandle,
-        window: Slice<WindowState>,
+        drawing: watch::Receiver<bool>,
         store: AppStore,
         runtime: Handle,
         now_slice: Slice<VideoNow>,
@@ -55,13 +55,14 @@ impl Video {
     ) -> Self {
         let now = Instant::now();
         let current = settings.get();
-        let visible = window.read(|w| w.visible);
-        let mut audio = AudioClock::new(now);
-        if let Some(clock) = read_player_clock(&store) {
-            audio.pos = clock.pos;
-            audio.rate = safe_rate(clock.rate);
-            audio.playing = clock.playing;
-        }
+        let visible = *drawing.borrow();
+        let live = player.clock();
+        let audio = AudioClock {
+            pos: live.pos.max(0.0),
+            rate: safe_rate(live.rate),
+            playing: live.playing,
+            received_at: now,
+        };
         let state = State {
             clock,
             audio,
@@ -88,7 +89,7 @@ impl Video {
             cache,
             player,
             settings,
-            window,
+            drawing,
             store,
             runtime,
             now: now_slice,
@@ -253,15 +254,11 @@ impl Video {
     }
 
     pub(crate) fn publish_now(&self, next: VideoNow) {
-        if self.0.now.read(|known| *known != next) {
-            self.0.now.set(next);
-        }
+        self.0.now.set_if_changed(next);
     }
 
     pub(crate) fn publish_sync(&self, next: VideoSync) {
-        if self.0.sync.read(|known| *known != next) {
-            self.0.sync.set(next);
-        }
+        self.0.sync.set_if_changed(next);
     }
 
     pub(crate) fn state(&self) -> MutexGuard<'_, State> {

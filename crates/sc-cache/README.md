@@ -40,9 +40,10 @@ let cache = sc_cache::register(&mut builder, sc_cache::Deps {
 
 - `watch_premium`: reacts to `auth.subscribe()` (`AuthChange::Premium`).
 - `watch_transcoder` (when `transcoder` is `Some`): recovers `audio_incoming` files when `TranscoderState::Ready` arrives.
-- `audio_loop`: runs cache limit/eviction maintenance on start, every 60 s while `window.state` is visible, on visibility gain, and 800 ms after `prefs` changes.
-- `image_loop`: trims `sc-net` image cache after 30 s, then every 15 min, and 800 ms after `image_limit_mb` changes.
+- `audio_loop`: runs cache limit/eviction maintenance on start, every 60 s while `App::drawing()` is `true`, on drawing gain, and 800 ms after `prefs` changes while drawing.
+- `image_loop`: trims `sc-net` image cache after 30 s, then every 15 min while `App::drawing()` is `true`, and 800 ms after `image_limit_mb` changes while drawing.
 - On-demand workers: preloads (up to 20 parallel), bulk downloads (up to 4 parallel), background HQ upgrades (1), and transcodes (up to 2 parallel, 30 s incoming grace).
+- Drawing gate: while `App::drawing()` is `false`, periodic `audio_loop` and `image_loop` maintenance wakeups sleep and run one catch-up pass when drawing turns `true`. Audio downloads, preloads, offline cache writes (`save_offline`, bulk downloads), and transcodes never stop.
 
 ## Platforms
 

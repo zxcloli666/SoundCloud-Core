@@ -199,6 +199,7 @@ pub fn register_with_clock(
         app.config().data_dir.clone(),
         config,
         slices,
+        app.watch_drawing(),
     );
     app.provide(pay.clone());
     rpc::register(app);

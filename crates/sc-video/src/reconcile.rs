@@ -30,12 +30,20 @@ impl Video {
         mut force_seek: bool,
     ) -> (Option<Instant>, SideEffects) {
         let mut effects = SideEffects::default();
+        if !*self.0.drawing.borrow() {
+            state.visible = false;
+            if state.anchor.playing {
+                state.anchor.playing = false;
+                self.publish_sync(state.anchor.clone());
+            }
+            return (None, effects);
+        }
         for _ in 0..4 {
             let now = Instant::now();
             let settings = self.0.settings.get();
             let main_track = self.0.player.current();
             let player_now = self.0.player.now();
-            let visible = self.0.window.read(|w| w.visible);
+            let visible = *self.0.drawing.borrow();
             let deck_duration = read_deck_duration(&self.0.store);
             let upcoming = self.0.player.upcoming();
             let now_ms = state.clock.now_ms(now);

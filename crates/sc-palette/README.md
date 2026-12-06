@@ -24,6 +24,7 @@ let palette = sc_palette::register(&mut builder, sc_palette::Deps {
 ## Runs on its own
 
 - `run::run`: event-driven task (no timers) subscribing to the app bus for `player.now` and `player.queue`, spawning artwork fetches and `spawn_blocking` image decodes so stale results never overwrite newer tracks.
+- Drawing gate: while `App::drawing()` is `false`, all artwork fetches, decodes, and `palette.current` publishes stop (in-flight work is cancelled on hide) and reconcile once against the live track when drawing turns `true`. Nothing in `sc-palette` needs to run while hidden.
 
 ## Platforms
 

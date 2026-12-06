@@ -70,6 +70,7 @@ pub fn register(
         &endpoints.listenbrainz_site,
         &app.config().version,
     );
+    let drawing = app.watch_drawing();
     let scrobbler = Scrobbler::new(scrobbler::Parts {
         lastfm,
         listenbrainz,
@@ -80,10 +81,12 @@ pub fn register(
         app_store: app.store().clone(),
         state,
         live,
+        drawing,
     });
     app.provide(scrobbler.clone());
     rpc::register_methods(app);
     settings::follow(app, &scrobbler);
     scrobbler.start_flush_loop();
+    scrobbler.start_drawing_loop();
     Ok(scrobbler)
 }

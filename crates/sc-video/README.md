@@ -29,8 +29,9 @@ let video = sc_video::register(&mut builder, sc_video::Deps::new(
 
 ## Runs on its own
 
-- `run::run`: reconciles `player.clock`, `player.now`, `player.preview`, `player.queue`, `player.deck`, `settings.core`, `window.state`, and curtain deadlines (300 ms fade, 250 ms load mark, 700 ms hold frame, 1500 ms end hold, 30 s stall, 30 s prefetch lookahead); computes sync hysteresis (0.15 s / 0.04 s settled, +-5% rate nudge up to 0.5 s, hard seek above 0.5 s).
+- `run::run`: reconciles `player.subscribe()`, `player.watch_clock()`, `player.now`, `player.preview`, `player.queue`, `player.deck`, `settings.core`, `window.state`, and curtain deadlines (300 ms fade, 250 ms load mark, 700 ms hold frame, 1500 ms end hold, 30 s stall, 30 s prefetch lookahead); computes sync hysteresis (0.15 s / 0.04 s settled, +-5% rate nudge up to 0.5 s, hard seek above 0.5 s).
 - `loader::work`: download worker for active and prefetched reels (up to 3 tries, 500 ms check, 15 s headers timeout, 2 s hedge, 10 s chunk timeout).
+- Drawing gate: while `App::drawing()` is `false`, sync wakeups, curtain timers, reconcile passes, and `video.now`/`video.sync` slice writes stop, and reconcile once when drawing turns `true`. Current-track video download and next-track video prefetch keep warming the disk cache so clips start immediately on show.
 
 ## Platforms
 

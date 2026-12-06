@@ -5,6 +5,7 @@ use sc_net::Net;
 use sc_player::Player;
 use tokio::runtime::Handle;
 use tokio::sync::watch;
+use tokio::task::AbortHandle;
 
 use crate::cache::{CACHE_LIMIT, Flight, SlotCache, lock, wait};
 use crate::decode::{MAX_COVER_BYTES, decode_both, decode_cover_palette, decode_scene_palette};
@@ -16,9 +17,21 @@ pub(crate) struct Inner {
     pub runtime: Handle,
     pub current: Slice<Option<CurrentPalette>>,
     pub current_tx: watch::Sender<Option<CurrentPalette>>,
+    pub drawing: watch::Receiver<bool>,
     pub seq: Mutex<u64>,
+    pub inflight: Mutex<Option<(u64, AbortHandle)>>,
     pub cover: SlotCache<CoverPalette>,
     pub scene: SlotCache<ScenePalette>,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        if let Ok(mut inflight) = self.inflight.lock()
+            && let Some((_, handle)) = inflight.take()
+        {
+            handle.abort();
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -30,6 +43,7 @@ impl Palette {
         player: Player,
         runtime: Handle,
         current: Slice<Option<CurrentPalette>>,
+        drawing: watch::Receiver<bool>,
     ) -> Self {
         Self(Arc::new(Inner {
             net,
@@ -37,7 +51,9 @@ impl Palette {
             runtime,
             current,
             current_tx: watch::Sender::new(None),
+            drawing,
             seq: Mutex::new(0),
+            inflight: Mutex::new(None),
             cover: SlotCache::new(CACHE_LIMIT),
             scene: SlotCache::new(CACHE_LIMIT),
         }))
@@ -110,15 +126,48 @@ impl Palette {
     pub(crate) fn advance(&self, clear: bool) -> u64 {
         let mut seq = lock(&self.0.seq);
         *seq += 1;
+        if let Some((_, prev)) = lock(&self.0.inflight).take() {
+            prev.abort();
+        }
         if clear {
             self.write_current(None);
         }
         *seq
     }
 
+    pub(crate) fn track_inflight(&self, seq: u64, handle: AbortHandle) {
+        let current = *lock(&self.0.seq);
+        if current != seq {
+            handle.abort();
+            return;
+        }
+        if let Some((_, prev)) = lock(&self.0.inflight).replace((seq, handle)) {
+            prev.abort();
+        }
+    }
+
+    pub(crate) fn cancel_pending(&self) -> bool {
+        let mut seq = lock(&self.0.seq);
+        let cancelled = lock(&self.0.inflight).take();
+        if let Some((_, handle)) = cancelled {
+            *seq += 1;
+            handle.abort();
+            return true;
+        }
+        false
+    }
+
     pub(crate) fn commit(&self, expected: u64, next: Option<CurrentPalette>) {
         let seq = lock(&self.0.seq);
         if *seq != expected {
+            return;
+        }
+        let mut inflight = lock(&self.0.inflight);
+        if inflight.as_ref().is_some_and(|(id, _)| *id == expected) {
+            *inflight = None;
+        }
+        drop(inflight);
+        if !*self.0.drawing.borrow() {
             return;
         }
         self.write_current(next);

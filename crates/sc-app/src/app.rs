@@ -7,6 +7,7 @@ use std::sync::Arc;
 use sc_rpc::{Raw, Router, RpcError};
 use serde_json::Value;
 use tokio::runtime::Handle;
+use tokio::sync::watch;
 
 use crate::builder::{Builder, Config};
 use crate::builtin::WindowState;
@@ -17,6 +18,7 @@ use crate::scope::{self, Scope};
 use crate::slice::Slice;
 use crate::store::{Snapshot, Store};
 use crate::stream::{Listener, Stream};
+use crate::surfaces::Surfaces;
 
 #[derive(Clone)]
 pub struct App {
@@ -32,6 +34,7 @@ struct Inner {
     routes: HashMap<String, Handler>,
     states: HashMap<TypeId, Box<dyn Any + Send + Sync>>,
     window: Slice<WindowState>,
+    surfaces: Surfaces,
     shares: Arc<HashSet<String>>,
     streams: HashMap<String, Stream>,
 }
@@ -51,6 +54,7 @@ impl App {
             routes: builder.routes,
             states: builder.states,
             window: builder.window,
+            surfaces: builder.surfaces,
             shares: Arc::new(builder.shares),
             streams: builder.streams,
         };
@@ -107,6 +111,10 @@ impl App {
         self.inner.streams.get(name).map(Stream::listen)
     }
 
+    pub fn has_stream(&self, scope: Scope, name: &str) -> bool {
+        scope::allows(&self.inner.shares, scope, name) && self.inner.streams.contains_key(name)
+    }
+
     pub fn snapshot(&self, keys: &[String]) -> Snapshot {
         self.inner.store.snapshot(keys)
     }
@@ -145,5 +153,37 @@ impl App {
 
     pub fn window(&self) -> &Slice<WindowState> {
         &self.inner.window
+    }
+
+    pub fn set_surface(&self, id: &str, visible: bool) {
+        self.inner.surfaces.set_native(id, visible);
+    }
+
+    pub fn drop_surface(&self, id: &str) {
+        self.inner.surfaces.drop_surface(id);
+    }
+
+    pub fn set_page_surface(&self, id: &str, conn: u64, visible: bool) {
+        self.inner.surfaces.set_page(id, conn, visible);
+    }
+
+    pub fn drop_page_surface(&self, id: &str, conn: u64) {
+        self.inner.surfaces.drop_page(id, conn);
+    }
+
+    pub fn native_surface(&self, id: &str) -> Option<bool> {
+        self.inner.surfaces.native(id)
+    }
+
+    pub fn drawing(&self) -> bool {
+        self.inner.surfaces.drawing()
+    }
+
+    pub fn watch_drawing(&self) -> watch::Receiver<bool> {
+        self.inner.surfaces.watch_drawing()
+    }
+
+    pub fn watch_surfaces(&self) -> watch::Receiver<u64> {
+        self.inner.surfaces.watch_rev()
     }
 }

@@ -73,7 +73,7 @@ impl Lyrics {
     }
 
     pub(crate) fn ensure_in(&self, state: &mut State, urn: &str, playing: Option<&str>) {
-        if is_local(urn) {
+        if is_local(urn) || self.demand(state, urn, playing) == Demand::No {
             return;
         }
         state.used += 1;

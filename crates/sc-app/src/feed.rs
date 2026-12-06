@@ -1,9 +1,9 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
-use sc_rpc::{ServerMsg, SliceMsg, SnapshotMsg, family_of, is_family};
+use sc_rpc::{EventMsg, ServerMsg, SliceMsg, SnapshotMsg, family_of, is_family};
 use tokio::sync::broadcast::Receiver;
-use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 
 use crate::bus::Change;
 use crate::scope::{self, Scope};
@@ -13,7 +13,10 @@ pub struct Feed {
     store: Store,
     scope: Scope,
     shares: Arc<HashSet<String>>,
-    changes: Receiver<Change>,
+    changes: Option<Receiver<Change>>,
+    events: Option<Receiver<EventMsg>>,
+    pending: VecDeque<ServerMsg>,
+    paused: bool,
     keys: HashMap<String, u64>,
     families: HashMap<String, u64>,
 }
@@ -21,12 +24,63 @@ pub struct Feed {
 impl Feed {
     pub(crate) fn new(store: Store, scope: Scope, shares: Arc<HashSet<String>>) -> Self {
         Self {
-            changes: store.bus().subscribe(),
+            changes: Some(store.bus().subscribe()),
+            events: None,
+            pending: VecDeque::new(),
+            paused: false,
             store,
             scope,
             shares,
             keys: HashMap::new(),
             families: HashMap::new(),
+        }
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused
+    }
+
+    pub fn set_paused(&mut self, paused: bool) -> Option<ServerMsg> {
+        if self.paused == paused {
+            return None;
+        }
+        self.paused = paused;
+        if paused {
+            self.changes = None;
+            self.events = Some(self.store.bus().subscribe_events());
+            return None;
+        }
+        self.changes = Some(self.store.bus().subscribe());
+        if let Some(mut events) = self.events.take() {
+            loop {
+                match events.try_recv() {
+                    Ok(event) => {
+                        if self.keys.contains_key(&*event.name) {
+                            self.pending.push_back(ServerMsg::Event(event));
+                        }
+                    }
+                    Err(TryRecvError::Lagged(_)) => {}
+                    Err(TryRecvError::Empty | TryRecvError::Closed) => break,
+                }
+            }
+        }
+        if self.keys.is_empty() && self.families.is_empty() {
+            return None;
+        }
+        Some(self.resync())
+    }
+
+    pub fn track(&mut self, keys: Vec<String>) {
+        for key in keys
+            .into_iter()
+            .filter(|key| scope::allows(&self.shares, self.scope, key))
+        {
+            let floors = if is_family(&key) {
+                &mut self.families
+            } else {
+                &mut self.keys
+            };
+            floors.entry(key).or_insert(0);
         }
     }
 
@@ -58,8 +112,14 @@ impl Feed {
     }
 
     pub async fn next(&mut self) -> Option<ServerMsg> {
+        if self.paused {
+            std::future::pending::<()>().await;
+        }
+        if let Some(message) = self.pending.pop_front() {
+            return Some(message);
+        }
         loop {
-            match self.changes.recv().await {
+            match self.changes.as_mut()?.recv().await {
                 Ok(Change::Slice(slice)) if self.is_new(&slice) => {
                     return Some(ServerMsg::Slice(slice));
                 }
