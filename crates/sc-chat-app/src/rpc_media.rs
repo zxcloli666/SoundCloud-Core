@@ -4,8 +4,9 @@ use sc_rpc::{Raw, RpcError};
 use crate::ATTACH_MAX_BYTES;
 use crate::args::ChatConvArg;
 use crate::args_media::{
-    ChatBackdropArg, ChatBackdropReportArg, ChatBackdropStoredArg, ChatHideArg, ChatHoldArg,
-    ChatIdsArg, ChatMediaArg, ChatNotifyArg, ChatSelectArg, ChatStorageArg, ChatUploadArg,
+    ChatBackdropArg, ChatBackdropReportArg, ChatBackdropStoredArg, ChatDropHoverArg, ChatHideArg,
+    ChatHoldArg, ChatIdsArg, ChatMediaArg, ChatNotifyArg, ChatSelectArg, ChatStorageArg,
+    ChatUploadArg,
 };
 use crate::attach::ChatAttached;
 use crate::chat::Chat;
@@ -47,6 +48,24 @@ fn register_attach(app: &mut Builder) {
     })
     .method("chat.album_cancel", |app: App, args: ChatConvArg| async move {
         app.state::<Chat>().album_cancel(args.conv).await
+    })
+    .method(
+        "chat.attach_skipped_clear",
+        |app: App, args: ChatConvArg| async move {
+            app.state::<Chat>().attach_skipped_clear(args.conv);
+            Done::Ok(())
+        },
+    )
+    .method(
+        "chat.drop_hover",
+        |app: App, args: ChatDropHoverArg| async move {
+            app.state::<Chat>().drop_hover_names(&args.names);
+            Done::Ok(())
+        },
+    )
+    .method("chat.drop_leave", |app: App, _: ()| async move {
+        app.state::<Chat>().drag_leave();
+        Done::Ok(())
     });
 }
 
@@ -65,6 +84,12 @@ fn register_uploads(app: &mut Builder) {
             uploads.retry(args.id).await.map_err(rpc_error)?;
             uploads.states().retried(args.id);
             Done::Ok(())
+        },
+    )
+    .method(
+        "chat.upload_retry_many",
+        |app: App, args: ChatIdsArg| async move {
+            app.state::<Chat>().upload_retry_many(args.ids).await
         },
     )
     .method(
@@ -183,12 +208,23 @@ fn register_storage(app: &mut Builder) {
         app.state::<Chat>().storage_close();
         Done::Ok(())
     })
+    .method("chat.storage_usage", |app: App, _: ()| async move {
+        app.state::<Chat>().storage_usage().await;
+        Done::Ok(())
+    })
     .method("chat.storage_select", |app: App, args: ChatSelectArg| async move {
         app.state::<Chat>().storage_select(args.ids, args.on);
         Done::Ok(())
     })
     .method("chat.storage_delete", |app: App, args: ChatIdsArg| async move {
         app.state::<Chat>().storage_delete(args.ids).await
+    })
+    .method("chat.storage_delete_all", |app: App, _: ()| async move {
+        app.state::<Chat>().storage_delete_all().await
+    })
+    .method("chat.storage_dismiss_outcome", |app: App, _: ()| async move {
+        app.state::<Chat>().storage_dismiss_outcome();
+        Done::Ok(())
     })
     .method("chat.media_delete", |app: App, args: ChatIdsArg| async move {
         if args.ids.is_empty() {

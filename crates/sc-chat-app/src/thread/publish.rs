@@ -77,6 +77,9 @@ impl Chat {
         self.republish_users();
         self.publish_typing();
         self.publish_public();
+        self.republish_uploads();
+        self.republish_storage();
+        self.republish_drop();
         let (threads, embed_tabs, galleries, room_backdrops) = {
             let state = self.state();
             (
@@ -97,6 +100,7 @@ impl Chat {
         for conv in galleries {
             self.publish_gallery_for(conv);
         }
+        self.pictures_resync();
         for conv in room_backdrops {
             self.publish_backdrop(conv);
         }

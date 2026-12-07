@@ -16,6 +16,7 @@ mod list;
 mod login;
 mod logout;
 mod media;
+mod media_parity;
 mod members;
 mod mute;
 mod notify;

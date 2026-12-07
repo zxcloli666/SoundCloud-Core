@@ -116,12 +116,27 @@ impl Chat {
         }
     }
 
+    pub fn sync_room_host(&self, conv: ConvId, is_host: bool) {
+        let changed = {
+            let mut state = self.state();
+            if is_host {
+                state.room_hosts.insert(conv)
+            } else {
+                state.room_hosts.remove(&conv)
+            }
+        };
+        if changed {
+            self.publish_compose(conv);
+        }
+    }
+
     pub fn clear_room(&self, conv: ConvId) {
         let drop_slice = {
             let mut state = self.state();
             state.backdrops.rooms.remove(&conv);
             state.room_gates.remove(&conv);
             state.room_mods.remove(&conv);
+            state.room_hosts.remove(&conv);
             !state.threads.contains_key(&conv)
         };
         if drop_slice {

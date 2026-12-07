@@ -1,10 +1,13 @@
 mod account;
 mod actions;
+mod album_layout;
 mod args;
 mod args_media;
 mod args_thread;
 mod attach;
 mod attach_gate;
+mod attach_ops;
+mod avatar;
 mod backdrop;
 mod badge;
 mod caps;
@@ -18,6 +21,7 @@ mod embeds_tab;
 mod error;
 mod events;
 mod gallery;
+mod gallery_types;
 mod gate;
 mod legacy;
 mod life;
@@ -49,6 +53,7 @@ mod status;
 mod storage;
 mod thread;
 mod transport;
+mod upload_error;
 mod uploads;
 mod wipe;
 
@@ -66,13 +71,15 @@ use sc_net::Net;
 use sc_notify::{Badge, Notifier};
 
 pub use actions::MessageActions;
+pub use album_layout::{ChatAlbumBox, ChatAlbumTile, album_layout};
 pub use args::{
     ChatConvArg, ChatFilterArg, ChatMuteArg, ChatRemoveArg, ChatResetArg, ChatShowArg,
     ChatUpdateArg,
 };
 pub use args_media::{
-    ChatBackdropArg, ChatBackdropReportArg, ChatBackdropStoredArg, ChatHideArg, ChatHoldArg,
-    ChatIdsArg, ChatMediaArg, ChatNotifyArg, ChatSelectArg, ChatStorageArg, ChatUploadArg,
+    ChatBackdropArg, ChatBackdropReportArg, ChatBackdropStoredArg, ChatDropHoverArg, ChatHideArg,
+    ChatHoldArg, ChatIdsArg, ChatMediaArg, ChatNotifyArg, ChatSelectArg, ChatStorageArg,
+    ChatUploadArg,
 };
 pub use args_thread::{
     ChatAlertArg, ChatAttachEmbedArg, ChatDeleteArg, ChatDeviceArg, ChatDismissLinkArg,
@@ -82,6 +89,7 @@ pub use args_thread::{
     ChatShareResult, ChatTailArg, ChatTargetArg, ChatTextArg, ChatTtlArg, ChatUserArg,
 };
 pub use attach::{ChatAttached, ChatSkip, ChatSkipReason};
+pub use attach_gate::{ChatAttachError, ChatAttachGate};
 pub use backdrop::ChatBackdrop;
 pub use badge::ChatBadge;
 pub use caps::{ChatCaps, ChatMediaCaps};
@@ -91,7 +99,7 @@ pub use conv::{ChatConv, ChatConvLast};
 pub use devices::{ChatAlertKind, ChatDeviceAlert, ChatDevices};
 pub use drop::{ChatDrop, ChatDropLook, ChatDropNotice, ChatDropNoticeKind};
 pub use embeds_tab::ChatEmbeds;
-pub use gallery::ChatGallery;
+pub use gallery::{ChatGallery, ChatGalleryItem};
 pub use gate::ChatGate;
 pub use legacy::{ChatDock, LEGACY_PREFS, legacy_dock};
 pub use list::ChatList;
@@ -108,10 +116,10 @@ pub use room_sync::{RoomAttachAccess, RoomAttachGate};
 pub use search::{ChatHit, ChatSearch, ChatSearchState};
 pub use segments::ChatSegment;
 pub use status::ChatState;
-pub use storage::{ChatStorage, ChatStored, ChatStoredState};
+pub use storage::{ChatStorage, ChatStorageConv, ChatStorageOutcome, ChatStored, ChatStoredState};
 pub use thread::{ChatBanner, ChatLoad, ChatThread};
 pub use transport::{ANSWER_MAX, NetTransport};
-pub use uploads::ChatUpload;
+pub use uploads::{ChatFailureAction, ChatUpload};
 
 pub const STATUS_KEY: &str = "chat.status";
 pub const CONFIG_KEY: &str = "chat.config";

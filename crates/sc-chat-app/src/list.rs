@@ -232,7 +232,20 @@ impl Chat {
     fn clear_list(&self) {
         let mut state = self.state();
         state.public = None;
-        state.media.clear();
+        let kept_media: HashSet<uuid::Uuid> = state
+            .pictures
+            .keys()
+            .copied()
+            .chain(state.uploads.keys().copied())
+            .chain(state.shelf.view.items.iter().map(|i| i.id))
+            .chain(
+                state
+                    .threads
+                    .values()
+                    .filter_map(|t| t.summary.as_ref().and_then(avatar_media)),
+            )
+            .collect();
+        state.media.retain(|id, _| kept_media.contains(id));
         state.loading = false;
         if let Some(lapse) = state.lapse.take() {
             lapse.timer.abort();

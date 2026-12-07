@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use sc_chat::{
-    ChatError, ConvId, MediaKind, MediaUploadView, MediaUploadsEvent, UploadObject, UploadState,
+    ChatError, ConvId, MediaKind, MediaUploadView, MediaUploadsEvent, Millis, UploadObject,
+    UploadState,
 };
 use serde::Serialize;
 use tokio::sync::broadcast;
@@ -24,9 +25,14 @@ pub struct UploadStatus {
     pub id: Uuid,
     pub conversation_id: ConvId,
     pub album: Uuid,
+    pub position: u32,
     pub kind: MediaKind,
     pub state: UploadState,
     pub progress: f32,
+    pub bytes_sent: u64,
+    pub bytes_total: u64,
+    pub motion: bool,
+    pub updated_at: Millis,
     pub error: Option<ChatError>,
     pub preview_key: Uuid,
 }
@@ -221,30 +227,36 @@ impl UploadStates {
 }
 
 fn status_of(view: &MediaUploadView, error: Option<ChatError>) -> UploadStatus {
+    let (bytes_sent, bytes_total) = bytes_of(view);
     UploadStatus {
         id: view.id,
         conversation_id: view.conversation_id,
         album: view.album,
+        position: view.position,
         kind: view.kind,
         state: view.state,
-        progress: progress(view),
+        progress: progress(view, bytes_sent, bytes_total),
+        bytes_sent,
+        bytes_total,
+        motion: view.motion_bytes > 0,
+        updated_at: view.updated_at,
         error,
         preview_key: view.id,
     }
 }
 
-fn progress(view: &MediaUploadView) -> f32 {
-    if matches!(view.state, UploadState::Uploaded | UploadState::Committed) {
-        return 1.0;
-    }
+fn bytes_of(view: &MediaUploadView) -> (u64, u64) {
     let objects = [
         (UploadObject::Image, view.image_bytes),
         (UploadObject::Thumb, view.thumb_bytes),
         (UploadObject::Motion, view.motion_bytes),
     ];
     let total: u64 = objects.iter().map(|(_, bytes)| bytes).sum();
-    if total == 0 {
-        return 0.0;
+    if matches!(view.state, UploadState::Uploaded | UploadState::Committed) {
+        return (total, total);
+    }
+    if matches!(view.state, UploadState::Queued | UploadState::Reserved) || total == 0 {
+        return (0, total);
     }
     let mut done = 0;
     for (object, bytes) in objects {
@@ -254,5 +266,15 @@ fn progress(view: &MediaUploadView) -> f32 {
         }
         done += bytes;
     }
-    (done as f32 / total as f32).min(1.0)
+    (done.min(total), total)
+}
+
+fn progress(view: &MediaUploadView, done: u64, total: u64) -> f32 {
+    if matches!(view.state, UploadState::Uploaded | UploadState::Committed) {
+        return 1.0;
+    }
+    if matches!(view.state, UploadState::Queued | UploadState::Reserved) || total == 0 {
+        return 0.0;
+    }
+    (done as f32 / total as f32).min(0.99)
 }

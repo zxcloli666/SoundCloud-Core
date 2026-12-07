@@ -154,13 +154,15 @@ impl Rig {
     }
 
     pub fn told(&self, media: &Media, gone: Gone) -> MediaStatus {
+        let phase = match gone {
+            Gone::Deleted => MediaPhase::Deleted,
+            Gone::Lost => MediaPhase::Lost,
+        };
         MediaStatus {
             conversation_id: self.conversation,
             media_id: media.image_id,
-            phase: match gone {
-                Gone::Deleted => MediaPhase::Deleted,
-                Gone::Lost => MediaPhase::Lost,
-            },
+            phase,
+            full_phase: Some(phase),
             retry_in_ms: None,
         }
     }

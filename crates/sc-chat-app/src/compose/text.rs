@@ -146,6 +146,8 @@ impl Chat {
             .room_gates
             .get(&conv)
             .and_then(|gate| gate.muted_until);
+        let (attach_gate, attach_max, attach_left, attach_full, room_host) =
+            self.compose_attach_state(state, conv);
         Some(thread.compose.view(&Gates {
             summary: thread.summary.as_ref(),
             paused,
@@ -154,6 +156,11 @@ impl Chat {
             room_muted_until,
             text_max,
             now,
+            attach_gate,
+            attach_max,
+            attach_left,
+            attach_full,
+            room_host,
         }))
     }
 

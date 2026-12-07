@@ -79,7 +79,13 @@ impl Chat {
     ) -> Result<(), RpcError> {
         self.reattach(conv).await?;
         let sent = match album {
-            Some(album) => self.0.media.uploads().send_album(input, album).await,
+            Some(album) => {
+                let res = self.0.media.uploads().send_album(input, album).await;
+                if res.is_ok() {
+                    self.mark_album_posted(album);
+                }
+                res
+            }
             None => self.0.runtime.send(input).await,
         };
         let message = sent.map_err(rpc_error)?;
@@ -118,6 +124,7 @@ impl Chat {
                 compose.attached_embeds.clear();
                 compose.album = None;
                 compose.attached.clear();
+                compose.skipped.clear();
             }
         }
         self.arm_public(conv);
