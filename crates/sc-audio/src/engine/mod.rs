@@ -15,15 +15,16 @@ mod tests;
 mod transport;
 
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
 
 use tokio::sync::broadcast;
 
 use crate::analyser::Frame;
+use crate::clock::{AudioClock, OutputFormat};
 use crate::event::Event;
 use crate::master::Master;
-use crate::output::{self, Handles};
+use crate::output::{self, Handles, OutputProbe, StepConfig};
 use crate::preview::Preview;
 use core::{EVENT_BACKLOG, Parts};
 
@@ -44,6 +45,22 @@ pub struct Engine {
 
 impl Engine {
     pub fn start(config: EngineConfig) -> Self {
+        Self::start_inner(config, None, None)
+    }
+
+    pub fn start_stepping(
+        config: EngineConfig,
+        step: StepConfig,
+        probe: Option<OutputProbe>,
+    ) -> Self {
+        Self::start_inner(config, Some(step), probe)
+    }
+
+    fn start_inner(
+        config: EngineConfig,
+        step: Option<StepConfig>,
+        probe: Option<OutputProbe>,
+    ) -> Self {
         let (commands, command_rx) = std::sync::mpsc::channel();
         let (events, _) = broadcast::channel(EVENT_BACKLOG);
         let device_error = Arc::new(AtomicBool::new(false));
@@ -51,6 +68,10 @@ impl Engine {
         let follow_default_output = Arc::new(AtomicBool::new(true));
         let active_output = Arc::new(Mutex::new(None));
         let master = Master::new();
+        let audio_clock = Arc::new(AudioClock::new());
+        let speed_bits = Arc::new(AtomicU64::new(1.0f64.to_bits()));
+        let output_format = Arc::new(AtomicU64::new(OutputFormat::SILENT.pack()));
+        let silent = config.silent || step.is_some();
 
         let mixer = output::spawn(
             Handles {
@@ -61,7 +82,12 @@ impl Engine {
                 follow_default_output: follow_default_output.clone(),
                 active_output: active_output.clone(),
                 master: master.clone(),
-                silent: config.silent,
+                silent,
+                step,
+                clock: audio_clock.clone(),
+                speed_bits: speed_bits.clone(),
+                output_format: output_format.clone(),
+                probe,
             },
             command_rx,
         );
@@ -75,11 +101,14 @@ impl Engine {
             follow_default_output,
             active_output,
             master,
+            audio_clock,
+            speed_bits,
+            output_format,
             cache_dir: config.cache_dir,
-            silent: config.silent,
+            silent,
         }));
         supervisor::spawn(Arc::downgrade(&core));
-        if !config.silent {
+        if !silent {
             devices::watch_default_output(Arc::downgrade(&core));
         }
         Self { core }

@@ -57,6 +57,10 @@ impl Render {
         }
     }
 
+    pub fn lookahead_secs(&self) -> f64 {
+        self.limiter.lookahead_secs()
+    }
+
     pub fn fill<T: Sample + FromSample<f32>>(&mut self, data: &mut [T]) {
         let master = self.master.clone();
         let target = master.duck_level();

@@ -65,6 +65,8 @@ impl SeekControl {
 pub struct SeekSource<S> {
     source: S,
     slot: Arc<Slot>,
+    channels: usize,
+    channel: usize,
 }
 
 pub struct MixerGuard<S> {
@@ -72,8 +74,9 @@ pub struct MixerGuard<S> {
     slot: Arc<Slot>,
 }
 
-impl<S> SeekSource<S> {
+impl<S: Source<Item = f32>> SeekSource<S> {
     pub fn wrap<M>(source: S, mixer_output: M) -> (Self, MixerGuard<M>, SeekControl) {
+        let channels = source.channels().get() as usize;
         let slot = Arc::new(Slot {
             order: Mutex::new(None),
             pending: AtomicBool::new(false),
@@ -83,6 +86,8 @@ impl<S> SeekSource<S> {
             Self {
                 source,
                 slot: Arc::clone(&slot),
+                channels,
+                channel: 0,
             },
             MixerGuard {
                 source: mixer_output,
@@ -110,7 +115,7 @@ impl<S: Source<Item = f32>> Iterator for SeekSource<S> {
 
     #[inline]
     fn next(&mut self) -> Option<f32> {
-        if self.slot.pending.load(Ordering::Acquire) {
+        if self.channel == 0 && self.slot.pending.load(Ordering::Acquire) {
             let order = {
                 let mut guard = self.slot.order.lock().unwrap();
                 self.slot.pending.store(false, Ordering::Relaxed);
@@ -121,7 +126,12 @@ impl<S: Source<Item = f32>> Iterator for SeekSource<S> {
                 let _ = order.reply.send(res);
             }
         }
-        self.source.next()
+        let sample = self.source.next()?;
+        self.channel += 1;
+        if self.channel >= self.channels {
+            self.channel = 0;
+        }
+        Some(sample)
     }
 }
 

@@ -38,14 +38,22 @@ struct OutputThread {
 
 impl OutputThread {
     fn start(handles: Handles) -> Self {
-        let output = match handles.silent {
-            true => Output::silent(),
-            false => open_default(&handles),
+        let output = match (handles.step, handles.silent) {
+            (Some(step), _) => Output::stepping(step, handles.master.clone(), handles.hooks()),
+            (None, true) => Output::silent(),
+            (None, false) => open_default(&handles),
         };
+        handles
+            .output_format
+            .store(output.format().pack(), Ordering::Release);
+        let (buf_dur, est_latency) = output.timing();
+        handles
+            .clock
+            .set_buffered(output.is_buffered(), buf_dur, est_latency);
         let shared_mixer = Arc::new(Mutex::new(output.mixer().clone()));
         handles.master.set_voice(output.voice().clone());
-        let reconnect_at =
-            (output.is_silent() && !handles.silent).then(|| Instant::now() + RECONNECT_DELAY);
+        let reconnect_at = (output.is_silent() && !handles.silent && handles.step.is_none())
+            .then(|| Instant::now() + RECONNECT_DELAY);
         Self {
             handles,
             output,
@@ -76,7 +84,7 @@ impl OutputThread {
     }
 
     fn switch_device(&mut self, name: Option<String>) -> Result<(), String> {
-        if self.handles.silent {
+        if self.handles.silent || self.handles.step.is_some() {
             *self.handles.active_output.lock().unwrap() = name;
             return Ok(());
         }
@@ -93,6 +101,13 @@ impl OutputThread {
                 Err(error)
             }
         };
+        self.handles
+            .output_format
+            .store(self.output.format().pack(), Ordering::Release);
+        let (buf_dur, est_latency) = self.output.timing();
+        self.handles
+            .clock
+            .set_buffered(self.output.is_buffered(), buf_dur, est_latency);
         *self.shared_mixer.lock().unwrap() = self.output.mixer().clone();
         self.handles.master.set_voice(self.output.voice().clone());
         self.reconnect_at = self
@@ -103,7 +118,7 @@ impl OutputThread {
     }
 
     fn schedule_reconnect(&mut self) {
-        if self.reconnect_at.is_some() || self.handles.silent {
+        if self.reconnect_at.is_some() || self.handles.silent || self.handles.step.is_some() {
             return;
         }
         let failing_again = self
@@ -143,6 +158,13 @@ impl OutputThread {
         }
 
         if !(was_silent && self.output.is_silent()) {
+            self.handles
+                .output_format
+                .store(self.output.format().pack(), Ordering::Release);
+            let (buf_dur, est_latency) = self.output.timing();
+            self.handles
+                .clock
+                .set_buffered(self.output.is_buffered(), buf_dur, est_latency);
             *self.shared_mixer.lock().unwrap() = self.output.mixer().clone();
             self.handles.master.set_voice(self.output.voice().clone());
             self.handles.reconnected.store(true, Ordering::Release);

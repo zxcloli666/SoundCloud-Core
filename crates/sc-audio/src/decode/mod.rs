@@ -5,7 +5,11 @@ mod mpeg;
 mod normalization;
 mod opus;
 mod player;
+mod resample;
+#[cfg(test)]
+mod resample_tests;
 mod seek;
+mod sinc;
 
 use std::io::Cursor;
 use std::sync::Arc;
@@ -23,6 +27,7 @@ pub use input::Input;
 pub use normalization::resolve_gain_checked;
 pub use opus::is_ogg_opus;
 pub use player::{BuiltPlayer, StartAt, create_player};
+pub use resample::SourceTracker;
 pub use seek::{InPlaceSeek, SeekControl};
 
 pub type Bytes = Arc<[u8]>;

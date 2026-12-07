@@ -75,10 +75,20 @@ impl Deck {
     pub(crate) fn sync_clock(&self) {
         let live = self.current.as_ref().is_some_and(|current| !current.ended);
         if live && !self.awaiting_engine {
-            let engine = &self.kit.engine;
+            let sample = self.kit.engine.clock_sample();
             self.kit
                 .player
-                .set_clock(engine.position(), engine.is_playing());
+                .set_clock_at(sample.pos, sample.playing, sample.at_ms);
+        }
+    }
+
+    pub(crate) fn align_clock_start(&self) {
+        let live = self.current.as_ref().is_some_and(|current| !current.ended);
+        if live && !self.awaiting_engine {
+            let sample = self.kit.engine.clock_sample();
+            self.kit
+                .player
+                .align_clock_start(sample.pos, sample.playing, sample.at_ms);
         }
     }
 }

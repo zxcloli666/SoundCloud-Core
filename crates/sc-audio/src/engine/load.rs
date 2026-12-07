@@ -7,9 +7,10 @@ use tokio::task;
 use super::Engine;
 use super::clock::now_ms;
 use super::core::LivePlayer;
+use crate::clock::OutputFormat;
 use crate::crossfade::{self, Crossfade};
 use crate::decode::{
-    AnalysisCache, BuiltPlayer, Bytes, Input, SeekControl, StartAt, create_player,
+    AnalysisCache, BuiltPlayer, Bytes, Input, SeekControl, SourceTracker, StartAt, create_player,
     resolve_gain_checked,
 };
 use crate::error::Error;
@@ -33,6 +34,7 @@ pub struct Loaded {
 }
 
 struct Built {
+    id: u64,
     player: Player,
     seek: SeekControl,
     duration: Option<f64>,
@@ -60,14 +62,7 @@ impl Engine {
             ),
         };
         let built = self
-            .build(
-                generation,
-                &bytes,
-                volume,
-                options.start_paused,
-                cache.as_ref(),
-                sound.clone(),
-            )
+            .build(generation, &bytes, volume, cache.as_ref(), sound.clone())
             .await?;
         if let Err(error) = self.ensure_current(generation) {
             built.player.stop();
@@ -80,7 +75,7 @@ impl Engine {
             *current = sound;
         }
         let duration = built.duration;
-        let previous = self.commit(bytes, built, cache, volume);
+        let previous = self.commit(bytes, built, cache, volume, options.start_paused);
         match (previous, crossfade) {
             (Some(previous), Some(crossfade)) => {
                 previous.seek.cancel();
@@ -117,7 +112,6 @@ impl Engine {
         generation: u64,
         bytes: &Bytes,
         volume: f32,
-        start_paused: bool,
         cache: Option<&AnalysisCache>,
         sound: Sound,
     ) -> Result<Built, Error> {
@@ -126,8 +120,16 @@ impl Engine {
         let bytes = bytes.clone();
         let cache = cache.cloned();
         let mixer = core.mixer.lock().unwrap().clone();
+        let format = OutputFormat::unpack(core.output_format.load(Ordering::Acquire));
+        let speed_bits = core.speed_bits.clone();
         let analyser = core.analyser.clone();
         let normalize = core.normalization_enabled.load(Ordering::Relaxed);
+        let id = core.player_seq.fetch_add(1, Ordering::Relaxed) + 1;
+        let tracker = SourceTracker {
+            id,
+            clock: core.audio_clock.clone(),
+            start_secs: 0.0,
+        };
         task::spawn_blocking(move || {
             let still_current = || {
                 weak.upgrade()
@@ -143,15 +145,19 @@ impl Engine {
             let built = create_player(
                 &bytes,
                 &mixer,
+                format,
+                speed_bits,
                 volume,
                 gain,
-                start_paused,
+                true,
                 sound,
                 analyser,
                 StartAt::Zero,
                 true,
+                Some(tracker),
             )?;
             Ok(Built {
+                id,
                 player: built.player,
                 seek: built.seek,
                 duration: built.duration,
@@ -168,12 +174,16 @@ impl Engine {
         built: Built,
         cache: Option<AnalysisCache>,
         volume: f32,
+        start_paused: bool,
     ) -> Option<LivePlayer> {
         let core = &self.core;
         let mut slot = core.player.lock().unwrap();
-        self.apply_current_rate(&built.player);
         built.player.set_volume(volume);
-        let id = core.player_seq.fetch_add(1, Ordering::Relaxed) + 1;
+        let id = built.id;
+        core.audio_clock.reset(id, 0.0, start_paused);
+        if !start_paused {
+            built.player.play();
+        }
         let previous = slot.replace(LivePlayer {
             player: built.player,
             seek: built.seek,
@@ -183,18 +193,10 @@ impl Engine {
         *core.normalization_gain.lock().unwrap() = built.gain;
         *core.duration.lock().unwrap() = built.duration;
         core.silence.lock().unwrap().start_track(cache);
-        core.set_pos_anchor(0.0, 0.0);
         core.has_track.store(true, Ordering::Relaxed);
         core.ended_notified.store(false, Ordering::Relaxed);
         core.device_error.store(false, Ordering::Relaxed);
         previous
-    }
-
-    fn apply_current_rate(&self, player: &Player) {
-        let rate = *self.core.playback_rate.lock().unwrap();
-        if (rate - 1.0).abs() > f32::EPSILON {
-            player.set_speed(rate);
-        }
     }
 
     pub(super) fn suppress_ended(&self) {
@@ -223,17 +225,27 @@ impl Engine {
         bytes: &Bytes,
         volume: f32,
         start_at: StartAt,
-    ) -> Result<BuiltPlayer, Error> {
+    ) -> Result<(u64, BuiltPlayer), Error> {
         let core = &self.core;
         let mixer = core.mixer.lock().unwrap().clone();
+        let format = OutputFormat::unpack(core.output_format.load(Ordering::Acquire));
+        let speed_bits = core.speed_bits.clone();
         let sound = core.sound.lock().unwrap().clone();
         let gain = match core.normalization_enabled.load(Ordering::Relaxed) {
             true => *core.normalization_gain.lock().unwrap(),
             false => 1.0,
         };
-        create_player(
+        let id = core.player_seq.fetch_add(1, Ordering::Relaxed) + 1;
+        let tracker = SourceTracker {
+            id,
+            clock: core.audio_clock.clone(),
+            start_secs: 0.0,
+        };
+        let built = create_player(
             bytes,
             &mixer,
+            format,
+            speed_bits,
             volume,
             gain,
             true,
@@ -241,12 +253,15 @@ impl Engine {
             core.analyser.clone(),
             start_at,
             false,
-        )
+            Some(tracker),
+        )?;
+        Ok((id, built))
     }
 
     pub(super) fn swap_player(
         &self,
         expected_id: u64,
+        next_id: u64,
         next: BuiltPlayer,
         volume: f32,
         anchor: f64,
@@ -261,18 +276,15 @@ impl Engine {
         let was_paused = old.is_paused();
         old.seek.cancel();
         old.player.stop();
-        next.player
-            .set_speed(*self.core.playback_rate.lock().unwrap());
         next.player.set_volume(volume);
+        self.core.audio_clock.reset(next_id, anchor, was_paused);
         if !was_paused {
             next.player.play();
         }
-        self.core.set_pos_anchor(anchor, 0.0);
-        let id = self.core.player_seq.fetch_add(1, Ordering::Relaxed) + 1;
         *slot = Some(LivePlayer {
             player: next.player,
             seek: next.seek,
-            id,
+            id: next_id,
         });
         true
     }

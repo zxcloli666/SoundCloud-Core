@@ -41,7 +41,7 @@ async fn clock_and_spectrum_sleep_while_not_drawing_while_playback_keeps_going()
     tokio::time::sleep(Duration::from_millis(1200)).await;
     let in_memory = rig.player.clock();
     assert!(in_memory.playing);
-    assert!(in_memory.pos > 0.5);
+    assert!(rig.player.position() > 0.5);
 
     rig.player.seek(4.5);
     until("crossfade to track 2", || rig.playing_file(2)).await;

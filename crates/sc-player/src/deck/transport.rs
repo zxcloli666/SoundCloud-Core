@@ -128,7 +128,16 @@ impl Deck {
         }
         let at = self.mono_ms();
         self.meter.rebase(pos, at);
-        self.kit.player.set_clock(pos, self.kit.engine.is_playing());
+        if !self.kit.player.read(|state| state.playing) && self.kit.engine.is_playing() {
+            self.kit.engine.pause();
+        }
+        let playing = self.kit.engine.is_playing();
+        let at = if playing {
+            crate::clock::now_ms().saturating_add(self.kit.engine.output_latency_ms())
+        } else {
+            crate::clock::now_ms()
+        };
+        self.kit.player.set_clock_at(pos, playing, at);
         if let Err(error) = self.kit.engine.seek(pos) {
             tracing::warn!("[Deck] {error}");
             self.sync_clock();

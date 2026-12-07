@@ -104,7 +104,7 @@ impl PlayerClock {
         Self {
             pos: state.clock.pos,
             at: state.clock.at,
-            rate: state.rate,
+            rate: state.clock_rate(),
             playing: state.playing && state.clock.running,
         }
     }

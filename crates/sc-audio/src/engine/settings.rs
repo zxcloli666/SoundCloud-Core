@@ -16,22 +16,10 @@ impl Engine {
     }
 
     pub fn set_rate(&self, rate: f64) {
-        let core = &self.core;
-        let value = rate.clamp(0.5, 2.0) as f32;
-        let slot = core.player.lock().unwrap();
-        if let Some(player) = slot.as_ref() {
-            let old_rate = core.current_rate();
-            let output = player.get_pos().as_secs_f64();
-            {
-                let mut anchor = core.pos_anchor.lock().unwrap();
-                anchor.0 += (output - anchor.1) * old_rate;
-                anchor.1 = output;
-            }
-            *core.playback_rate.lock().unwrap() = value;
-            player.set_speed(value);
-        } else {
-            *core.playback_rate.lock().unwrap() = value;
-        }
+        let value = rate.clamp(0.5, 2.0);
+        self.core
+            .speed_bits
+            .store(value.to_bits(), Ordering::Relaxed);
     }
 
     pub fn set_pitch(&self, ratio: f64) {

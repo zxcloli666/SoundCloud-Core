@@ -140,9 +140,15 @@ impl Player {
 
     pub(crate) fn publish(&self, state: &mut State, before: &Marks) {
         let now = now_ms();
-        if before.playing != state.playing || before.rate != state.rate {
-            let pos = state.clock.position(before.playing, before.rate, now);
-            state.clock.place(pos, now);
+        let rate_changed = (before.effective_rate - state.effective_rate()).abs() > 1e-6;
+        if before.playing != state.playing || rate_changed {
+            let pos = state.clock.position(before.playing, before.clock_rate, now);
+            let at = if state.playing {
+                now.max(state.clock.at)
+            } else {
+                now
+            };
+            state.clock.place(pos, at);
         }
         let same_current = match (&before.current, &state.current) {
             (Some(was), Some(is)) => Arc::ptr_eq(was, is),

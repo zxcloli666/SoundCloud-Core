@@ -1,12 +1,15 @@
 use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 
 use rodio::mixer::Mixer;
 use rodio::{Player, Source};
 
+use super::resample::{ResampleSource, SourceTracker};
 use super::seek::{SeekControl, SeekSource};
 use super::{Bytes, open_source, scanned_duration};
 use crate::analyser::{AnalyserBuffer, AnalyserSource};
+use crate::clock::OutputFormat;
 use crate::declick::DeclickSource;
 use crate::effects::EffectsSource;
 use crate::eq::{EqSource, GainSource};
@@ -61,6 +64,8 @@ fn build_chain(
 pub fn create_player(
     bytes: &Bytes,
     mixer: &Mixer,
+    format: OutputFormat,
+    speed_bits: Arc<AtomicU64>,
     volume: f32,
     normalization_gain: f32,
     start_paused: bool,
@@ -68,6 +73,7 @@ pub fn create_player(
     analyser: Arc<AnalyserBuffer>,
     start_at: StartAt,
     with_duration: bool,
+    mut tracker: Option<SourceTracker>,
 ) -> Result<BuiltPlayer, Error> {
     let (mut chain, duration) = build_chain(
         bytes,
@@ -85,10 +91,18 @@ pub fn create_player(
                 position: pos.as_secs_f64(),
                 message: error.to_string(),
             })?;
+            if let Some(t) = tracker.as_mut() {
+                t.start_secs = pos.as_secs_f64();
+            }
             true
         }
         StartAt::BestEffort(pos) => match chain.try_seek(pos) {
-            Ok(()) => true,
+            Ok(()) => {
+                if let Some(t) = tracker.as_mut() {
+                    t.start_secs = pos.as_secs_f64();
+                }
+                true
+            }
             Err(_) => {
                 chain = build_chain(bytes, normalization_gain, sound, analyser, false)?.0;
                 false
@@ -96,8 +110,9 @@ pub fn create_player(
         },
     };
 
+    let resampled = ResampleSource::new(chain, format, speed_bits, tracker);
     let (player, output) = Player::new();
-    let (seek_source, guarded, seek) = SeekSource::wrap(chain, output);
+    let (seek_source, guarded, seek) = SeekSource::wrap(resampled, output);
     mixer.add(guarded);
     player.set_volume(volume);
     if start_paused {
