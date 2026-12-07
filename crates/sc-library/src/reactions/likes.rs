@@ -84,7 +84,7 @@ impl Library {
     pub(crate) fn mark_liked(&self, urn: &str, liked: bool) {
         let (before, recheck) = {
             let mut marks = self.marks();
-            marks.touched.insert(urn.to_string());
+            marks.mark_touched(urn.to_string(), tokio::time::Instant::now());
             let before = self.set_flags(&mut marks, urn, |flags| {
                 flags.liked = liked;
                 if !liked {

@@ -9,6 +9,7 @@ pub(crate) mod play;
 mod play_shelf;
 pub(crate) mod releases;
 pub(crate) mod releases_notify;
+pub(crate) mod resolved;
 pub(crate) mod search;
 pub(crate) mod session;
 pub(crate) mod typing;

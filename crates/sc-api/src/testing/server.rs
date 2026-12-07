@@ -1,15 +1,14 @@
-use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use sc_app::{App, Builder, Config, FilePicker, NoPicker, Opener, PortError, Ports, Window};
-use sc_net::wreq::{Proxy, Uri};
-use sc_net::{Net, NetConfig, SystemProxy};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
+use tokio::task::AbortHandle;
 
-use crate::api::{Beacon, Endpoints};
+pub const READ_TIMEOUT: Duration = Duration::from_secs(30);
+pub const LONG_POLL_MAX: Duration = Duration::from_secs(20);
+const MAX_HEAD_BYTES: usize = 64 * 1024;
 
 #[derive(Clone, Debug)]
 pub struct Hit {
@@ -94,25 +93,58 @@ impl Reply {
 
 type Answer = dyn Fn(&Hit) -> Reply + Send + Sync;
 
+struct AbortOnDrop(AbortHandle);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 #[derive(Clone)]
 pub struct Server {
     pub base: String,
-    hits: Arc<Mutex<Vec<Hit>>>,
+    hits: Option<Arc<Mutex<Vec<Hit>>>>,
+    _task: Option<Arc<AbortOnDrop>>,
 }
 
 impl Server {
     pub async fn start(answer: impl Fn(&Hit) -> Reply + Send + Sync + 'static) -> Self {
+        Self::start_inner(answer, true, READ_TIMEOUT, LONG_POLL_MAX).await
+    }
+
+    pub async fn start_unrecorded(answer: impl Fn(&Hit) -> Reply + Send + Sync + 'static) -> Self {
+        Self::start_inner(answer, false, READ_TIMEOUT, LONG_POLL_MAX).await
+    }
+
+    async fn start_inner(
+        answer: impl Fn(&Hit) -> Reply + Send + Sync + 'static,
+        record: bool,
+        read_timeout: Duration,
+        long_poll_max: Duration,
+    ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
-        let hits = Arc::new(Mutex::new(Vec::new()));
+        let hits = record.then(|| Arc::new(Mutex::new(Vec::new())));
         let answer: Arc<Answer> = Arc::new(answer);
         let seen = hits.clone();
-        tokio::spawn(async move {
+        let handle = tokio::spawn(async move {
             while let Ok((socket, _)) = listener.accept().await {
-                tokio::spawn(serve(socket, answer.clone(), seen.clone()));
+                tokio::spawn(serve(
+                    socket,
+                    answer.clone(),
+                    seen.clone(),
+                    read_timeout,
+                    long_poll_max,
+                ));
             }
-        });
-        Self { base, hits }
+        })
+        .abort_handle();
+        Self {
+            base,
+            hits,
+            _task: (!record).then(|| Arc::new(AbortOnDrop(handle))),
+        }
     }
 
     pub async fn closed() -> String {
@@ -123,10 +155,10 @@ impl Server {
     }
 
     pub fn hits(&self) -> Vec<Hit> {
-        self.hits
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        let Some(hits) = &self.hits else {
+            return Vec::new();
+        };
+        hits.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     pub fn count(&self, path: &str) -> usize {
@@ -137,19 +169,37 @@ impl Server {
     }
 }
 
-async fn serve(mut socket: TcpStream, answer: Arc<Answer>, hits: Arc<Mutex<Vec<Hit>>>) {
-    let Some(hit) = read_hit(&mut socket).await else {
+async fn serve(
+    mut socket: TcpStream,
+    answer: Arc<Answer>,
+    hits: Option<Arc<Mutex<Vec<Hit>>>>,
+    read_timeout: Duration,
+    long_poll_max: Duration,
+) {
+    let Ok(Some(hit)) = tokio::time::timeout(read_timeout, read_hit(&mut socket)).await else {
         return;
     };
-    hits.lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .push(hit.clone());
+    if let Some(hits) = &hits {
+        hits.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(hit.clone());
+    }
     let reply = answer(&hit);
     if let Some(gate) = &reply.gate {
-        gate.pass().await;
+        let open = tokio::select! {
+            _ = gate.pass() => true,
+            _ = tokio::time::sleep(long_poll_max) => true,
+            _ = peer_closed(&mut socket) => false,
+        };
+        if !open {
+            return;
+        }
     }
     if !reply.delay.is_zero() {
-        tokio::time::sleep(reply.delay).await;
+        tokio::select! {
+            _ = tokio::time::sleep(reply.delay) => {}
+            _ = peer_closed(&mut socket) => return,
+        }
     }
     let mut head = format!(
         "HTTP/1.1 {} X\r\ncontent-type: {}\r\ncontent-length: {}\r\nconnection: close\r\n",
@@ -166,12 +216,25 @@ async fn serve(mut socket: TcpStream, answer: Arc<Answer>, hits: Arc<Mutex<Vec<H
     let _ = socket.shutdown().await;
 }
 
+async fn peer_closed(socket: &mut TcpStream) {
+    let mut byte = [0u8; 1];
+    loop {
+        match socket.read(&mut byte).await {
+            Ok(0) | Err(_) => return,
+            Ok(_) => {}
+        }
+    }
+}
+
 async fn read_hit(socket: &mut TcpStream) -> Option<Hit> {
     let mut raw = Vec::new();
     let mut buf = [0u8; 4096];
     let end = loop {
         if let Some(at) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
             break at;
+        }
+        if raw.len() >= MAX_HEAD_BYTES {
+            return None;
         }
         let read = socket.read(&mut buf).await.ok()?;
         if read == 0 {
@@ -201,6 +264,7 @@ async fn read_hit(socket: &mut TcpStream) -> Option<Hit> {
         }
         body.extend_from_slice(&buf[..read]);
     }
+    body.truncate(length);
     Some(Hit {
         method,
         path,
@@ -209,87 +273,6 @@ async fn read_hit(socket: &mut TcpStream) -> Option<Hit> {
     })
 }
 
-struct DirectOnly;
-
-impl SystemProxy for DirectOnly {
-    fn proxy_for(&self, _uri: &Uri) -> Option<Proxy> {
-        None
-    }
-}
-
-pub fn net(root: &Path) -> Net {
-    let mut config = NetConfig::new(root.join("data"), root.join("cache"));
-    config.system_proxy = Some(Arc::new(DirectOnly));
-    Net::new(config).unwrap()
-}
-
-pub fn endpoints(main: &str, star: &str, status: &str) -> Endpoints {
-    Endpoints {
-        main: main.to_string(),
-        star: star.to_string(),
-        status: format!("{status}/verdict"),
-        beacons: vec![Beacon {
-            url: format!("{status}/beacon"),
-            status: 204,
-            body_starts: String::new(),
-        }],
-    }
-}
-
-pub fn app_builder(root: &Path) -> Builder {
-    app_builder_with(root, Arc::new(NoPicker))
-}
-
-pub fn app_builder_with(root: &Path, picker: Arc<dyn FilePicker>) -> Builder {
-    let config = Config {
-        version: "0.1.0".into(),
-        data_dir: root.join("data"),
-        cache_dir: root.join("cache"),
-    };
-    let ports = Ports {
-        window: Arc::new(NoWindow),
-        opener: Arc::new(NoOpener),
-        picker,
-    };
-    App::builder(config, tokio::runtime::Handle::current(), ports)
-}
-
-struct NoWindow;
-
-impl Window for NoWindow {
-    fn minimize(&self) -> Result<(), PortError> {
-        Ok(())
-    }
-
-    fn toggle_maximize(&self) -> Result<(), PortError> {
-        Ok(())
-    }
-
-    fn close(&self) -> Result<(), PortError> {
-        Ok(())
-    }
-
-    fn start_drag(&self) -> Result<(), PortError> {
-        Ok(())
-    }
-
-    fn set_fullscreen(&self, _fullscreen: bool) -> Result<(), PortError> {
-        Ok(())
-    }
-
-    fn is_fullscreen(&self) -> Result<bool, PortError> {
-        Ok(false)
-    }
-}
-
-struct NoOpener;
-
-impl Opener for NoOpener {
-    fn open_url(&self, _url: &str) -> Result<(), PortError> {
-        Ok(())
-    }
-
-    fn reveal_path(&self, _path: &Path) -> Result<(), PortError> {
-        Ok(())
-    }
-}
+#[cfg(test)]
+#[path = "server_tests.rs"]
+mod tests;

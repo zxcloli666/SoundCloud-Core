@@ -109,7 +109,7 @@ pub fn failure_from_error(error: &ApiError) -> LinkFailure {
 
 impl Library {
     pub async fn resolve_link(&self, url: &str) -> LinkOutcome {
-        if let Some(urn) = lock(&self.0.resolved).get(url).cloned() {
+        if let Some(urn) = lock(&self.0.resolved).get(url) {
             return outcome_for_urn(urn);
         }
         let call = Call::get("/resolve")

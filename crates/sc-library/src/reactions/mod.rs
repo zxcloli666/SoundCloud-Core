@@ -10,6 +10,7 @@ mod superlikes;
 pub(crate) mod talk;
 
 use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 use sc_api::Call;
 use serde::de::IgnoredAny;
@@ -19,6 +20,7 @@ use ts_rs::TS;
 
 use sc_player::{TasteKind, TasteNote};
 
+use crate::aged::AgedMap;
 use crate::library::Library;
 
 pub use dislikes::DislikeUndo;
@@ -27,6 +29,11 @@ pub use owned::{OWNED_KEY, Owned};
 
 pub const REACTION_FAMILY: &str = "reaction:";
 pub const COUNTS_KEY: &str = "library.counts";
+
+pub(crate) const CHECK_FRESH: Duration = Duration::from_secs(5 * 60);
+pub(crate) const TOUCHED_TTL: Duration = Duration::from_secs(10 * 60);
+pub(crate) const MAX_MARKS_CHECKED_BYTES: usize = 256 * 1024;
+pub(crate) const MAX_MARKS_TOUCHED_BYTES: usize = 256 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -59,16 +66,53 @@ pub struct ReactionCounts {
     pub superlikes: Option<SuperlikeQuota>,
 }
 
-#[derive(Default)]
 pub(crate) struct Marks {
     pub flags: HashMap<String, Reaction>,
-    pub touched: HashSet<String>,
+    pub touched: AgedMap<()>,
     pub dislikes_loaded: bool,
-    pub checked: HashMap<String, Instant>,
+    pub checked: AgedMap<()>,
     pub writing: HashSet<String>,
     pub dropped: HashSet<String>,
     pub quota: Option<SuperlikeQuota>,
     pub quota_at: Option<(Instant, bool)>,
+}
+
+impl Default for Marks {
+    fn default() -> Self {
+        Self {
+            flags: HashMap::new(),
+            touched: AgedMap::new(MAX_MARKS_TOUCHED_BYTES, Some(TOUCHED_TTL)),
+            dislikes_loaded: false,
+            checked: AgedMap::new(MAX_MARKS_CHECKED_BYTES, Some(CHECK_FRESH)),
+            writing: HashSet::new(),
+            dropped: HashSet::new(),
+            quota: None,
+            quota_at: None,
+        }
+    }
+}
+
+impl Marks {
+    pub(crate) fn is_touched(&self, urn: &str) -> bool {
+        self.touched.contains_key(urn)
+    }
+
+    pub(crate) fn mark_touched(&mut self, urn: String, now: Instant) {
+        let writing = &self.writing;
+        self.touched
+            .insert_keeping(urn, (), now, |key, _| writing.contains(key));
+    }
+
+    pub(crate) fn record_check(&mut self, urn: String, now: Instant) {
+        self.checked.insert(urn, (), now);
+    }
+
+    pub(crate) fn sweep(&mut self, now: Instant, live: &HashSet<String>) {
+        self.checked.sweep(now);
+        let writing = &self.writing;
+        self.touched
+            .sweep_keeping(now, |key, _| live.contains(key) || writing.contains(key));
+    }
 }
 
 impl Library {
@@ -99,7 +143,7 @@ impl Library {
 
     pub(crate) fn flag(&self, urn: &str, change: impl FnOnce(&mut Reaction)) -> Reaction {
         let mut marks = self.marks();
-        marks.touched.insert(urn.to_string());
+        marks.mark_touched(urn.to_string(), Instant::now());
         self.set_flags(&mut marks, urn, change)
     }
 
@@ -172,4 +216,47 @@ impl Library {
 
 pub(crate) fn remote(urn: &str) -> bool {
     !urn.starts_with("local:")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn marks_checked_drops_expired_on_sweep() {
+        let mut marks = Marks::default();
+        let t0 = Instant::now();
+        marks.record_check("soundcloud:users:old".into(), t0);
+        marks.record_check(
+            "soundcloud:users:fresh".into(),
+            t0 + CHECK_FRESH - Duration::from_secs(5),
+        );
+        marks.sweep(t0 + CHECK_FRESH + Duration::from_secs(1), &HashSet::new());
+        assert!(!marks.checked.contains_key("soundcloud:users:old"));
+        assert!(marks.checked.contains_key("soundcloud:users:fresh"));
+    }
+
+    #[test]
+    fn marks_touched_keeps_live_and_writing_across_sweep_and_trim() {
+        let mut marks = Marks::default();
+        let t0 = Instant::now();
+        marks.writing.insert("soundcloud:tracks:writing".into());
+        marks.mark_touched("soundcloud:tracks:writing".into(), t0);
+        marks.mark_touched("soundcloud:tracks:live".into(), t0);
+        marks.mark_touched("soundcloud:tracks:gone".into(), t0);
+        for i in 0..5000u64 {
+            marks.mark_touched(
+                format!("soundcloud:tracks:pad:{i:06}"),
+                t0 + Duration::from_millis(i + 1),
+            );
+        }
+        assert!(marks.is_touched("soundcloud:tracks:writing"));
+        assert!(!marks.is_touched("soundcloud:tracks:gone"));
+        let live = HashSet::from(["soundcloud:tracks:live".to_string()]);
+        marks.mark_touched("soundcloud:tracks:live".into(), t0);
+        marks.sweep(t0 + TOUCHED_TTL + Duration::from_secs(10), &live);
+        assert!(marks.is_touched("soundcloud:tracks:writing"));
+        assert!(marks.is_touched("soundcloud:tracks:live"));
+        assert!(!marks.is_touched("soundcloud:tracks:pad:004999"));
+    }
 }

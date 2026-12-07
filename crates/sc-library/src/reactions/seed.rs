@@ -39,7 +39,7 @@ impl Library {
             | Item::CatalogArtist(_)
             | Item::CatalogAlbum(_) => return,
         };
-        if marks.touched.contains(urn) {
+        if marks.is_touched(urn) {
             return;
         }
         let guarded = marks.writing.contains(urn) || marks.dropped.contains(urn);

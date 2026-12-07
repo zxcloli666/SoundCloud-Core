@@ -119,7 +119,7 @@ impl Library {
 
     pub async fn resolve(&self, url: &str) -> Option<String> {
         if let Some(known) = lock(&self.0.resolved).get(url) {
-            return Some(known.clone());
+            return Some(known);
         }
         let call = Call::get("/resolve")
             .query("url", url)
