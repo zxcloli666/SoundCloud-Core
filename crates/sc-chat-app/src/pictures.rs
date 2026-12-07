@@ -54,10 +54,14 @@ impl Chat {
     ) {
         let downloads = self.0.media.downloads().states();
         let family = &self.0.slices.pictures;
+        let drawing = self.drawing();
         for attachment in attachments {
             let id = attachment.media_id;
             state.media.insert(id, conv);
             state.pictures.insert(id, conv);
+            if !drawing {
+                continue;
+            }
             let (shown, retry_in_ms) = state_of(downloads.get(id).as_ref());
             let view = ChatPicture {
                 id,
@@ -82,6 +86,9 @@ impl Chat {
     }
 
     pub(crate) fn picture_moved(&self, status: &MediaStatus) {
+        if !self.drawing() {
+            return;
+        }
         let state = self.state();
         if !state.pictures.contains_key(&status.media_id) {
             return;
@@ -121,12 +128,20 @@ impl Chat {
         let downloads = self.0.media.downloads();
         downloads.forget(id);
         let state = self.state();
-        if state.pictures.contains_key(&id) {
+        if state.pictures.contains_key(&id) && self.drawing() {
             let family = &self.0.slices.pictures;
-            family.update(&id.to_string(), |picture| {
-                picture.state = ChatPictureState::Idle;
-                picture.retry_in_ms = None;
-            });
+            let key = id.to_string();
+            let changed = family
+                .read(&key, |picture| {
+                    picture.state != ChatPictureState::Idle || picture.retry_in_ms.is_some()
+                })
+                .unwrap_or(false);
+            if changed {
+                family.update(&key, |picture| {
+                    picture.state = ChatPictureState::Idle;
+                    picture.retry_in_ms = None;
+                });
+            }
         }
     }
 }

@@ -1,16 +1,21 @@
-use sc_chat::{ClientId, ConvId, MessageRef, RichText, SendInput, Seq};
+use sc_chat::embeds::validate;
+use sc_chat::{ClientId, ConvId, EMBEDS_MAX, Embed, MessageRef, RichText, SendInput, Seq};
 use sc_rpc::RpcError;
 use uuid::Uuid;
 
 use super::ComposeMode;
 use super::rich::compose_rich;
 use super::text::closed;
+use crate::actions::is_public_staff;
+use crate::args_thread::ChatShareResult;
 use crate::chat::Chat;
 use crate::error::rpc_error;
+use crate::public::NEWCOMER_WINDOW_MS;
 
 enum Ask {
     Send(SendInput, Option<Uuid>),
     Edit(Seq, RichText),
+    EditUnchanged,
 }
 
 impl Chat {
@@ -24,11 +29,21 @@ impl Chat {
                 .unwrap_or_else(|| "empty".to_owned());
             return Err(RpcError::new(code, "the message can not be sent now"));
         }
+        let embeds_max = self
+            .0
+            .status
+            .borrow()
+            .config
+            .as_ref()
+            .map_or(EMBEDS_MAX, |c| c.limits.embeds_max as usize);
         let ask = {
             let state = self.state();
             let compose = &state.threads.get(&conv).ok_or_else(closed)?.compose;
             let rich = compose_rich(&compose.text, &compose.picks);
             match (compose.mode, compose.target_seq) {
+                (ComposeMode::Edit, Some(_)) if compose.edit_original.as_ref() == Some(&rich) => {
+                    Ask::EditUnchanged
+                }
                 (ComposeMode::Edit, Some(seq)) => Ask::Edit(seq, rich),
                 (mode, target) => Ask::Send(
                     SendInput {
@@ -36,7 +51,7 @@ impl Chat {
                         client_id: Some(Uuid::new_v4()),
                         text: rich,
                         reply_to: target.filter(|_| mode == ComposeMode::Reply),
-                        embeds: compose.embeds(),
+                        embeds: compose.embeds(embeds_max),
                         forward: None,
                     },
                     compose.album.filter(|_| !compose.attached.is_empty()),
@@ -46,6 +61,13 @@ impl Chat {
         match ask {
             Ask::Send(input, album) => self.send_post(conv, input, album).await,
             Ask::Edit(seq, rich) => self.send_edit(conv, seq, rich).await,
+            Ask::EditUnchanged => {
+                if let Some(thread) = self.state().threads.get_mut(&conv) {
+                    thread.compose.finish_edit();
+                }
+                self.publish_compose(conv);
+                Ok(())
+            }
         }
     }
 
@@ -64,16 +86,23 @@ impl Chat {
         let now = self.0.clock.now_ms();
         {
             let mut state = self.state();
-            let slow = state.threads.get(&conv).and_then(|thread| {
-                thread
-                    .summary
-                    .as_ref()
-                    .map(|summary| i64::from(summary.slow_mode_s) * 1_000)
-            });
-            if let Some(room) = state.public_room.as_mut().filter(|room| room.id == conv)
-                && let Some(slow) = slow.filter(|slow| *slow > 0)
-            {
-                room.next_send_at = Some(now + slow);
+            let (slow, staff) = state
+                .threads
+                .get(&conv)
+                .and_then(|thread| thread.summary.as_ref())
+                .map_or((0, false), |summary| {
+                    (
+                        i64::from(summary.slow_mode_s) * 1_000,
+                        is_public_staff(summary),
+                    )
+                });
+            if let Some(room) = state.public_room.as_mut().filter(|room| room.id == conv) {
+                if !staff && slow > 0 {
+                    room.next_send_at = Some(now + slow);
+                }
+                if room.newcomer_max.is_some() && room.newcomer_until.is_none() {
+                    room.newcomer_until = Some(now + NEWCOMER_WINDOW_MS);
+                }
             }
             if let Some(thread) = state.threads.get_mut(&conv) {
                 if thread.window.find(message.client_id).is_none() {
@@ -86,6 +115,7 @@ impl Chat {
                 compose.replace(String::new(), Vec::new());
                 compose.saved = String::new();
                 compose.turn += 1;
+                compose.attached_embeds.clear();
                 compose.album = None;
                 compose.attached.clear();
             }
@@ -167,5 +197,59 @@ impl Chat {
             }
         }
         Ok(())
+    }
+
+    pub(crate) async fn share_embed(
+        &self,
+        convs: Vec<ConvId>,
+        embed: Embed,
+        comment: Option<String>,
+    ) -> Result<ChatShareResult, RpcError> {
+        let valid =
+            validate(&embed).map_err(|_| RpcError::new("invalid", "the embed is not valid"))?;
+        let text = comment
+            .as_deref()
+            .map(|c| compose_rich(c, &[]))
+            .unwrap_or(RichText {
+                text: String::new(),
+                spans: Vec::new(),
+            });
+        let mut sent = Vec::new();
+        let mut failed = Vec::new();
+        for conv in convs {
+            let input = SendInput {
+                conversation_id: conv,
+                client_id: Some(Uuid::new_v4()),
+                text: text.clone(),
+                reply_to: None,
+                embeds: vec![valid.clone()],
+                forward: None,
+            };
+            match self.0.runtime.send(input).await {
+                Ok(message) => {
+                    sent.push(conv);
+                    let open = {
+                        let mut state = self.state();
+                        state
+                            .threads
+                            .get_mut(&conv)
+                            .map(|thread| {
+                                if thread.window.find(message.client_id).is_none() {
+                                    thread.window.absorb_live(vec![message]);
+                                }
+                            })
+                            .is_some()
+                    };
+                    if open {
+                        self.settle_thread(conv).await;
+                    }
+                }
+                Err(_) => failed.push(conv),
+            }
+        }
+        if !sent.is_empty() {
+            self.0.refresh.notify_one();
+        }
+        Ok(ChatShareResult { sent, failed })
     }
 }

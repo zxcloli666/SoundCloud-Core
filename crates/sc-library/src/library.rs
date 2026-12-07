@@ -135,7 +135,7 @@ pub(crate) struct Inner {
     pub upload_draft: Slice<UploadDraft>,
     pub export: Slice<Option<CollectionExport>>,
     pub export_cancel: AtomicBool,
-    pub export_first_path: Mutex<Option<PathBuf>>,
+    pub export_first_path: Mutex<Option<(usize, PathBuf)>>,
     pub counts: Slice<ReactionCounts>,
     pub blocked: Slice<Vec<BlockedArtist>>,
     pub sync: Slice<SyncView>,

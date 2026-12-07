@@ -129,6 +129,7 @@ async fn chat_types_export_once_beside_every_app_module() {
         "\"chat.delete\"",
         "\"chat.retry\"",
         "\"chat.seen\"",
+        "\"chat.tail\"",
         "\"chat.search_more\"",
         "\"chat.member_role\"",
         "\"chat.block\"",

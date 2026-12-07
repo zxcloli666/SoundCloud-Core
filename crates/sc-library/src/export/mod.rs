@@ -85,7 +85,8 @@ impl Library {
             .export_first_path
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .clone();
+            .as_ref()
+            .map(|(_, path)| path.clone());
         let Some(path) = path else {
             return Ok(false);
         };
@@ -173,7 +174,9 @@ impl Library {
                     .export_first_path
                     .lock()
                     .unwrap_or_else(|e| e.into_inner());
-                first.get_or_insert_with(|| PathBuf::from(&outcome.path));
+                if first.as_ref().is_none_or(|(earliest, _)| index < *earliest) {
+                    *first = Some((index, PathBuf::from(&outcome.path)));
+                }
             }
             self.patch_export(|job| {
                 job.done += 1;

@@ -44,6 +44,7 @@ mod safety;
 mod saved;
 mod search;
 mod segments;
+mod slices;
 mod status;
 mod storage;
 mod thread;
@@ -74,10 +75,11 @@ pub use args_media::{
     ChatIdsArg, ChatMediaArg, ChatNotifyArg, ChatSelectArg, ChatStorageArg, ChatUploadArg,
 };
 pub use args_thread::{
-    ChatAlertArg, ChatDeleteArg, ChatDeviceArg, ChatForwardArg, ChatInviteArg, ChatInviteTokenArg,
-    ChatJoinArg, ChatLogArg, ChatMemberArg, ChatMembersArg, ChatMessageArg, ChatModerateArg,
-    ChatPickArg, ChatPinArg, ChatReactArg, ChatRoleArg, ChatSearchArg, ChatSeqArg, ChatSettingsArg,
-    ChatTargetArg, ChatTextArg, ChatTtlArg, ChatUserArg,
+    ChatAlertArg, ChatAttachEmbedArg, ChatDeleteArg, ChatDeviceArg, ChatDismissLinkArg,
+    ChatForwardArg, ChatInviteArg, ChatInviteTokenArg, ChatJoinArg, ChatLogArg, ChatMemberArg,
+    ChatMembersArg, ChatMessageArg, ChatModerateArg, ChatPickArg, ChatPinArg, ChatReactArg,
+    ChatRemoveEmbedArg, ChatRoleArg, ChatSearchArg, ChatSeqArg, ChatSettingsArg, ChatShareEmbedArg,
+    ChatShareResult, ChatTailArg, ChatTargetArg, ChatTextArg, ChatTtlArg, ChatUserArg,
 };
 pub use attach::{ChatAttached, ChatSkip, ChatSkipReason};
 pub use backdrop::ChatBackdrop;
@@ -101,7 +103,7 @@ pub use notify::{ChatOpened, ChatToast};
 pub use origins::Origins;
 pub use people::{ChatTyping, ChatUser};
 pub use pictures::{ChatPicture, ChatPictureState};
-pub use public::{ChatPublic, PublicAction};
+pub use public::{ChatPublic, ChatPublicGate, PublicAction, PublicSanction};
 pub use room_sync::{RoomAttachAccess, RoomAttachGate};
 pub use search::{ChatHit, ChatSearch, ChatSearchState};
 pub use segments::ChatSegment;

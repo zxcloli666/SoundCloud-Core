@@ -164,6 +164,12 @@ fn adopt(thread: &mut Thread, snapshot: ThreadSnapshot) {
         if let Some(draft) = &snapshot.draft {
             thread.compose.seed_draft(draft);
         }
+    } else if summary.unread > 0 && summary.last_read_seq < summary.last_seq {
+        thread.unread_after = Some(summary.last_read_seq);
+        thread.unread_count = summary.unread;
+    } else if summary.unread == 0 {
+        thread.unread_after = None;
+        thread.unread_count = 0;
     }
     if thread.window.more_after {
         thread.window = Window::default();

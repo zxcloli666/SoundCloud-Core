@@ -258,6 +258,9 @@ impl Chat {
     }
 
     pub(crate) fn publish_backdrop(&self, conv: ConvId) {
+        if !self.drawing() {
+            return;
+        }
         let now = self.0.clock.now_ms();
         let uploads = self.0.media.uploads().states().list();
         let mut state = self.state();

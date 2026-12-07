@@ -18,23 +18,37 @@ impl Chat {
         let Some(library) = self.0.library.clone() else {
             return;
         };
-        let (wanted, filled) = {
+        let (wanted, changed) = {
             let mut guard = self.state();
             let state = &mut *guard;
             let Some(thread) = state.threads.get_mut(&conv) else {
                 return;
             };
-            let mut filled = false;
+            let mut changed = false;
             let mut wanted = Vec::new();
             for link in &mut thread.compose.links {
                 match state.embeds.get(&link.url) {
-                    Some(Some(embed)) if link.embed.is_none() => {
-                        link.urn = Some(embed.urn.clone());
-                        link.embed = Some(embed.clone());
-                        filled = true;
+                    Some(Some(embed)) => {
+                        if link.embed.is_none() || link.loading {
+                            link.urn = Some(embed.urn.clone());
+                            link.embed = Some(embed.clone());
+                            link.loading = false;
+                            changed = true;
+                        }
                     }
-                    Some(_) => {}
-                    None => wanted.push(link.clone()),
+                    Some(None) => {
+                        if link.loading {
+                            link.loading = false;
+                            changed = true;
+                        }
+                    }
+                    None => {
+                        if !link.loading {
+                            link.loading = true;
+                            changed = true;
+                        }
+                        wanted.push(link.clone());
+                    }
                 }
             }
             if state.embeds.len() + wanted.len() > KNOWN_MAX {
@@ -43,9 +57,9 @@ impl Chat {
             for link in &wanted {
                 state.embeds.insert(link.url.clone(), None);
             }
-            (wanted, filled)
+            (wanted, changed)
         };
-        if filled {
+        if changed {
             self.publish_compose(conv);
         }
         for link in wanted {
@@ -180,7 +194,23 @@ fn user_embed(value: &Value, urn: &str) -> Embed {
     }
 }
 
+fn valid_secret(token: &str) -> bool {
+    token.len() > 2
+        && token.starts_with("s-")
+        && token[2..].bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
+
 pub(crate) fn secret_of(url: &str) -> Option<String> {
+    if let Some((_, query)) = url.split_once('?') {
+        let query = query.split('#').next().unwrap_or(query);
+        for pair in query.split('&') {
+            if let Some(val) = pair.strip_prefix("secret_token=")
+                && valid_secret(val)
+            {
+                return Some(val.to_owned());
+            }
+        }
+    }
     let path = url.split(['?', '#']).next()?;
     let parts: Vec<&str> = path.split('/').collect();
     let host = parts
@@ -189,17 +219,11 @@ pub(crate) fn secret_of(url: &str) -> Option<String> {
     parts
         .iter()
         .skip(host + 3)
-        .find(|part| {
-            part.len() > 2
-                && part.starts_with("s-")
-                && part[2..].bytes().all(|byte| byte.is_ascii_alphanumeric())
-        })
+        .find(|part| valid_secret(part))
         .map(|part| (*part).to_owned())
 }
 
-pub(crate) fn at_of(url: &str) -> Option<u64> {
-    let (_, fragment) = url.split_once('#')?;
-    let raw = fragment.strip_prefix("t=")?;
+fn parse_time_raw(raw: &str) -> Option<u64> {
     let seconds = match raw.contains(':') {
         true => raw.split(':').try_fold(0u64, |total, part| {
             part.parse::<u64>().ok().map(|n| total * 60 + n)
@@ -227,6 +251,29 @@ pub(crate) fn at_of(url: &str) -> Option<u64> {
     (seconds > 0).then_some(seconds * 1_000)
 }
 
+pub(crate) fn at_of(url: &str) -> Option<u64> {
+    if let Some((_, fragment)) = url.split_once('#') {
+        for part in fragment.split('&') {
+            if let Some(raw) = part.strip_prefix("t=")
+                && let Some(ms) = parse_time_raw(raw)
+            {
+                return Some(ms);
+            }
+        }
+    }
+    if let Some((_, query)) = url.split_once('?') {
+        let query = query.split('#').next().unwrap_or(query);
+        for part in query.split('&') {
+            if let Some(raw) = part.strip_prefix("t=")
+                && let Some(ms) = parse_time_raw(raw)
+            {
+                return Some(ms);
+            }
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::{at_of, secret_of};
@@ -237,10 +284,15 @@ mod tests {
             secret_of("https://soundcloud.com/a/b/s-AbC12?si=1").as_deref(),
             Some("s-AbC12")
         );
+        assert_eq!(
+            secret_of("https://soundcloud.com/a/b?secret_token=s-XyZ99&si=1").as_deref(),
+            Some("s-XyZ99")
+        );
         assert_eq!(secret_of("https://soundcloud.com/a/s-x"), None);
         assert_eq!(at_of("https://soundcloud.com/a/b#t=1:23"), Some(83_000));
-        assert_eq!(at_of("https://soundcloud.com/a/b#t=1m5s"), Some(65_000));
-        assert_eq!(at_of("https://soundcloud.com/a/b#t=42"), Some(42_000));
+        assert_eq!(at_of("https://soundcloud.com/a/b?t=1m5s"), Some(65_000));
+        assert_eq!(at_of("https://soundcloud.com/a/b?si=1&t=42"), Some(42_000));
+        assert_eq!(at_of("https://soundcloud.com/a/b#foo&t=10"), Some(10_000));
         assert_eq!(at_of("https://soundcloud.com/a/b#t=x"), None);
     }
 }

@@ -183,7 +183,15 @@ impl Chat {
         self.0.slices.embed_tabs.remove(&conv.to_string());
     }
 
+    pub(crate) fn publish_embeds_for(&self, conv: ConvId) {
+        let state = self.state();
+        self.publish_embeds(&state, conv);
+    }
+
     fn publish_embeds(&self, state: &State, conv: ConvId) {
+        if !self.drawing() {
+            return;
+        }
         let Some(tab) = state.embed_tabs.get(&conv) else {
             return;
         };

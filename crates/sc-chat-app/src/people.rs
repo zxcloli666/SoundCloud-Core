@@ -63,8 +63,11 @@ impl Chat {
             );
             ids.into_iter()
                 .filter(|id| {
-                    let named = self.0.slices.users.read(id, |known| known.name != known.id);
-                    !id.is_empty() && named != Some(true)
+                    let named = state
+                        .known_users
+                        .get(id)
+                        .is_some_and(|(known, _)| known.name != known.id);
+                    !id.is_empty() && !named
                 })
                 .collect()
         };
@@ -83,16 +86,25 @@ impl Chat {
     }
 
     pub(crate) fn publish_user(&self, user: &UserRef, mutual: Option<bool>) {
-        let _state = self.state();
-        let family = &self.0.slices.users;
-        let named = family.read(&user.id, |known| known.name != known.id);
-        if user.name == user.id && named == Some(true) {
+        let mut state = self.state();
+        let named = state
+            .known_users
+            .get(&user.id)
+            .is_some_and(|(known, _)| known.name != known.id);
+        if user.name == user.id && named {
             return;
         }
         let blocked = self.0.status.borrow().blocked.clone();
         let mutual = mutual
-            .or_else(|| family.read(&user.id, |known| known.mutual))
+            .or_else(|| state.known_users.get(&user.id).map(|(_, m)| *m))
             .unwrap_or(false);
+        state
+            .known_users
+            .insert(user.id.clone(), (user.clone(), mutual));
+        if !self.drawing() {
+            return;
+        }
+        let family = &self.0.slices.users;
         let view = ChatUser::of(user, &blocked, mutual);
         if family
             .read(&user.id, |current| *current != view)
@@ -108,7 +120,25 @@ impl Chat {
         Ok(card)
     }
 
+    pub(crate) fn republish_users(&self) {
+        if !self.drawing() {
+            return;
+        }
+        let state = self.state();
+        let blocked = self.0.status.borrow().blocked.clone();
+        let family = &self.0.slices.users;
+        for (id, (user, mutual)) in &state.known_users {
+            let view = ChatUser::of(user, &blocked, *mutual);
+            if family.read(id, |current| *current != view).unwrap_or(true) {
+                family.set(id, view);
+            }
+        }
+    }
+
     pub(crate) fn blocked_changed(&self, status: &Status) {
+        if !self.drawing() {
+            return;
+        }
         let _state = self.state();
         let family = &self.0.slices.users;
         for id in family.ids() {
@@ -123,7 +153,10 @@ impl Chat {
     }
 
     pub(crate) fn publish_typing(&self) {
-        let _state = self.state();
+        if !self.drawing() {
+            return;
+        }
+        let state = self.state();
         let status = self.0.status.borrow().clone();
         let family = &self.0.slices.typing;
         let mut kept = HashSet::new();
@@ -140,7 +173,13 @@ impl Chat {
                 names: shown
                     .iter()
                     .take(TYPING_NAMES)
-                    .map(|user| self.name_of(user))
+                    .map(|user| {
+                        state
+                            .known_users
+                            .get(*user)
+                            .map(|(u, _)| u.name.clone())
+                            .unwrap_or_else(|| (*user).clone())
+                    })
                     .collect(),
                 more: shown.len().saturating_sub(TYPING_NAMES) as u32,
             };
@@ -159,15 +198,8 @@ impl Chat {
         }
     }
 
-    fn name_of(&self, user: &UserId) -> String {
-        self.0
-            .slices
-            .users
-            .read(user, |known| known.name.clone())
-            .unwrap_or_else(|| user.clone())
-    }
-
     pub(crate) fn forget_people(&self) {
+        self.state().known_users.clear();
         let slices = &self.0.slices;
         for id in slices.users.ids() {
             slices.users.remove(&id);

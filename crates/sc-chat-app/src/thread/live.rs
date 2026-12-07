@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 
 use sc_chat::{
-    ConvId, ConversationKind, GoneEvent, HistoryQuery, Message, MessagesEvent, Seq, SyncEvent,
+    ConvId, ConversationKind, GoneEvent, HistoryQuery, Message, MessageBody, MessagesEvent, Seq,
+    SyncEvent, SystemKind,
 };
 
 use super::ChatLoad;
@@ -59,18 +60,46 @@ impl Chat {
 
     pub(crate) async fn on_messages(&self, event: &MessagesEvent) {
         let conv = event.conversation_id;
-        {
+        let foreground = *self.0.foreground.borrow();
+        let resolve_people = {
             let mut state = self.state();
+            let auto_read = foreground && state.focus == Some(conv) && state.tail == Some(conv);
             let Some(thread) = state.threads.get_mut(&conv) else {
                 return;
             };
+            if auto_read && let Some(newest) = event.messages.iter().filter_map(|m| m.seq).max() {
+                thread.read = thread.read.max(newest);
+            }
+            if let Some(summary) = thread.summary.as_mut() {
+                for message in &event.messages {
+                    if let MessageBody::System(sys) = &message.body {
+                        if sys.kind == SystemKind::Ttl {
+                            summary.ttl_s = sys.ttl_s;
+                        } else if sys.kind == SystemKind::Renamed
+                            && let Some(name) = &sys.name
+                        {
+                            summary.title = Some(name.clone());
+                        }
+                    }
+                }
+            }
             if thread.load != ChatLoad::Ready {
                 thread.window.absorb_page(event.messages.clone());
             } else {
                 thread.window.absorb_live(event.messages.clone());
             }
-        }
+            event.messages.iter().any(|m| {
+                !m.sender.is_empty()
+                    && !state
+                        .known_users
+                        .get(&m.sender)
+                        .is_some_and(|(u, _)| u.name != u.id)
+            })
+        };
         self.settle_thread(conv).await;
+        if resolve_people {
+            self.know_people(conv).await;
+        }
     }
 
     pub(crate) async fn on_gone(&self, gone: &GoneEvent) {

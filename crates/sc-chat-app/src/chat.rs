@@ -1,11 +1,9 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
-use sc_app::{Builder, Event, Family, FilePicker, Slice, Store, WindowState};
-use sc_chat::{
-    ChatSettings, Clock, ConvId, ConversationSummary, Embed, ListFilter, NotifyPrefs, UserId,
-};
+use sc_app::{Builder, FilePicker, Slice, Store, WindowState};
+use sc_chat::{Clock, ConvId, ConversationSummary, Embed, ListFilter, UserId, UserRef};
 use sc_chat_media::ChatMedia;
 use sc_chat_runtime::{Runtime, Status};
 use sc_library::Library;
@@ -14,40 +12,24 @@ use tokio::runtime::Handle;
 use tokio::sync::{Notify, broadcast, watch};
 use uuid::Uuid;
 
-use crate::backdrop::{Backdrops, ChatBackdrop};
-use crate::badge::ChatBadge;
-use crate::caps::ChatCaps;
-use crate::compose::ChatCompose;
-use crate::conv::ChatConv;
-use crate::devices::{Alerts, ChatDevices};
-use crate::drop::{ChatDrop, ChatDropNotice};
-use crate::embeds_tab::{ChatEmbeds, EmbedTab};
+use crate::backdrop::Backdrops;
+use crate::devices::Alerts;
+use crate::drop::ChatDrop;
+use crate::embeds_tab::EmbedTab;
 use crate::events::Sink;
-use crate::gallery::{ChatGallery, Gallery};
-use crate::list::ChatList;
-use crate::members::ChatMembers;
-use crate::message::ChatMsg;
+use crate::gallery::Gallery;
 use crate::mute::Lapse;
 use crate::nav::ChatNav;
-use crate::notify::{ChatOpened, ChatToast, Notes};
+use crate::notify::Notes;
 use crate::origins::runtime_parts;
-use crate::people::{ChatTyping, ChatUser};
-use crate::pictures::ChatPicture;
-use crate::public::{ChatPublic, PublicRoom};
+use crate::public::{ChatPublicGate, PublicRoom};
 use crate::room_sync::RoomAttachGate;
-use crate::search::{Asked, ChatSearch};
-use crate::status::ChatState;
-use crate::storage::{ChatStorage, Shelf};
-use crate::thread::{ChatThread, Thread};
-use crate::uploads::ChatUpload;
+use crate::search::Asked;
+use crate::slices::Slices;
+use crate::storage::Shelf;
+use crate::thread::Thread;
 use crate::wipe::Wipe;
-use crate::{
-    BACKDROP_FAMILY, BADGE_KEY, COMPOSE_FAMILY, CONFIG_KEY, CONV_FAMILY, DEVICES_KEY, DROP_EVENT,
-    DROP_KEY, Deps, EMBEDS_FAMILY, GALLERY_FAMILY, LIST_KEY, MEDIA_FAMILY, MEMBERS_FAMILY,
-    MSG_FAMILY, NOTIFY_KEY, OPEN_EVENT, PUBLIC_KEY, SEARCH_KEY, SETTINGS_KEY, STATUS_KEY,
-    STORAGE_KEY, THREAD_FAMILY, TOASTS_KEY, TYPING_FAMILY, UPLOAD_FAMILY, USER_FAMILY, legacy,
-    listen, notify,
-};
+use crate::{Deps, legacy, listen, notify};
 
 #[derive(Clone)]
 pub struct Chat(pub(crate) Arc<Inner>);
@@ -61,6 +43,7 @@ pub(crate) struct Inner {
     pub(crate) status: watch::Receiver<Status>,
     pub(crate) token: watch::Receiver<Option<String>>,
     pub(crate) foreground: watch::Sender<bool>,
+    pub(crate) drawing: watch::Receiver<bool>,
     pub(crate) refresh: Arc<Notify>,
     pub(crate) dir: PathBuf,
     pub(crate) notifier: Arc<dyn Notifier>,
@@ -74,38 +57,10 @@ pub(crate) struct Inner {
     pub(crate) state: Mutex<State>,
 }
 
-pub(crate) struct Slices {
-    pub(crate) status: Slice<ChatState>,
-    pub(crate) config: Slice<Option<ChatCaps>>,
-    pub(crate) badge: Slice<ChatBadge>,
-    pub(crate) list: Slice<ChatList>,
-    pub(crate) convs: Family<ChatConv>,
-    pub(crate) threads: Family<ChatThread>,
-    pub(crate) msgs: Family<ChatMsg>,
-    pub(crate) compose: Family<ChatCompose>,
-    pub(crate) typing: Family<ChatTyping>,
-    pub(crate) members: Family<ChatMembers>,
-    pub(crate) users: Family<ChatUser>,
-    pub(crate) search: Slice<ChatSearch>,
-    pub(crate) settings: Slice<Option<ChatSettings>>,
-    pub(crate) devices: Slice<ChatDevices>,
-    pub(crate) public: Slice<ChatPublic>,
-    pub(crate) notify: Slice<NotifyPrefs>,
-    pub(crate) toasts: Slice<Vec<ChatToast>>,
-    pub(crate) uploads: Family<ChatUpload>,
-    pub(crate) pictures: Family<ChatPicture>,
-    pub(crate) backdrops: Family<ChatBackdrop>,
-    pub(crate) galleries: Family<ChatGallery>,
-    pub(crate) embed_tabs: Family<ChatEmbeds>,
-    pub(crate) storage: Slice<ChatStorage>,
-    pub(crate) drop: Slice<ChatDrop>,
-    pub(crate) drop_notice: Event<ChatDropNotice>,
-    pub(crate) opened: Event<ChatOpened>,
-}
-
 pub(crate) struct State {
     pub(crate) nav: ChatNav,
     pub(crate) focus: Option<ConvId>,
+    pub(crate) tail: Option<ConvId>,
     pub(crate) solving: bool,
     pub(crate) checking: bool,
     pub(crate) checking_turn: u64,
@@ -123,6 +78,7 @@ pub(crate) struct State {
     pub(crate) search: Asked,
     pub(crate) alerts: Alerts,
     pub(crate) public_room: Option<PublicRoom>,
+    pub(crate) public_gate: Option<ChatPublicGate>,
     pub(crate) notes: Notes,
     pub(crate) backdrops: Backdrops,
     pub(crate) shelf: Shelf,
@@ -131,6 +87,8 @@ pub(crate) struct State {
     pub(crate) pictures: HashMap<Uuid, ConvId>,
     pub(crate) embeds: HashMap<String, Option<Embed>>,
     pub(crate) room_gates: HashMap<ConvId, RoomAttachGate>,
+    pub(crate) room_mods: HashSet<ConvId>,
+    pub(crate) known_users: HashMap<UserId, (UserRef, bool)>,
     pub(crate) drop: ChatDrop,
 }
 
@@ -139,6 +97,7 @@ impl State {
         Self {
             nav: ChatNav::default(),
             focus: None,
+            tail: None,
             solving: false,
             checking: false,
             checking_turn: 0,
@@ -156,6 +115,7 @@ impl State {
             search: Asked::default(),
             alerts,
             public_room: None,
+            public_gate: None,
             notes,
             backdrops,
             shelf: Shelf::default(),
@@ -164,6 +124,8 @@ impl State {
             pictures: HashMap::new(),
             embeds: HashMap::new(),
             room_gates: HashMap::new(),
+            room_mods: HashSet::new(),
+            known_users: HashMap::new(),
             drop: ChatDrop::default(),
         }
     }
@@ -191,38 +153,13 @@ impl Chat {
         )));
         let wire = deps.origins.media_wire(&deps.net);
         let media = ChatMedia::on_wire(&runtime, wire, handle.clone(), deps.dir.clone());
-        let slices = Slices {
-            status: app.slice(STATUS_KEY, ChatState::default()),
-            config: app.slice(CONFIG_KEY, None),
-            badge: app.slice(BADGE_KEY, ChatBadge::default()),
-            list: app.slice(LIST_KEY, ChatList::default()),
-            convs: app.family(CONV_FAMILY),
-            threads: app.family(THREAD_FAMILY),
-            msgs: app.family(MSG_FAMILY),
-            compose: app.family(COMPOSE_FAMILY),
-            typing: app.family(TYPING_FAMILY),
-            members: app.family(MEMBERS_FAMILY),
-            users: app.family(USER_FAMILY),
-            search: app.slice(SEARCH_KEY, ChatSearch::default()),
-            settings: app.slice(SETTINGS_KEY, None),
-            devices: app.slice(DEVICES_KEY, ChatDevices::default()),
-            public: app.slice(PUBLIC_KEY, ChatPublic::default()),
-            notify: app.slice(NOTIFY_KEY, NotifyPrefs::default()),
-            toasts: app.slice(TOASTS_KEY, Vec::new()),
-            uploads: app.family(UPLOAD_FAMILY),
-            pictures: app.family(MEDIA_FAMILY),
-            backdrops: app.family(BACKDROP_FAMILY),
-            galleries: app.family(GALLERY_FAMILY),
-            embed_tabs: app.family(EMBEDS_FAMILY),
-            storage: app.slice(STORAGE_KEY, ChatStorage::default()),
-            drop: app.slice(DROP_KEY, ChatDrop::default()),
-            drop_notice: app.event(DROP_EVENT),
-            opened: app.event(OPEN_EVENT),
-        };
+        let slices = Slices::register(app);
         let now = deps.clock.now_ms();
         let data_dir = app.config().data_dir.clone();
         let prefs = notify::prefs::read(&deps.dir);
-        slices.notify.set(prefs);
+        if slices.notify.read(|cur| *cur != prefs) {
+            slices.notify.set(prefs);
+        }
         let mut notes = Notes::new(deps.clock.clone(), prefs);
         notes.focused = window.focused;
         let backdrops = Backdrops {
@@ -240,6 +177,7 @@ impl Chat {
             badge_port: deps.badge,
             handle,
             foreground,
+            drawing: app.watch_drawing(),
             refresh: Arc::new(Notify::new()),
             dir: deps.dir,
             notifier: deps.notifier,
@@ -277,6 +215,10 @@ impl Chat {
 
     pub fn refresh_rooms(&self) {
         self.0.refresh.notify_one();
+    }
+
+    pub(crate) fn drawing(&self) -> bool {
+        *self.0.drawing.borrow()
     }
 
     pub(crate) fn weak(&self) -> Weak<Inner> {

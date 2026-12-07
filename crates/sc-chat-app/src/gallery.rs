@@ -179,7 +179,15 @@ impl Chat {
         self.drop_pictures(&mut state, conv);
     }
 
+    pub(crate) fn publish_gallery_for(&self, conv: ConvId) {
+        let state = self.state();
+        self.publish_gallery(&state, conv);
+    }
+
     fn publish_gallery(&self, state: &State, conv: ConvId) {
+        if !self.drawing() {
+            return;
+        }
         let Some(gallery) = state.galleries.get(&conv) else {
             return;
         };

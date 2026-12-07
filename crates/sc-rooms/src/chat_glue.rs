@@ -247,11 +247,18 @@ impl Rooms {
                                 _ => RoomAttachAccess::Open,
                             }
                         };
+                        let moderator = can_moderate(room, self_id);
                         let gate = RoomAttachGate {
                             access,
                             muted_until: muted_until(room, self_id, now),
                         };
-                        (conv, backdrop, room.backdrop_cooldown_until, gate)
+                        (
+                            conv,
+                            backdrop,
+                            room.backdrop_cooldown_until,
+                            gate,
+                            moderator,
+                        )
                     })
                 }
                 _ => None,
@@ -266,8 +273,9 @@ impl Rooms {
         {
             chat.clear_room(old);
         }
-        if let Some((conv, backdrop, cooldown, gate)) = next {
+        if let Some((conv, backdrop, cooldown, gate, moderator)) = next {
             chat.sync_room(conv, backdrop, cooldown, gate);
+            chat.sync_room_moderator(conv, moderator);
         }
     }
 }

@@ -6,7 +6,7 @@ use sc_chat_media::{MediaStatus, UploadChange};
 use sc_net::{Net, NetEvent};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::mpsc::UnboundedReceiver;
-use tokio::sync::{Notify, broadcast};
+use tokio::sync::{Notify, broadcast, watch};
 
 use crate::chat::{Chat, Inner};
 
@@ -29,6 +29,7 @@ pub(crate) fn start(
     handle.spawn(event_loop(chat.weak(), events));
     handle.spawn(list_loop(chat.weak(), chat.0.refresh.clone()));
     handle.spawn(window_loop(chat.weak(), store.bus().subscribe()));
+    handle.spawn(drawing_loop(chat.weak(), chat.0.drawing.clone()));
     handle.spawn(net_loop(chat.weak(), net.subscribe()));
     let media = &chat.0.media;
     handle.spawn(upload_loop(
@@ -97,6 +98,20 @@ async fn window_loop(weak: Weak<Inner>, mut changes: broadcast::Receiver<Change>
         };
         chat.window_changed(state.visible || state.focused);
         chat.window_moved(&state);
+    }
+}
+
+async fn drawing_loop(weak: Weak<Inner>, mut drawing: watch::Receiver<bool>) {
+    loop {
+        if drawing.changed().await.is_err() {
+            return;
+        }
+        if *drawing.borrow_and_update() {
+            let Some(chat) = upgrade(&weak) else {
+                return;
+            };
+            chat.on_drawing_shown();
+        }
     }
 }
 
