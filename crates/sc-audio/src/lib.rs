@@ -1,4 +1,7 @@
 mod analyser;
+mod clock;
+#[cfg(test)]
+mod clock_tests;
 mod crossfade;
 mod declick;
 mod decode;
@@ -20,11 +23,12 @@ mod testing;
 mod types;
 
 pub use analyser::{Frame, NUM_BINS};
+pub use clock::ClockSample;
 pub use crossfade::{Crossfade, Curve};
 pub use decode::{Input, is_ogg_opus};
 pub use engine::{Engine, EngineConfig, LoadOptions, Loaded};
 pub use error::Error;
 pub use event::Event;
-pub use output::OutputDevice;
+pub use output::{OutputDevice, OutputProbe, OutputTick, StepConfig};
 pub use preview::{Preview, PreviewEvent, PreviewRequest};
 pub use types::{EQ_BANDS, EQ_FREQS};

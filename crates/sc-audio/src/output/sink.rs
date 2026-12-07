@@ -1,14 +1,37 @@
 use std::num::NonZero;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{BufferSize, FromSample, SampleFormat, SizedSample, StreamConfig};
 use rodio::mixer::Mixer;
 use rodio::stream::DeviceSinkError;
 
+use crate::clock::{AudioClock, BufferRecord};
 use crate::master::{Master, Render};
 
 const BUFFERS_PER_SECOND: u32 = 20;
+
+#[derive(Clone, Copy, Debug)]
+pub struct OutputTick {
+    pub at: Instant,
+    pub unix_ms: f64,
+    pub latency_secs: f64,
+    pub frames: usize,
+    pub sample_rate: u32,
+    pub source_before: f64,
+    pub source_after: f64,
+}
+
+pub type OutputProbe = Arc<dyn Fn(OutputTick) + Send + Sync>;
+
+#[derive(Clone)]
+pub struct ClockHooks {
+    pub clock: Arc<AudioClock>,
+    pub speed_bits: Arc<AtomicU64>,
+    pub probe: Option<OutputProbe>,
+}
 
 pub struct DeviceSink {
     mixer: Mixer,
@@ -69,6 +92,7 @@ pub fn open<E>(
     device: &cpal::Device,
     config: SinkConfig,
     master: &Arc<Master>,
+    hooks: ClockHooks,
     error_callback: E,
 ) -> Result<DeviceSink, DeviceSinkError>
 where
@@ -80,18 +104,18 @@ where
     let (voice, speech) = rodio::mixer::mixer(channels, sample_rate);
     let render = Render::new(master.clone(), music, speech);
     let stream = match config.sample_format {
-        SampleFormat::F32 => build::<f32, E>(device, &config, render, error_callback),
-        SampleFormat::F64 => build::<f64, E>(device, &config, render, error_callback),
-        SampleFormat::I8 => build::<i8, E>(device, &config, render, error_callback),
-        SampleFormat::I16 => build::<i16, E>(device, &config, render, error_callback),
-        SampleFormat::I24 => build::<cpal::I24, E>(device, &config, render, error_callback),
-        SampleFormat::I32 => build::<i32, E>(device, &config, render, error_callback),
-        SampleFormat::I64 => build::<i64, E>(device, &config, render, error_callback),
-        SampleFormat::U8 => build::<u8, E>(device, &config, render, error_callback),
-        SampleFormat::U16 => build::<u16, E>(device, &config, render, error_callback),
-        SampleFormat::U24 => build::<cpal::U24, E>(device, &config, render, error_callback),
-        SampleFormat::U32 => build::<u32, E>(device, &config, render, error_callback),
-        SampleFormat::U64 => build::<u64, E>(device, &config, render, error_callback),
+        SampleFormat::F32 => build::<f32, E>(device, &config, render, hooks, error_callback),
+        SampleFormat::F64 => build::<f64, E>(device, &config, render, hooks, error_callback),
+        SampleFormat::I8 => build::<i8, E>(device, &config, render, hooks, error_callback),
+        SampleFormat::I16 => build::<i16, E>(device, &config, render, hooks, error_callback),
+        SampleFormat::I24 => build::<cpal::I24, E>(device, &config, render, hooks, error_callback),
+        SampleFormat::I32 => build::<i32, E>(device, &config, render, hooks, error_callback),
+        SampleFormat::I64 => build::<i64, E>(device, &config, render, hooks, error_callback),
+        SampleFormat::U8 => build::<u8, E>(device, &config, render, hooks, error_callback),
+        SampleFormat::U16 => build::<u16, E>(device, &config, render, hooks, error_callback),
+        SampleFormat::U24 => build::<cpal::U24, E>(device, &config, render, hooks, error_callback),
+        SampleFormat::U32 => build::<u32, E>(device, &config, render, hooks, error_callback),
+        SampleFormat::U64 => build::<u64, E>(device, &config, render, hooks, error_callback),
         _ => return Err(DeviceSinkError::UnsupportedSampleFormat),
     }
     .map_err(DeviceSinkError::BuildError)?;
@@ -108,6 +132,7 @@ fn build<T, E>(
     device: &cpal::Device,
     config: &SinkConfig,
     mut render: Render,
+    hooks: ClockHooks,
     error_callback: E,
 ) -> Result<cpal::Stream, cpal::BuildStreamError>
 where
@@ -119,9 +144,59 @@ where
         sample_rate: config.sample_rate,
         buffer_size: config.buffer_size,
     };
+    let channels = usize::from(config.channels.max(1));
+    let sample_rate = config.sample_rate;
+    let lookahead_secs = render.lookahead_secs();
     device.build_output_stream::<T, _, _>(
         &stream_config,
-        move |data, _| render.fill(data),
+        move |data, info| {
+            let cb_at = Instant::now();
+            let clock = &hooks.clock;
+            let active_before = clock.active_id.load(Ordering::Acquire);
+            let seek_seq_before = clock.seek_seq.load(Ordering::Acquire);
+            let source_before = f64::from_bits(clock.source_pos_bits.load(Ordering::Relaxed));
+            render.fill(data);
+            let active_after = clock.active_id.load(Ordering::Acquire);
+            let seek_seq_after = clock.seek_seq.load(Ordering::Acquire);
+            let source_after = f64::from_bits(clock.source_pos_bits.load(Ordering::Relaxed));
+            let seek_pos = f64::from_bits(clock.seek_pos_bits.load(Ordering::Relaxed));
+            let rate = f64::from_bits(hooks.speed_bits.load(Ordering::Relaxed)).clamp(0.5, 2.0);
+            let frames = data.len() / channels;
+            let buf_dur = frames as f64 / f64::from(sample_rate.max(1));
+            let ts = info.timestamp();
+            let latency_secs = ts
+                .playback
+                .duration_since(&ts.callback)
+                .map_or(0.0, |d| d.as_secs_f64());
+            clock.record_buffer(BufferRecord {
+                cb_at,
+                latency_secs,
+                lookahead_secs,
+                buf_dur,
+                active_before,
+                active_after,
+                source_before,
+                source_after,
+                seek_seq_before,
+                seek_seq_after,
+                seek_pos,
+                rate,
+            });
+            if let Some(probe) = &hooks.probe {
+                let unix_ms = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0.0, |d| d.as_secs_f64() * 1000.0);
+                probe(OutputTick {
+                    at: cb_at,
+                    unix_ms,
+                    latency_secs,
+                    frames,
+                    sample_rate,
+                    source_before,
+                    source_after,
+                });
+            }
+        },
         error_callback,
         None,
     )

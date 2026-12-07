@@ -151,7 +151,7 @@ impl Lyrics {
         drop(state);
         let boundary = comment.map_or(next, |time| earliest(next, time));
         let deadline = boundary.filter(|_| moving).map(|boundary| {
-            let wait = ((boundary - pos) / now.rate.max(0.05)).clamp(0.0, LONGEST);
+            let wait = ((boundary - pos) / clock.rate.max(0.05)).clamp(0.0, LONGEST);
             Instant::now() + Duration::from_secs_f64(wait) + SLACK
         });
         let shown = if discord && now.playing { line } else { None };

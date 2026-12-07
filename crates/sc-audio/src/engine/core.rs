@@ -9,6 +9,7 @@ use rodio::mixer::Mixer;
 use tokio::sync::broadcast;
 
 use crate::analyser::{AnalyserBuffer, Spectrum};
+use crate::clock::AudioClock;
 use crate::crossfade::CrossfadeState;
 use crate::decode::{Bytes, SeekControl};
 use crate::event::Event;
@@ -43,13 +44,14 @@ pub struct Core {
     pub player: Mutex<Option<LivePlayer>>,
     pub transport: Mutex<()>,
     pub player_seq: AtomicU64,
+    pub audio_clock: Arc<AudioClock>,
+    pub speed_bits: Arc<AtomicU64>,
+    pub output_format: Arc<AtomicU64>,
     pub mixer: Arc<Mutex<Mixer>>,
     pub sound: Mutex<Sound>,
     pub normalization_enabled: AtomicBool,
     pub normalization_gain: Mutex<f32>,
     pub volume: Mutex<f32>,
-    pub playback_rate: Mutex<f32>,
-    pub pos_anchor: Mutex<(f64, f64)>,
     pub has_track: AtomicBool,
     pub ended_notified: AtomicBool,
     pub suppress_ended_until_ms: AtomicU64,
@@ -86,6 +88,9 @@ pub struct Parts {
     pub follow_default_output: Arc<AtomicBool>,
     pub active_output: Arc<Mutex<Option<String>>>,
     pub master: Arc<Master>,
+    pub audio_clock: Arc<AudioClock>,
+    pub speed_bits: Arc<AtomicU64>,
+    pub output_format: Arc<AtomicU64>,
     pub cache_dir: Option<PathBuf>,
     pub silent: bool,
 }
@@ -97,13 +102,14 @@ impl Core {
             player: Mutex::new(None),
             transport: Mutex::new(()),
             player_seq: AtomicU64::new(0),
+            audio_clock: parts.audio_clock,
+            speed_bits: parts.speed_bits,
+            output_format: parts.output_format,
             mixer: parts.mixer,
             sound: Mutex::new(Sound::new()),
             normalization_enabled: AtomicBool::new(true),
             normalization_gain: Mutex::new(1.0),
             volume: Mutex::new(0.25),
-            playback_rate: Mutex::new(1.0),
-            pos_anchor: Mutex::new((0.0, 0.0)),
             has_track: AtomicBool::new(false),
             ended_notified: AtomicBool::new(false),
             suppress_ended_until_ms: AtomicU64::new(0),

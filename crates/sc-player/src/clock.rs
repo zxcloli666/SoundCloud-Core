@@ -4,6 +4,12 @@ use tokio::sync::watch;
 
 use crate::player::{Player, PlayerWeak};
 
+const DRIFT_DEADBAND_SECS: f64 = 0.015;
+const DRIFT_SETTLE_SECS: f64 = 0.003;
+const DRIFT_SNAP_SECS: f64 = 1.5;
+const CATCHUP_MAX_FACTOR: f64 = 0.05;
+const CATCHUP_GAIN: f64 = 1.5;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Clock {
     pub pos: f64,
@@ -11,6 +17,7 @@ pub(crate) struct Clock {
     pub running: bool,
     pub sent: u64,
     pub dirty: bool,
+    pub catchup: f64,
 }
 
 impl Clock {
@@ -21,7 +28,12 @@ impl Clock {
             running: false,
             sent: 0,
             dirty: true,
+            catchup: 0.0,
         }
+    }
+
+    pub fn rate(&self, effective: f64) -> f64 {
+        (effective * (1.0 + self.catchup)).max(0.01)
     }
 
     pub fn position(&self, playing: bool, rate: f64, now: u64) -> f64 {
@@ -35,6 +47,7 @@ impl Clock {
     pub fn place(&mut self, pos: f64, now: u64) {
         self.pos = pos;
         self.at = now;
+        self.catchup = 0.0;
         self.dirty = true;
     }
 }
@@ -47,13 +60,39 @@ pub(crate) fn now_ms() -> u64 {
 
 impl Player {
     pub fn set_clock(&self, pos: f64, running: bool) {
+        self.set_clock_at(pos, running, now_ms());
+    }
+
+    pub fn set_clock_at(&self, pos: f64, running: bool, at_ms: u64) {
         if !pos.is_finite() {
             return;
         }
         let mut state = self.state();
         let now = now_ms();
-        state.clock.place(pos.max(0.0), now);
+        state.clock.place(pos.max(0.0), at_ms);
         state.clock.running = running;
+        self.notify_clock(&state);
+        self.send_clock(&mut state, now);
+    }
+
+    pub fn align_clock_start(&self, pos: f64, running: bool, at_ms: u64) {
+        if !pos.is_finite() || !running {
+            return;
+        }
+        let pos = pos.max(0.0);
+        let mut state = self.state();
+        if !state.playing || !state.clock.running {
+            return;
+        }
+        let now = now_ms();
+        let cur_rate = state.clock_rate();
+        let predicted = state.clock.position(true, cur_rate, now);
+        let next_rate = state.effective_rate();
+        let next_drawn = pos + now.saturating_sub(at_ms) as f64 / 1000.0 * next_rate;
+        if next_drawn + 1e-6 < predicted {
+            return;
+        }
+        state.clock.place(pos, at_ms);
         self.notify_clock(&state);
         self.send_clock(&mut state, now);
     }
@@ -62,18 +101,52 @@ impl Player {
         if !pos.is_finite() {
             return;
         }
+        let pos = pos.max(0.0);
         let mut state = self.state();
-        let now = now_ms();
-        let was_running = state.clock.running;
-        let resync = self.0.timing.resync.as_millis() as u64;
-        let due = !was_running || now.saturating_sub(state.clock.sent) >= resync;
-        state.clock.pos = pos.max(0.0);
-        state.clock.at = now;
-        state.clock.running = true;
-        state.clock.dirty |= due;
-        if !was_running {
-            self.notify_clock(&state);
+        if !state.playing {
+            return;
         }
+        let now = now_ms();
+        if !state.clock.running {
+            state.clock.place(pos, now);
+            state.clock.running = true;
+            self.notify_clock(&state);
+            self.send_clock(&mut state, now);
+            return;
+        }
+        if now < state.clock.at {
+            return;
+        }
+        let cur_rate = state.clock_rate();
+        let predicted = state.clock.position(state.playing, cur_rate, now);
+        let drift = pos - predicted;
+        if drift.abs() >= DRIFT_SNAP_SECS {
+            state.clock.place(pos, now);
+            self.notify_clock(&state);
+            self.send_clock(&mut state, now);
+            return;
+        }
+        if state.clock.catchup != 0.0 {
+            let settled = drift.abs() <= DRIFT_SETTLE_SECS
+                || (state.clock.catchup > 0.0 && drift < 0.0)
+                || (state.clock.catchup < 0.0 && drift > 0.0);
+            if settled {
+                state.clock.place(predicted, now);
+                self.notify_clock(&state);
+                self.send_clock(&mut state, now);
+            }
+            return;
+        }
+        let resync = self.0.timing.resync.as_millis() as u64;
+        if drift.abs() < DRIFT_DEADBAND_SECS || now.saturating_sub(state.clock.sent) < resync {
+            return;
+        }
+        let adjust = (drift * CATCHUP_GAIN).clamp(-CATCHUP_MAX_FACTOR, CATCHUP_MAX_FACTOR);
+        state.clock.pos = predicted;
+        state.clock.at = now;
+        state.clock.catchup = adjust;
+        state.clock.dirty = true;
+        self.notify_clock(&state);
         self.send_clock(&mut state, now);
     }
 
@@ -83,9 +156,11 @@ impl Player {
             return;
         }
         let now = now_ms();
-        if state.playing && state.clock.running {
-            let pos = state.clock.position(state.playing, state.rate, now);
-            state.clock.place(pos, now);
+        if state.playing && state.clock.running && now > state.clock.at {
+            let pos = state.clock.position(state.playing, state.clock_rate(), now);
+            state.clock.pos = pos;
+            state.clock.at = now;
+            state.clock.dirty = true;
         }
         self.send_clock(&mut state, now);
     }

@@ -15,6 +15,7 @@ impl Engine {
             core.commands.send(Command::Reconnect).ok();
         }
         if let Some(player) = core.player.lock().unwrap().as_ref() {
+            core.audio_clock.set_paused(false);
             player.play();
         }
         crossfade::set_paused(core, false);
@@ -28,6 +29,7 @@ impl Engine {
         if let Some(player) = core.player.lock().unwrap().as_ref() {
             player.pause();
             player.seek.cancel();
+            core.audio_clock.set_paused(true);
         }
         crossfade::set_paused(core, true);
         if self.has_track() {
@@ -40,6 +42,7 @@ impl Engine {
         core.has_track.store(false, Ordering::Relaxed);
         core.load_gen.fetch_add(1, Ordering::Relaxed);
         crossfade::finish(core);
+        core.audio_clock.clear();
         if let Some(old) = core.player.lock().unwrap().take() {
             old.seek.cancel();
             old.player.stop();
@@ -70,9 +73,10 @@ impl Engine {
         if let Some((id, seek)) = live {
             match seek.try_seek(Duration::from_secs_f64(position)) {
                 InPlaceSeek::Done(Ok(())) => {
+                    let seq = core.audio_clock.seek_seq.load(Ordering::Acquire);
                     let slot = core.player.lock().unwrap();
-                    if let Some(player) = slot.as_ref().filter(|player| player.id == id) {
-                        core.set_pos_anchor(position, player.get_pos().as_secs_f64());
+                    if slot.as_ref().is_some_and(|player| player.id == id) {
+                        core.audio_clock.on_seek(id, position, seq);
                         core.ended_notified.store(false, Ordering::Relaxed);
                         return Ok(());
                     }
@@ -105,8 +109,8 @@ impl Engine {
             StartAt::Zero
         };
         let volume = core.main_volume();
-        let built = self.paused_player(&bytes, volume, start_at)?;
-        if !self.swap_player(expected_id, built, volume, position) {
+        let (next_id, built) = self.paused_player(&bytes, volume, start_at)?;
+        if !self.swap_player(expected_id, next_id, built, volume, position) {
             return Err(self.missing_or_superseded());
         }
         core.ended_notified.store(false, Ordering::Relaxed);
@@ -143,9 +147,9 @@ impl Engine {
         } else {
             StartAt::Zero
         };
-        let built = self.paused_player(&bytes, volume, start_at)?;
+        let (next_id, built) = self.paused_player(&bytes, volume, start_at)?;
         let anchor = if built.seeked { source_position } else { 0.0 };
-        if self.swap_player(expected_id, built, volume, anchor) {
+        if self.swap_player(expected_id, next_id, built, volume, anchor) {
             core.has_track.store(true, Ordering::Relaxed);
             core.ended_notified.store(false, Ordering::Relaxed);
             core.device_error.store(false, Ordering::Relaxed);

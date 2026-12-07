@@ -267,7 +267,9 @@ async fn the_clock_is_sent_on_changes_and_resynced_while_playing() {
     rig.player.tick(0.02);
     assert_eq!(version(&rig), running);
     quiet(80).await;
-    rig.player.tick(0.1);
+    rig.player.tick(rig.player.position() + 0.005);
+    assert_eq!(version(&rig), running);
+    rig.player.tick(rig.player.position() + 0.05);
     assert!(version(&rig) > running);
     rig.player.seek(42.0);
     assert_eq!(slice(&rig.app, "player.clock")["pos"], 42.0);

@@ -6,6 +6,7 @@ const SNAP: f32 = 1e-3;
 
 pub struct Limiter {
     channels: usize,
+    sample_rate: u32,
     window: usize,
     frames: Vec<f32>,
     needed: Vec<f32>,
@@ -23,10 +24,10 @@ pub struct Limiter {
 
 impl Limiter {
     pub fn new(channels: usize, rate: u32) -> Self {
-        let rate = rate as f32;
-        let window = (LOOKAHEAD_SECS * rate) as usize + 1;
+        let window = (LOOKAHEAD_SECS * rate as f32) as usize + 1;
         Self {
             channels,
+            sample_rate: rate,
             window,
             frames: vec![0.0; window * channels],
             needed: vec![1.0; window],
@@ -37,10 +38,14 @@ impl Limiter {
             settled: window,
             gain: 1.0,
             hold: 0,
-            hold_frames: (HOLD_SECS * rate) as usize,
-            release: 1.0 - (-1.0 / (RELEASE_SECS * rate)).exp(),
+            hold_frames: (HOLD_SECS * rate as f32) as usize,
+            release: 1.0 - (-1.0 / (RELEASE_SECS * rate as f32)).exp(),
             primed: false,
         }
+    }
+
+    pub fn lookahead_secs(&self) -> f64 {
+        (self.window.saturating_sub(1)) as f64 / f64::from(self.sample_rate.max(1))
     }
 
     pub fn advance(&mut self, source: &mut impl Iterator<Item = f32>) {

@@ -1,10 +1,13 @@
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rodio::Player;
+use tokio::sync::Notify;
 
 use super::Engine;
 use super::core::Core;
+use crate::clock::ClockSample;
 use crate::crossfade;
 
 pub fn now_ms() -> u64 {
@@ -16,17 +19,11 @@ pub fn now_ms() -> u64 {
 
 impl Core {
     pub fn current_rate(&self) -> f64 {
-        (*self.playback_rate.lock().unwrap() as f64).max(0.01)
+        f64::from_bits(self.speed_bits.load(Ordering::Relaxed)).clamp(0.01, 4.0)
     }
 
-    pub fn source_pos(&self, player: &Player) -> f64 {
-        let rate = self.current_rate();
-        let (source_anchor, output_anchor) = *self.pos_anchor.lock().unwrap();
-        (source_anchor + (player.get_pos().as_secs_f64() - output_anchor) * rate).max(0.0)
-    }
-
-    pub fn set_pos_anchor(&self, source: f64, output: f64) {
-        *self.pos_anchor.lock().unwrap() = (source.max(0.0), output.max(0.0));
+    pub fn source_pos(&self, _player: &Player) -> f64 {
+        self.audio_clock.position()
     }
 
     pub fn main_volume(&self) -> f32 {
@@ -51,6 +48,20 @@ impl Engine {
             .as_ref()
             .map(|player| core.source_pos(player))
             .unwrap_or(0.0)
+    }
+
+    pub fn clock_sample(&self) -> ClockSample {
+        let core = &self.core;
+        let playing = core.is_audible();
+        core.audio_clock.sample(playing)
+    }
+
+    pub fn output_latency_ms(&self) -> u64 {
+        self.core.audio_clock.latency_ms()
+    }
+
+    pub fn clock_synced(&self) -> Arc<Notify> {
+        self.core.audio_clock.synced()
     }
 
     pub fn duration(&self) -> Option<f64> {

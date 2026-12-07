@@ -17,6 +17,7 @@ pub(crate) struct State {
     pub volume: u32,
     pub volume_before_mute: u32,
     pub rate: f64,
+    pub rate_nudge: f64,
     pub pitch: f64,
     pub pitch_mode: PitchMode,
     pub ab_loop: Option<AbLoop>,
@@ -43,6 +44,7 @@ impl Default for State {
             volume: VOLUME_START,
             volume_before_mute: VOLUME_START,
             rate: RATE_DEFAULT,
+            rate_nudge: 1.0,
             pitch: 0.0,
             pitch_mode: PitchMode::Auto,
             ab_loop: None,
@@ -85,8 +87,17 @@ impl State {
         self.current.as_ref().map(|track| track.urn.as_str())
     }
 
+    pub fn effective_rate(&self) -> f64 {
+        (self.rate * self.rate_nudge).clamp(0.5, 2.0)
+    }
+
+    pub fn clock_rate(&self) -> f64 {
+        self.clock.rate(self.effective_rate())
+    }
+
     pub fn position(&self) -> f64 {
-        self.clock.position(self.playing, self.rate, now_ms())
+        self.clock
+            .position(self.playing, self.clock_rate(), now_ms())
     }
 
     pub fn pitch_effective(&self) -> f64 {
@@ -100,6 +111,8 @@ impl State {
             volume: self.volume,
             fade: self.fade,
             rate: self.rate,
+            effective_rate: self.effective_rate(),
+            clock_rate: self.clock_rate(),
             pitch: self.pitch_effective(),
             ab_loop: self.ab_loop,
             rev: self.queue.rev,
@@ -114,6 +127,8 @@ pub(crate) struct Marks {
     pub volume: u32,
     pub fade: f64,
     pub rate: f64,
+    pub effective_rate: f64,
+    pub clock_rate: f64,
     pub pitch: f64,
     pub ab_loop: Option<AbLoop>,
     pub rev: u64,

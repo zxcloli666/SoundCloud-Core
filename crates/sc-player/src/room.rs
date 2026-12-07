@@ -66,6 +66,7 @@ impl Player {
             diff
         };
         if changed {
+            self.change(|state| state.rate_nudge = factor);
             self.emit(PlayerEvent::Nudge(factor));
         }
     }

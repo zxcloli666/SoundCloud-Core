@@ -60,13 +60,13 @@ pub(crate) enum Msg {
 }
 
 pub(crate) async fn run(weak: Weak<Mutex<Deck>>, mut inbox: Inbox) {
-    let period = {
+    let (period, synced) = {
         let Some(cell) = weak.upgrade() else {
             return;
         };
         let mut deck = cell.lock().unwrap_or_else(PoisonError::into_inner);
         deck.start();
-        deck.pace.tick
+        (deck.pace.tick, deck.kit.engine.clock_synced())
     };
     let mut tick = interval(period);
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -101,6 +101,13 @@ pub(crate) async fn run(weak: Weak<Mutex<Deck>>, mut inbox: Inbox) {
                     Err(RecvError::Lagged(_)) => {}
                     Err(RecvError::Closed) => return,
                 }
+            }
+            () = synced.notified() => {
+                let Some(cell) = weak.upgrade() else {
+                    return;
+                };
+                let deck = cell.lock().unwrap_or_else(PoisonError::into_inner);
+                deck.align_clock_start();
             }
             Some(msg) = inbox.jobs.recv() => {
                 let Some(cell) = weak.upgrade() else {

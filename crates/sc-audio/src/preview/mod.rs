@@ -1,6 +1,7 @@
 mod state;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -8,6 +9,7 @@ use tokio::sync::broadcast;
 use tokio::task;
 
 use crate::analyser::AnalyserBuffer;
+use crate::clock::OutputFormat;
 use crate::decode::{Input, StartAt, create_player};
 use crate::engine::Core;
 use crate::error::Error;
@@ -56,6 +58,7 @@ impl Preview {
         let bytes = input.read().await?;
 
         let mixer = core.mixer.lock().unwrap().clone();
+        let format = OutputFormat::unpack(core.output_format.load(Ordering::Relaxed));
         let sound = Sound {
             eq: core.sound.lock().unwrap().eq.clone(),
             ..Sound::new()
@@ -69,10 +72,13 @@ impl Preview {
         } else {
             StartAt::Zero
         };
+        let unity = Arc::new(AtomicU64::new(1.0f64.to_bits()));
         let (player, started_ms) = task::spawn_blocking(move || {
             let built = create_player(
                 &bytes,
                 &mixer,
+                format,
+                unity,
                 initial,
                 1.0,
                 true,
@@ -80,6 +86,7 @@ impl Preview {
                 AnalyserBuffer::new(),
                 start_at,
                 false,
+                None,
             )?;
             let started_ms = if built.seeked { start_ms } else { 0 };
             Ok::<_, Error>((built.player, started_ms))
