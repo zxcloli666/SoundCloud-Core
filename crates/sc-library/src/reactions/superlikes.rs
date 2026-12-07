@@ -154,7 +154,7 @@ impl Library {
                     marks.dropped.remove(urn);
                 }
             }
-            marks.touched.insert(urn.to_string());
+            marks.mark_touched(urn.to_string(), tokio::time::Instant::now());
             self.set_flags(&mut marks, urn, |flags| {
                 flags.superliked = on;
                 if flip_like {

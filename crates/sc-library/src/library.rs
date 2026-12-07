@@ -164,7 +164,7 @@ pub(crate) struct Inner {
     pub search: Doc<SearchDoc>,
     pub search_state: Slice<SearchState>,
     pub search_from: Mutex<Option<String>>,
-    pub resolved: Mutex<HashMap<String, String>>,
+    pub resolved: Mutex<crate::discovery::resolved::ResolvedCache>,
     pub releases_seen: Doc<Seen>,
     pub releases: Event<Announcement>,
     pub releases_open: Event<()>,

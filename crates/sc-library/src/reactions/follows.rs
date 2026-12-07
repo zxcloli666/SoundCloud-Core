@@ -1,14 +1,10 @@
-use std::time::Duration;
-
 use sc_api::{ApiError, Call};
 use serde::Deserialize;
 use tokio::time::Instant;
 
 use crate::keys::{ListKey, segment};
 use crate::library::Library;
-use crate::reactions::remote;
-
-const CHECK_FRESH: Duration = Duration::from_secs(5 * 60);
+use crate::reactions::{CHECK_FRESH, remote};
 
 #[derive(Deserialize)]
 struct Liked {
@@ -194,7 +190,7 @@ impl Library {
         };
         let before = {
             let mut marks = self.marks();
-            if marks.touched.contains(urn) {
+            if marks.is_touched(urn) {
                 return;
             }
             self.set_flags(&mut marks, urn, |flags| match urn_kind(urn) {
@@ -238,11 +234,11 @@ impl Library {
         let fresh = marks
             .checked
             .get(urn)
-            .is_some_and(|at| at.elapsed() < CHECK_FRESH);
+            .is_some_and(|(_, at)| at.elapsed() < CHECK_FRESH);
         if fresh {
             return false;
         }
-        marks.checked.insert(urn.to_string(), Instant::now());
+        marks.record_check(urn.to_string(), Instant::now());
         true
     }
 

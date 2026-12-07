@@ -5,20 +5,36 @@ use sc_api::ApiError;
 use tokio::time::Instant;
 
 use crate::LibraryNotice;
+use crate::aged::AgedMap;
 use crate::library::Library;
 use crate::reactions::comments::CommentMark;
 use crate::reactions::moments::{ReactionValue, TrackMoments};
 
 const READS_OFF: Duration = Duration::from_secs(60);
+const MAX_TALK_READS_BYTES: usize = 256 * 1024;
 
-#[derive(Default)]
 pub(crate) struct Talk {
     pub comments: HashMap<String, CommentMark>,
     pub moments: HashMap<String, TrackMoments>,
     pub values: Option<(Instant, Vec<ReactionValue>)>,
-    reads: HashMap<String, (String, Instant)>,
+    reads: AgedMap<(String, Duration)>,
+    next_read_expiry: Option<Instant>,
     used: HashMap<String, Instant>,
     reads_off_until: Option<Instant>,
+}
+
+impl Default for Talk {
+    fn default() -> Self {
+        Self {
+            comments: HashMap::new(),
+            moments: HashMap::new(),
+            values: None,
+            reads: AgedMap::new(MAX_TALK_READS_BYTES, None),
+            next_read_expiry: None,
+            used: HashMap::new(),
+            reads_off_until: None,
+        }
+    }
 }
 
 impl Talk {
@@ -36,15 +52,26 @@ impl Talk {
     }
 
     pub fn claim_read(&mut self, track: &str, key: &str, fresh: Duration) -> bool {
+        let now = Instant::now();
+        if self.next_read_expiry.is_some_and(|exp| now >= exp) {
+            self.prune_reads(now);
+        }
         if self
             .reads
             .get(key)
-            .is_some_and(|(_, at)| at.elapsed() < fresh)
+            .is_some_and(|((_, ttl), at)| now.saturating_duration_since(at) < *ttl)
         {
             return false;
         }
+        let had = self.reads.len();
         self.reads
-            .insert(key.to_string(), (track.to_string(), Instant::now()));
+            .insert(key.to_string(), (track.to_string(), fresh), now);
+        if self.reads.len() <= had {
+            self.refresh_read_expiry();
+        } else {
+            let exp = now + fresh;
+            self.next_read_expiry = Some(self.next_read_expiry.map_or(exp, |cur| cur.min(exp)));
+        }
         true
     }
 
@@ -52,7 +79,21 @@ impl Talk {
         self.reads.remove(key);
     }
 
-    fn evict(&mut self, keep: impl Fn(&str, Instant) -> bool) -> (Vec<String>, Vec<String>) {
+    fn prune_reads(&mut self, now: Instant) {
+        self.reads
+            .retain(|_, (_, ttl), at| now.saturating_duration_since(at) < *ttl);
+        self.refresh_read_expiry();
+    }
+
+    fn refresh_read_expiry(&mut self) {
+        self.next_read_expiry = self.reads.values().map(|((_, ttl), at)| at + *ttl).min();
+    }
+
+    fn evict(
+        &mut self,
+        now: Instant,
+        keep: impl Fn(&str, Instant) -> bool,
+    ) -> (Vec<String>, Vec<String>) {
         let gone: Vec<String> = self
             .used
             .iter()
@@ -72,7 +113,10 @@ impl Talk {
         for urn in &comments {
             self.comments.remove(urn);
         }
-        self.reads.retain(|_, (track, _)| !gone.contains(track));
+        self.reads.retain(|_, (track, ttl), at| {
+            !gone.contains(track) && now.saturating_duration_since(at) < *ttl
+        });
+        self.refresh_read_expiry();
         (gone, comments)
     }
 }
@@ -81,9 +125,9 @@ impl Library {
     pub(crate) fn sweep_talk(&self, now: Instant) {
         let ttl = self.0.timing.talk_ttl;
         let held = self.held().clone();
-        let (tracks, comments) = self
-            .talk()
-            .evict(|track, at| held.contains_key(track) || now.saturating_duration_since(at) < ttl);
+        let (tracks, comments) = self.talk().evict(now, |track, at| {
+            held.contains_key(track) || now.saturating_duration_since(at) < ttl
+        });
         for track in tracks {
             self.0.moments.remove(&track);
         }
@@ -127,7 +171,7 @@ mod tests {
         talk.use_track("t");
         shift(&mut talk.comments, "t", "c", true, 0);
         set_own(talk.moments_of("t"), 5, Some("sc:v:1f525"), 0);
-        let (tracks, comments) = talk.evict(|_, _| false);
+        let (tracks, comments) = talk.evict(Instant::now(), |_, _| false);
         assert_eq!(tracks, vec!["t".to_string()]);
         assert_eq!(comments, vec!["c".to_string()]);
         assert!(talk.comments.is_empty() && talk.moments.is_empty());
@@ -138,8 +182,21 @@ mod tests {
         let mut talk = Talk::default();
         talk.use_track("t");
         shift(&mut talk.comments, "t", "c", true, 0);
-        let (tracks, _) = talk.evict(|track, _| track == "t");
+        let (tracks, _) = talk.evict(Instant::now(), |track, _| track == "t");
         assert!(tracks.is_empty());
         assert!(talk.comments.contains_key("c"));
+    }
+
+    #[test]
+    fn expired_reads_are_dropped_while_track_stays_warm() {
+        let mut talk = Talk::default();
+        talk.use_track("t");
+        assert!(talk.claim_read("t", "old", Duration::from_millis(10)));
+        std::thread::sleep(Duration::from_millis(25));
+        assert!(talk.claim_read("t", "fresh", Duration::from_secs(60)));
+        let (tracks, _) = talk.evict(Instant::now(), |track, _| track == "t");
+        assert!(tracks.is_empty());
+        assert!(!talk.reads.contains_key("old"));
+        assert!(talk.reads.contains_key("fresh"));
     }
 }

@@ -1,7 +1,7 @@
 use tokio::time::Instant;
 
 use crate::keys::ListKey;
-use crate::library::Library;
+use crate::library::{Library, lock};
 use crate::query::Queries;
 
 impl Library {
@@ -21,8 +21,11 @@ impl Library {
             self.drop_sessions(|key| !dead.contains(key));
             dead.len()
         };
-        let entities = self.0.entities.sweep(&self.referenced());
+        let live = self.referenced();
+        let entities = self.0.entities.sweep(&live);
         self.sweep_talk(now);
+        self.marks().sweep(now, &live);
+        lock(&self.0.resolved).sweep(now);
         if dropped + entities > 0 {
             tracing::debug!(dropped, entities, "[Library] swept idle lists");
         }

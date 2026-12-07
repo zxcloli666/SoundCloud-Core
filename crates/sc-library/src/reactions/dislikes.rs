@@ -127,7 +127,7 @@ impl Library {
         {
             let mut marks = library.marks();
             for urn in &ids.urns {
-                if !marks.touched.contains(urn) {
+                if !marks.is_touched(urn) {
                     library.set_flags(&mut marks, urn, |flags| flags.disliked = true);
                 }
             }
