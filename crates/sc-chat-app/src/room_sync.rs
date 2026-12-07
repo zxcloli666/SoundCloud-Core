@@ -101,11 +101,27 @@ impl Chat {
         self.publish_backdrop(conv);
     }
 
+    pub fn sync_room_moderator(&self, conv: ConvId, moderator: bool) {
+        let changed = {
+            let mut state = self.state();
+            if moderator {
+                state.room_mods.insert(conv)
+            } else {
+                state.room_mods.remove(&conv)
+            }
+        };
+        if changed {
+            self.publish_thread(conv);
+            self.publish_compose(conv);
+        }
+    }
+
     pub fn clear_room(&self, conv: ConvId) {
         let drop_slice = {
             let mut state = self.state();
             state.backdrops.rooms.remove(&conv);
             state.room_gates.remove(&conv);
+            state.room_mods.remove(&conv);
             !state.threads.contains_key(&conv)
         };
         if drop_slice {

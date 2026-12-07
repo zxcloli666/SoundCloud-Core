@@ -6,15 +6,19 @@ use crate::chat::Chat;
 
 impl Chat {
     pub(crate) fn publish_thread(&self, conv: ConvId) {
+        if !self.drawing() {
+            return;
+        }
         let mut state = self.state();
         let (me, blocked) = {
             let status = self.0.status.borrow();
             (status.chat.user_id.clone(), status.blocked.clone())
         };
+        let room_mod = state.room_mods.contains(&conv);
         let built = state
             .threads
             .get(&conv)
-            .map(|thread| thread.build(me.as_deref(), &blocked));
+            .map(|thread| thread.build(me.as_deref(), &blocked, room_mod));
         let Some(built) = built else {
             return;
         };
@@ -67,5 +71,34 @@ impl Chat {
 
     pub(crate) fn open_threads(&self) -> Vec<ConvId> {
         self.state().threads.keys().copied().collect()
+    }
+
+    pub(crate) fn on_drawing_shown(&self) {
+        self.republish_users();
+        self.publish_typing();
+        self.publish_public();
+        let (threads, embed_tabs, galleries, room_backdrops) = {
+            let state = self.state();
+            (
+                state.threads.keys().copied().collect::<Vec<_>>(),
+                state.embed_tabs.keys().copied().collect::<Vec<_>>(),
+                state.galleries.keys().copied().collect::<Vec<_>>(),
+                state.backdrops.rooms.keys().copied().collect::<Vec<_>>(),
+            )
+        };
+        for conv in threads {
+            self.publish_thread(conv);
+            self.publish_compose(conv);
+            self.publish_members(conv);
+        }
+        for conv in embed_tabs {
+            self.publish_embeds_for(conv);
+        }
+        for conv in galleries {
+            self.publish_gallery_for(conv);
+        }
+        for conv in room_backdrops {
+            self.publish_backdrop(conv);
+        }
     }
 }

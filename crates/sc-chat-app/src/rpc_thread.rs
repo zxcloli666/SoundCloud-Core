@@ -3,8 +3,9 @@ use sc_rpc::RpcError;
 
 use crate::args::ChatConvArg;
 use crate::args_thread::{
-    ChatDeleteArg, ChatForwardArg, ChatMessageArg, ChatPickArg, ChatPinArg, ChatReactArg,
-    ChatSeqArg, ChatTargetArg, ChatTextArg, ChatTtlArg,
+    ChatAttachEmbedArg, ChatDeleteArg, ChatDismissLinkArg, ChatForwardArg, ChatMessageArg,
+    ChatPickArg, ChatPinArg, ChatReactArg, ChatRemoveEmbedArg, ChatSeqArg, ChatShareEmbedArg,
+    ChatTailArg, ChatTargetArg, ChatTextArg, ChatTtlArg,
 };
 use crate::chat::Chat;
 use crate::error::rpc_error;
@@ -36,6 +37,10 @@ fn register_thread(app: &mut Builder) {
     })
     .method("chat.seen", |app: App, args: ChatSeqArg| async move {
         app.state::<Chat>().seen(args.conv, args.seq).await;
+        Done::Ok(())
+    })
+    .method("chat.tail", |app: App, args: ChatTailArg| async move {
+        app.state::<Chat>().set_tail(args.conv, args.at_bottom);
         Done::Ok(())
     })
     .method("chat.set_ttl", |app: App, args: ChatTtlArg| async move {
@@ -77,6 +82,35 @@ fn register_compose(app: &mut Builder) {
     .method("chat.compose_send", |app: App, args: ChatConvArg| async move {
         app.state::<Chat>().compose_send(args.conv).await
     })
+    .method(
+        "chat.compose_attach_embed",
+        |app: App, args: ChatAttachEmbedArg| async move {
+            app.state::<Chat>()
+                .compose_attach_embed(args.conv, args.embed)
+        },
+    )
+    .method(
+        "chat.compose_remove_embed",
+        |app: App, args: ChatRemoveEmbedArg| async move {
+            app.state::<Chat>()
+                .compose_remove_embed(args.conv, args.urn)
+        },
+    )
+    .method(
+        "chat.compose_dismiss_link",
+        |app: App, args: ChatDismissLinkArg| async move {
+            app.state::<Chat>()
+                .compose_dismiss_link(args.conv, args.url)
+        },
+    )
+    .method(
+        "chat.share_embed",
+        |app: App, args: ChatShareEmbedArg| async move {
+            app.state::<Chat>()
+                .share_embed(args.convs, args.embed, args.comment)
+                .await
+        },
+    )
     .method("chat.forward", |app: App, args: ChatForwardArg| async move {
         app.state::<Chat>()
             .forward(args.from, args.client_ids, args.to)

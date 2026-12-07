@@ -32,16 +32,23 @@ impl Chat {
             state.backdrops.stored_errors.clear();
             state.backdrops.rooms.clear();
             state.room_gates.clear();
+            state.room_mods.clear();
+            state.known_users.clear();
+            state.public_gate = None;
             state.drop = Default::default();
             saved::write(&self.0.dir.join(HIDDEN_FILE), &Hidden::default());
             for thread in state.threads.values_mut() {
                 thread.compose.album = None;
                 thread.compose.attached.clear();
+                thread.compose.attached_embeds.clear();
+                thread.compose.dismissed_links.clear();
             }
             self.forget_toasts(state);
             self.forget_storage(state);
             let slices = &self.0.slices;
-            slices.drop.set(Default::default());
+            if slices.drop.read(|cur| *cur != Default::default()) {
+                slices.drop.set(Default::default());
+            }
             for (conv, _) in state.galleries.drain() {
                 slices.galleries.remove(&conv.to_string());
             }

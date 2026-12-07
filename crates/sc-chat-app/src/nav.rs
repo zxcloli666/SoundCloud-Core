@@ -46,20 +46,38 @@ impl Chat {
         self.refocus();
     }
 
-    pub(crate) fn refocus(&self) {
-        let mut state = self.state();
-        let foreground = *self.0.foreground.borrow();
-        let focus = match state.nav.view {
-            ChatView::Thread if foreground => state.nav.conv,
-            _ => None,
+    pub(crate) fn set_tail(&self, conv: ConvId, at_bottom: bool) {
+        let watching = {
+            let mut state = self.state();
+            if at_bottom {
+                state.tail = Some(conv);
+            } else if state.tail == Some(conv) {
+                state.tail = None;
+            }
+            state.tail.filter(|id| state.focus == Some(*id))
         };
-        if state.focus == focus {
-            return;
-        }
-        state.focus = focus;
-        if let Some(conv) = focus {
-            self.toast_seen(&mut state, conv);
-        }
+        self.0.runtime.set_watching_tail(watching);
+    }
+
+    pub(crate) fn refocus(&self) {
+        let (focus, watching) = {
+            let mut state = self.state();
+            let foreground = *self.0.foreground.borrow();
+            let focus = match state.nav.view {
+                ChatView::Thread if foreground => state.nav.conv,
+                _ => None,
+            };
+            if state.focus == focus {
+                return;
+            }
+            state.focus = focus;
+            if let Some(conv) = focus {
+                self.toast_seen(&mut state, conv);
+            }
+            let watching = state.tail.filter(|id| focus == Some(*id));
+            (focus, watching)
+        };
         self.0.runtime.set_focus(focus);
+        self.0.runtime.set_watching_tail(watching);
     }
 }

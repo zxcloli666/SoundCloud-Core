@@ -175,7 +175,9 @@ fn register_public(app: &mut Builder) {
     .method(
         "chat.public_people",
         |app: App, args: ChatConvArg| async move {
-            app.state::<Chat>().load_members(args.conv).await;
+            let chat = app.state::<Chat>();
+            chat.load_members(args.conv).await;
+            chat.know_people(args.conv).await;
             Done::Ok(())
         },
     );

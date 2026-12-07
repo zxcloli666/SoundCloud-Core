@@ -62,6 +62,12 @@ impl Runtime {
             }
         });
     }
+
+    pub fn set_watching_tail(&self, conversation_id: Option<ConvId>) {
+        if let Some(core) = self.inner.core() {
+            core.sync.set_watching_tail(conversation_id);
+        }
+    }
 }
 
 impl Inner {

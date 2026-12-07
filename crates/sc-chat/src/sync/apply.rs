@@ -93,9 +93,24 @@ impl<L: Local> SyncEngine<L> {
             messages.extend(self.catch_up(entry.id, summary.last_seq).await?);
         }
         self.room_meta(&mut summary, false).await?;
+        let was_caught_up = summary.unread == 0 && summary.last_read_seq >= summary.last_seq;
         messages.sort_by_key(|message| message.seq);
         summary::absorb(&mut summary, &messages);
         let marks = self.take_marks(entry, &mut summary)?;
+        if was_caught_up
+            && !messages.is_empty()
+            && self.visible()
+            && self.watching_tail() == Some(entry.id)
+            && summary.last_seq > summary.last_read_seq
+        {
+            summary.last_read_seq = summary.last_seq;
+            summary.unread = 0;
+            summary.mentions = 0;
+            summary.pinged = false;
+            if self.with(|state| state.marks.read(entry.id, summary.last_seq)) {
+                self.wake.raise();
+            }
+        }
         self.save(std::slice::from_ref(&summary))?;
         self.note_delivered(entry.id, &messages);
         if self.focus() == Some(entry.id) {

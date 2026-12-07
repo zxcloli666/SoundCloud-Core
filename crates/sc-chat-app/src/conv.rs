@@ -19,6 +19,8 @@ pub struct ChatConv {
     pub peer: Option<UserId>,
     pub members: u32,
     pub role: MemberRole,
+    pub state: MemberState,
+    pub slow_mode_s: u32,
     pub last: Option<ChatConvLast>,
     pub unread: u32,
     pub mention: bool,
@@ -55,6 +57,8 @@ impl ChatConv {
             peer: summary.peer.as_ref().map(|peer| peer.id.clone()),
             members: summary.member_count,
             role: summary.role,
+            state: summary.state,
+            slow_mode_s: summary.slow_mode_s,
             last: summary.preview.as_ref().map(|preview| ChatConvLast {
                 mine: me == Some(preview.sender.as_str()),
                 author: preview.sender.clone(),

@@ -92,8 +92,12 @@ impl Chat {
         let turn = {
             let mut state = self.state();
             let asked = &mut state.search;
-            let more = self.0.slices.search.read(|search| search.more);
-            if !more || asked.limit >= SEARCH_MAX {
+            let (more, searching) = self
+                .0
+                .slices
+                .search
+                .read(|search| (search.more, search.state == ChatSearchState::Searching));
+            if !more || searching || asked.limit >= SEARCH_MAX {
                 return;
             }
             asked.limit = (asked.limit + SEARCH_PAGE).min(SEARCH_MAX);

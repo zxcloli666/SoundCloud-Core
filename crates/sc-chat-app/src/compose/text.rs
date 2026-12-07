@@ -1,4 +1,6 @@
-use sc_chat::{ConvId, UserId};
+use std::collections::HashSet;
+
+use sc_chat::{ConvId, ConversationKind, TEXT_MAX, UserId, UserRef};
 use sc_rpc::RpcError;
 
 use super::links::find_links;
@@ -24,16 +26,47 @@ impl Chat {
         let me = self.0.status.borrow().chat.user_id.clone();
         let (changed, turn) = {
             let mut state = self.state();
-            let thread = state.threads.get_mut(&conv).ok_or_else(closed)?;
+            let known_users = &state.known_users;
+            let thread = state.threads.get(&conv).ok_or_else(closed)?;
             let peer = thread
                 .summary
                 .as_ref()
                 .and_then(|summary| summary.peer.clone());
-            let people = people(&thread.members, peer.as_ref(), me.as_deref());
+            let mut pool = people(&thread.members, peer.as_ref(), me.as_deref());
+            let is_group_like = thread.summary.as_ref().is_some_and(|s| {
+                matches!(
+                    s.kind,
+                    ConversationKind::Group | ConversationKind::Public | ConversationKind::Room
+                )
+            });
+            if is_group_like {
+                let mut seen: HashSet<String> = pool.iter().map(|u| u.id.clone()).collect();
+                for msg in &thread.window.messages {
+                    if Some(msg.sender.as_str()) == me.as_deref()
+                        || !seen.insert(msg.sender.clone())
+                    {
+                        continue;
+                    }
+                    if let Some((user_ref, _)) = known_users.get(&msg.sender) {
+                        pool.push(user_ref.clone());
+                    } else if !msg.sender.is_empty() {
+                        pool.push(UserRef {
+                            id: msg.sender.clone(),
+                            name: msg.sender.clone(),
+                            avatar_url: None,
+                            permalink: None,
+                        });
+                    }
+                }
+            }
+            let thread = state.threads.get_mut(&conv).ok_or_else(closed)?;
             let compose = &mut thread.compose;
             let changed = compose.text != text;
             compose.text = text;
             compose.caret = caret;
+            if compose.text.trim().is_empty() {
+                compose.dismissed_links.clear();
+            }
             let picks = std::mem::take(&mut compose.picks);
             compose.picks = picks
                 .into_iter()
@@ -41,7 +74,7 @@ impl Chat {
                 .collect();
             compose.mention = query_at(&compose.text, caret)
                 .map(|(query, start)| ChatMention {
-                    candidates: candidates(&people, &query),
+                    candidates: candidates(&pool, &query),
                     query,
                     start,
                 })
@@ -82,6 +115,7 @@ impl Chat {
             text.push_str(&inserted);
             text.push_str(&String::from_utf16_lossy(&units[end..]));
             let mut picks = compose.picks.clone();
+            picks.retain(|existing| existing.user_id != picked.id);
             picks.push(MentionPick {
                 user_id: picked.id.clone(),
                 name: picked.name.clone(),
@@ -98,22 +132,35 @@ impl Chat {
 
     pub(crate) fn compose_view(&self, state: &State, conv: ConvId) -> Option<ChatCompose> {
         let now = self.0.clock.now_ms();
-        let (paused, blocked) = {
+        let (paused, blocked, text_max) = {
             let status = self.0.status.borrow();
-            (status.chat.send_paused, status.blocked.clone())
+            let text_max = status
+                .config
+                .as_ref()
+                .map_or(TEXT_MAX as u32, |c| c.limits.text_max);
+            (status.chat.send_paused, status.blocked.clone(), text_max)
         };
         let thread = state.threads.get(&conv)?;
         let public = state.public_room.as_ref().filter(|room| room.id == conv);
+        let room_muted_until = state
+            .room_gates
+            .get(&conv)
+            .and_then(|gate| gate.muted_until);
         Some(thread.compose.view(&Gates {
             summary: thread.summary.as_ref(),
             paused,
             blocked: &blocked,
             public,
+            room_muted_until,
+            text_max,
             now,
         }))
     }
 
     pub(crate) fn publish_compose(&self, conv: ConvId) {
+        if !self.drawing() {
+            return;
+        }
         let state = self.state();
         let Some(view) = self.compose_view(&state, conv) else {
             return;
@@ -173,6 +220,7 @@ impl Chat {
             let found = find_links(&compose.text);
             let kept: Vec<_> = found
                 .into_iter()
+                .filter(|link| !compose.dismissed_links.contains(&link.url))
                 .map(|link| {
                     compose
                         .links

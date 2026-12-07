@@ -1,4 +1,4 @@
-use sc_chat::{ClientId, ConvId, DeleteScope, MessageBody, MessageTarget};
+use sc_chat::{ClientId, ConvId, DeleteScope, MemberState, MessageBody, MessageTarget};
 use sc_rpc::RpcError;
 
 use super::ComposeMode;
@@ -53,6 +53,13 @@ impl Chat {
             let thread = state.threads.get_mut(&conv).ok_or_else(closed)?;
             match target {
                 Some(target) => {
+                    let active = thread
+                        .summary
+                        .as_ref()
+                        .is_none_or(|s| s.state == MemberState::Active);
+                    if !active {
+                        return Err(RpcError::new("forbidden", "the message can not be edited"));
+                    }
                     let message = thread
                         .window
                         .find(target)
@@ -63,8 +70,12 @@ impl Chat {
                     let MessageBody::Text(rich) = &message.body else {
                         return Err(RpcError::new("forbidden", "the message can not be edited"));
                     };
-                    let (text, picks, seq) =
-                        (composer_text(rich), mention_picks(rich), message.seq);
+                    let (text, picks, seq, orig) = (
+                        composer_text(rich),
+                        mention_picks(rich),
+                        message.seq,
+                        rich.clone(),
+                    );
                     let compose = &mut thread.compose;
                     if compose.mode != ComposeMode::Edit {
                         compose.stash = Some((compose.text.clone(), compose.picks.clone()));
@@ -72,6 +83,7 @@ impl Chat {
                     compose.mode = ComposeMode::Edit;
                     compose.target = Some(target);
                     compose.target_seq = seq;
+                    compose.edit_original = Some(orig);
                     compose.item = None;
                     compose.failed = false;
                     compose.replace(text, picks);

@@ -1,3 +1,4 @@
+mod embeds;
 mod links;
 mod mention;
 mod rich;
@@ -5,19 +6,20 @@ mod send;
 mod target;
 mod text;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
+use sc_chat::envelope::post_body_len;
 use sc_chat::outbox::OutboxEntry;
 use sc_chat::{
-    ClientId, ConversationKind, ConversationSummary, Embed, MemberState, Millis, RichText, Seq,
-    TEXT_MAX, UserId,
+    ClientId, ConversationKind, ConversationSummary, EMBEDS_MAX, Embed, MemberState, Millis,
+    RichText, Seq, TEXT_MAX, UserId,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::public::PublicRoom;
-use rich::{MentionPick, composer_text, mention_picks};
+use rich::{MentionPick, compose_rich, composer_text, mention_picks};
 
 pub use links::ChatLink;
 pub use mention::ChatMention;
@@ -38,6 +40,7 @@ pub enum SendHint {
     TooLong,
     Paused,
     Request,
+    Banned,
     NotMember,
     Blocked,
     Muted,
@@ -45,6 +48,8 @@ pub enum SendHint {
     Newcomer,
     Failed,
 }
+
+const COUNTER_SHOW_PCT: u32 = 85;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -59,7 +64,15 @@ pub struct ChatCompose {
     pub sending: bool,
     pub mention: Option<ChatMention>,
     pub links: Vec<ChatLink>,
+    pub attached_embeds: Vec<Embed>,
     pub attachments: Vec<Uuid>,
+    pub rich_len: u32,
+    pub text_max: u32,
+    pub show_counter: bool,
+    pub over_max: bool,
+    pub newcomer_bytes: Option<u32>,
+    pub newcomer_max: Option<u32>,
+    pub newcomer_over: bool,
 }
 
 #[derive(Debug, Default)]
@@ -67,6 +80,7 @@ pub(crate) struct Compose {
     pub(crate) mode: ComposeMode,
     pub(crate) target: Option<ClientId>,
     pub(crate) target_seq: Option<Seq>,
+    pub(crate) edit_original: Option<RichText>,
     pub(crate) text: String,
     pub(crate) caret: u32,
     pub(crate) rev: u64,
@@ -78,6 +92,8 @@ pub(crate) struct Compose {
     pub(crate) saved: String,
     pub(crate) mention: Option<ChatMention>,
     pub(crate) links: Vec<ChatLink>,
+    pub(crate) dismissed_links: HashSet<String>,
+    pub(crate) attached_embeds: Vec<Embed>,
     pub(crate) album: Option<Uuid>,
     pub(crate) attached: Vec<Uuid>,
 }
@@ -87,6 +103,8 @@ pub(crate) struct Gates<'a> {
     pub(crate) paused: bool,
     pub(crate) blocked: &'a BTreeSet<UserId>,
     pub(crate) public: Option<&'a PublicRoom>,
+    pub(crate) room_muted_until: Option<Millis>,
+    pub(crate) text_max: u32,
     pub(crate) now: Millis,
 }
 
@@ -106,6 +124,9 @@ impl Compose {
         self.rev += 1;
         self.mention = None;
         self.links.clear();
+        if self.text.trim().is_empty() {
+            self.dismissed_links.clear();
+        }
     }
 
     pub(crate) fn settle(&mut self, outbox: &[OutboxEntry]) -> bool {
@@ -131,30 +152,63 @@ impl Compose {
         self.mode = ComposeMode::New;
         self.target = None;
         self.target_seq = None;
+        self.edit_original = None;
         self.replace(text, picks);
     }
 
     pub(crate) fn view(&self, gates: &Gates<'_>) -> ChatCompose {
-        let hint = self.hint(gates);
+        let rich = compose_rich(&self.text, &self.picks);
+        let rich_len = rich.text.encode_utf16().count() as u32;
+        let text_max = if gates.text_max > 0 {
+            gates.text_max
+        } else {
+            TEXT_MAX as u32
+        };
+        let newcomer = (self.mode != ComposeMode::Edit)
+            .then(|| gates.public.and_then(|room| room.newcomer(gates.now)))
+            .flatten();
+        let newcomer_bytes = newcomer.as_ref().map(|_| post_body_len(&rich.text) as u32);
+        let newcomer_max = newcomer.as_ref().map(|n| n.body_max);
+        let newcomer_over = newcomer_bytes
+            .zip(newcomer_max)
+            .is_some_and(|(used, max)| used > max);
+        let show_counter = text_max > 0 && rich_len >= (text_max * COUNTER_SHOW_PCT) / 100;
+        let over_max = rich_len > text_max;
+        let hint = self.hint(gates, &rich.text, rich_len, text_max);
         let sending = self.item.is_some() && !self.failed;
+        let has_content = !self.text.trim().is_empty()
+            || (self.mode != ComposeMode::Edit
+                && (!self.attached.is_empty() || !self.attached_embeds.is_empty()));
         ChatCompose {
             mode: self.mode,
             target: self.target,
             text: self.text.clone(),
             caret: self.caret,
             rev: self.rev,
-            can_send: (!self.text.trim().is_empty() || !self.attached.is_empty())
-                && hint.is_none()
-                && !sending,
+            can_send: has_content && hint.is_none() && !sending,
             hint,
             sending,
             mention: self.mention.clone(),
             links: self.links.clone(),
+            attached_embeds: self.attached_embeds.clone(),
             attachments: self.attached.clone(),
+            rich_len,
+            text_max,
+            show_counter,
+            over_max,
+            newcomer_bytes,
+            newcomer_max,
+            newcomer_over,
         }
     }
 
-    fn hint(&self, gates: &Gates<'_>) -> Option<SendHint> {
+    fn hint(
+        &self,
+        gates: &Gates<'_>,
+        rich_text: &str,
+        rich_len: u32,
+        text_max: u32,
+    ) -> Option<SendHint> {
         if self.failed {
             return Some(SendHint::Failed);
         }
@@ -164,6 +218,9 @@ impl Compose {
         if let Some(summary) = gates.summary {
             if summary.state == MemberState::Invited {
                 return Some(SendHint::Request);
+            }
+            if summary.state == MemberState::Banned {
+                return Some(SendHint::Banned);
             }
             if summary.state != MemberState::Active {
                 return Some(SendHint::NotMember);
@@ -177,7 +234,13 @@ impl Compose {
                 return Some(SendHint::Blocked);
             }
         }
-        if self.text.trim().encode_utf16().count() > TEXT_MAX {
+        if gates
+            .room_muted_until
+            .is_some_and(|until| until > gates.now)
+        {
+            return Some(SendHint::Muted);
+        }
+        if rich_len > text_max {
             return Some(SendHint::TooLong);
         }
         let public = gates.public?;
@@ -187,19 +250,31 @@ impl Compose {
         if self.mode != ComposeMode::Edit && public.next_send_at.is_some_and(|at| at > gates.now) {
             return Some(SendHint::SlowMode);
         }
-        if public
-            .newcomer(gates.now)
-            .is_some_and(|newcomer| !newcomer.fits(self.text.trim()))
+        if self.mode != ComposeMode::Edit
+            && public
+                .newcomer(gates.now)
+                .is_some_and(|newcomer| !newcomer.fits(rich_text))
         {
             return Some(SendHint::Newcomer);
         }
         None
     }
 
-    pub(crate) fn embeds(&self) -> Vec<Embed> {
-        self.links
+    pub(crate) fn embeds(&self, limit: usize) -> Vec<Embed> {
+        let cap = limit.clamp(1, EMBEDS_MAX);
+        let mut out: Vec<Embed> = Vec::new();
+        for embed in self
+            .attached_embeds
             .iter()
-            .filter_map(|link| link.embed.clone())
-            .collect()
+            .chain(self.links.iter().filter_map(|link| link.embed.as_ref()))
+        {
+            if out.len() >= cap {
+                break;
+            }
+            if !out.iter().any(|existing| existing.urn == embed.urn) {
+                out.push(embed.clone());
+            }
+        }
+        out
     }
 }

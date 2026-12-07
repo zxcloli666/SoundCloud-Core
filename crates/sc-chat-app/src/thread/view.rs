@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::Thread;
+use crate::actions::{can_pin, can_set_timer, has_timer, is_public_staff};
 use crate::message::{ChatMsg, Peers, Place};
 
 const GROUP_GAP_MS: Millis = 5 * 60_000;
@@ -27,6 +28,7 @@ pub enum ChatLoad {
 #[serde(rename_all = "snake_case")]
 pub enum ChatBanner {
     Request,
+    Banned,
     NotMember,
     Blocked,
     HistoryLocked,
@@ -49,6 +51,12 @@ pub struct ChatThread {
     pub anchor: Option<ClientId>,
     pub banner: Option<ChatBanner>,
     pub ttl: Option<u32>,
+    pub can_pin: bool,
+    pub has_timer: bool,
+    pub can_set_timer: bool,
+    pub is_public_staff: bool,
+    pub room_moderator: bool,
+    pub member_state: Option<MemberState>,
 }
 
 pub(crate) struct Built {
@@ -58,7 +66,12 @@ pub(crate) struct Built {
 }
 
 impl Thread {
-    pub(crate) fn build(&self, me: Option<&str>, blocked: &BTreeSet<UserId>) -> Built {
+    pub(crate) fn build(
+        &self,
+        me: Option<&str>,
+        blocked: &BTreeSet<UserId>,
+        room_moderator: bool,
+    ) -> Built {
         let peers = self.peers(me);
         let shown: Vec<Message> = self
             .window
@@ -96,6 +109,15 @@ impl Thread {
             anchor: self.anchor,
             banner: self.banner(blocked),
             ttl: self.summary.as_ref().and_then(|summary| summary.ttl_s),
+            can_pin: self
+                .summary
+                .as_ref()
+                .is_some_and(|summary| can_pin(summary, room_moderator)),
+            has_timer: self.summary.as_ref().is_some_and(has_timer),
+            can_set_timer: self.summary.as_ref().is_some_and(can_set_timer),
+            is_public_staff: self.summary.as_ref().is_some_and(is_public_staff),
+            room_moderator,
+            member_state: self.summary.as_ref().map(|summary| summary.state),
         };
         Built {
             thread,
@@ -167,6 +189,9 @@ impl Thread {
         let summary = self.summary.as_ref()?;
         if summary.state == MemberState::Invited {
             return Some(ChatBanner::Request);
+        }
+        if summary.state == MemberState::Banned {
+            return Some(ChatBanner::Banned);
         }
         if summary.state != MemberState::Active {
             return Some(ChatBanner::NotMember);

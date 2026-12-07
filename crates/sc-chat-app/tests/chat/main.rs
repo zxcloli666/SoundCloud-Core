@@ -30,5 +30,7 @@ mod search;
 mod send;
 mod storage;
 mod thread;
+mod thread_parity;
+mod thread_parity_live;
 mod types;
 mod uploads;

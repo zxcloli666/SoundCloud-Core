@@ -83,6 +83,7 @@ impl Chat {
         check: impl FnOnce(&sc_chat::Message, &crate::actions::MessageActions) -> (bool, T),
     ) -> Result<(Seq, T), RpcError> {
         let now = self.0.clock.now_ms();
+        let me = self.0.status.borrow().chat.user_id.clone();
         let state = self.state();
         let thread = state.threads.get(&conv).ok_or_else(closed)?;
         let summary = thread.summary.as_ref().ok_or_else(closed)?;
@@ -91,7 +92,16 @@ impl Chat {
             .find(id)
             .map(|message| thread.shown(message))
             .ok_or_else(|| RpcError::new("not_found", "the message is not in the thread"))?;
-        let allowed = actions_of(&message, summary, now, false);
+        let room_mod = state.room_mods.contains(&conv);
+        let allowed = actions_of(
+            &message,
+            summary,
+            now,
+            false,
+            room_mod,
+            me.as_deref(),
+            &thread.members,
+        );
         let (ok, value) = check(&message, &allowed);
         match (ok, message.seq) {
             (true, Some(seq)) => Ok((seq, value)),
@@ -136,15 +146,25 @@ impl Chat {
     ) -> Result<(), RpcError> {
         let drops = {
             let now = self.0.clock.now_ms();
+            let me = self.0.status.borrow().chat.user_id.clone();
             let state = self.state();
             let thread = state.threads.get(&conv).ok_or_else(closed)?;
             let summary = thread.summary.as_ref().ok_or_else(closed)?;
+            let room_mod = state.room_mods.contains(&conv);
             let mut drops = Vec::new();
             for id in ids {
                 let Some(message) = thread.window.find(id) else {
                     continue;
                 };
-                let allowed = actions_of(message, summary, now, false);
+                let allowed = actions_of(
+                    message,
+                    summary,
+                    now,
+                    false,
+                    room_mod,
+                    me.as_deref(),
+                    &thread.members,
+                );
                 drops.push(match (message.seq, for_all) {
                     (None, _) => Removal::Pending(id),
                     (Some(seq), true) if allowed.delete_for_all => Removal::Everyone(id, seq),

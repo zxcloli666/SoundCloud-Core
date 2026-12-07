@@ -139,11 +139,24 @@ impl<L: Local> SyncEngine<L> {
         let changed = self.with(|state| {
             let changed = state.focus != conversation_id;
             state.focus = conversation_id;
+            if state.watching_tail != conversation_id {
+                state.watching_tail = None;
+            }
             changed
         });
         if changed {
             self.wake.raise();
         }
+    }
+
+    pub fn watching_tail(&self) -> Option<ConvId> {
+        self.with(|state| state.watching_tail)
+    }
+
+    pub fn set_watching_tail(&self, conversation_id: Option<ConvId>) {
+        self.with(|state| {
+            state.watching_tail = conversation_id.filter(|id| state.focus == Some(*id));
+        });
     }
 
     pub fn set_user(&self, user_id: Option<UserId>) {

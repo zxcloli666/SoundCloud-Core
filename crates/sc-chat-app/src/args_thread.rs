@@ -1,4 +1,6 @@
-use sc_chat::{ClientId, ConvId, DeviceId, InviteOptions, MemberRole, Seq, SettingsPatch, UserId};
+use sc_chat::{
+    ClientId, ConvId, DeviceId, Embed, InviteOptions, MemberRole, Seq, SettingsPatch, UserId,
+};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -9,6 +11,13 @@ use crate::public::PublicAction;
 pub struct ChatSeqArg {
     pub conv: ConvId,
     pub seq: Seq,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatTailArg {
+    pub conv: ConvId,
+    pub at_bottom: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -157,4 +166,36 @@ pub struct ChatModerateArg {
 pub struct ChatLogArg {
     #[serde(default)]
     pub before: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ChatAttachEmbedArg {
+    pub conv: ConvId,
+    pub embed: Embed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ChatRemoveEmbedArg {
+    pub conv: ConvId,
+    pub urn: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ChatDismissLinkArg {
+    pub conv: ConvId,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ChatShareEmbedArg {
+    pub convs: Vec<ConvId>,
+    pub embed: Embed,
+    #[serde(default)]
+    pub comment: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ChatShareResult {
+    pub sent: Vec<ConvId>,
+    pub failed: Vec<ConvId>,
 }
