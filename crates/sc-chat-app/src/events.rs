@@ -43,6 +43,7 @@ impl Chat {
             CoreEvent::Gone(gone) => {
                 self.forget_conversations(&gone.conversations);
                 self.embeds_gone(&gone);
+                self.gallery_gone(&gone);
                 self.0.refresh.notify_one();
                 self.on_gone(&gone).await;
             }

@@ -1,16 +1,17 @@
 use std::path::{Path, PathBuf};
 
 use sc_app::{FileFilter, OpenSpec, PickKind};
-use sc_chat::{ChatError, ConvId, MediaKind};
-use sc_chat_media::{Source, parked};
+use sc_chat::{ChatError, ConvId};
+use sc_chat_media::Source;
 use sc_rpc::RpcError;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::attach_gate::{ChatAttachError, ChatAttachGate};
+use crate::attach_ops::{is_image_data, stops_batch};
 use crate::backdrop::BACKDROP_KINDS;
 use crate::chat::Chat;
-use crate::compose::closed;
 use crate::error::rpc_error;
 
 pub(crate) const IMAGE_KINDS: [&str; 5] = ["png", "jpg", "jpeg", "webp", "gif"];
@@ -31,6 +32,8 @@ pub enum ChatSkipReason {
 pub struct ChatSkip {
     pub name: String,
     pub reason: ChatSkipReason,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<ChatError>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -58,16 +61,12 @@ pub(crate) fn is_image_path(path: &Path) -> bool {
         })
 }
 
-fn image_named(name: &str) -> bool {
-    let ext = Path::new(name)
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .map(str::to_ascii_lowercase);
-    ext.is_none_or(|ext| IMAGE_KINDS.contains(&ext.as_str()))
-}
-
-fn skip(name: String, reason: ChatSkipReason) -> ChatSkip {
-    ChatSkip { name, reason }
+fn skip(name: String, reason: ChatSkipReason, error: Option<ChatError>) -> ChatSkip {
+    ChatSkip {
+        name,
+        reason,
+        error,
+    }
 }
 
 fn path_items(paths: Vec<PathBuf>) -> Vec<(String, Source)> {
@@ -108,18 +107,42 @@ impl Chat {
         Ok(self.0.picker.open(spec).await?.into_iter().next())
     }
 
-    pub(crate) async fn attach_pick(&self, conv: ConvId) -> Result<ChatAttached, RpcError> {
-        self.attach_gate(conv)?;
-        let paths = self.pick_image(true).await?;
-        self.attach_paths(conv, paths).await
+    pub async fn pick_attachments(&self, conv: ConvId) -> Result<ChatAttached, ChatAttachError> {
+        self.attach_gate_typed(conv)?;
+        let paths = self
+            .pick_image(true)
+            .await
+            .map_err(|_| ChatAttachError::Error(ChatError::Invalid))?;
+        self.attach_typed(conv, path_items(paths), false)
+            .await
+            .map_err(ChatAttachError::Error)
     }
 
-    pub(crate) async fn attach_paths(
+    pub(crate) async fn attach_pick(&self, conv: ConvId) -> Result<ChatAttached, RpcError> {
+        self.pick_attachments(conv).await.map_err(|err| match err {
+            ChatAttachError::Gate {
+                gate: ChatAttachGate::Locked,
+                ..
+            } => rpc_error(ChatError::MediaStarRequired),
+            ChatAttachError::Gate {
+                gate: ChatAttachGate::Paused,
+                ..
+            } => rpc_error(ChatError::MediaUploadsPaused),
+            ChatAttachError::Gate {
+                gate: ChatAttachGate::RoomHost,
+                ..
+            } => rpc_error(ChatError::RoomStarRequired),
+            ChatAttachError::Gate { .. } => rpc_error(ChatError::Unavailable),
+            ChatAttachError::Error(error) => rpc_error(error),
+        })
+    }
+
+    pub(crate) async fn attach_paths_typed(
         &self,
         conv: ConvId,
         paths: Vec<PathBuf>,
-    ) -> Result<ChatAttached, RpcError> {
-        self.attach(conv, path_items(paths)).await
+    ) -> Result<ChatAttached, ChatError> {
+        self.attach_typed(conv, path_items(paths), false).await
     }
 
     pub(crate) async fn attach_data(
@@ -133,143 +156,109 @@ impl Chat {
             name: name.clone(),
             bytes,
         };
-        self.attach(conv, vec![(name, source)]).await
+        self.attach_typed(conv, vec![(name, source)], true)
+            .await
+            .map_err(rpc_error)
     }
 
-    async fn attach(
+    async fn attach_typed(
         &self,
         conv: ConvId,
         items: Vec<(String, Source)>,
-    ) -> Result<ChatAttached, RpcError> {
+        append_skipped: bool,
+    ) -> Result<ChatAttached, ChatError> {
         let _attaching = self.0.attaching.lock().await;
+        let mut done = ChatAttached::default();
         let (mut album, mut left) = {
             let state = self.state();
-            let thread = state.threads.get(&conv).ok_or_else(closed)?;
+            let thread = state.threads.get(&conv).ok_or(ChatError::Invalid)?;
             (
                 thread.compose.album,
                 self.attach_left(&state, conv) as usize,
             )
         };
-        let mut done = ChatAttached::default();
+        let mut jobs = Vec::new();
         for (name, source) in items {
             let valid_type = match &source {
                 Source::Path(path) => is_image_path(path),
-                Source::Data { name, .. } => image_named(name),
+                Source::Data { name, bytes } => is_image_data(name, bytes),
             };
             if !valid_type {
-                done.skipped.push(skip(name, ChatSkipReason::Type));
+                done.skipped.push(skip(name, ChatSkipReason::Type, None));
                 continue;
             }
             if left == 0 {
-                done.skipped.push(skip(name, ChatSkipReason::Full));
+                done.skipped.push(skip(name, ChatSkipReason::Full, None));
                 continue;
             }
-            match self
+            left -= 1;
+            jobs.push((name, source));
+        }
+        if jobs.is_empty() {
+            self.record_skipped(conv, &done.skipped, append_skipped);
+            return Ok(done);
+        }
+        {
+            let mut state = self.state();
+            if let Some(thread) = state.threads.get_mut(&conv) {
+                thread.compose.preparing = jobs.len() as u32;
+            }
+        }
+        self.publish_compose(conv);
+        let mut stopped: Option<ChatError> = None;
+        let mut remaining = jobs.len() as u32;
+        for (name, source) in jobs {
+            if let Some(err) = &stopped {
+                done.skipped
+                    .push(skip(name, ChatSkipReason::Failed, Some(err.clone())));
+                continue;
+            }
+            let res = self
                 .0
                 .media
                 .uploads()
                 .attach(conv, album, vec![source])
-                .await
-            {
+                .await;
+            remaining = remaining.saturating_sub(1);
+            match res {
                 Ok(views) => {
-                    left = left.saturating_sub(views.len());
+                    let mut added_now = Vec::new();
                     for view in views {
                         album = Some(view.album);
                         done.added.push(view.id);
+                        added_now.push(view.id);
+                    }
+                    let mut state = self.state();
+                    if let Some(thread) = state.threads.get_mut(&conv) {
+                        thread.compose.album = album;
+                        thread.compose.attached.extend(added_now);
+                        thread.compose.preparing = remaining;
                     }
                 }
-                Err(ChatError::Invalid) => done.skipped.push(skip(name, ChatSkipReason::Invalid)),
+                Err(ChatError::Invalid) => {
+                    done.skipped.push(skip(name, ChatSkipReason::Invalid, None));
+                    let mut state = self.state();
+                    if let Some(thread) = state.threads.get_mut(&conv) {
+                        thread.compose.preparing = remaining;
+                    }
+                }
                 Err(error) => {
                     tracing::info!(%error, "chat attachment was not taken");
-                    done.skipped.push(skip(name, ChatSkipReason::Failed));
-                }
-            }
-        }
-        if !done.added.is_empty() {
-            {
-                let mut state = self.state();
-                if let Some(thread) = state.threads.get_mut(&conv) {
-                    thread.compose.album = album;
-                    thread.compose.attached.extend(done.added.iter().copied());
+                    if stops_batch(&error) {
+                        remaining = 0;
+                        stopped = Some(error.clone());
+                    }
+                    done.skipped
+                        .push(skip(name, ChatSkipReason::Failed, Some(error)));
+                    let mut state = self.state();
+                    if let Some(thread) = state.threads.get_mut(&conv) {
+                        thread.compose.preparing = remaining;
+                    }
                 }
             }
             self.publish_compose(conv);
         }
+        self.record_skipped(conv, &done.skipped, append_skipped);
         Ok(done)
-    }
-
-    pub(crate) async fn attach_remove(&self, conv: ConvId, id: Uuid) -> Result<(), RpcError> {
-        let ours = self
-            .state()
-            .threads
-            .get(&conv)
-            .is_some_and(|thread| thread.compose.attached.contains(&id));
-        if !ours {
-            return Err(RpcError::new(
-                "invalid",
-                "this attachment is not in the composer",
-            ));
-        }
-        self.0.media.uploads().cancel(id).await.map_err(rpc_error)
-    }
-
-    pub(crate) async fn album_cancel(&self, conv: ConvId) -> Result<(), RpcError> {
-        let album = {
-            let mut state = self.state();
-            let compose = &mut state.threads.get_mut(&conv).ok_or_else(closed)?.compose;
-            compose.attached.clear();
-            compose.album.take()
-        };
-        self.publish_compose(conv);
-        match album {
-            Some(album) => self
-                .0
-                .media
-                .uploads()
-                .cancel_album(album)
-                .await
-                .map_err(rpc_error),
-            None => Ok(()),
-        }
-    }
-
-    pub(crate) async fn recover_album(&self, conv: ConvId) {
-        let found = self
-            .0
-            .runtime
-            .blocking(move |core| {
-                let mut albums: Vec<Uuid> = core
-                    .store
-                    .uploads()?
-                    .into_iter()
-                    .filter(|row| row.conversation_id == conv && row.kind == MediaKind::Image)
-                    .map(|row| row.album)
-                    .collect();
-                albums.sort_unstable();
-                albums.dedup();
-                for album in albums {
-                    if parked(&core.store, conv, album)?.is_none() {
-                        return Ok(Some((album, core.store.album_uploads(album)?)));
-                    }
-                }
-                Ok(None)
-            })
-            .await;
-        let Ok(Some((album, mut rows))) = found else {
-            return;
-        };
-        rows.sort_by_key(|row| row.position);
-        {
-            let mut state = self.state();
-            let Some(thread) = state.threads.get_mut(&conv) else {
-                return;
-            };
-            if thread.compose.album.is_some() {
-                return;
-            }
-            thread.compose.album = Some(album);
-            thread.compose.attached = rows.iter().map(|row| row.id).collect();
-        }
-        self.publish_compose(conv);
     }
 }

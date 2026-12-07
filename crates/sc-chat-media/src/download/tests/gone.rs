@@ -61,6 +61,7 @@ async fn deleted_from_urls_drops_every_cached_part() {
             conversation_id: rig.conversation,
             media_id: media.image_id,
             phase: MediaPhase::Deleted,
+            full_phase: Some(MediaPhase::Deleted),
             retry_in_ms: None,
         }]
     );
@@ -140,6 +141,7 @@ async fn one_media_in_two_conversations_is_judged_per_conversation() {
             conversation_id: banned,
             media_id: media.image_id,
             phase: MediaPhase::Deleted,
+            full_phase: Some(MediaPhase::Deleted),
             retry_in_ms: None,
         }]
     );

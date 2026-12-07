@@ -33,6 +33,7 @@ impl Chat {
             state.backdrops.rooms.clear();
             state.room_gates.clear();
             state.room_mods.clear();
+            state.room_hosts.clear();
             state.known_users.clear();
             state.public_gate = None;
             state.drop = Default::default();
@@ -40,6 +41,7 @@ impl Chat {
             for thread in state.threads.values_mut() {
                 thread.compose.album = None;
                 thread.compose.attached.clear();
+                thread.compose.skipped.clear();
                 thread.compose.attached_embeds.clear();
                 thread.compose.dismissed_links.clear();
             }
@@ -55,6 +57,7 @@ impl Chat {
             for (conv, _) in state.embed_tabs.drain() {
                 slices.embed_tabs.remove(&conv.to_string());
             }
+            state.picture_revs.clear();
             for (id, _) in state.pictures.drain() {
                 slices.pictures.remove(&id.to_string());
             }

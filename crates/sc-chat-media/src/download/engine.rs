@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use sc_chat::api::Api;
 use sc_chat::media::MediaWorker;
@@ -14,7 +15,7 @@ use super::object::Object;
 use super::open::{self, Opened};
 use super::refused::Refused;
 use super::signed::{Link, Signer};
-use super::state::{DownloadStates, MediaPhase, MediaStatus};
+use super::state::{DownloadStates, MediaPhase};
 use super::{Fetched, Gone, Part};
 use crate::cache::MediaCache;
 use crate::chat::Chat;
@@ -23,6 +24,7 @@ use crate::wire::Wire;
 type Key = (ConvId, Uuid, Part);
 
 const UPLOADS: &str = "uploads";
+const RETRY_DELAYS_MS: [u64; 2] = [700, 2_200];
 
 pub struct Downloads {
     pub(super) cache: Arc<MediaCache>,
@@ -80,7 +82,7 @@ impl Downloads {
         part: Part,
     ) -> ChatResult<Fetched> {
         let Some(object) = Object::of(conversation_id, attachment, part) else {
-            return Ok(self.tell(conversation_id, media_id, Fetched::Lost));
+            return Ok(self.tell_part(conversation_id, media_id, part, Fetched::Lost));
         };
         let this = self.clone();
         let key = (conversation_id, media_id, object.part);
@@ -88,49 +90,89 @@ impl Downloads {
         let mut stopped = self.stopped.subscribe();
         self.flights
             .run(key, async move {
-                this.loading(conversation_id, media_id);
-                let fetched = tokio::select! {
-                    fetched = this.fetch_once(object) => fetched?,
-                    _ = stopped.changed() => return Err(ChatError::NotReady),
+                if !quiet {
+                    this.states.set_part(
+                        conversation_id,
+                        media_id,
+                        object.part,
+                        MediaPhase::Loading,
+                        None,
+                    );
+                }
+                let fetched = this.fetch_with_retry(&object, &mut stopped).await;
+                let fetched = match fetched {
+                    Ok(fetched) => fetched,
+                    Err(error) => {
+                        if !quiet && error != ChatError::NotReady {
+                            this.states.set_part(
+                                conversation_id,
+                                media_id,
+                                object.part,
+                                MediaPhase::Failed,
+                                None,
+                            );
+                        }
+                        return Err(error);
+                    }
                 };
                 Ok::<_, ChatError>(match (quiet, fetched) {
                     (true, Fetched::Lost) => Fetched::Lost,
-                    (_, fetched) => this.tell(conversation_id, media_id, fetched),
+                    (_, fetched) => this.tell_part(conversation_id, media_id, object.part, fetched),
                 })
             })
             .await
             .unwrap_or(Err(ChatError::Internal))
     }
 
+    async fn fetch_with_retry(
+        &self,
+        object: &Object,
+        stopped: &mut watch::Receiver<u64>,
+    ) -> ChatResult<Fetched> {
+        let mut attempt = 0usize;
+        loop {
+            let res = tokio::select! {
+                fetched = self.fetch_once(object) => fetched,
+                _ = stopped.changed() => return Err(ChatError::NotReady),
+            };
+            match res {
+                Ok(fetched) => return Ok(fetched),
+                Err(error)
+                    if matches!(error, ChatError::Offline | ChatError::Busy { .. })
+                        && attempt < RETRY_DELAYS_MS.len() =>
+                {
+                    let delay = RETRY_DELAYS_MS[attempt];
+                    attempt += 1;
+                    tokio::select! {
+                        _ = tokio::time::sleep(Duration::from_millis(delay)) => {}
+                        _ = stopped.changed() => return Err(ChatError::NotReady),
+                    }
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
     pub fn tell(&self, conversation_id: ConvId, media_id: Uuid, fetched: Fetched) -> Fetched {
+        self.tell_part(conversation_id, media_id, Part::Image, fetched)
+    }
+
+    fn tell_part(
+        &self,
+        conversation_id: ConvId,
+        media_id: Uuid,
+        part: Part,
+        fetched: Fetched,
+    ) -> Fetched {
         let (phase, retry_in) = match fetched {
             Fetched::Deleted => (MediaPhase::Deleted, None),
             Fetched::Lost => (MediaPhase::Lost, self.refused.left(media_id)),
             Fetched::Image(_) => (MediaPhase::Ready, None),
         };
-        self.states.set(MediaStatus {
-            conversation_id,
-            media_id,
-            phase,
-            retry_in_ms: retry_in.map(|left| u64::try_from(left.as_millis()).unwrap_or(u64::MAX)),
-        });
+        let retry_in_ms = retry_in.map(|left| u64::try_from(left.as_millis()).unwrap_or(u64::MAX));
+        self.states
+            .set_part(conversation_id, media_id, part, phase, retry_in_ms);
         fetched
-    }
-
-    fn loading(&self, conversation_id: ConvId, media_id: Uuid) {
-        if self
-            .states
-            .get(media_id)
-            .is_some_and(|status| status.phase == MediaPhase::Ready)
-        {
-            return;
-        }
-        self.states.set(MediaStatus {
-            conversation_id,
-            media_id,
-            phase: MediaPhase::Loading,
-            retry_in_ms: None,
-        });
     }
 
     pub fn forget(&self, media_id: Uuid) {
@@ -138,23 +180,23 @@ impl Downloads {
         self.states.forget(media_id);
     }
 
-    async fn fetch_once(&self, object: Object) -> ChatResult<Fetched> {
-        if let Some(cipher) = self.cached(&object).await {
-            match self.open(&object, cipher).await {
+    async fn fetch_once(&self, object: &Object) -> ChatResult<Fetched> {
+        if let Some(cipher) = self.cached(object).await {
+            match self.open(object, cipher).await {
                 Opened::Image(picture) => return Ok(Fetched::Image(picture)),
                 Opened::Busy => return Err(busy()),
-                Opened::Bad => self.drop_part(&object).await,
+                Opened::Bad => self.drop_part(object).await,
             }
         }
         if self.refused.holds(object.media_id, object.part) {
             return Ok(Fetched::Lost);
         }
-        let cipher = match self.download(&object).await? {
+        let cipher = match self.download(object).await? {
             Remote::Body(cipher) => cipher,
-            Remote::Gone(gone) => return Ok(self.gone(&object, gone).await),
+            Remote::Gone(gone) => return Ok(self.gone(object, gone).await),
             Remote::Denied => return Ok(Fetched::Deleted),
             Remote::Missing => {
-                self.drop_part(&object).await;
+                self.drop_part(object).await;
                 return Ok(Fetched::Lost);
             }
             Remote::Refused => {
@@ -162,12 +204,12 @@ impl Downloads {
                 return Ok(Fetched::Lost);
             }
         };
-        self.keep(&object, cipher.clone()).await;
-        match self.open(&object, cipher).await {
+        self.keep(object, cipher.clone()).await;
+        match self.open(object, cipher).await {
             Opened::Image(picture) => Ok(Fetched::Image(picture)),
             Opened::Busy => Err(busy()),
             Opened::Bad => {
-                self.drop_part(&object).await;
+                self.drop_part(object).await;
                 self.refused.mark(object.media_id, object.part);
                 Ok(Fetched::Lost)
             }

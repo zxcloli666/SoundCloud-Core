@@ -1,38 +1,18 @@
-use std::collections::HashSet;
-
-use sc_chat::{ChatResult, ConvId, HistoryQuery, Message, Seq};
-use serde::{Deserialize, Serialize};
-use ts_rs::TS;
-use uuid::Uuid;
+use sc_chat::{ChatResult, ConvId, GoneEvent, HistoryQuery, Message, Seq};
 
 use crate::chat::{Chat, State};
+pub(crate) use crate::gallery_types::Gallery;
+pub use crate::gallery_types::{ChatGallery, ChatGalleryItem};
+use crate::gallery_types::{apply_gallery_live, gallery_item};
 
 pub(crate) const GALLERY_PAGE: usize = 60;
 const HISTORY_PAGE: u32 = 200;
 const REACH_PAGES: u32 = 4;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatGallery {
-    pub ids: Vec<Uuid>,
-    pub more: bool,
-    pub loading: bool,
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct Gallery {
-    view: ChatGallery,
-    seen: HashSet<Uuid>,
-    cursor: Option<Seq>,
-    top: Option<Seq>,
-    loaded: bool,
-    pending: Vec<Vec<Message>>,
-    turn: u64,
-}
-
 struct Found {
     messages: Vec<Message>,
     cursor: Option<Seq>,
+    floor: Option<Seq>,
     more: bool,
 }
 
@@ -59,7 +39,7 @@ impl Chat {
     }
 
     pub(crate) async fn gallery_more(&self, conv: ConvId) {
-        let (cursor, turn) = {
+        let (cursor, floor, turn) = {
             let mut state = self.state();
             let Some(gallery) = state.galleries.get_mut(&conv) else {
                 return;
@@ -71,51 +51,77 @@ impl Chat {
                 gallery.pending.clear();
             }
             gallery.view.loading = true;
-            let asked = (gallery.cursor, gallery.turn);
+            gallery.view.error = None;
+            gallery.view.stalled = false;
+            let asked = (gallery.cursor, gallery.floor, gallery.turn);
             self.publish_gallery(&state, conv);
             asked
         };
-        let found = self.gallery_page(conv, cursor).await;
+        let found = self.gallery_page(conv, cursor, floor).await;
         let mut guard = self.state();
         let state = &mut *guard;
         let Some(gallery) = state.galleries.get_mut(&conv).filter(|g| g.turn == turn) else {
             return;
         };
         gallery.view.loading = false;
-        let Ok(found) = found else {
-            gallery.pending.clear();
-            self.publish_gallery(state, conv);
-            return;
+        let found = match found {
+            Ok(found) => found,
+            Err(error) => {
+                gallery.pending.clear();
+                gallery.view.error = Some(error);
+                self.publish_gallery(state, conv);
+                return;
+            }
         };
+        let had_before = gallery.view.items.len();
         gallery.cursor = found.cursor.or(gallery.cursor);
+        gallery.floor = found.floor.or(gallery.floor);
         gallery.view.more = found.more;
+        gallery.view.error = None;
         gallery.top = gallery
             .top
             .max(found.messages.first().and_then(|message| message.seq));
-        let mut attachments: Vec<_> = found
-            .messages
-            .iter()
-            .flat_map(|message| message.attachments.iter().cloned())
-            .filter(|attachment| gallery.seen.insert(attachment.media_id))
-            .collect();
-        gallery
-            .view
-            .ids
-            .extend(attachments.iter().map(|attachment| attachment.media_id));
+        let mut attachments = Vec::new();
+        for message in &found.messages {
+            let Some(seq) = message.seq else {
+                continue;
+            };
+            let count = message.attachments.len() as u32;
+            for (pos, attachment) in message.attachments.iter().enumerate() {
+                if !gallery
+                    .seen
+                    .insert((message.client_id, attachment.media_id))
+                {
+                    continue;
+                }
+                gallery.view.ids.push(attachment.media_id);
+                gallery.view.items.push(gallery_item(
+                    conv, message, seq, pos as u32, count, attachment,
+                ));
+                attachments.push(attachment.clone());
+            }
+        }
+        gallery.view.stalled =
+            gallery.loaded && gallery.view.more && gallery.view.items.len() == had_before;
         if !gallery.loaded {
             gallery.loaded = true;
+            gallery.view.loaded = true;
             for batch in std::mem::take(&mut gallery.pending) {
-                attachments.extend(apply_gallery_live(gallery, &batch));
+                attachments.extend(apply_gallery_live(conv, gallery, &batch));
             }
         }
         self.publish_pictures(state, conv, &attachments);
         self.publish_gallery(state, conv);
     }
 
-    async fn gallery_page(&self, conv: ConvId, mut cursor: Option<Seq>) -> ChatResult<Found> {
+    async fn gallery_page(
+        &self,
+        conv: ConvId,
+        mut cursor: Option<Seq>,
+        mut floor: Option<Seq>,
+    ) -> ChatResult<Found> {
         let runtime = &self.0.runtime;
         let mut messages: Vec<Message> = Vec::new();
-        let mut floor = cursor;
         let mut reach = 0;
         loop {
             let want = (GALLERY_PAGE - messages.len()) as u32;
@@ -128,11 +134,12 @@ impl Chat {
                 return Ok(Found {
                     messages,
                     cursor,
+                    floor,
                     more: true,
                 });
             }
             let query = HistoryQuery {
-                before: floor,
+                before: floor.or(cursor),
                 after: None,
                 limit: HISTORY_PAGE,
             };
@@ -142,11 +149,26 @@ impl Chat {
                 return Ok(Found {
                     messages,
                     cursor,
+                    floor,
                     more: false,
                 });
             }
             floor = lowest;
             reach += 1;
+            if !history.more {
+                let want = (GALLERY_PAGE - messages.len()) as u32;
+                let tail = runtime.images_before(conv, cursor, want).await?;
+                let mut got = tail.messages;
+                got.sort_by_key(|message| std::cmp::Reverse(message.seq));
+                cursor = got.last().and_then(|message| message.seq).or(cursor);
+                messages.extend(got);
+                return Ok(Found {
+                    messages,
+                    cursor,
+                    floor,
+                    more: tail.more,
+                });
+            }
         }
     }
 
@@ -162,12 +184,46 @@ impl Chat {
             }
             return;
         }
-        let attachments = apply_gallery_live(gallery, messages);
+        let attachments = apply_gallery_live(conv, gallery, messages);
         if attachments.is_empty() {
             return;
         }
         self.publish_pictures(state, conv, &attachments);
         self.publish_gallery(state, conv);
+    }
+
+    pub(crate) fn gallery_gone(&self, gone: &GoneEvent) {
+        let mut guard = self.state();
+        let state = &mut *guard;
+        let mut touched = Vec::new();
+        for conv in &gone.conversations {
+            if state.galleries.remove(conv).is_some() {
+                self.0.slices.galleries.remove(&conv.to_string());
+                self.drop_pictures(state, *conv);
+            }
+        }
+        for msg in &gone.messages {
+            let Some(gallery) = state.galleries.get_mut(&msg.conversation_id) else {
+                continue;
+            };
+            let before = gallery.view.items.len();
+            gallery.view.items.retain(|item| item.seq != msg.seq);
+            if gallery.view.items.len() != before {
+                gallery.view.ids = gallery.view.items.iter().map(|i| i.id).collect();
+                gallery.seen = gallery
+                    .view
+                    .items
+                    .iter()
+                    .map(|i| (i.client_id, i.id))
+                    .collect();
+                touched.push(msg.conversation_id);
+            }
+        }
+        touched.sort_unstable();
+        touched.dedup();
+        for conv in touched {
+            self.publish_gallery(state, conv);
+        }
     }
 
     pub(crate) fn gallery_close(&self, conv: ConvId) {
@@ -200,33 +256,4 @@ impl Chat {
             family.set(&key, gallery.view.clone());
         }
     }
-}
-
-fn apply_gallery_live(
-    gallery: &mut Gallery,
-    messages: &[Message],
-) -> Vec<sc_chat::MessageAttachment> {
-    let top = gallery.top;
-    let mut fresh: Vec<&Message> = messages
-        .iter()
-        .filter(|message| !message.attachments.is_empty() && !message.local_only)
-        .filter(|message| {
-            message
-                .seq
-                .is_some_and(|seq| top.is_none_or(|top| seq > top))
-        })
-        .collect();
-    if fresh.is_empty() {
-        return Vec::new();
-    }
-    fresh.sort_by_key(|message| std::cmp::Reverse(message.seq));
-    gallery.top = gallery.top.max(fresh[0].seq);
-    let attachments: Vec<_> = fresh
-        .iter()
-        .flat_map(|message| message.attachments.iter().cloned())
-        .filter(|attachment| gallery.seen.insert(attachment.media_id))
-        .collect();
-    let ids: Vec<Uuid> = attachments.iter().map(|a| a.media_id).collect();
-    gallery.view.ids.splice(0..0, ids);
-    attachments
 }

@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use sc_app::{Builder, FilePicker, Slice, Store, WindowState};
-use sc_chat::{Clock, ConvId, ConversationSummary, Embed, ListFilter, UserId, UserRef};
+use sc_chat::{
+    Clock, ConvId, ConversationSummary, Embed, ListFilter, MessageAttachment, UserId, UserRef,
+};
 use sc_chat_media::ChatMedia;
 use sc_chat_runtime::{Runtime, Status};
 use sc_library::Library;
@@ -28,6 +30,7 @@ use crate::search::Asked;
 use crate::slices::Slices;
 use crate::storage::Shelf;
 use crate::thread::Thread;
+use crate::uploads::ChatUpload;
 use crate::wipe::Wipe;
 use crate::{Deps, legacy, listen, notify};
 
@@ -84,10 +87,14 @@ pub(crate) struct State {
     pub(crate) shelf: Shelf,
     pub(crate) galleries: HashMap<ConvId, Gallery>,
     pub(crate) embed_tabs: HashMap<ConvId, EmbedTab>,
-    pub(crate) pictures: HashMap<Uuid, ConvId>,
+    pub(crate) pictures: HashMap<Uuid, (ConvId, MessageAttachment)>,
+    pub(crate) picture_revs: HashMap<Uuid, u32>,
+    pub(crate) uploads: HashMap<Uuid, ChatUpload>,
+    pub(crate) posted_albums: HashSet<Uuid>,
     pub(crate) embeds: HashMap<String, Option<Embed>>,
     pub(crate) room_gates: HashMap<ConvId, RoomAttachGate>,
     pub(crate) room_mods: HashSet<ConvId>,
+    pub(crate) room_hosts: HashSet<ConvId>,
     pub(crate) known_users: HashMap<UserId, (UserRef, bool)>,
     pub(crate) drop: ChatDrop,
 }
@@ -122,9 +129,13 @@ impl State {
             galleries: HashMap::new(),
             embed_tabs: HashMap::new(),
             pictures: HashMap::new(),
+            picture_revs: HashMap::new(),
+            uploads: HashMap::new(),
+            posted_albums: HashSet::new(),
             embeds: HashMap::new(),
             room_gates: HashMap::new(),
             room_mods: HashSet::new(),
+            room_hosts: HashSet::new(),
             known_users: HashMap::new(),
             drop: ChatDrop::default(),
         }

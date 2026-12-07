@@ -73,11 +73,22 @@ fn open_thread_conv(state: &State) -> Option<ConvId> {
 impl Chat {
     pub fn drag_enter(&self, paths: &[PathBuf]) {
         let images = paths.iter().filter(|path| is_image_path(path)).count() as u32;
+        self.drag_enter_counts(images, (paths.len() as u32).saturating_sub(images));
+    }
+
+    pub fn drop_hover_names(&self, names: &[String]) {
+        let images = names
+            .iter()
+            .filter(|name| is_image_path(Path::new(name)))
+            .count() as u32;
+        self.drag_enter_counts(images, (names.len() as u32).saturating_sub(images));
+    }
+
+    fn drag_enter_counts(&self, images: u32, other: u32) {
         if images == 0 {
             self.drag_leave();
             return;
         }
-        let other = (paths.len() as u32).saturating_sub(images);
         let next = {
             let state = self.state();
             match open_thread_conv(&state) {
@@ -160,18 +171,18 @@ impl Chat {
                     .into_iter()
                     .filter(|path| is_image_path(path) || !is_other_handler_path(path))
                     .collect();
-                match self.attach_paths(conv, for_chat).await {
+                match self.attach_paths_typed(conv, for_chat).await {
                     Ok(attached) => ChatDropNotice {
                         kind: ChatDropNoticeKind::Attached,
                         conv: Some(conv),
                         attached,
                         error: None,
                     },
-                    Err(_) => ChatDropNotice {
+                    Err(error) => ChatDropNotice {
                         kind: ChatDropNoticeKind::GateBlocked,
                         conv: Some(conv),
                         attached: ChatAttached::default(),
-                        error: Some(ChatError::Invalid),
+                        error: Some(error),
                     },
                 }
             }
@@ -190,6 +201,16 @@ impl Chat {
         }
     }
 
+    pub(crate) fn republish_drop(&self) {
+        if !self.drawing() {
+            return;
+        }
+        let view = self.state().drop.clone();
+        if self.0.slices.drop.read(|current| *current != view) {
+            self.0.slices.drop.set(view);
+        }
+    }
+
     fn set_drop(&self, next: ChatDrop) {
         let changed = {
             let mut state = self.state();
@@ -199,7 +220,7 @@ impl Chat {
             }
             changed
         };
-        if changed {
+        if changed && self.drawing() {
             self.0.slices.drop.set(next);
         }
     }

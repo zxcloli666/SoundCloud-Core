@@ -4,6 +4,7 @@ use sc_rpc::RpcError;
 use super::window::posted;
 use super::{ChatLoad, PAGE, THREADS_MAX, Thread, Window};
 use crate::chat::{Chat, State};
+use crate::conv::avatar_media;
 use crate::error::rpc_error;
 use crate::nav::ChatView;
 
@@ -60,20 +61,29 @@ impl Chat {
         let opened = self.0.runtime.open(conv).await;
         let failed = {
             let mut state = self.state();
-            let Some(thread) = state.threads.get_mut(&conv).filter(|t| t.turn == turn) else {
+            if !state.threads.get(&conv).is_some_and(|t| t.turn == turn) {
                 return Ok(());
-            };
+            }
             match opened {
                 Ok(snapshot) => {
-                    adopt(thread, snapshot);
+                    if let Some(media_id) = avatar_media(&snapshot.conversation) {
+                        state.media.insert(media_id, conv);
+                    }
+                    if let Some(thread) = state.threads.get_mut(&conv) {
+                        adopt(thread, snapshot);
+                    }
                     None
                 }
                 Err(ChatError::NotFound) => {
-                    thread.load = ChatLoad::Gone;
+                    if let Some(thread) = state.threads.get_mut(&conv) {
+                        thread.load = ChatLoad::Gone;
+                    }
                     None
                 }
                 Err(error) => {
-                    thread.load = ChatLoad::Failed;
+                    if let Some(thread) = state.threads.get_mut(&conv) {
+                        thread.load = ChatLoad::Failed;
+                    }
                     Some(error)
                 }
             }

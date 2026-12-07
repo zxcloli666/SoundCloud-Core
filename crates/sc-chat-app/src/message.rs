@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::album_layout::{ChatAlbumBox, album_layout};
 use crate::segments::{ChatSegment, segments};
 
 const SNIPPET_MAX: usize = 140;
@@ -54,6 +55,7 @@ pub struct ChatReply {
     pub author: Option<UserId>,
     pub kind: Option<ChatMsgKind>,
     pub snippet: String,
+    pub has_media: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -73,6 +75,7 @@ pub struct ChatMsg {
     pub forward: Option<Forwarded>,
     pub embeds: Vec<Embed>,
     pub media: Vec<Uuid>,
+    pub album: Option<ChatAlbumBox>,
     pub reactions: Vec<ReactionGroup>,
     pub pinned: bool,
     pub tick: Option<ChatTick>,
@@ -125,6 +128,14 @@ impl ChatMsg {
                 .iter()
                 .map(|attachment| attachment.media_id)
                 .collect(),
+            album: (!message.attachments.is_empty()).then(|| {
+                let sizes: Vec<(u32, u32)> = message
+                    .attachments
+                    .iter()
+                    .map(|attachment| (attachment.w, attachment.h))
+                    .collect();
+                album_layout(&sizes)
+            }),
             reactions: message.reactions.clone(),
             pinned: message.pinned,
             tick: message.mine.then(|| tick_of(message, peers)),
@@ -154,6 +165,7 @@ fn reply_of(seq: Seq, quoted: Option<&Message>) -> ChatReply {
             author: None,
             kind: None,
             snippet: String::new(),
+            has_media: false,
         };
     };
     ChatReply {
@@ -162,6 +174,7 @@ fn reply_of(seq: Seq, quoted: Option<&Message>) -> ChatReply {
         author: Some(quoted.sender.clone()),
         kind: Some(kind_of(&quoted.body)),
         snippet: snippet(quoted),
+        has_media: !quoted.attachments.is_empty(),
     }
 }
 

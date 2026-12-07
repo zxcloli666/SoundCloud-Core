@@ -7,6 +7,7 @@ use sc_chat::{
 
 use super::ChatLoad;
 use crate::chat::Chat;
+use crate::conv::avatar_media;
 
 impl Chat {
     pub(crate) async fn settle_thread(&self, conv: ConvId) {
@@ -137,6 +138,9 @@ impl Chat {
         {
             let mut state = self.state();
             for summary in &sync.conversations {
+                if let Some(media_id) = avatar_media(summary) {
+                    state.media.insert(media_id, summary.id);
+                }
                 if let Some(thread) = state.threads.get_mut(&summary.id)
                     && thread.summary.as_ref() != Some(summary)
                 {
@@ -174,6 +178,9 @@ impl Chat {
         let conv = summary.id;
         let changed = {
             let mut state = self.state();
+            if let Some(media_id) = avatar_media(&summary) {
+                state.media.insert(media_id, conv);
+            }
             match state.threads.get_mut(&conv) {
                 Some(thread) if thread.summary.as_ref() != Some(&summary) => {
                     thread.summary = Some(summary);

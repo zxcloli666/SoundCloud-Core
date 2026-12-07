@@ -54,6 +54,12 @@ pub struct ChatNotifyArg {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ChatDropHoverArg {
+    #[serde(default)]
+    pub names: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ChatUploadArg {
     pub id: Uuid,
 }

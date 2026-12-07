@@ -248,6 +248,7 @@ impl Rooms {
                             }
                         };
                         let moderator = can_moderate(room, self_id);
+                        let host = self_id.is_some_and(|me| room.host_id == me);
                         let gate = RoomAttachGate {
                             access,
                             muted_until: muted_until(room, self_id, now),
@@ -258,6 +259,7 @@ impl Rooms {
                             room.backdrop_cooldown_until,
                             gate,
                             moderator,
+                            host,
                         )
                     })
                 }
@@ -273,9 +275,10 @@ impl Rooms {
         {
             chat.clear_room(old);
         }
-        if let Some((conv, backdrop, cooldown, gate, moderator)) = next {
+        if let Some((conv, backdrop, cooldown, gate, moderator, host)) = next {
             chat.sync_room(conv, backdrop, cooldown, gate);
             chat.sync_room_moderator(conv, moderator);
+            chat.sync_room_host(conv, host);
         }
     }
 }

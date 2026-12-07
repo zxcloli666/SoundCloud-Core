@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use sc_chat::{
     BackdropReport, ChatError, ConvId, ConversationBackdrop, Millis, ReportReason, UserId,
 };
-use sc_chat_media::{Source, read_source};
+use sc_chat_media::read_source;
 use sc_rpc::RpcError;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -130,20 +130,6 @@ impl Chat {
                 comment,
             })
             .await
-    }
-
-    pub(crate) async fn avatar_pick(&self, conv: ConvId) -> Result<Option<Uuid>, RpcError> {
-        let Some(path) = self.pick_image(false).await?.into_iter().next() else {
-            return Ok(None);
-        };
-        let view = self
-            .0
-            .media
-            .uploads()
-            .avatar(conv, Source::Path(path))
-            .await
-            .map_err(rpc_error)?;
-        Ok(Some(view.id))
     }
 
     pub(crate) fn prepare_start(&self, conv: ConvId) -> u64 {

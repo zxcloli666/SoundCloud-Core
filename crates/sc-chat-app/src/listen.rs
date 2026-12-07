@@ -140,7 +140,7 @@ async fn download_loop(weak: Weak<Inner>, mut changes: broadcast::Receiver<Media
         };
         match change {
             Ok(status) => chat.picture_moved(&status),
-            Err(RecvError::Lagged(_)) => continue,
+            Err(RecvError::Lagged(_)) => chat.pictures_resync(),
             Err(RecvError::Closed) => return,
         }
     }

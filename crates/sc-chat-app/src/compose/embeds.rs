@@ -2,6 +2,7 @@ use sc_chat::embeds::validate;
 use sc_chat::{ConvId, EMBEDS_MAX, Embed};
 use sc_rpc::RpcError;
 
+use super::Compose;
 use super::text::closed;
 use crate::chat::Chat;
 
@@ -51,5 +52,25 @@ impl Chat {
         }
         self.publish_compose(conv);
         Ok(())
+    }
+}
+
+impl Compose {
+    pub(crate) fn embeds(&self, limit: usize) -> Vec<Embed> {
+        let cap = limit.clamp(1, EMBEDS_MAX);
+        let mut out: Vec<Embed> = Vec::new();
+        for embed in self
+            .attached_embeds
+            .iter()
+            .chain(self.links.iter().filter_map(|link| link.embed.as_ref()))
+        {
+            if out.len() >= cap {
+                break;
+            }
+            if !out.iter().any(|existing| existing.urn == embed.urn) {
+                out.push(embed.clone());
+            }
+        }
+        out
     }
 }
