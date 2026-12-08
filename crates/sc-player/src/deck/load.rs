@@ -146,7 +146,13 @@ impl Deck {
         });
         let player = &self.kit.player;
         player.set_transport(None, None);
-        player.set_clock(plan.start, false);
+        player.set_clock_for(
+            plan.start,
+            false,
+            crate::clock::now_ms(),
+            plan.seq,
+            self.seek_seq,
+        );
         self.pos = plan.start;
         let paused = plan.start > 0.0 || !player.read(|state| state.playing) || has_gate;
         self.show(PlayerDeck {

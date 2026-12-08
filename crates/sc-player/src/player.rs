@@ -98,6 +98,11 @@ impl Player {
         self.0.events.subscribe()
     }
 
+    pub(crate) fn subscribe_deck(&self) -> (broadcast::Receiver<PlayerEvent>, u64) {
+        let state = self.state();
+        (self.0.events.subscribe(), state.seek_seq)
+    }
+
     pub fn clock(&self) -> PlayerClock {
         self.read(PlayerClock::of)
     }

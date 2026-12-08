@@ -132,8 +132,21 @@ impl AudioClock {
         }
     }
 
+    fn sync_seek(&self, t: &mut Timeline) {
+        let seq = self.seek_seq.load(Ordering::Acquire);
+        if seq != t.applied_seek_seq {
+            t.applied_seek_seq = seq;
+            let pos = f64::from_bits(self.seek_pos_bits.load(Ordering::Relaxed)).max(0.0);
+            t.floor = pos;
+            t.frozen = pos;
+            t.last_reported = pos;
+            t.clear_segments();
+        }
+    }
+
     pub fn set_paused(&self, paused: bool) {
         let mut t = self.timeline.lock().unwrap();
+        self.sync_seek(&mut t);
         if paused && !t.paused {
             let cur = if t.buffered {
                 t.audible_at(Instant::now())
@@ -153,16 +166,9 @@ impl AudioClock {
     }
 
     fn raw_pos(&self, t: &mut Timeline) -> f64 {
+        self.sync_seek(t);
         if t.paused {
             return t.frozen;
-        }
-        let seq = self.seek_seq.load(Ordering::Acquire);
-        if seq != t.applied_seek_seq {
-            t.applied_seek_seq = seq;
-            let floor = f64::from_bits(self.seek_pos_bits.load(Ordering::Relaxed)).max(0.0);
-            t.floor = floor;
-            t.frozen = floor;
-            t.last_reported = floor;
         }
         let raw = f64::from_bits(self.source_pos_bits.load(Ordering::Relaxed)).max(0.0);
         let pos = raw.max(t.floor).max(t.last_reported);
@@ -179,6 +185,7 @@ impl AudioClock {
 
     pub fn position(&self) -> f64 {
         let mut t = self.timeline.lock().unwrap();
+        self.sync_seek(&mut t);
         if t.buffered {
             t.audible_at(Instant::now())
         } else {
@@ -190,6 +197,7 @@ impl AudioClock {
         let now = Instant::now();
         let now_unix = unix_ms();
         let mut t = self.timeline.lock().unwrap();
+        self.sync_seek(&mut t);
         if !t.buffered {
             let pos = self.raw_pos(&mut t);
             return ClockSample {

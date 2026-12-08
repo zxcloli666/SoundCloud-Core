@@ -64,10 +64,28 @@ impl Player {
     }
 
     pub fn set_clock_at(&self, pos: f64, running: bool, at_ms: u64) {
+        self.write_clock_at(pos, running, at_ms, None);
+    }
+
+    pub(crate) fn set_clock_for(
+        &self,
+        pos: f64,
+        running: bool,
+        at_ms: u64,
+        play_seq: u64,
+        seek_seq: u64,
+    ) {
+        self.write_clock_at(pos, running, at_ms, Some((play_seq, seek_seq)));
+    }
+
+    fn write_clock_at(&self, pos: f64, running: bool, at_ms: u64, expected: Option<(u64, u64)>) {
         if !pos.is_finite() {
             return;
         }
         let mut state = self.state();
+        if expected.is_some_and(|(play, seek)| state.play_seq != play || state.seek_seq != seek) {
+            return;
+        }
         let now = now_ms();
         state.clock.place(pos.max(0.0), at_ms);
         state.clock.running = running;
@@ -76,11 +94,35 @@ impl Player {
     }
 
     pub fn align_clock_start(&self, pos: f64, running: bool, at_ms: u64) {
+        self.write_align_clock_start(pos, running, at_ms, None);
+    }
+
+    pub(crate) fn align_clock_start_for(
+        &self,
+        pos: f64,
+        running: bool,
+        at_ms: u64,
+        play_seq: u64,
+        seek_seq: u64,
+    ) {
+        self.write_align_clock_start(pos, running, at_ms, Some((play_seq, seek_seq)));
+    }
+
+    fn write_align_clock_start(
+        &self,
+        pos: f64,
+        running: bool,
+        at_ms: u64,
+        expected: Option<(u64, u64)>,
+    ) {
         if !pos.is_finite() || !running {
             return;
         }
         let pos = pos.max(0.0);
         let mut state = self.state();
+        if expected.is_some_and(|(play, seek)| state.play_seq != play || state.seek_seq != seek) {
+            return;
+        }
         if !state.playing || !state.clock.running {
             return;
         }
@@ -98,11 +140,22 @@ impl Player {
     }
 
     pub fn tick(&self, pos: f64) {
+        self.write_tick(pos, None);
+    }
+
+    pub(crate) fn tick_for(&self, pos: f64, play_seq: u64, seek_seq: u64) {
+        self.write_tick(pos, Some((play_seq, seek_seq)));
+    }
+
+    fn write_tick(&self, pos: f64, expected: Option<(u64, u64)>) {
         if !pos.is_finite() {
             return;
         }
         let pos = pos.max(0.0);
         let mut state = self.state();
+        if expected.is_some_and(|(play, seek)| state.play_seq != play || state.seek_seq != seek) {
+            return;
+        }
         if !state.playing {
             return;
         }

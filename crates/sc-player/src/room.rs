@@ -172,16 +172,15 @@ impl Player {
             return;
         }
         let pos = pos.max(0.0);
-        let aligned = self.change(|state| {
-            if state.current.is_none() {
-                return false;
-            }
-            state.clock.place(pos, now_ms());
-            true
-        });
-        if aligned {
-            self.emit(PlayerEvent::Align(pos));
+        let mut state = self.state();
+        if state.current.is_none() {
+            return;
         }
+        let before = state.marks();
+        state.seek_seq += 1;
+        state.clock.place(pos, now_ms());
+        self.publish(&mut state, &before);
+        self.emit(PlayerEvent::Align(pos));
     }
 
     pub fn room_replay(&self) {

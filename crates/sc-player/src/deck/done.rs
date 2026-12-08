@@ -71,7 +71,13 @@ impl Deck {
             self.kit.engine.pause();
         }
         let sample = self.kit.engine.clock_sample();
-        player.set_clock_at(self.pos.max(sample.pos), playing, sample.at_ms);
+        player.set_clock_for(
+            self.pos.max(sample.pos),
+            playing,
+            sample.at_ms,
+            plan.seq,
+            self.seek_seq,
+        );
         self.show(PlayerDeck {
             file: Some(file.urn.clone()),
             copy: file.urn != plan.track.urn,

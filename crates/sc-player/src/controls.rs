@@ -130,16 +130,15 @@ impl Player {
             return;
         }
         let pos = pos.max(0.0);
-        let sought = self.change(|state| {
-            if state.current.is_none() {
-                return false;
-            }
-            state.clock.place(pos, now_ms());
-            true
-        });
-        if sought {
-            self.emit(PlayerEvent::Seek(pos));
+        let mut state = self.state();
+        if state.current.is_none() {
+            return;
         }
+        let before = state.marks();
+        state.seek_seq += 1;
+        state.clock.place(pos, now_ms());
+        self.publish(&mut state, &before);
+        self.emit(PlayerEvent::Seek(pos));
     }
 
     pub(crate) fn step(&self, natural: bool) {
