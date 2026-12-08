@@ -20,6 +20,8 @@ mod transport;
 mod watchdog;
 
 #[cfg(test)]
+mod clock_tests;
+#[cfg(test)]
 mod copy_tests;
 #[cfg(test)]
 mod listened_tests;
@@ -106,6 +108,7 @@ pub(crate) struct Deck {
     pub meter: Meter,
     pub history_token: u64,
     pub seek: Option<PendingSeek>,
+    pub seek_seq: u64,
     pub preload_at: Option<Instant>,
     pub born: Instant,
 }
@@ -135,8 +138,9 @@ pub fn bind(app: &mut Builder, player: &Player, parts: Parts) {
     let preview_task = crate::preview::bind(app, player, &parts.engine, &parts.cache);
     let spectrum_task = crate::spectrum::bind(app, &parts.engine);
     let (tx, jobs) = mpsc::unbounded_channel();
+    let (player_rx, seek_seq) = player.subscribe_deck();
     let inbox = Inbox {
-        player: player.subscribe(),
+        player: player_rx,
         engine: parts.engine.subscribe(),
         bus: app.store().bus().subscribe(),
         jobs,
@@ -169,6 +173,7 @@ pub fn bind(app: &mut Builder, player: &Player, parts: Parts) {
         meter: Meter::default(),
         history_token: 0,
         seek: None,
+        seek_seq,
         preload_at: None,
         born: Instant::now(),
     };

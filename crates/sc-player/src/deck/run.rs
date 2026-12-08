@@ -87,7 +87,11 @@ pub(crate) async fn run(weak: Weak<Mutex<Deck>>, mut inbox: Inbox) {
                 let mut deck = cell.lock().unwrap_or_else(PoisonError::into_inner);
                 match event {
                     Ok(event) => deck.on_player(event),
-                    Err(RecvError::Lagged(_)) => deck.resync(),
+                    Err(RecvError::Lagged(_)) => {
+                        let (rx, seek_seq) = deck.kit.player.subscribe_deck();
+                        inbox.player = rx;
+                        deck.resync(seek_seq);
+                    }
                     Err(RecvError::Closed) => return,
                 }
             }

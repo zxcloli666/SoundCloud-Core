@@ -171,3 +171,117 @@ async fn in_flight_seek_is_not_undone_by_concurrent_output_switch() {
         "output switch undid in-flight seek: pos={pos}"
     );
 }
+
+#[tokio::test]
+async fn pause_during_in_flight_seek_never_returns_pre_seek_clock_sample() {
+    let engine = Engine::start(EngineConfig {
+        cache_dir: None,
+        silent: true,
+    });
+    engine.set_volume(0.0);
+    let (mixer, mut out) =
+        rodio::mixer::mixer(NonZero::new(2).unwrap(), NonZero::new(44_100).unwrap());
+    *engine.core.mixer.lock().unwrap() = mixer;
+
+    engine
+        .load(Input::Bytes(wav(10.0, 440.0, 0.3)), LoadOptions::default())
+        .await
+        .unwrap();
+    for _ in 0..11_025 * 2 {
+        let _ = out.next();
+    }
+    assert!(engine.position() >= 0.2);
+
+    let mut events = engine.subscribe();
+    let (seek_tx, seek_rx) = mpsc::channel();
+    let seeker = engine.clone();
+    std::thread::spawn(move || {
+        let _ = seek_tx.send(seeker.seek(4.0));
+    });
+
+    let deadline = Instant::now() + BOUND;
+    loop {
+        if engine.core.transport.try_lock().is_err() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "seek never entered transport");
+        std::thread::yield_now();
+    }
+
+    engine.pause();
+    let mut saw_paused = false;
+    let mut saw_seeked = false;
+    while !saw_paused || !saw_seeked {
+        let event = timeout(BOUND, events.recv())
+            .await
+            .expect("timed out waiting for pause/seeked")
+            .unwrap();
+        match event {
+            Event::Paused => {
+                saw_paused = true;
+                let sample = engine.clock_sample();
+                assert!(
+                    (sample.pos - 4.0).abs() < 0.05 && !sample.playing,
+                    "Paused exposed stale pre-seek sample: {sample:?}"
+                );
+            }
+            Event::Seeked { position } => {
+                saw_seeked = true;
+                assert!((position - 4.0).abs() < 0.05);
+                let sample = engine.clock_sample();
+                assert!(
+                    (sample.pos - 4.0).abs() < 0.05 && !sample.playing,
+                    "Seeked sample mismatch: {sample:?}"
+                );
+            }
+            _ => {}
+        }
+    }
+    seek_rx
+        .recv_timeout(BOUND)
+        .expect("in-flight seek hung after pause")
+        .unwrap();
+}
+
+#[test]
+fn buffered_clock_pause_after_accepted_seek_preserves_target() {
+    use std::sync::atomic::Ordering;
+
+    use crate::clock::{AudioClock, BufferRecord};
+
+    let clock = AudioClock::new();
+    clock.set_buffered(true, 0.042, 0.042);
+    clock.reset(1, 0.0, false);
+    let cb_at = Instant::now() - Duration::from_millis(200);
+    clock.record_buffer(BufferRecord {
+        cb_at,
+        latency_secs: 0.042,
+        lookahead_secs: 0.0,
+        buf_dur: 0.042,
+        active_before: 1,
+        active_after: 1,
+        source_before: 0.17,
+        source_after: 0.21,
+        seek_seq_before: 0,
+        seek_seq_after: 0,
+        seek_pos: 0.0,
+        rate: 1.0,
+    });
+    assert!((clock.position() - 0.21).abs() < 0.01);
+
+    let target = 4.0f64;
+    clock
+        .seek_pos_bits
+        .store(target.to_bits(), Ordering::Relaxed);
+    clock
+        .source_pos_bits
+        .store(target.to_bits(), Ordering::Relaxed);
+    clock.seek_seq.fetch_add(1, Ordering::Release);
+
+    clock.set_paused(true);
+    let sample = clock.sample(false);
+    assert!(
+        (sample.pos - 4.0).abs() < 1e-6 && !sample.playing,
+        "buffered pause after accepted seek exposed pre-seek sample: {sample:?}"
+    );
+}

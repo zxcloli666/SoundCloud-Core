@@ -21,7 +21,8 @@ impl Deck {
         }
     }
 
-    pub(crate) fn resync(&mut self) {
+    pub(crate) fn resync(&mut self, seek_seq: u64) {
+        self.seek_seq = seek_seq;
         let (track, seq, start, playing) = self.kit.player.read(|state| {
             (
                 state.current.clone(),
@@ -111,6 +112,7 @@ impl Deck {
     }
 
     fn on_seek(&mut self, pos: f64, record: bool) {
+        self.seek_seq += 1;
         if let Some(loading) = &mut self.loading {
             loading.sought = Some(pos);
             return;
@@ -118,6 +120,7 @@ impl Deck {
         let Some(current) = &self.current else {
             return;
         };
+        let seq = current.seq;
         if current.ended || !self.kit.engine.has_track() {
             self.reload(pos);
             return;
@@ -137,7 +140,9 @@ impl Deck {
         } else {
             crate::clock::now_ms()
         };
-        self.kit.player.set_clock_at(pos, playing, at);
+        self.kit
+            .player
+            .set_clock_for(pos, playing, at, seq, self.seek_seq);
         if let Err(error) = self.kit.engine.seek(pos) {
             tracing::warn!("[Deck] {error}");
             self.sync_clock();

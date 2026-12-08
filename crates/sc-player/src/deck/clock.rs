@@ -24,11 +24,15 @@ impl Deck {
     }
 
     pub(crate) fn on_tick(&mut self) {
-        let live = self
+        let Some(seq) = self
             .current
             .as_ref()
-            .is_some_and(|current| !current.ended && self.kit.engine.has_track());
-        if !live || self.awaiting_engine {
+            .filter(|current| !current.ended && self.kit.engine.has_track())
+            .map(|current| current.seq)
+        else {
+            return;
+        };
+        if self.awaiting_engine {
             return;
         }
         let engine = &self.kit.engine;
@@ -36,7 +40,7 @@ impl Deck {
         let audible = engine.is_playing();
         self.pos = pos;
         if audible {
-            self.kit.player.tick(pos);
+            self.kit.player.tick_for(pos, seq, self.seek_seq);
         }
         let wanted = self.kit.player.read(|state| state.playing);
         if audible || !wanted {
@@ -73,22 +77,32 @@ impl Deck {
     }
 
     pub(crate) fn sync_clock(&self) {
-        let live = self.current.as_ref().is_some_and(|current| !current.ended);
-        if live && !self.awaiting_engine {
+        if let Some(current) = self.current.as_ref().filter(|current| !current.ended)
+            && !self.awaiting_engine
+        {
             let sample = self.kit.engine.clock_sample();
-            self.kit
-                .player
-                .set_clock_at(sample.pos, sample.playing, sample.at_ms);
+            self.kit.player.set_clock_for(
+                sample.pos,
+                sample.playing,
+                sample.at_ms,
+                current.seq,
+                self.seek_seq,
+            );
         }
     }
 
     pub(crate) fn align_clock_start(&self) {
-        let live = self.current.as_ref().is_some_and(|current| !current.ended);
-        if live && !self.awaiting_engine {
+        if let Some(current) = self.current.as_ref().filter(|current| !current.ended)
+            && !self.awaiting_engine
+        {
             let sample = self.kit.engine.clock_sample();
-            self.kit
-                .player
-                .align_clock_start(sample.pos, sample.playing, sample.at_ms);
+            self.kit.player.align_clock_start_for(
+                sample.pos,
+                sample.playing,
+                sample.at_ms,
+                current.seq,
+                self.seek_seq,
+            );
         }
     }
 }
