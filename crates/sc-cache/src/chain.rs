@@ -4,7 +4,7 @@ use std::sync::Arc;
 use sc_net::trace::{new_trace, within};
 use tokio::sync::{Mutex as AsyncMutex, Notify};
 
-use crate::cache::{ActiveDownload, Cache};
+use crate::cache::{ActiveDownload, Cache, CacheEvent};
 use crate::ladder::Ladder;
 use crate::meta::{Metadata, read_meta, write_meta};
 use crate::progress::{Reporter, Tracking};
@@ -13,9 +13,18 @@ use crate::types::TrackCacheEntry;
 
 impl Cache {
     pub(crate) async fn ensure_cached(&self, req: Request) -> Result<TrackCacheEntry, String> {
-        let result = within(new_trace(), self.cache_chain(req)).await;
+        let trace = new_trace();
+        let path = format!("/stream/{}", req.urn);
+        let result = within(trace.clone(), self.cache_chain(req)).await;
         if let Err(message) = &result {
             tracing::warn!("[TrackCache] download chain failed: {message}");
+            self.emit(CacheEvent::RequestFailed {
+                service: "stream".to_string(),
+                path,
+                class: "download_chain".to_string(),
+                message: message.clone(),
+                trace,
+            });
         }
         result
     }

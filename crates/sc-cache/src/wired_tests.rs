@@ -2,8 +2,11 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use tokio::sync::broadcast::error::TryRecvError;
+
+use crate::cache::CacheEvent;
 use crate::prefs::Prefs;
-use crate::testing::Server;
+use crate::testing::{Reply, Server};
 use crate::wired_support::{URN, route, slice, until, wire};
 
 #[tokio::test]
@@ -219,4 +222,38 @@ async fn a_bulk_run_over_rpc_refuses_a_second_start_and_ends_in_the_slice() {
             .unwrap(),
         Value::Null
     );
+}
+
+#[tokio::test]
+async fn failing_download_chain_emits_request_failed_once() {
+    let server = Server::start(|_| Reply::json(500, "{}")).await;
+    let wired = wire(Some(&server), Prefs::default(), None, |_| {});
+    let mut events = wired.cache.subscribe();
+
+    let err = wired
+        .app
+        .dispatch("cache.ensure", json!({"urn": URN}))
+        .await
+        .unwrap_err();
+    assert!(!err.message.is_empty());
+
+    let event = events
+        .try_recv()
+        .expect("expected CacheEvent::RequestFailed");
+    match event {
+        CacheEvent::RequestFailed {
+            service,
+            path,
+            class,
+            message,
+            trace,
+        } => {
+            assert_eq!(service, "stream");
+            assert_eq!(path, format!("/stream/{URN}"));
+            assert_eq!(class, "download_chain");
+            assert!(!message.is_empty());
+            assert!(!trace.is_empty());
+        }
+    }
+    assert_eq!(events.try_recv(), Err(TryRecvError::Empty));
 }
