@@ -34,7 +34,7 @@ sc_player::bind(&mut builder, &player, sc_player::Parts {
   - Playback: `player.play`, `player.play_at`, `player.play_index`, `player.pause`, `player.resume`, `player.toggle`, `player.next`, `player.prev`, `player.seek`, `player.replace_track`.
   - Sound/A-B: `player.set_volume`, `player.reset_volume`, `player.toggle_mute`, `player.set_rate`, `player.reset_rate`, `player.set_pitch`, `player.reset_pitch`, `player.set_pitch_mode`, `player.ab_cycle`, `player.ab_nudge`, `player.ab_clear`.
   - Queue: `player.set_queue`, `player.queue_add`, `player.queue_add_next`, `player.queue_add_end`, `player.queue_set_origin`, `player.queue_remove`, `player.queue_move`, `player.queue_clear`, `player.queue_undo_clear`, `player.set_context`, `player.toggle_shuffle`, `player.set_shuffle`, `player.toggle_repeat`, `player.set_repeat`.
-- RPC methods from `bind` (6): `output.list`, `output.set`, `preview.play`, `preview.stop`, `preview.pause`, `preview.set_volume`.
+- RPC methods from `bind` (7): `player.cancel_load`, `output.list`, `output.set`, `preview.play`, `preview.stop`, `preview.pause`, `preview.set_volume`.
 - Store docs: `player` (v1), `output` (unversioned).
 - Legacy import: one-time import of `<data_dir>/sc-player.json` (Zustand v3 or v4).
 - No families or routes.

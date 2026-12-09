@@ -28,13 +28,14 @@ mod listened_tests;
 
 use std::collections::HashSet;
 use std::sync::atomic::AtomicU64;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use sc_app::{Builder, Event, Slice};
+use sc_app::{App, Builder, Event, Slice};
 use sc_audio::{Crossfade, Engine};
 use sc_auth::Auth;
 use sc_cache::Cache;
+use sc_rpc::RpcError;
 use sc_scrobble::Scrobbler;
 use sc_settings::Settings;
 use serde::Deserialize;
@@ -43,6 +44,7 @@ use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
 use crate::player::Player;
+use crate::types::Action;
 
 pub use local::LocalFiles;
 pub use notice::{DECK_KEY, NOTICE_EVENT, NoticeKind, PlayerDeck, PlayerNotice};
@@ -120,8 +122,17 @@ impl Player {
 }
 
 struct DeckSlot {
-    _deck: Arc<Mutex<Deck>>,
+    deck: Arc<Mutex<Deck>>,
     tasks: Vec<AbortHandle>,
+}
+
+impl DeckSlot {
+    fn cancel_load(&self) {
+        self.deck
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .cancel_load();
+    }
 }
 
 impl Drop for DeckSlot {
@@ -181,8 +192,14 @@ pub fn bind(app: &mut Builder, player: &Player, parts: Parts) {
     let weak = Arc::downgrade(&deck);
     let deck_task = app.runtime().spawn(run::run(weak, inbox)).abort_handle();
     app.provide(DeckSlot {
-        _deck: deck,
+        deck,
         tasks: vec![deck_task, output_task, preview_task, spectrum_task],
+    });
+    app.method("player.cancel_load", |app: App, _: ()| async move {
+        if app.state::<Player>().allowed(Action::Control) {
+            app.state::<DeckSlot>().cancel_load();
+        }
+        Ok::<_, RpcError>(())
     });
 }
 
