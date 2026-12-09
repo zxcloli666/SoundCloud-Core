@@ -1,8 +1,9 @@
 mod common;
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
+use std::time::Duration;
 
 use common::fixtures::{
     binds_payload, page_card_bundle, plans_payload, shared_none_payload, subscription_payload,
@@ -48,8 +49,8 @@ impl SyncGate {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn card_link_reports_sending_confirm_linking_and_checking_worker_phases() {
-    let step_calls = Arc::new(AtomicUsize::new(0));
-    let step_h = step_calls.clone();
+    let linked = Arc::new(AtomicBool::new(false));
+    let linked_h = linked.clone();
     let bundle = page_card_bundle();
     let fetch_gate = Arc::new(SyncGate::default());
     let fetch_gate_h = fetch_gate.clone();
@@ -88,11 +89,10 @@ async fn card_link_reports_sending_confirm_linking_and_checking_worker_phases() 
                     .to_string(),
                 ),
                 "/api/binds/step" => {
-                    let n = step_h.fetch_add(1, Ordering::SeqCst);
-                    if n == 0 {
-                        Reply::json(200, r#"{"api":2,"state":"pending"}"#)
-                    } else {
+                    if linked_h.load(Ordering::SeqCst) {
                         Reply::json(200, r#"{"api":2,"state":"linked"}"#)
+                    } else {
+                        Reply::json(200, r#"{"api":2,"state":"pending"}"#)
                     }
                 }
                 _ => Reply::json(404, r#"{"message":"not_found"}"#),
@@ -132,9 +132,16 @@ async fn card_link_reports_sending_confirm_linking_and_checking_worker_phases() 
     fetch_gate.release();
     rig.window.wait_open().await;
 
-    rig.clock.wait_sleep(CARD_POLL_MS).await;
-    rig.clock.advance(CARD_POLL_MS);
-    rig.clock.wait_sleep(CARD_POLL_MS).await;
+    for _ in 0..100 {
+        rig.clock.wait_sleep(CARD_POLL_MS).await;
+        let view: PayCardLinkView = rig.slice(CARD_LINK_KEY);
+        if view.worker_phase == Some(PayCardWorkerPhase::Linking) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        rig.clock.advance(CARD_POLL_MS);
+    }
+    linked.store(true, Ordering::SeqCst);
     rig.clock.advance(CARD_POLL_MS);
 
     let done: PayCardLinkView = rig
