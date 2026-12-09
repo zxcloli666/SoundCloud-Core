@@ -12,7 +12,7 @@ pub use enrichment::{
     StorageQuality, StorageState, TrackAvailability, TrackEnrichment, TrackScdMeta,
 };
 pub use playlist::{Playlist, PlaylistKind};
-pub use track::{Access, PublisherMetadata, Sharing, Track, TrackHighlight, TrackVideo};
+pub use track::{PublisherMetadata, Sharing, Track, TrackHighlight, TrackVideo};
 pub use urn::{Urn, UrnKind, canonical_track_urn, track_id, track_urn_from_storage_name};
 pub use user::{User, UserProfile, WebProfile};
 

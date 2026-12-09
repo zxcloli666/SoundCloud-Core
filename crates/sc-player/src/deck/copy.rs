@@ -138,7 +138,6 @@ pub(crate) fn pick(
     let mut fitting: Vec<Track> = candidates
         .filter(|candidate| {
             candidate.urn != track.urn
-                && !candidate.is_locked()
                 && gap(candidate) <= DURATION_SLACK_MS
                 && same_song(candidate, song)
         })

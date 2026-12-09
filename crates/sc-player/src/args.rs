@@ -1,4 +1,4 @@
-use sc_model::{Access, Track};
+use sc_model::Track;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -125,12 +125,6 @@ pub struct PlayerAbCycle {
 pub struct PlayerAbNudge {
     pub bound: AbBound,
     pub value: f64,
-}
-
-#[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PlayerAccess {
-    pub access: Access,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]

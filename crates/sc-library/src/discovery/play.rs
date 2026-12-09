@@ -52,13 +52,13 @@ impl Library {
                 .find(|track| track.urn == urn)
                 .cloned()
                 .or_else(|| self.0.entities.track(urn));
-            if let Some(track) = lead.filter(|track| !track.is_locked()) {
+            if let Some(track) = lead {
                 seen.insert(track.urn.clone());
                 queue.push(track);
             }
         }
         for track in fetched {
-            if !track.is_locked() && seen.insert(track.urn.clone()) {
+            if seen.insert(track.urn.clone()) {
                 queue.push(track);
             }
         }
@@ -97,7 +97,6 @@ impl Library {
         let tracks: Vec<Track> = urns
             .iter()
             .filter_map(|urn| self.0.entities.track(urn))
-            .filter(|track| !track.is_locked())
             .collect();
         let Some(first) = tracks.iter().find(|track| track.urn == start).cloned() else {
             return false;
@@ -151,12 +150,7 @@ impl Library {
                     known
                         .tracks
                         .iter()
-                        .find(|urn| {
-                            self.0
-                                .entities
-                                .track(urn)
-                                .is_some_and(|track| !track.is_locked())
-                        })
+                        .find(|urn| self.0.entities.track(urn).is_some())
                         .cloned()
                 })
         };
@@ -181,12 +175,7 @@ impl Library {
         else {
             return false;
         };
-        if let Some(track) = self
-            .0
-            .entities
-            .track(&id)
-            .filter(|track| !track.is_locked())
-        {
+        if let Some(track) = self.0.entities.track(&id) {
             self.0.player.play(track.clone(), Some(vec![track]), None);
             return true;
         }
@@ -195,11 +184,7 @@ impl Library {
         }
         let call = Call::get(at("/playlists", &id, "/tracks"));
         let tracks: Vec<Track> = match self.0.api.call::<Listed>(call).await {
-            Ok(listed) => listed
-                .collection
-                .into_iter()
-                .filter(|track| !track.is_locked())
-                .collect(),
+            Ok(listed) => listed.collection,
             Err(error) => {
                 tracing::warn!("[Library] featured playlist tracks failed: {error}");
                 return false;

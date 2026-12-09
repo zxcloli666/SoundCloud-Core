@@ -23,9 +23,6 @@ impl Library {
         let Some(track) = self.0.entities.track(urn) else {
             return false;
         };
-        if track.is_locked() {
-            return false;
-        }
         player.play(track.clone(), Some(vec![track]), None);
         true
     }
@@ -49,9 +46,6 @@ impl Library {
         let Some(track) = self.0.entities.track(urn) else {
             return false;
         };
-        if track.is_locked() {
-            return false;
-        }
         player.play_at(track, at);
         true
     }

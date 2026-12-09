@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use sc_i18n::Lang;
-use sc_model::{Access, Track, User};
+use sc_model::{Track, User};
 
 use crate::covers::cover_url;
 use crate::fs::{file_extension_upper, file_name_of, under_folder};
@@ -67,8 +67,6 @@ pub(crate) fn track_to_model(track: &StoredTrack, lang: Lang) -> Track {
         reposts_count: None,
         user_favorite: None,
         user_superlike: None,
-        access: Some(Access::Playable),
-        policy: None,
         publisher_metadata: None,
         user: User {
             id: 0,

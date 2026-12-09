@@ -95,7 +95,7 @@ async fn filter_supports_tracks_playlists_users_and_genres() {
 }
 
 #[tokio::test]
-async fn play_filtered_and_dislikes_and_ordered_respect_queue_and_preview_rules() {
+async fn play_filtered_and_dislikes_and_ordered_play_soundcloud_flagged_tracks_too() {
     let likes = json!({
         "collection": [
             tagged_track(1, "Nightcall", "Kavinsky", "Synthwave", None),
@@ -148,7 +148,7 @@ async fn play_filtered_and_dislikes_and_ordered_respect_queue_and_preview_rules(
         .await
     );
     let queue = get(&rig.app, "player.queue").unwrap();
-    assert_eq!(queue["tracks"], json!([urn(1), urn(3)]));
+    assert_eq!(queue["tracks"], json!([urn(1), urn(2), urn(3)]));
     assert!(queue["context"].is_null());
 
     assert!(
@@ -181,6 +181,6 @@ async fn play_filtered_and_dislikes_and_ordered_respect_queue_and_preview_rules(
     };
     assert!(lib.play(&pl_key, None, false).await);
     let pqueue = get(&rig.app, "player.queue").unwrap();
-    assert_eq!(pqueue["tracks"], json!([urn(7), urn(9)]));
+    assert_eq!(pqueue["tracks"], json!([urn(7), urn(8), urn(9)]));
     assert_eq!(pqueue["context"]["kind"], "playlist");
 }

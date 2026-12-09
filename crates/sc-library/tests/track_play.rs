@@ -13,7 +13,7 @@ fn track_path(id: i64) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn toggle_and_seek_track_respect_locked_tracks_and_resume_on_seek() {
+async fn toggle_and_seek_track_play_flagged_tracks_and_resume_on_seek() {
     let mut open_track = track_json(50);
     open_track["duration"] = json!(240_000);
     let mut locked = track_json(51);
@@ -39,9 +39,8 @@ async fn toggle_and_seek_track_respect_locked_tracks_and_resume_on_seek() {
     let library = rig.app.state::<Library>().clone();
     let player = rig.app.state::<Player>().clone();
 
-    assert!(!library.toggle_track_play(&urn(51)));
-    assert!(!library.seek_track(&urn(51), 15.0));
-    assert!(player.current().is_none());
+    assert!(library.seek_track(&urn(51), 15.0));
+    assert_eq!(player.current().map(|t| t.urn.clone()), Some(urn(51)));
 
     assert!(library.seek_track(&urn(50), 42.0));
     assert_eq!(player.current().map(|t| t.urn.clone()), Some(urn(50)));

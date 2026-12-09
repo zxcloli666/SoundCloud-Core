@@ -142,7 +142,6 @@ impl Library {
         ) {
             rows.retain(|(_, track)| !wanted(track));
         }
-        rows.retain(|(_, track)| !track.is_locked());
         rows
     }
 

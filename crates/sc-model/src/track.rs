@@ -12,16 +12,6 @@ pub enum Sharing {
     Unknown,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "lowercase")]
-pub enum Access {
-    Playable,
-    Preview,
-    Blocked,
-    #[serde(other)]
-    Unknown,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(optional_fields = nullable)]
 pub struct PublisherMetadata {
@@ -75,8 +65,6 @@ pub struct Track {
     pub reposts_count: Option<u32>,
     pub user_favorite: Option<bool>,
     pub user_superlike: Option<bool>,
-    pub access: Option<Access>,
-    pub policy: Option<String>,
     pub publisher_metadata: Option<PublisherMetadata>,
     pub user: User,
     pub enrichment: Option<TrackEnrichment>,
@@ -85,11 +73,4 @@ pub struct Track {
     #[serde(rename = "_scd_meta")]
     #[ts(rename = "_scd_meta")]
     pub scd_meta: Option<TrackScdMeta>,
-}
-
-impl Track {
-    pub fn is_locked(&self) -> bool {
-        matches!(self.access, Some(Access::Preview | Access::Blocked))
-            || matches!(self.policy.as_deref(), Some("SNIP" | "BLOCK"))
-    }
 }

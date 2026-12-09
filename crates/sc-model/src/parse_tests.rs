@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use crate::{Access, Comment, Playlist, PlaylistKind, Sharing, Track, User, UserProfile};
+use crate::{Comment, Playlist, PlaylistKind, Sharing, Track, User, UserProfile};
 
 fn user_json() -> serde_json::Value {
     json!({
@@ -61,7 +61,6 @@ fn full_track_parses_and_ignores_unknown_fields() {
     }))
     .unwrap();
     assert_eq!(track.sharing, Some(Sharing::Public));
-    assert_eq!(track.access, Some(Access::Preview));
     assert_eq!(track.playback_count, Some(4_000_000_000));
     assert_eq!(track.highlight.as_ref().unwrap().length_ms, 20);
     let video = &track.videos.as_ref().unwrap()[0];
@@ -96,7 +95,6 @@ fn unknown_enum_values_do_not_break_parsing() {
     }))
     .unwrap();
     assert_eq!(track.sharing, Some(Sharing::Unknown));
-    assert_eq!(track.access, Some(Access::Unknown));
     assert_eq!(
         track.enrichment.unwrap().availability,
         Some(crate::TrackAvailability::Unknown)
@@ -248,4 +246,22 @@ fn ts_declarations_are_generated() {
     assert!(track.contains("_scd_meta"), "{track}");
     assert!(crate::Urn::decl(&cfg).contains("string"));
     assert!(crate::display::TrackDisplay::decl(&cfg).contains("artistNames"));
+}
+
+#[test]
+fn soundcloud_policy_and_access_are_dropped() {
+    let track: Track = serde_json::from_value(json!({
+        "id": 1,
+        "urn": "soundcloud:tracks:1",
+        "title": "t",
+        "duration": 1,
+        "artwork_url": null,
+        "access": "blocked",
+        "policy": "SNIP",
+        "user": user_json(),
+    }))
+    .unwrap();
+    let back = serde_json::to_value(&track).unwrap();
+    assert!(back.get("access").is_none());
+    assert!(back.get("policy").is_none());
 }

@@ -83,15 +83,23 @@ fn the_closest_length_wins_then_the_most_played() {
 }
 
 #[test]
-fn locked_too_long_and_the_original_itself_are_never_picked() {
+fn too_long_and_the_original_itself_are_never_picked() {
     let original = upload(1, "Song", "Artist", 200_000, 0);
     let wanted = song("Song", "Artist", &["Artist"]);
     let itself = original.clone();
-    let preview = with(
-        upload(2, "Artist - Song", "a", 200_000, 10),
-        json!({ "policy": "SNIP" }),
-    );
     let long = upload(3, "Artist - Song", "b", 260_000, 10);
-    let candidates = [itself, preview, long].into_iter();
+    let candidates = [itself, long].into_iter();
     assert!(pick(&original, &wanted, candidates).is_none());
+}
+
+#[test]
+fn a_soundcloud_snip_flag_does_not_keep_a_copy_out() {
+    let original = upload(1, "Song", "Artist", 200_000, 0);
+    let wanted = song("Song", "Artist", &["Artist"]);
+    let flagged = with(
+        upload(2, "Artist - Song", "a", 200_000, 10),
+        json!({ "policy": "SNIP", "access": "preview" }),
+    );
+    let picked = pick(&original, &wanted, [flagged].into_iter()).unwrap();
+    assert_eq!(picked.id, 2);
 }

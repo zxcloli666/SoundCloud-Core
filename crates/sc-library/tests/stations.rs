@@ -77,7 +77,7 @@ fn tagged_track(id: i64, field: &str, value: &str) -> Value {
 }
 
 #[tokio::test]
-async fn neighbor_artist_clusters_and_artist_cards_play_only_that_artist_without_previews() {
+async fn neighbor_artist_clusters_and_artist_cards_play_only_that_artist_with_flagged_tracks() {
     let clusters = json!({ "clusters": [
         {
             "id": "adjacent",
@@ -152,7 +152,7 @@ async fn neighbor_artist_clusters_and_artist_cards_play_only_that_artist_without
             .await
     );
     let q = get(&rig.app, "player.queue").unwrap();
-    assert_eq!(q["tracks"], json!([urn(10), urn(13)]));
+    assert_eq!(q["tracks"], json!([urn(10), urn(11), urn(12), urn(13)]));
     assert_eq!(q["index"], 0);
     assert!(q["context"].is_null());
 
@@ -170,10 +170,12 @@ async fn neighbor_artist_clusters_and_artist_cards_play_only_that_artist_without
     assert_eq!(q["index"], 0);
     assert!(q["context"].is_null());
 
-    assert!(!rig.library.play_artist("33", None).await);
+    assert!(rig.library.play_artist("33", None).await);
+    let q = get(&rig.app, "player.queue").unwrap();
+    assert_eq!(q["tracks"], json!([urn(30)]));
 
     assert!(
-        !rig.library
+        rig.library
             .play_cluster(
                 &sc_library::ListKey::HomeWave,
                 sc_library::ClusterId::SameVibe,
@@ -181,6 +183,8 @@ async fn neighbor_artist_clusters_and_artist_cards_play_only_that_artist_without
             )
             .await
     );
+    let q = get(&rig.app, "player.queue").unwrap();
+    assert_eq!(q["tracks"], json!([urn(40), urn(41)]));
     assert!(
         rig.library
             .play_cluster(
@@ -191,11 +195,12 @@ async fn neighbor_artist_clusters_and_artist_cards_play_only_that_artist_without
             .await
     );
     let q = get(&rig.app, "player.queue").unwrap();
-    assert_eq!(q["tracks"], json!([urn(41)]));
+    assert_eq!(q["tracks"], json!([urn(40), urn(41)]));
+    assert_eq!(q["index"], 1);
 }
 
 #[tokio::test]
-async fn history_shelf_and_likes_play_in_ui_order_and_strip_previews() {
+async fn history_shelf_and_likes_play_in_ui_order_with_flagged_tracks() {
     let entry = |id: &str, track: i64| {
         json!({
             "id": id,
@@ -240,6 +245,6 @@ async fn history_shelf_and_likes_play_in_ui_order_and_strip_previews() {
             .await
     );
     let q = get(&rig.app, "player.queue").unwrap();
-    assert_eq!(q["tracks"], json!([urn(5), urn(8)]));
-    assert_eq!(q["index"], 1);
+    assert_eq!(q["tracks"], json!([urn(5), urn(6), urn(7), urn(8)]));
+    assert_eq!(q["index"], 3);
 }
