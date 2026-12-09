@@ -2,10 +2,12 @@ mod common;
 
 use std::sync::Arc;
 
-use sc_chat::{ChatError, LoginBegin, LoginPoll, LoginState, LoginStep, LoginTarget};
+use sc_chat::{
+    ChatError, LinkClaimed, LinkMode, LoginBegin, LoginPoll, LoginState, LoginStep, LoginTarget,
+};
 use serde_json::{Value, json};
 
-use common::{FakeSealed, ok, rig_with};
+use common::{FakeSealed, TOKEN, ok, rig_with};
 
 const ID: &str = "9f8e1d3a-0000-4000-8000-000000000001";
 
@@ -131,4 +133,29 @@ async fn a_sealed_failure_is_not_hidden_and_a_disabled_one_falls_back_to_plain()
     })
     .await;
     assert_eq!(rig.hits("GET", "/auth/login").len(), 2);
+}
+
+#[tokio::test]
+async fn a_sealed_push_code_claims_through_the_chat_channel_and_signs_in() {
+    let sealed = Arc::new(FakeSealed::default());
+    sealed.claims.lock().unwrap().push_back(Ok(LinkClaimed {
+        session_id: "sealed-push-1".into(),
+        mode: LinkMode::Push,
+    }));
+    let rig = rig_with(Some(sealed.clone()), None).await;
+
+    rig.call(
+        "link.approve_scan",
+        json!({ "text": format!("scd://link?token={TOKEN}&mode=push") }),
+    )
+    .await;
+    let ready = rig.slice("link.approve");
+    assert_eq!(ready["status"], "ready");
+    assert_eq!(ready["mode"], "push");
+    assert_eq!(ready["replaces"], false);
+
+    rig.call("link.approve_confirm", Value::Null).await;
+    assert_eq!(rig.slice("link.approve")["status"], "done");
+    rig.until_token("kept", "sealed-push-1").await;
+    assert_eq!(rig.hits("POST", "/auth/link/claim").len(), 0);
 }

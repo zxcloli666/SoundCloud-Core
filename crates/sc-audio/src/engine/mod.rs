@@ -5,6 +5,8 @@ mod device_tests;
 mod devices;
 mod load;
 #[cfg(test)]
+mod reconnect_tests;
+#[cfg(test)]
 mod seek_tests;
 mod settings;
 mod supervisor;

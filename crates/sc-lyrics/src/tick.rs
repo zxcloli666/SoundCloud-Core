@@ -126,8 +126,11 @@ impl Lyrics {
         };
         let mut next = None;
         let mut line = None;
+        let demand = playing.map_or(Demand::No, |urn| self.demand(&state, urn, playing));
         let crate::lyrics::State { slots, rev, .. } = &mut *state;
-        if let Some(slot) = playing.and_then(|urn| slots.get_mut(urn)) {
+        if demand != Demand::No
+            && let Some(slot) = playing.and_then(|urn| slots.get_mut(urn))
+        {
             slot.refresh(offset, rev);
             if let Some(display) = slot
                 .display
@@ -135,10 +138,12 @@ impl Lyrics {
                 .filter(|display| !display.lines.is_empty())
             {
                 let here = locate(display, pos, words);
-                view.rev = slot.rev;
-                view.line = here.line;
-                view.speech = here.speech;
-                view.word = here.word;
+                if demand == Demand::Full {
+                    view.rev = slot.rev;
+                    view.line = here.line;
+                    view.speech = here.speech;
+                    view.word = here.word;
+                }
                 next = here.next;
                 line = sung(display, here.line, pos);
             }

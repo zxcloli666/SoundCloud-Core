@@ -1,6 +1,7 @@
 mod calm;
 mod carried;
 mod config;
+mod event;
 mod name;
 mod notes;
 mod persist;

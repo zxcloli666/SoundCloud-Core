@@ -1,9 +1,10 @@
 use std::time::{Duration, Instant};
 
 use super::Tier;
+use super::event::{Change, Event};
 use super::name::SERVICES;
 use super::persist::{Persisted, restore, snapshot};
-use super::state::{Change, Event, INHERIT, Inner, PROVEN_BYTES, REVALIDATE};
+use super::state::{INHERIT, Inner, PROVEN_BYTES, REVALIDATE};
 
 const IMAGES: &str = "images";
 const STREAM: &str = "stream";

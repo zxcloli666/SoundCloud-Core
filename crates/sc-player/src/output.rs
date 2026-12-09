@@ -165,3 +165,62 @@ impl PlayerOutput {
         Self { devices, selected }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use sc_api::Api;
+    use sc_api::testing::{app_builder, endpoints, net};
+    use sc_audio::{Engine, EngineConfig, Event};
+    use sc_store::Store;
+    use tokio::sync::broadcast;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn device_restored_event_refreshes_the_player_output_slice() {
+        let dir = tempfile::tempdir().unwrap();
+        let net = net(dir.path());
+        let closed = "http://127.0.0.1:1";
+        let api = Api::new(net, endpoints(closed, closed, closed));
+        let store = Store::new(dir.path().join("state"), tokio::runtime::Handle::current());
+        let mut builder = app_builder(dir.path());
+        let player = crate::register(&mut builder, &store, &api, crate::Timing::default()).unwrap();
+        let engine = Engine::start(EngineConfig {
+            cache_dir: None,
+            silent: true,
+        });
+        engine.simulate_outputs(&["speakers"]);
+        let _task = bind(&mut builder, &player, &engine).unwrap();
+        let app = builder.build();
+        let output = app.state::<Output>().clone();
+        output.refresh().await;
+        assert_eq!(output.0.view.get().devices.len(), 1);
+
+        let (tx, rx) = broadcast::channel(8);
+        let watcher = tokio::spawn(watch(Arc::downgrade(&output.0), rx));
+
+        engine.simulate_outputs(&["speakers", "usb-dac"]);
+        tx.send(Event::DeviceRestored).unwrap();
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while output.0.view.get().devices.len() != 2 {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "player.output did not refresh on DeviceRestored"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let names: Vec<String> = output
+            .0
+            .view
+            .get()
+            .devices
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+        assert_eq!(names, vec!["speakers", "usb-dac"]);
+        watcher.abort();
+    }
+}
