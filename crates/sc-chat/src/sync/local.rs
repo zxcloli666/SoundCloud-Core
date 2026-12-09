@@ -23,6 +23,7 @@ pub trait Local: Send + Sync {
     fn marks(&self, id: ConvId) -> ChatResult<Vec<PeerMark>>;
     fn put_messages(&self, items: &[StoredMessage]) -> ChatResult<()>;
     fn messages(&self, id: ConvId, query: &HistoryQuery) -> ChatResult<HistoryPage>;
+    fn note_server_floor(&self, id: ConvId, floor: Seq) -> ChatResult<()>;
     fn sealed_messages(&self, id: ConvId, epoch: u32) -> ChatResult<Vec<StoredMessage>>;
     fn put_ck(&self, id: ConvId, epoch: u32, ck: &Ck) -> ChatResult<()>;
     fn ck(&self, id: ConvId, epoch: u32) -> ChatResult<Option<Ck>>;
@@ -115,6 +116,10 @@ impl Local for LocalStore {
 
     fn messages(&self, id: ConvId, query: &HistoryQuery) -> ChatResult<HistoryPage> {
         self.store.messages(id, query)
+    }
+
+    fn note_server_floor(&self, id: ConvId, floor: Seq) -> ChatResult<()> {
+        self.store.note_server_floor(id, floor)
     }
 
     fn sealed_messages(&self, id: ConvId, epoch: u32) -> ChatResult<Vec<StoredMessage>> {

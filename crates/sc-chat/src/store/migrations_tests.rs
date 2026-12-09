@@ -174,3 +174,28 @@ fn a_v7_store_gives_group_metas_a_backdrop_id_and_keeps_their_rows() {
     )
     .unwrap();
 }
+
+#[test]
+fn a_v9_store_gives_conversations_an_unknown_server_floor_and_keeps_them() {
+    let conn = Connection::open_in_memory().unwrap();
+    prepare(&conn).unwrap();
+    for step in super::STEPS.iter().take(9) {
+        conn.execute_batch(step).unwrap();
+    }
+    conn.pragma_update(None, "user_version", 9).unwrap();
+    conn.execute(
+        "INSERT INTO conversations (id, kind, role, state, last_seq) VALUES (x'01', 'group', 'member', 'active', 9)",
+        [],
+    )
+    .unwrap();
+    migrate(&conn).unwrap();
+    assert_eq!(version(&conn).unwrap(), VERSION);
+    let kept: (i64, i64) = conn
+        .query_row(
+            "SELECT last_seq, server_floor_seq FROM conversations WHERE id = x'01'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(kept, (9, 0));
+}

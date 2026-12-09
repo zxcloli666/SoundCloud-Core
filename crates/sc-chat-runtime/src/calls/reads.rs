@@ -42,7 +42,9 @@ impl Runtime {
             .inner
             .blocking(move |core| core.store.messages(conversation_id, &query))
             .await?;
-        if query.after.is_some() || local.messages.len() >= query.limit as usize {
+        let full = local.messages.len() >= query.limit as usize;
+        let at_start = query.before.is_some() && !local.more;
+        if query.after.is_some() || full || at_start {
             return Ok(local);
         }
         let core = self.ready()?;

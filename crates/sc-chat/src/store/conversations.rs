@@ -128,6 +128,15 @@ impl Store {
             .transpose()
     }
 
+    pub fn note_server_floor(&self, id: ConvId, floor: Seq) -> ChatResult<()> {
+        self.conn()?
+            .prepare_cached(
+                "UPDATE conversations SET server_floor_seq = max(server_floor_seq, ?2) WHERE id = ?1",
+            )?
+            .execute(params![id.as_bytes(), floor])?;
+        Ok(())
+    }
+
     pub fn hide_before(&self, id: ConvId, seq: Seq) -> ChatResult<()> {
         let mut conn = self.conn()?;
         super::purge::secure(&conn)?;

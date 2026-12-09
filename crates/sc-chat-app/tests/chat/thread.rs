@@ -137,6 +137,48 @@ async fn paging_up_past_the_local_store_reads_the_server_to_the_start() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_server_start_is_remembered_and_never_asked_again() {
+    let rig = Rig::seeded(peer_seed()).await;
+    let conv = id(1);
+    rig.deliver(2, vec![entry_of(conv, 400, posts(conv, 371..=400))])
+        .await;
+    let path = rig.messages(conv);
+    let pages: Vec<(i64, i64)> = (0..7)
+        .map(|n| ((321 - n * 50).max(50), 370 - n * 50))
+        .collect();
+    for &(from, to) in &pages {
+        rig.server.json(
+            "GET",
+            &path,
+            json!({"messages": posts(conv, from..=to), "more": from > 50}),
+        );
+    }
+    rig.open(conv).await;
+    for &(from, _) in &pages {
+        rig.call("chat.load_before", json!({"conv": conv})).await;
+        rig.thread_until(conv, "an older server page", |thread| {
+            seqs(thread).first() == Some(&from) && thread["loadingBefore"] == false
+        })
+        .await;
+    }
+    assert_eq!(rig.thread(conv).unwrap()["moreBefore"], false);
+    assert_eq!(rig.server.calls_to("GET", &path).len(), 7);
+
+    rig.call("chat.close", json!({"conv": conv})).await;
+    let thread = rig.open(conv).await;
+    assert_eq!(seqs(&thread), (351..=400).collect::<Vec<_>>());
+    for first in [301, 251, 201, 151, 101, 51, 50] {
+        rig.call("chat.load_before", json!({"conv": conv})).await;
+        rig.thread_until(conv, "an older local page", |thread| {
+            seqs(thread).first() == Some(&first) && thread["loadingBefore"] == false
+        })
+        .await;
+    }
+    assert_eq!(rig.thread(conv).unwrap()["moreBefore"], false);
+    assert_eq!(rig.server.calls_to("GET", &path).len(), 7);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn out_of_order_sync_keeps_the_order_and_no_duplicates() {
     let rig = Rig::talking(4).await;
     let conv = id(1);

@@ -86,6 +86,32 @@ fn the_local_end_has_more_while_the_server_holds_older_seqs() {
 }
 
 #[test]
+fn a_noted_server_floor_ends_the_history_and_hides_nothing() {
+    let store = store();
+    let id = conv();
+    let mut chat = summary(id, ConversationKind::Group);
+    chat.last_seq = 400;
+    store.put_conversations(&[chat]).unwrap();
+    let rows: Vec<_> = (50..=400)
+        .map(|seq| post(id, seq, PEER, &format!("m{seq}")))
+        .collect();
+    store.put_messages(&rows).unwrap();
+    let (_, more) = page(&store, id, Some(100), None, 50);
+    assert!(more);
+
+    store.note_server_floor(id, 49).unwrap();
+    let (oldest, more) = page(&store, id, Some(100), None, 50);
+    assert_eq!(seqs(&oldest), (50..=99).collect::<Vec<_>>());
+    assert!(!more);
+    store.note_server_floor(id, 10).unwrap();
+    assert!(!page(&store, id, Some(100), None, 50).1);
+
+    store.put_messages(&[post(id, 30, PEER, "m30")]).unwrap();
+    let (older, _) = page(&store, id, Some(50), None, 50);
+    assert_eq!(seqs(&older), vec![30]);
+}
+
+#[test]
 fn modifiers_shape_the_message_but_never_show() {
     let store = store();
     let id = conv();

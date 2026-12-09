@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::items::{self, Item};
 use super::project::{self, Context};
-use super::{Store, StoreKeys, messages, meta, people};
+use super::{Store, StoreKeys, meta, people};
 use crate::contracts::{ChatResult, ConvId, HistoryPage, HistoryQuery, Message, Seq};
 
 const PAGE_DEFAULT: u32 = 50;
@@ -117,14 +117,20 @@ fn server_page(
 }
 
 fn server_has_older(conn: &Connection, id: ConvId) -> ChatResult<bool> {
-    let (oldest, last): (Option<Seq>, Option<Seq>) = conn.query_row(
-        &format!(
-            "SELECT (SELECT min(seq) FROM messages WHERE conversation_id = ?1 AND {SERVER}), (SELECT last_seq FROM conversations WHERE id = ?1)"
-        ),
+    let oldest: Option<Seq> = conn.query_row(
+        &format!("SELECT min(seq) FROM messages WHERE conversation_id = ?1 AND {SERVER}"),
         [id.as_bytes()],
-        |row| Ok((row.get(0)?, row.get(1)?)),
+        |row| row.get(0),
     )?;
-    let first = messages::hidden_before(conn, id)? + 1;
+    let (last, floor): (Option<Seq>, Option<Seq>) = conn
+        .query_row(
+            "SELECT last_seq, max(hidden_before_seq, server_floor_seq) FROM conversations WHERE id = ?1",
+            [id.as_bytes()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?
+        .unzip();
+    let first = floor.unwrap_or_default() + 1;
     let known = oldest.or(last.map(|last| last + 1)).unwrap_or_default();
     Ok(known > first)
 }
