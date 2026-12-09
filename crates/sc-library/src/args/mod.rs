@@ -15,7 +15,7 @@ pub use edits::{
 };
 pub use files::{LibraryExportPick, LibraryId, LibraryPick, LibrarySavePick};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::filters::blocked::{BlockKind, BlockedArtist};
@@ -23,20 +23,20 @@ use crate::keys::ListKey;
 use crate::reactions::DislikeUndo;
 use crate::reactions::order::{OrderList, OrderTarget};
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LibraryList {
     pub key: ListKey,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LibraryPlay {
     pub key: ListKey,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub start: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub shuffle: Option<bool>,
 }
@@ -47,7 +47,7 @@ pub struct LibraryUrn {
     pub urn: String,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LibraryToggle {
     pub urn: String,

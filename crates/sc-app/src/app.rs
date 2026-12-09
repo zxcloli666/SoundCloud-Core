@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sc_rpc::{Raw, Router, RpcError};
+use serde::Serialize;
 use serde_json::Value;
 use tokio::runtime::Handle;
 use tokio::sync::watch;
@@ -65,6 +66,16 @@ impl App {
 
     pub async fn dispatch(&self, method: &str, args: Value) -> Result<Value, RpcError> {
         self.inner.router.dispatch(self.clone(), method, args).await
+    }
+
+    pub async fn dispatch_args<A: Serialize>(
+        &self,
+        method: &str,
+        args: A,
+    ) -> Result<Value, RpcError> {
+        let body = serde_json::to_value(args)
+            .map_err(|err| RpcError::new(RpcError::INTERNAL, err.to_string()))?;
+        self.dispatch(method, body).await
     }
 
     pub fn has_method(&self, method: &str) -> bool {

@@ -63,7 +63,7 @@ pub use event::{
     TrackStart,
 };
 pub use inputs::{Director, LikesFeed, StartGate, TrackFilter};
-pub use output::{OUTPUT_KEY, PlayerOutput, PlayerSink};
+pub use output::{OUTPUT_KEY, PlayerOutput, PlayerOutputSet, PlayerSink};
 pub use player::{Player, Timing};
 pub use preview::{
     PREVIEW_ENDED_EVENT, PREVIEW_KEY, PlayerPreview, PlayerPreviewEnded, PlayerPreviewKind,

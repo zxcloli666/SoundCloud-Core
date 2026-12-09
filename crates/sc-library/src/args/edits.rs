@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::edits::{PlaylistPlace, TrackDetails, Visibility};
@@ -16,7 +16,7 @@ pub struct LibraryPlaylistCreate {
     pub tracks: Option<Vec<String>>,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LibraryPlaylistTrack {
     pub playlist: String,

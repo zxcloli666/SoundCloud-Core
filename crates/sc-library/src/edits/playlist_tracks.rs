@@ -1,6 +1,6 @@
 use sc_api::Call;
 use sc_rpc::RpcError;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
 
@@ -10,7 +10,7 @@ use crate::library::Library;
 
 const ANSWERED: [u16; 2] = [404, 409];
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum PlaylistPlace {
     Start,

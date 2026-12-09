@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::discovery::play::RandomKind;
@@ -28,7 +28,7 @@ pub struct LibrarySearchPrefs {
     pub layout: Option<SearchLayout>,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LibrarySearchFrom {
     pub urn: String,
@@ -86,7 +86,7 @@ pub struct LibraryType {
     pub now: Option<bool>,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LibraryStation {
     pub station: ClusterId,

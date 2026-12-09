@@ -1,5 +1,5 @@
 use sc_model::{Access, Track};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::types::{AbBound, PitchMode, QueueContext, QueueOrigin, RepeatMode};
@@ -23,19 +23,19 @@ pub struct PlayerPlayAt {
     pub at: f64,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlayerIndex {
     pub index: usize,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlayerSeek {
     pub pos: f64,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlayerVolume {
     pub volume: f64,
@@ -65,7 +65,7 @@ pub struct PlayerSleepStart {
     pub minutes: u32,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlayerTracks {
     pub tracks: Vec<Track>,
@@ -100,13 +100,13 @@ pub struct PlayerContext {
     pub context: Option<QueueContext>,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlayerShuffle {
     pub on: bool,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlayerRepeat {
     pub mode: RepeatMode,

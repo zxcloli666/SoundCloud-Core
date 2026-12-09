@@ -36,9 +36,9 @@ pub use args::{
     LibraryGenreAura, LibraryLikeComment, LibraryList, LibraryMomentLeave, LibraryMomentListenFull,
     LibraryMoments, LibraryMoveSuperlike, LibraryOrder, LibraryOrderReset, LibraryPlay,
     LibraryPlayAlbum, LibraryPlayCluster, LibraryPlayGenreShelf, LibraryPlaylistArrange,
-    LibraryPlaylistMove, LibraryRandom, LibraryReact, LibraryResolve, LibrarySearchFrom,
-    LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibrarySyncRetry, LibraryToggle,
-    LibraryType, LibraryUnblock, LibraryUndoDislike, LibraryUrn,
+    LibraryPlaylistMove, LibraryPlaylistTrack, LibraryRandom, LibraryReact, LibraryResolve,
+    LibrarySearchFrom, LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibrarySyncRetry,
+    LibraryToggle, LibraryType, LibraryUnblock, LibraryUndoDislike, LibraryUrn,
 };
 pub use discovery::feed::TERRITORY_CAP;
 pub use discovery::filter::*;

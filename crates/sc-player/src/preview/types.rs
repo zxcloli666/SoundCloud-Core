@@ -42,7 +42,7 @@ pub struct PlayerPreviewEnded {
     pub kind: PlayerPreviewKind,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerPreviewPlay {
     pub urn: String,
@@ -71,7 +71,7 @@ pub struct PlayerPreviewStarted {
     pub start_ms: u64,
 }
 
-#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct PlayerPreviewStop {
     #[ts(type = "number | undefined")]
@@ -79,7 +79,7 @@ pub struct PlayerPreviewStop {
     pub kind: Option<PlayerPreviewKind>,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlayerPreviewPause {
     pub paused: bool,

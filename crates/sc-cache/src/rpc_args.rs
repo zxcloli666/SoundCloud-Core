@@ -1,5 +1,5 @@
 use sc_model::Track;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::offline::CollectionMeta;
@@ -50,7 +50,7 @@ pub struct PreloadArgs {
     pub hover: bool,
 }
 
-#[derive(Clone, Debug, Deserialize, TS)]
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(rename_all = "camelCase")]
 pub struct LimitArgs {
@@ -58,7 +58,7 @@ pub struct LimitArgs {
     pub limit_mb: u64,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, TS)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(rename_all = "camelCase")]
 pub struct PurgeArgs {

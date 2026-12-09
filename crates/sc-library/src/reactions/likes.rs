@@ -50,7 +50,7 @@ impl Library {
         };
         match self.write(call).await {
             Ok(()) => {
-                self.liked_written(urn, liked);
+                self.liked_written(urn, liked).await;
                 self.owned_changed();
                 true
             }
@@ -62,12 +62,12 @@ impl Library {
         }
     }
 
-    pub(crate) fn liked_written(&self, urn: &str, liked: bool) {
+    pub(crate) async fn liked_written(&self, urn: &str, liked: bool) {
         let cache = &self.0.cache;
         if liked {
             cache.offline_remember_liked_urn(urn, self.0.entities.track(urn));
         } else {
-            cache.offline_forget_liked(urn);
+            cache.offline_forget_liked(urn).await;
         }
         let favoriters = ListKey::Favoriters {
             urn: urn.to_string(),
