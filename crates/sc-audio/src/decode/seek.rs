@@ -17,6 +17,7 @@ struct Slot {
     order: Mutex<Option<Order>>,
     pending: AtomicBool,
     alive: AtomicBool,
+    held: AtomicBool,
 }
 
 impl Slot {
@@ -44,10 +45,22 @@ impl SeekControl {
         let _ = self.slot.order.lock().unwrap().take();
     }
 
+    pub fn hold(&self) {
+        let mut guard = self.slot.order.lock().unwrap();
+        self.slot.held.store(true, Ordering::Release);
+        self.slot.pending.store(false, Ordering::Release);
+        let _ = guard.take();
+    }
+
+    pub fn release(&self) {
+        let _guard = self.slot.order.lock().unwrap();
+        self.slot.held.store(false, Ordering::Release);
+    }
+
     pub fn try_seek(&self, pos: Duration) -> InPlaceSeek {
         let rx = {
             let mut guard = self.slot.order.lock().unwrap();
-            if !self.slot.alive.load(Ordering::Acquire) {
+            if !self.slot.alive.load(Ordering::Acquire) || self.slot.held.load(Ordering::Acquire) {
                 return InPlaceSeek::Unavailable;
             }
             let (tx, rx) = mpsc::channel();
@@ -81,6 +94,7 @@ impl<S: Source<Item = f32>> SeekSource<S> {
             order: Mutex::new(None),
             pending: AtomicBool::new(false),
             alive: AtomicBool::new(true),
+            held: AtomicBool::new(false),
         });
         (
             Self {

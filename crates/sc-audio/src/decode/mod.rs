@@ -9,6 +9,8 @@ mod resample;
 #[cfg(test)]
 mod resample_tests;
 mod seek;
+#[cfg(test)]
+mod seek_tests;
 mod sinc;
 
 use std::io::Cursor;
