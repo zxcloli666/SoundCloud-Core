@@ -15,7 +15,6 @@ fn embed(kind: EmbedKind, tag: &str) -> Embed {
         artist: Some("Artist".into()),
         artwork_url: None,
         duration_ms: Some(120_000),
-        access: None,
         at_ms: None,
         tracks: Vec::new(),
         room: None,

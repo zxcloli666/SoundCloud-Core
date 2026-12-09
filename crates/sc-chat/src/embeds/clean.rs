@@ -6,7 +6,6 @@ pub const ROOM_CODE_LEN: usize = 6;
 
 const URN_PREFIX: &str = "soundcloud:";
 const ROOM_CODE_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const ACCESS: [&str; 3] = ["playable", "preview", "blocked"];
 
 pub fn text(raw: &str, max: usize) -> String {
     let kept: String = raw
@@ -46,11 +45,6 @@ pub fn secret(raw: Option<&str>) -> Option<String> {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
     safe.then(|| token.to_owned())
-}
-
-pub fn access(raw: Option<&str>) -> Option<String> {
-    let access = raw?.trim();
-    ACCESS.contains(&access).then(|| access.to_owned())
 }
 
 pub fn room_code(raw: &str) -> Option<String> {

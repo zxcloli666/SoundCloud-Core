@@ -143,7 +143,6 @@ pub fn track_embed(track: &Track) -> Option<Embed> {
             .clone()
             .or_else(|| track.user.avatar_url.clone()),
         duration_ms: (track.duration > 0).then(|| u64::from(track.duration)),
-        access: None,
         at_ms: None,
         tracks: Vec::new(),
         room: None,

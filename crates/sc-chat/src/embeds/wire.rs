@@ -41,7 +41,6 @@ pub fn from_proto(embed: &proto::Embed) -> Option<Embed> {
         artist: filled(&embed.artist),
         artwork_url: filled(&embed.artwork_url),
         duration_ms: nonzero(embed.duration_ms),
-        access: filled(&embed.access),
         at_ms: nonzero(embed.at_ms),
         tracks: embed.tracks.iter().map(track_from_proto).collect(),
         room: embed.room.as_ref().map(|room| RoomInvite {
@@ -68,7 +67,7 @@ pub fn to_proto(embed: &Embed) -> proto::Embed {
         artist: embed.artist.clone().unwrap_or_default(),
         artwork_url: embed.artwork_url.clone().unwrap_or_default(),
         duration_ms: embed.duration_ms.unwrap_or_default(),
-        access: embed.access.clone().unwrap_or_default(),
+        access: String::new(),
         at_ms: embed.at_ms.unwrap_or_default(),
         tracks: embed.tracks.iter().map(track_to_proto).collect(),
         room: embed.room.as_ref().map(|room| proto::RoomInvite {

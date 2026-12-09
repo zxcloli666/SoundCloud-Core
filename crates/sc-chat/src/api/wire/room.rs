@@ -107,7 +107,6 @@ fn track_card(track: &PreviewTrack) -> Option<Embed> {
         artist: track.artist.clone(),
         artwork_url: track.artwork_url.clone(),
         duration_ms: track.duration_ms.and_then(|ms| u64::try_from(ms).ok()),
-        access: None,
         at_ms: None,
         tracks: Vec::new(),
         room: None,

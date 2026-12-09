@@ -20,7 +20,6 @@ fn track(urn: &str) -> Embed {
         artist: Some("Artist".into()),
         artwork_url: Some("https://i1.sndcdn.com/artworks-1-t500x500.jpg".into()),
         duration_ms: Some(214_000),
-        access: Some("playable".into()),
         at_ms: None,
         tracks: Vec::new(),
         room: None,

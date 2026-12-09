@@ -140,7 +140,6 @@ fn bare(kind: EmbedKind, urn: &str, value: &Value) -> Embed {
         artist: text(&value["user"], "username"),
         artwork_url: text(value, "artwork_url"),
         duration_ms: millis(value),
-        access: None,
         at_ms: None,
         tracks: Vec::new(),
         room: None,
@@ -150,7 +149,6 @@ fn bare(kind: EmbedKind, urn: &str, value: &Value) -> Embed {
 fn track_embed(value: &Value, urn: &str, link: &ChatLink) -> Embed {
     Embed {
         secret_token: secret_of(&link.url),
-        access: text(value, "access"),
         at_ms: at_of(&link.url),
         ..bare(EmbedKind::Track, urn, value)
     }

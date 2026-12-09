@@ -13,7 +13,6 @@ fn track() -> Embed {
         artist: Some("Artist".into()),
         artwork_url: Some("https://i1.sndcdn.com/artworks-x-t500x500.jpg".into()),
         duration_ms: Some(200_000),
-        access: Some("playable".into()),
         at_ms: Some(83_000),
         tracks: Vec::new(),
         room: None,
@@ -99,11 +98,10 @@ fn odd_numbers_and_tokens_are_dropped() {
     let mut embed = track();
     embed.duration_ms = Some(30 * 24 * 3_600_000);
     embed.at_ms = Some(10 * 24 * 3_600_000);
-    embed.access = Some("free".into());
     embed.secret_token = Some("a/b".into());
     let clean = validate(&embed).unwrap();
     assert_eq!((clean.duration_ms, clean.at_ms), (None, None));
-    assert_eq!((clean.access, clean.secret_token), (None, None));
+    assert_eq!(clean.secret_token, None);
     let mut late = track();
     late.at_ms = Some(300_000);
     assert_eq!(validate(&late).unwrap().at_ms, None);
@@ -154,7 +152,6 @@ fn room_invites_need_a_real_code() {
         artist: None,
         artwork_url: None,
         duration_ms: None,
-        access: None,
         at_ms: None,
         tracks: Vec::new(),
         room: Some(RoomInvite {
@@ -224,4 +221,25 @@ fn proto_conversion_round_trips() {
     playlist.kind = EmbedKind::Playlist;
     playlist.tracks = vec![listed(1), listed(2)];
     assert_eq!(from_proto(&to_proto(&playlist)), Some(playlist));
+}
+
+#[test]
+fn an_old_card_that_still_carries_access_reads_without_it() {
+    let mut stored = serde_json::to_value(track()).unwrap();
+    stored["access"] = serde_json::json!("blocked");
+    let read: Embed = serde_json::from_value(stored).unwrap();
+    assert_eq!(read, track());
+    assert!(serde_json::to_value(&read).unwrap().get("access").is_none());
+
+    let mut wired = to_proto(&track());
+    assert!(wired.access.is_empty());
+    wired.access = "blocked".into();
+    let mut envelope = Envelope {
+        v: 1,
+        embeds: vec![wired],
+        ..Envelope::default()
+    };
+    sanitize(&mut envelope);
+    assert_eq!(from_proto(&envelope.embeds[0]), Some(track()));
+    assert!(envelope.embeds[0].access.is_empty());
 }

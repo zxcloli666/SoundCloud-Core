@@ -100,7 +100,6 @@ async fn a_post_keeps_the_embed_cap() {
         artist: Some("Artist".into()),
         artwork_url: None,
         duration_ms: Some(1_000),
-        access: None,
         at_ms: None,
         tracks: Vec::new(),
         room: None,
