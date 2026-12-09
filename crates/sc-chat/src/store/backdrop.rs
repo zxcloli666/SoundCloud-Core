@@ -61,6 +61,24 @@ impl Store {
             })
     }
 
+    pub fn shared_backdrops(&self) -> ChatResult<Vec<(ConvId, Attachment)>> {
+        let ids: Vec<ConvId> = {
+            let conn = self.conn()?;
+            let mut stmt = conn.prepare_cached(
+                "SELECT g.conversation_id FROM group_meta g JOIN conversations c ON c.id = g.conversation_id WHERE g.backdrop_id IS NOT NULL AND c.kind IN ('direct', 'group', 'self') ORDER BY c.last_at DESC, g.conversation_id",
+            )?;
+            let rows = stmt.query_map([], |row| uuid_at(row, 0))?;
+            rows.collect::<Result<_, _>>()?
+        };
+        let mut shown = Vec::with_capacity(ids.len());
+        for id in ids {
+            if let Some(image) = self.backdrop_image(id)? {
+                shown.push((id, image));
+            }
+        }
+        Ok(shown)
+    }
+
     pub fn room_backdrop(&self, room: ConvId) -> ChatResult<Option<Attachment>> {
         if !self.is_room(room)? {
             return Ok(None);

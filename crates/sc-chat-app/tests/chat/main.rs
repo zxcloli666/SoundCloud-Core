@@ -2,6 +2,7 @@ mod support;
 
 mod backdrop;
 mod backdrop_reuse;
+mod backdrop_same_file;
 mod backdrop_stored;
 mod badge;
 mod compose;
