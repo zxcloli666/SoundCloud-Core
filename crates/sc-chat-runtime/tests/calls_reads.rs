@@ -85,7 +85,7 @@ async fn history_is_capped_and_asks_the_server_only_past_the_local_end() {
     let runtime = kit.ready().await;
     let store = runtime.core().unwrap().store.clone();
     store.put_conversations(&[summary(CHAT, 300)]).unwrap();
-    let rows: Vec<_> = (1..=HISTORY_MAX as i64 + 10)
+    let rows: Vec<_> = (2..=HISTORY_MAX as i64 + 10)
         .map(|seq| post(CHAT, seq, "hello"))
         .collect();
     store.put_messages(&rows).unwrap();
@@ -106,7 +106,16 @@ async fn history_is_capped_and_asks_the_server_only_past_the_local_end() {
         .history(CHAT, history(Some(4), None, 50))
         .await
         .unwrap();
-    assert_eq!(older.messages.len(), 3);
+    assert_eq!(older.messages.len(), 2);
+    assert_eq!(kit.calls("GET", &path), 1);
+
+    store.put_messages(&[post(CHAT, 1, "hello")]).unwrap();
+    let first = runtime
+        .history(CHAT, history(Some(4), None, 50))
+        .await
+        .unwrap();
+    assert_eq!(first.messages.len(), 3);
+    assert!(!first.more);
     assert_eq!(kit.calls("GET", &path), 1);
 
     let newer = runtime

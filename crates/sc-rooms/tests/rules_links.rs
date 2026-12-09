@@ -170,7 +170,6 @@ fn room_rows_and_moderator_picks() {
         artist: None,
         artwork_url: None,
         duration_ms: None,
-        access: None,
         at_ms: None,
         tracks: Vec::new(),
         room: None,

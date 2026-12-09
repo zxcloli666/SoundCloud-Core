@@ -8,7 +8,7 @@ use crate::contracts::{
     AvatarChange, ChatError, ChatResult, ConvId, ConversationKind, ConversationMeta,
     ConversationPatch, MediaKind, UploadState,
 };
-use crate::envelope::{self, Content};
+use crate::envelope::{self, Content, attachments};
 
 impl Store {
     pub fn group_meta(&self, id: ConvId) -> ChatResult<Option<ConversationMeta>> {
@@ -30,6 +30,16 @@ impl Store {
             ],
         )?;
         Ok(())
+    }
+
+    pub fn keep_sent_meta(&self, id: ConvId, meta: &ConversationMeta) -> ChatResult<()> {
+        let room = self
+            .conversation(id)?
+            .is_some_and(|summary| summary.kind == ConversationKind::Room);
+        match room {
+            true => self.put_group_meta(id, meta),
+            false => self.put_group_meta(id, &attachments::group_meta(meta.clone())),
+        }
     }
 
     pub fn next_meta(&self, id: ConvId, patch: &ConversationPatch) -> ChatResult<ConversationMeta> {

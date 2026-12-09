@@ -2,9 +2,10 @@ mod store_support;
 
 use sc_chat::sc_chat_wire::proto::{self, envelope::Body};
 use sc_chat::{
-    DeliveryState, HistoryQuery, Message, MessageBody, MessageClass, PeerMark, Span, SpanKind,
+    ConversationKind, DeliveryState, HistoryQuery, Message, MessageBody, MessageClass, PeerMark,
+    Span, SpanKind,
 };
-use store_support::{ME, PEER, conv, edit, envelope, open, post, react, row, store, text};
+use store_support::{ME, PEER, conv, edit, envelope, open, post, react, row, store, summary, text};
 use uuid::Uuid;
 
 fn page(
@@ -58,6 +59,56 @@ fn pages_walk_back_and_forth() {
     let (newer, more) = page(&store, id, None, Some(4), 2);
     assert_eq!(seqs(&newer), vec![5, 6]);
     assert!(more);
+}
+
+#[test]
+fn the_local_end_has_more_while_the_server_holds_older_seqs() {
+    let store = store();
+    let id = conv();
+    let mut chat = summary(id, ConversationKind::Group);
+    chat.last_seq = 400;
+    store.put_conversations(&[chat]).unwrap();
+    let (none, more) = page(&store, id, None, None, 50);
+    assert!(none.is_empty());
+    assert!(more);
+
+    let rows: Vec<_> = (371..=400)
+        .map(|seq| post(id, seq, PEER, &format!("m{seq}")))
+        .collect();
+    store.put_messages(&rows).unwrap();
+    let (latest, more) = page(&store, id, None, None, 50);
+    assert_eq!(seqs(&latest), (371..=400).collect::<Vec<_>>());
+    assert!(more);
+
+    store.hide_before(id, 370).unwrap();
+    let (_, more) = page(&store, id, None, None, 50);
+    assert!(!more);
+}
+
+#[test]
+fn a_noted_server_floor_ends_the_history_and_hides_nothing() {
+    let store = store();
+    let id = conv();
+    let mut chat = summary(id, ConversationKind::Group);
+    chat.last_seq = 400;
+    store.put_conversations(&[chat]).unwrap();
+    let rows: Vec<_> = (50..=400)
+        .map(|seq| post(id, seq, PEER, &format!("m{seq}")))
+        .collect();
+    store.put_messages(&rows).unwrap();
+    let (_, more) = page(&store, id, Some(100), None, 50);
+    assert!(more);
+
+    store.note_server_floor(id, 49).unwrap();
+    let (oldest, more) = page(&store, id, Some(100), None, 50);
+    assert_eq!(seqs(&oldest), (50..=99).collect::<Vec<_>>());
+    assert!(!more);
+    store.note_server_floor(id, 10).unwrap();
+    assert!(!page(&store, id, Some(100), None, 50).1);
+
+    store.put_messages(&[post(id, 30, PEER, "m30")]).unwrap();
+    let (older, _) = page(&store, id, Some(50), None, 50);
+    assert_eq!(seqs(&older), vec![30]);
 }
 
 #[test]

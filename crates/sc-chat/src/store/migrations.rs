@@ -5,7 +5,7 @@ mod media;
 
 use media::{V3, V4, V5, V6, V9};
 
-pub const VERSION: i64 = 9;
+pub const VERSION: i64 = 10;
 
 const V1: &str = "
 CREATE TABLE meta (
@@ -183,7 +183,11 @@ const V8: &str = "
 ALTER TABLE group_meta ADD COLUMN backdrop_id BLOB;
 ";
 
-const STEPS: [&str; 9] = [V1, V2, V3, V4, V5, V6, V7, V8, V9];
+const V10: &str = "
+ALTER TABLE conversations ADD COLUMN server_floor_seq INTEGER NOT NULL DEFAULT 0;
+";
+
+const STEPS: [&str; 10] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10];
 
 pub fn prepare(conn: &Connection) -> rusqlite::Result<()> {
     conn.pragma_update(None, "secure_delete", "ON")?;

@@ -92,7 +92,6 @@ fn suggest_message(conv: ConvId, seq: i64, actor: &str, urn: &str, ts: i64) -> M
                 artist: Some("Artist".into()),
                 artwork_url: None,
                 duration_ms: Some(120_000),
-                access: None,
                 at_ms: None,
                 tracks: Vec::new(),
                 room: None,

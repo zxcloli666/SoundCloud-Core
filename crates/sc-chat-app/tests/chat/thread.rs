@@ -4,7 +4,7 @@ use sc_chat::testkit::PEER;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Rig, Seed, client, direct, edit_from, entry_of, id, posts, rows, seqs, text, user,
+    Rig, Seed, client, direct, edit_from, entry_of, id, peer_seed, posts, rows, seqs, text, user,
 };
 
 fn unique(thread: &Value) -> bool {
@@ -49,9 +49,22 @@ async fn a_thread_opens_on_the_latest_page_and_pages_both_ways() {
         })
         .await;
     assert_eq!(seqs(&thread), (2..=301).collect::<Vec<_>>());
-    assert_eq!(thread["moreBefore"], false);
+    assert_eq!(thread["moreBefore"], true);
     assert_eq!(thread["moreAfter"], true);
     assert!(rig.msg(conv, client(401)).is_none());
+
+    rig.server.json(
+        "GET",
+        &rig.messages(conv),
+        json!({"messages": [], "more": false}),
+    );
+    rig.call("chat.load_before", json!({"conv": conv})).await;
+    let thread = rig
+        .thread_until(conv, "the server has nothing older", |thread| {
+            thread["moreBefore"] == false
+        })
+        .await;
+    assert_eq!(seqs(&thread), (2..=301).collect::<Vec<_>>());
 
     rig.call("chat.load_after", json!({"conv": conv})).await;
     let thread = rig
@@ -78,6 +91,91 @@ async fn a_thread_opens_on_the_latest_page_and_pages_both_ways() {
         })
         .await;
     assert_eq!(seqs(&thread), (102..=401).collect::<Vec<_>>());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn paging_up_past_the_local_store_reads_the_server_to_the_start() {
+    let rig = Rig::seeded(peer_seed()).await;
+    let conv = id(1);
+    rig.deliver(2, vec![entry_of(conv, 400, posts(conv, 371..=400))])
+        .await;
+    let path = rig.messages(conv);
+    let pages: Vec<(i64, i64)> = (0..8)
+        .map(|n| ((321 - n * 50).max(1), 370 - n * 50))
+        .collect();
+    for &(from, to) in &pages {
+        rig.server.json(
+            "GET",
+            &path,
+            json!({"messages": posts(conv, from..=to), "more": from > 1}),
+        );
+    }
+
+    let thread = rig.open(conv).await;
+    assert_eq!(seqs(&thread), (371..=400).collect::<Vec<_>>());
+    assert_eq!(thread["moreBefore"], true);
+
+    for &(from, _) in &pages {
+        rig.call("chat.load_before", json!({"conv": conv})).await;
+        rig.thread_until(conv, "an older server page", |thread| {
+            seqs(thread).first() == Some(&from) && thread["loadingBefore"] == false
+        })
+        .await;
+    }
+    let thread = rig.thread(conv).unwrap();
+    assert_eq!(seqs(&thread), (1..=300).collect::<Vec<_>>());
+    assert_eq!(thread["moreBefore"], false);
+    let asked: Vec<String> = rig
+        .server
+        .calls_to("GET", &path)
+        .into_iter()
+        .map(|call| call.query)
+        .collect();
+    assert_eq!(asked.len(), 8);
+    assert!(asked[0].contains("before=371"), "{asked:?}");
+    assert!(asked[7].contains("before=21"), "{asked:?}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_server_start_is_remembered_and_never_asked_again() {
+    let rig = Rig::seeded(peer_seed()).await;
+    let conv = id(1);
+    rig.deliver(2, vec![entry_of(conv, 400, posts(conv, 371..=400))])
+        .await;
+    let path = rig.messages(conv);
+    let pages: Vec<(i64, i64)> = (0..7)
+        .map(|n| ((321 - n * 50).max(50), 370 - n * 50))
+        .collect();
+    for &(from, to) in &pages {
+        rig.server.json(
+            "GET",
+            &path,
+            json!({"messages": posts(conv, from..=to), "more": from > 50}),
+        );
+    }
+    rig.open(conv).await;
+    for &(from, _) in &pages {
+        rig.call("chat.load_before", json!({"conv": conv})).await;
+        rig.thread_until(conv, "an older server page", |thread| {
+            seqs(thread).first() == Some(&from) && thread["loadingBefore"] == false
+        })
+        .await;
+    }
+    assert_eq!(rig.thread(conv).unwrap()["moreBefore"], false);
+    assert_eq!(rig.server.calls_to("GET", &path).len(), 7);
+
+    rig.call("chat.close", json!({"conv": conv})).await;
+    let thread = rig.open(conv).await;
+    assert_eq!(seqs(&thread), (351..=400).collect::<Vec<_>>());
+    for first in [301, 251, 201, 151, 101, 51, 50] {
+        rig.call("chat.load_before", json!({"conv": conv})).await;
+        rig.thread_until(conv, "an older local page", |thread| {
+            seqs(thread).first() == Some(&first) && thread["loadingBefore"] == false
+        })
+        .await;
+    }
+    assert_eq!(rig.thread(conv).unwrap()["moreBefore"], false);
+    assert_eq!(rig.server.calls_to("GET", &path).len(), 7);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -162,7 +260,7 @@ async fn thread_slices_stay_put_when_nothing_they_show_changed() {
     })
     .await;
     let (conv, other) = (id(1), id(2));
-    rig.deliver(2, vec![entry_of(conv, 3, posts(conv, 2..=3))])
+    rig.deliver(2, vec![entry_of(conv, 3, posts(conv, 1..=3))])
         .await;
     rig.open(conv).await;
     rig.call(

@@ -88,12 +88,15 @@ impl Runtime {
         conversation_id: ConvId,
         meta: Option<ConversationMeta>,
     ) -> ChatResult<Option<Message>> {
-        match meta {
-            Some(meta) => self
-                .queue(conversation_id, None, Content::Meta(Box::new(meta)))
-                .await
-                .map(Some),
-            None => Ok(None),
-        }
+        let Some(meta) = meta else {
+            return Ok(None);
+        };
+        let sent = meta.clone();
+        self.inner
+            .blocking(move |core| core.store.keep_sent_meta(conversation_id, &sent))
+            .await?;
+        self.queue(conversation_id, None, Content::Meta(Box::new(meta)))
+            .await
+            .map(Some)
     }
 }

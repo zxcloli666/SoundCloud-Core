@@ -117,11 +117,13 @@ impl<L: Local> SyncEngine<L> {
         existing: Option<&ConversationSummary>,
     ) -> ChatResult<ConversationSummary> {
         let read = self.read_meta(view).await?;
+        let mine = self.store.outbox_holds_meta(view.id)?;
         let meta = match view.kind {
             ConversationKind::Room => {
                 self.keep_room_meta(view.id, read)?;
                 None
             }
+            _ if mine => None,
             _ => read.opened().map(attachments::group_meta),
         };
         if let Some(meta) = &meta {

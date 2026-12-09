@@ -110,10 +110,29 @@ fn server_page(
         ),
         params![id.as_bytes(), before, fetch],
     )?;
-    let more = rows.len() > limit;
+    let more = rows.len() > limit || server_has_older(conn, id)?;
     rows.truncate(limit);
     rows.reverse();
     Ok((rows, more))
+}
+
+fn server_has_older(conn: &Connection, id: ConvId) -> ChatResult<bool> {
+    let oldest: Option<Seq> = conn.query_row(
+        &format!("SELECT min(seq) FROM messages WHERE conversation_id = ?1 AND {SERVER}"),
+        [id.as_bytes()],
+        |row| row.get(0),
+    )?;
+    let (last, floor): (Option<Seq>, Option<Seq>) = conn
+        .query_row(
+            "SELECT last_seq, max(hidden_before_seq, server_floor_seq) FROM conversations WHERE id = ?1",
+            [id.as_bytes()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?
+        .unzip();
+    let first = floor.unwrap_or_default() + 1;
+    let known = oldest.or(last.map(|last| last + 1)).unwrap_or_default();
+    Ok(known > first)
 }
 
 fn anchor(

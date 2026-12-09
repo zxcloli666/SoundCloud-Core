@@ -47,7 +47,6 @@ pub struct Embed {
     pub artist: Option<String>,
     pub artwork_url: Option<String>,
     pub duration_ms: Option<u64>,
-    pub access: Option<String>,
     pub at_ms: Option<u64>,
     pub tracks: Vec<EmbedTrack>,
     pub room: Option<RoomInvite>,

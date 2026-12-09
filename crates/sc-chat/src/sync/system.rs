@@ -87,7 +87,6 @@ fn track(row: &Value) -> Option<Embed> {
         artist: text(row, "artist"),
         artwork_url: text(row, "artwork_url"),
         duration_ms: row["duration_ms"].as_u64(),
-        access: None,
         at_ms: None,
         tracks: Vec::new(),
         room: None,

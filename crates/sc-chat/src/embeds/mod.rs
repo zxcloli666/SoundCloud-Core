@@ -46,7 +46,6 @@ pub fn validate(embed: &Embed) -> ChatResult<Embed> {
         artist: clean::optional_text(embed.artist.as_deref(), clean::TEXT_MAX),
         artwork_url: link::artwork(embed.artwork_url.as_deref()),
         duration_ms,
-        access: clean::access(embed.access.as_deref()),
         at_ms: embed
             .at_ms
             .filter(|at| *at < duration_ms.unwrap_or(DURATION_MAX_MS)),

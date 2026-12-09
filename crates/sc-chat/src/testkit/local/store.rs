@@ -145,6 +145,10 @@ impl Local for MemoryLocal {
         Ok(HistoryPage { messages, more })
     }
 
+    fn note_server_floor(&self, _: ConvId, _: Seq) -> ChatResult<()> {
+        Ok(())
+    }
+
     fn sealed_messages(&self, id: ConvId, epoch: u32) -> ChatResult<Vec<StoredMessage>> {
         Ok(self
             .stored(id)
@@ -242,5 +246,9 @@ impl Local for MemoryLocal {
 
     fn outbox_pending(&self, id: ConvId) -> ChatResult<Vec<Message>> {
         Ok(self.pending_of(id))
+    }
+
+    fn outbox_holds_meta(&self, id: ConvId) -> ChatResult<bool> {
+        Ok(self.holds_meta(id))
     }
 }
