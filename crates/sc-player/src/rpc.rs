@@ -2,9 +2,9 @@ use sc_app::{App, Builder};
 use sc_rpc::RpcError;
 
 use crate::args::{
-    PlayerAbCycle, PlayerAbNudge, PlayerAccess, PlayerAdd, PlayerContext, PlayerIndex, PlayerMove,
-    PlayerOrigin, PlayerPitch, PlayerPitchMode, PlayerPlay, PlayerPlayAt, PlayerRate, PlayerRepeat,
-    PlayerSeek, PlayerShuffle, PlayerSleepStart, PlayerTrack, PlayerTracks, PlayerVolume,
+    PlayerAbCycle, PlayerAbNudge, PlayerAdd, PlayerContext, PlayerIndex, PlayerMove, PlayerOrigin,
+    PlayerPitch, PlayerPitchMode, PlayerPlay, PlayerPlayAt, PlayerRate, PlayerRepeat, PlayerSeek,
+    PlayerShuffle, PlayerSleepStart, PlayerTrack, PlayerTracks, PlayerVolume,
 };
 use crate::player::Player;
 use crate::sleep::SLEEP_MOST;
@@ -86,13 +86,6 @@ fn register_playback(app: &mut Builder) {
         app.state::<Player>().seek(args.pos);
         Done::Ok(())
     })
-    .method(
-        "player.set_access",
-        |app: App, args: PlayerAccess| async move {
-            app.state::<Player>().set_access(args.access);
-            Done::Ok(())
-        },
-    )
     .method(
         "player.replace_track",
         |app: App, args: PlayerTrack| async move {

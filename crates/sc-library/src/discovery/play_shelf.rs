@@ -61,7 +61,6 @@ impl Library {
         let tracks: Vec<Track> = urns
             .into_iter()
             .filter_map(|urn| self.0.entities.track(&urn))
-            .filter(|track| !track.is_locked())
             .take(limit)
             .collect();
         let first = match start {

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use sc_model::{Access, Track};
+use sc_model::Track;
 use serde_json::Value;
 
 use crate::player::Player;
@@ -130,17 +130,6 @@ impl Player {
         self.change(|state| {
             state.queue.repeat = repeat;
             state.queue.touch();
-        });
-    }
-
-    pub fn set_access(&self, access: Access) {
-        self.change(|state| {
-            let Some(current) = state.current.clone() else {
-                return;
-            };
-            let mut track = Track::clone(&current);
-            track.access = Some(access);
-            replace_everywhere(state, Arc::new(track));
         });
     }
 

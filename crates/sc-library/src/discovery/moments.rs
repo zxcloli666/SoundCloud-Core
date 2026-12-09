@@ -115,7 +115,7 @@ impl Library {
     }
 
     pub fn moment_listen_full(&self, urn: &str, start_ms: u64) -> bool {
-        let Some(track) = self.0.entities.track(urn).filter(|t| !t.is_locked()) else {
+        let Some(track) = self.0.entities.track(urn) else {
             return false;
         };
         self.0.player.note_taste(TasteNote {

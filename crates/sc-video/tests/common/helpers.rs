@@ -39,8 +39,6 @@ pub fn track(id: i64, duration_ms: u32, videos: Vec<TrackVideo>) -> Track {
         reposts_count: None,
         user_favorite: None,
         user_superlike: None,
-        access: None,
-        policy: None,
         publisher_metadata: None,
         user: User {
             id: 1,

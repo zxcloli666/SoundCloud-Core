@@ -4,11 +4,11 @@ use common::{Script, encoded, get, hit_body, loaded, ok, open, rig, settle, trac
 use sc_library::{Library, ListKey, SearchMode, build_recap};
 use serde_json::{Value, json};
 
-fn track_with_genre(id: i64, genre: &str, locked: bool) -> Value {
+fn track_with_genre(id: i64, genre: &str, flagged: bool) -> Value {
     let mut track = track_json(id);
     if let Some(obj) = track.as_object_mut() {
         obj.insert("genre".into(), json!(genre));
-        if locked {
+        if flagged {
             obj.insert("access".into(), json!("preview"));
             obj.insert("policy".into(), json!("SNIP"));
         }
@@ -70,7 +70,6 @@ async fn genre_shelves_compute_shares_and_play_only_the_clicked_shelf() {
         .unwrap()
         .iter()
         .map(|v| v.as_str().unwrap().to_owned())
-        .filter(|u| u != &urn(12))
         .collect();
 
     let started = rig
@@ -88,7 +87,7 @@ async fn genre_shelves_compute_shares_and_play_only_the_clicked_shelf() {
         .map(|v| v.as_str().unwrap().to_owned())
         .collect();
     assert_eq!(queued, expected);
-    assert!(!queued.contains(&urn(12)));
+    assert!(queued.contains(&urn(12)));
     assert!(!queued.contains(&urn(20)));
     let now = get(&rig.app, "player.now").unwrap();
     assert_eq!(now["track"], expected[1]);
@@ -102,7 +101,7 @@ async fn genre_shelves_compute_shares_and_play_only_the_clicked_shelf() {
 }
 
 #[tokio::test]
-async fn play_album_plays_only_full_tracks_and_skips_previews_and_wanted() {
+async fn play_album_skips_wanted_tracks_and_ignores_soundcloud_flags() {
     let album_ok = json!({
         "id": "al1",
         "title": "Afterlight",
@@ -117,9 +116,9 @@ async fn play_album_plays_only_full_tracks_and_skips_previews_and_wanted() {
             track_with_genre(64, "Ambient", false),
         ],
     });
-    let album_locked = json!({
-        "id": "al-locked",
-        "title": "Previews Only",
+    let album_flagged = json!({
+        "id": "al-flagged",
+        "title": "Flagged",
         "type": "single",
         "release_year": 2026,
         "primary_artist": { "id": "a1", "name": "Mira", "role": "primary" },
@@ -131,23 +130,23 @@ async fn play_album_plays_only_full_tracks_and_skips_previews_and_wanted() {
     });
     let script = Script::default()
         .on("/albums/al1", [ok(&album_ok.to_string())])
-        .on("/albums/al-locked", [ok(&album_locked.to_string())]);
+        .on("/albums/al-flagged", [ok(&album_flagged.to_string())]);
     let rig = rig(script).await;
     rig.sign_in().await;
 
     assert_eq!(
-        rig.call("library.play_album", json!({ "id": "al-locked" }))
+        rig.call("library.play_album", json!({ "id": "al-flagged" }))
             .await,
-        false
+        true
     );
-    assert!(get(&rig.app, "player.now").unwrap()["track"].is_null());
+    assert_eq!(get(&rig.app, "player.now").unwrap()["track"], urn(65));
 
     assert_eq!(
         rig.call("library.play_album", json!({ "id": "al1" })).await,
         true
     );
     let queue = get(&rig.app, "player.queue").unwrap();
-    assert_eq!(queue["tracks"], json!([urn(61), urn(64)]));
+    assert_eq!(queue["tracks"], json!([urn(61), urn(62), urn(64)]));
     assert_eq!(get(&rig.app, "player.now").unwrap()["track"], urn(61));
 }
 
@@ -180,7 +179,7 @@ async fn play_vibe_territory_plays_only_its_loaded_tracks_in_order() {
     let library = rig.app.state::<Library>().clone();
     assert!(library.play_list_slice(&key, Some(&urn(73)), 24));
     let queue = get(&rig.app, "player.queue").unwrap();
-    assert_eq!(queue["tracks"], json!([urn(71), urn(73)]));
+    assert_eq!(queue["tracks"], json!([urn(71), urn(72), urn(73)]));
     assert_eq!(get(&rig.app, "player.now").unwrap()["track"], urn(73));
 }
 
@@ -218,13 +217,13 @@ async fn moments_leave_and_listen_full_steer_wave_and_play_from_moment_start() {
     assert_eq!(events[0]["eventType"], "skip");
     assert_eq!(events[0]["scTrackId"], urn(31));
 
-    let blocked = rig
+    let flagged = rig
         .call(
             "library.moment_listen_full",
             json!({ "urn": urn(33), "startMs": 15_000 }),
         )
         .await;
-    assert_eq!(blocked, false);
+    assert_eq!(flagged, true);
 
     let ok_full = rig
         .call(
