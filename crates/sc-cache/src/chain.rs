@@ -13,6 +13,13 @@ use crate::types::TrackCacheEntry;
 
 impl Cache {
     pub(crate) async fn ensure_cached(&self, req: Request) -> Result<TrackCacheEntry, String> {
+        let cache = self.clone();
+        tokio::spawn(async move { cache.traced_chain(req).await })
+            .await
+            .unwrap_or_else(|error| Err(format!("download task ended: {error}")))
+    }
+
+    async fn traced_chain(&self, req: Request) -> Result<TrackCacheEntry, String> {
         let trace = new_trace();
         let path = format!("/stream/{}", req.urn);
         let result = within(trace.clone(), self.cache_chain(req)).await;
@@ -167,3 +174,7 @@ impl Cache {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "chain_tests.rs"]
+mod tests;
