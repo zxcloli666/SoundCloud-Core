@@ -1,6 +1,6 @@
 use std::f32::consts::FRAC_PI_2;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rodio::Player;
 use serde::Deserialize;
@@ -29,6 +29,7 @@ struct Fade {
     curve: Curve,
     length: f32,
     elapsed: f32,
+    ticked_at: Instant,
     r#gen: u64,
 }
 
@@ -87,6 +88,7 @@ pub fn begin(core: &Arc<Core>, outgoing: Player, crossfade: Crossfade) {
             curve: crossfade.curve,
             length,
             elapsed: 0.0,
+            ticked_at: Instant::now(),
             r#gen: slot.r#gen,
         });
         slot.r#gen
@@ -136,9 +138,12 @@ fn advance(core: &Core, r#gen: u64) -> bool {
     let Some(fade) = slot.fade.as_mut().filter(|fade| fade.r#gen == r#gen) else {
         return false;
     };
+    let now = Instant::now();
     if !paused {
-        fade.elapsed = (fade.elapsed + STEP.as_secs_f32()).min(fade.length);
+        let passed = now.duration_since(fade.ticked_at).as_secs_f32();
+        fade.elapsed = (fade.elapsed + passed).min(fade.length);
     }
+    fade.ticked_at = now;
     let (out_gain, in_gain) = fade.gains();
     fade.outgoing.set_volume(volume * out_gain);
     let done = fade.elapsed >= fade.length;
