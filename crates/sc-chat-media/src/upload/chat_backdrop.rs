@@ -1,9 +1,11 @@
 use std::future::Future;
 
-use sc_chat::store::MediaUpload;
+use sc_chat::store::{MediaUpload, Store};
 use sc_chat::{
     BackdropChange, ChatError, ChatResult, ConvId, ConversationKind, MediaKind, MediaUploadView,
+    RoomBackdrop, UserId,
 };
+use uuid::Uuid;
 
 use super::engine::Uploads;
 use super::single::{Single, remove_pending};
@@ -56,6 +58,35 @@ impl Uploads {
         Ok(())
     }
 
+    pub async fn reuse_chat_backdrop(
+        &self,
+        conversation_id: ConvId,
+        source: ConvId,
+        media_id: Uuid,
+    ) -> ChatResult<()> {
+        self.plain_chat(conversation_id).await?;
+        let account = self.chat.account();
+        let own = self
+            .blocking(move |store| own_backdrop(store, conversation_id, source, media_id, account))
+            .await?;
+        if !own {
+            return Err(ChatError::MediaMissing {
+                ids: vec![media_id],
+            });
+        }
+        self.turns.take(conversation_id);
+        let albums = self.albums.lock().await;
+        let removed = self
+            .blocking(move |store| remove_pending(store, conversation_id, MediaKind::Backdrop))
+            .await?;
+        let change = BackdropChange::Reuse { source, media_id };
+        let set = self.chat.set_backdrop(conversation_id, change).await;
+        drop(albums);
+        self.dropped(removed).await;
+        set?;
+        Ok(())
+    }
+
     pub(super) async fn chat_backdrop_committed(
         &self,
         upload: &MediaUpload,
@@ -81,4 +112,32 @@ impl Uploads {
             _ => Ok(()),
         }
     }
+}
+
+fn own_backdrop(
+    store: &Store,
+    target: ConvId,
+    source: ConvId,
+    media_id: Uuid,
+    account: Option<UserId>,
+) -> ChatResult<bool> {
+    let (Some(account), Some(to), Some(from)) = (
+        account,
+        store.conversation(target)?,
+        store.conversation(source)?,
+    ) else {
+        return Ok(false);
+    };
+    let shown = RoomBackdrop::Image { media_id };
+    let mine = from
+        .backdrop
+        .is_some_and(|backdrop| backdrop.by == account && backdrop.look == shown);
+    Ok(mine && shares_media(to.kind) && shares_media(from.kind))
+}
+
+fn shares_media(kind: ConversationKind) -> bool {
+    matches!(
+        kind,
+        ConversationKind::Direct | ConversationKind::Group | ConversationKind::Saved
+    )
 }

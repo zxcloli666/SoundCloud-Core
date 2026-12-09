@@ -95,5 +95,6 @@ pub enum AvatarChange {
 #[uniffi::remote(Enum)]
 pub enum BackdropChange {
     Set { upload_id: Uuid },
+    Reuse { source: ConvId, media_id: Uuid },
     Clear,
 }

@@ -1,4 +1,5 @@
 use sc_chat_wire::proto::Attachment;
+use uuid::Uuid;
 
 use super::Store;
 use super::codec::uuid_at;
@@ -17,6 +18,9 @@ impl Store {
             BackdropChange::Clear => None,
             BackdropChange::Set { upload_id } => {
                 Some(self.committed_upload(id, *upload_id, MediaKind::Backdrop)?)
+            }
+            BackdropChange::Reuse { source, media_id } => {
+                Some(self.shown_backdrop(*source, *media_id)?)
             }
         };
         Ok(match summary.kind {
@@ -46,6 +50,15 @@ impl Store {
             return Ok(None);
         };
         Ok(backdrop_slot(summary.kind, meta))
+    }
+
+    fn shown_backdrop(&self, source: ConvId, media_id: Uuid) -> ChatResult<Attachment> {
+        let wanted = media_id.to_string();
+        self.backdrop_image(source)?
+            .filter(|image| image.media_id == wanted)
+            .ok_or(ChatError::MediaMissing {
+                ids: vec![media_id],
+            })
     }
 
     pub fn room_backdrop(&self, room: ConvId) -> ChatResult<Option<Attachment>> {
