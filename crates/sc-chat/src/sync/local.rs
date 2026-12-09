@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::contracts::{
     ChatResult, ClientId, ConvId, ConversationMeta, ConversationSummary, GoneMessage, HistoryPage,
-    HistoryQuery, Message, Millis, PeerMark, Seq, UserId, UserRef,
+    HistoryQuery, Message, MessageClass, Millis, PeerMark, Seq, UserId, UserRef,
 };
 use crate::crypto::Ck;
 use crate::outbox::{Outbox, OutboxItem};
@@ -39,6 +39,7 @@ pub trait Local: Send + Sync {
     ) -> ChatResult<()>;
     fn outbox_failed(&self, client_id: ClientId, retry_at: Option<Millis>) -> ChatResult<()>;
     fn outbox_pending(&self, id: ConvId) -> ChatResult<Vec<Message>>;
+    fn outbox_holds_meta(&self, id: ConvId) -> ChatResult<bool>;
 }
 
 pub struct LocalStore {
@@ -160,5 +161,13 @@ impl Local for LocalStore {
 
     fn outbox_pending(&self, id: ConvId) -> ChatResult<Vec<Message>> {
         self.outbox.pending(id)
+    }
+
+    fn outbox_holds_meta(&self, id: ConvId) -> ChatResult<bool> {
+        Ok(self
+            .outbox
+            .entries(id)?
+            .iter()
+            .any(|entry| entry.class == MessageClass::Meta && !entry.failed))
     }
 }

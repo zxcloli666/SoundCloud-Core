@@ -243,4 +243,8 @@ impl Local for MemoryLocal {
     fn outbox_pending(&self, id: ConvId) -> ChatResult<Vec<Message>> {
         Ok(self.pending_of(id))
     }
+
+    fn outbox_holds_meta(&self, id: ConvId) -> ChatResult<bool> {
+        Ok(self.holds_meta(id))
+    }
 }

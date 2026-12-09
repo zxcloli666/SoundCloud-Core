@@ -1,6 +1,6 @@
 use crate::outbox::OutboxItem;
 use crate::store::{StoredContent, StoredMessage};
-use crate::{ClientId, ConvId, Message, Millis, Seq};
+use crate::{ClientId, ConvId, Message, MessageClass, Millis, Seq};
 
 use super::MemoryLocal;
 
@@ -61,6 +61,13 @@ impl MemoryLocal {
                 }
             }
         }
+    }
+
+    pub(super) fn holds_meta(&self, id: ConvId) -> bool {
+        let data = self.data.lock().unwrap();
+        data.outbox.iter().any(|(item, failed)| {
+            item.conversation_id == id && item.class == MessageClass::Meta && !failed
+        })
     }
 
     pub(super) fn pending_of(&self, id: ConvId) -> Vec<Message> {

@@ -135,6 +135,9 @@ impl<L: Local> SyncEngine<L> {
             MetaRead::Absent | MetaRead::Locked(None) => Some(ConversationMeta::default()),
             MetaRead::Locked(Some(_)) => None,
         };
+        if self.store.outbox_holds_meta(id)? {
+            return Ok(());
+        }
         self.store.put_room_meta(id, known.as_ref())
     }
 

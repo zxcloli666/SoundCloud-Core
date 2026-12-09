@@ -4,7 +4,7 @@ use image::codecs::jpeg::JpegEncoder;
 use image::{ExtendedColorType, ImageEncoder, Rgb, RgbImage};
 use sc_chat::media::prepare_backdrop;
 use sc_chat::store::{NewUpload, Reserved, Store};
-use sc_chat::testkit::fixtures::summary;
+use sc_chat::testkit::fixtures::{summary, view};
 use sc_chat::{
     AvatarChange, BackdropChange, BackdropReport, ChatError, ConversationKind, ConversationMeta,
     MediaKind, ReportReason, UploadObject,
@@ -301,4 +301,58 @@ async fn a_group_avatar_from_a_committed_upload_is_queued() {
         .await;
 
     assert!(queued.is_ok());
+}
+
+#[tokio::test]
+async fn an_own_backdrop_photo_resolves_at_once_without_a_sync() {
+    let (kit, runtime) = ready_with(&[
+        seat(DIRECT, ConversationKind::Direct, None),
+        seat(ROOM, ConversationKind::Room, Some("ROOM42")),
+    ])
+    .await;
+    let store = runtime.core().unwrap().store.clone();
+    kit.server.json(
+        "PUT",
+        &format!("/chat/conversations/{DIRECT}/backdrop"),
+        view(DIRECT, 1),
+    );
+    kit.server
+        .json("PUT", "/chat/rooms/ROOM42/settings", json!({}));
+    let (direct, room) = (Uuid::from_u128(0x65), Uuid::from_u128(0x66));
+    let direct_upload = committed_upload(&store, DIRECT, MediaKind::Backdrop, 0x65);
+    let room_upload = committed_upload(&store, ROOM, MediaKind::Backdrop, 0x66);
+    assert_eq!(store.attachment(DIRECT, direct).unwrap(), None);
+
+    runtime
+        .set_backdrop(
+            DIRECT,
+            BackdropChange::Set {
+                upload_id: direct_upload,
+            },
+        )
+        .await
+        .unwrap();
+    runtime
+        .set_room_backdrop(
+            ROOM,
+            BackdropChange::Set {
+                upload_id: room_upload,
+            },
+        )
+        .await
+        .unwrap();
+
+    let found = |conv: Uuid, media: Uuid| {
+        store
+            .attachment(conv, media)
+            .unwrap()
+            .map(|image| image.media_id)
+    };
+    assert_eq!(found(DIRECT, direct), Some(direct.to_string()));
+    assert_eq!(found(ROOM, room), Some(room.to_string()));
+    assert_eq!(
+        kit.calls("GET", &format!("/chat/conversations/{DIRECT}")),
+        0
+    );
+    assert_eq!(kit.calls("GET", &format!("/chat/conversations/{ROOM}")), 0);
 }
