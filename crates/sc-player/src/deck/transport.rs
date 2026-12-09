@@ -1,8 +1,12 @@
+use std::sync::atomic::Ordering;
+
 use crate::event::{PlayerEvent, TrackStart};
 use crate::types::{AbLoop, PitchMode};
 
 use super::Deck;
+use super::copy::length;
 use super::load::Plan;
+use super::notice::PlayerDeck;
 
 impl Deck {
     pub(crate) fn on_player(&mut self, event: PlayerEvent) {
@@ -176,6 +180,26 @@ impl Deck {
         if self.loading.is_none() {
             self.restart();
         }
+    }
+
+    pub(crate) fn cancel_load(&mut self) {
+        let Some(loading) = self.loading.take() else {
+            return;
+        };
+        let file = loading.file;
+        tracing::info!(urn = %loading.plan.track.urn, file = %file.urn, "[Deck] load cancelled");
+        self.kit.epoch.fetch_add(1, Ordering::SeqCst);
+        self.kit.engine.stop();
+        self.awaiting_engine = false;
+        self.watchdog.disarm();
+        self.kit.player.set_transport(None, None);
+        self.show(PlayerDeck {
+            copy: file.urn != loading.plan.track.urn,
+            duration: Some(f64::from(length(&file)) / 1000.0),
+            file: Some(file.urn.clone()),
+            loading: false,
+        });
+        self.kit.player.room_set_playing(false);
     }
 
     fn push_speed(&self) {
