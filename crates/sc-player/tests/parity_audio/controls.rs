@@ -196,7 +196,11 @@ async fn crossfade_curve_setting_drives_deck_crossfade_gain_profile() {
 async fn trailing_silence_skip_advances_deck_without_early_end_refetch() {
     let audio1_hits = Arc::new(AtomicUsize::new(0));
     let hits_ref = audio1_hits.clone();
-    let clip1 = Arc::new(join_wav(&wav(1.2, 440.0, 0.4), &wav(4.5, 0.0, 0.0)));
+    let silence = Duration::from_secs(60);
+    let clip1 = Arc::new(join_wav(
+        &wav(1.2, 440.0, 0.4),
+        &wav(silence.as_secs_f32(), 0.0, 0.0),
+    ));
     let clip2 = Arc::new(wav(3.0, 330.0, 0.3));
 
     let server = start_server(move |_, path, _, _| {
@@ -224,7 +228,7 @@ async fn trailing_silence_skip_advances_deck_without_early_end_refetch() {
         .unwrap();
     let mut bus = rig.app.store().bus().subscribe();
 
-    let t1 = track(1, 60_000);
+    let t1 = track(1, 62_000);
     let t2 = track(2, 3_000);
     let started = Instant::now();
     rig.player.play(t1.clone(), Some(vec![t1, t2]), None);
@@ -235,7 +239,7 @@ async fn trailing_silence_skip_advances_deck_without_early_end_refetch() {
     })
     .await;
 
-    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(started.elapsed() < silence / 2);
     assert_eq!(audio1_hits.load(Ordering::SeqCst), 1);
     while let Ok(change) = bus.try_recv() {
         if let Change::Event(ev) = change
