@@ -50,6 +50,7 @@ struct Inner {
     engine: Engine,
     view: Slice<PlayerOutput>,
     doc: Doc<Chosen>,
+    refreshing: tokio::sync::Mutex<()>,
 }
 
 pub(crate) fn bind(
@@ -62,6 +63,7 @@ pub(crate) fn bind(
         engine: engine.clone(),
         view: app.slice(OUTPUT_KEY, PlayerOutput::default()),
         doc,
+        refreshing: tokio::sync::Mutex::new(()),
     }));
     app.provide(output.clone());
     app.method("output.list", |app: App, _: ()| async move {
@@ -137,6 +139,7 @@ impl Output {
     }
 
     async fn refresh(&self) {
+        let _turn = self.0.refreshing.lock().await;
         let Ok(devices) = self.0.engine.output_devices().await else {
             return;
         };
