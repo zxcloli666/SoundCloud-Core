@@ -1,13 +1,13 @@
 use sc_app::{App, Builder};
 use sc_rpc::RpcError;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::scrobbler::Scrobbler;
 use crate::status::{ScrobbleStatus, Service};
 use crate::stored::Scrobble;
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct ScrobbleServiceArgs {
     pub service: Service,
 }
@@ -17,7 +17,7 @@ pub struct ScrobbleTrackArgs {
     pub track: Scrobble,
 }
 
-#[derive(Debug, Clone, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct ListenbrainzTokenArgs {
     pub token: String,
 }

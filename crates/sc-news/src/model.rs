@@ -269,7 +269,7 @@ pub struct NewsIdArgs {
     pub id: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NewsActArgs {
     pub item_id: String,

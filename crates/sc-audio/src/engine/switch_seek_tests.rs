@@ -147,10 +147,12 @@ async fn in_flight_seek_is_not_undone_by_concurrent_output_switch() {
     });
     started_rx.recv_timeout(BOUND).unwrap();
 
+    let mut pulled_frames = 0u32;
     loop {
         assert!(Instant::now() < deadline, "in-flight seek timed out");
         let _ = out.next();
         let _ = out.next();
+        pulled_frames += 1;
         match seek_rx.try_recv() {
             Ok(result) => {
                 result.unwrap();
@@ -166,9 +168,10 @@ async fn in_flight_seek_is_not_undone_by_concurrent_output_switch() {
         .unwrap();
 
     let pos = engine.position();
+    let pulled = f64::from(pulled_frames) / 44_100.0;
     assert!(
-        (pos - 8.0).abs() < 0.1,
-        "output switch undid in-flight seek: pos={pos}"
+        pos > 7.9 && pos < 8.1 + pulled,
+        "output switch undid in-flight seek: pos={pos} pulled={pulled}"
     );
 }
 

@@ -8,11 +8,12 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use sc_app::Slice;
-use sc_model::Track;
+use sc_model::{Track, canonical_track_urn};
 use sc_store::{Doc, Error, Migrations, Store};
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::blocking::blocking;
 use crate::cache::Cache;
 
 pub(crate) use index::OfflineIndex;
@@ -106,8 +107,15 @@ impl Offline {
         self.edit(|index| index.place_liked_urn(urn, place));
     }
 
-    pub(crate) fn forget_liked_urn(&self, urn: &str) {
-        self.edit(|index| index.forget_liked_urn(urn));
+    pub(crate) fn forget_liked_urn(&self, urn: &str) -> bool {
+        self.edit(|index| {
+            index.forget_liked_urn(urn);
+            index.is_kept(urn)
+        })
+    }
+
+    pub(crate) fn is_kept(&self, urn: &str) -> bool {
+        self.doc.read(|index| index.is_kept(urn))
     }
 
     pub(crate) fn save_cache_order(&self, urns: Vec<String>) {
@@ -206,8 +214,21 @@ impl Cache {
         self.offline.place_liked_urn(urn, place);
     }
 
-    pub fn offline_forget_liked(&self, urn: &str) {
-        self.offline.forget_liked_urn(urn);
+    pub async fn offline_forget_liked(&self, urn: &str) -> bool {
+        let kept = self.offline.forget_liked_urn(urn);
+        if kept {
+            return false;
+        }
+        let Some(canonical) = canonical_track_urn(urn) else {
+            return false;
+        };
+        if canonical != urn && self.offline.is_kept(&canonical) {
+            return false;
+        }
+        let cache = self.clone();
+        blocking(move || cache.demote_from_liked(&canonical))
+            .await
+            .unwrap_or(false)
     }
 
     pub fn offline_remember_collection(

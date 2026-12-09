@@ -105,7 +105,7 @@ impl Library {
             Ok(quota) => {
                 self.remember_quota(quota);
                 if !liked {
-                    self.liked_written(urn, true);
+                    self.liked_written(urn, true).await;
                 }
                 self.invalidate(|key| *key == ListKey::Superlikes);
                 self.owned_changed();

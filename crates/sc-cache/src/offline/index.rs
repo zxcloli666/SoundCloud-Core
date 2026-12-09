@@ -129,6 +129,14 @@ impl OfflineIndex {
         self.pinned_urns.retain(|pinned| pinned != urn);
     }
 
+    pub(crate) fn is_kept(&self, urn: &str) -> bool {
+        self.pinned_urns.iter().any(|pinned| pinned == urn)
+            || self
+                .collections
+                .values()
+                .any(|collection| collection.track_urns.iter().any(|item| item == urn))
+    }
+
     pub(crate) fn kept_urns(&self) -> Vec<String> {
         let mut kept: Vec<String> = Vec::new();
         let collected = self

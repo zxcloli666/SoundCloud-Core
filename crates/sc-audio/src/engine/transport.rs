@@ -16,6 +16,7 @@ impl Engine {
         }
         if let Some(player) = core.player.lock().unwrap().as_ref() {
             core.audio_clock.set_paused(false);
+            player.seek.release();
             player.play();
         }
         crossfade::set_paused(core, false);
@@ -28,7 +29,7 @@ impl Engine {
         let core = &self.core;
         if let Some(player) = core.player.lock().unwrap().as_ref() {
             player.pause();
-            player.seek.cancel();
+            player.seek.hold();
         }
         {
             let _transport = core.transport.lock().unwrap();
