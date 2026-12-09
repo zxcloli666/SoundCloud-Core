@@ -2,6 +2,7 @@ mod album;
 mod attach;
 mod avatar;
 mod backdrop;
+mod backdrop_reuse;
 mod cancel;
 mod chat_backdrop;
 mod delete_queue;

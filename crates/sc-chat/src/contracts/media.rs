@@ -101,6 +101,7 @@ pub enum AvatarChange {
 )]
 pub enum BackdropChange {
     Set { upload_id: Uuid },
+    Reuse { source: ConvId, media_id: Uuid },
     Clear,
 }
 

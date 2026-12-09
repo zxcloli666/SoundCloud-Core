@@ -21,6 +21,12 @@ impl Uploads {
             () = self.turns.passed(conversation_id, turn) => return Ok(None),
             prepared = self.prepared_backdrop(original) => prepared?,
         };
+        if self
+            .reused_same(conversation_id, turn, &prepared.attachment)
+            .await?
+        {
+            return Ok(None);
+        }
         self.enqueue_single(Single {
             conversation_id,
             kind: MediaKind::Backdrop,
@@ -75,7 +81,7 @@ impl Uploads {
             .await
     }
 
-    async fn plain_chat(&self, conversation_id: ConvId) -> ChatResult<()> {
+    pub(super) async fn plain_chat(&self, conversation_id: ConvId) -> ChatResult<()> {
         match self.kind_of(conversation_id).await? {
             ConversationKind::Room | ConversationKind::Unknown => Err(ChatError::Invalid),
             _ => Ok(()),

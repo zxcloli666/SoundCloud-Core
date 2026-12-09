@@ -205,3 +205,34 @@ fn an_unknown_chat_never_reaches_the_network() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_reuse_sends_the_shown_backdrop_of_the_source_with_its_key() {
+    let rig = rig();
+    let store = store();
+    let source = seat(&store, ConversationKind::Direct);
+    let target = seat(&store, ConversationKind::Saved);
+    let shown = ConversationMeta {
+        backdrop: Some(backdrop(MEDIA)),
+        ..ConversationMeta::default()
+    };
+    store.put_group_meta(source, &shown).unwrap();
+    answers(&rig, target, 1);
+
+    let media_id = Uuid::from_u128(MEDIA);
+    let reuse = BackdropChange::Reuse { source, media_id };
+    let step = BackdropStep::set(&store, target, &reuse).unwrap();
+    let meta = step.send(rig.engine.api()).await.unwrap().unwrap();
+    assert_eq!(meta, shown);
+    assert_eq!(bodies(&rig, target), vec![image_body()]);
+
+    let other = Uuid::from_u128(AVATAR);
+    let stale = BackdropChange::Reuse {
+        source,
+        media_id: other,
+    };
+    assert_eq!(
+        BackdropStep::set(&store, target, &stale).err(),
+        Some(ChatError::MediaMissing { ids: vec![other] })
+    );
+}

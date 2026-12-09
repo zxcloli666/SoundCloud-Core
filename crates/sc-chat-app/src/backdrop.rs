@@ -84,15 +84,18 @@ impl Chat {
         media_id: Uuid,
     ) -> Result<Option<Uuid>, ChatError> {
         let ticket = self.prepare_start(conv);
-        let downloads = self.0.media.downloads().clone();
-        let upload = self
-            .0
-            .media
-            .uploads()
-            .chat_backdrop(conv, async move {
-                downloads.original_of(source, media_id).await
-            })
-            .await;
+        let uploads = self.0.media.uploads();
+        let upload = match uploads.reuse_chat_backdrop(conv, source, media_id).await {
+            Err(ChatError::MediaMissing { .. }) => {
+                let downloads = self.0.media.downloads().clone();
+                uploads
+                    .chat_backdrop(conv, async move {
+                        downloads.original_of(source, media_id).await
+                    })
+                    .await
+            }
+            reused => reused.map(|()| None),
+        };
         self.prepare_end(conv, ticket, upload.as_ref().err().cloned());
         self.backdrop_done(conv, upload.map(|view| view.map(|view| view.id)))
     }
