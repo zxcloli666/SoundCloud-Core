@@ -67,6 +67,24 @@ impl Playlist {
     pub fn is_release(&self) -> bool {
         self.release_kind().is_some()
     }
+
+    pub fn has_cover(&self) -> bool {
+        self.artwork_url
+            .as_deref()
+            .is_some_and(|url| !url.is_empty())
+    }
+
+    pub fn borrow_track_cover(&mut self) {
+        if self.has_cover() {
+            return;
+        }
+        self.artwork_url = self
+            .tracks
+            .iter()
+            .filter_map(|track| track.artwork_url.as_deref())
+            .find(|url| !url.is_empty())
+            .map(str::to_owned);
+    }
 }
 
 fn is_release_kind(kind: PlaylistKind) -> bool {
@@ -124,5 +142,37 @@ mod tests {
         );
         assert!(sample(json!({ "playlist_type": "compilation" })).is_release());
         assert!(!sample(json!({ "playlist_type": "playlist" })).is_release());
+    }
+
+    fn track(id: i64, artwork: Option<&str>) -> serde_json::Value {
+        json!({
+            "id": id,
+            "urn": format!("soundcloud:tracks:{id}"),
+            "title": "t",
+            "artwork_url": artwork,
+            "user": { "id": 1, "urn": "soundcloud:users:1", "username": "u" }
+        })
+    }
+
+    #[test]
+    fn a_bare_playlist_borrows_the_first_track_cover_it_finds() {
+        let mut bare = sample(json!({
+            "artwork_url": "",
+            "tracks": [track(1, None), track(2, Some("")), track(3, Some("https://a/3.jpg")), track(4, Some("https://a/4.jpg"))]
+        }));
+        bare.borrow_track_cover();
+        assert_eq!(bare.artwork_url.as_deref(), Some("https://a/3.jpg"));
+
+        let mut own = sample(json!({
+            "artwork_url": "https://a/own.jpg",
+            "tracks": [track(1, Some("https://a/1.jpg"))]
+        }));
+        own.borrow_track_cover();
+        assert_eq!(own.artwork_url.as_deref(), Some("https://a/own.jpg"));
+
+        let mut empty = sample(json!({ "tracks": [track(1, None)] }));
+        empty.borrow_track_cover();
+        assert_eq!(empty.artwork_url, None);
+        assert!(!empty.has_cover());
     }
 }

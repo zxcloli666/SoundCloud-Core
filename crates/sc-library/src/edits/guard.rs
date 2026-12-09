@@ -187,12 +187,15 @@ impl Library {
     }
 
     pub(crate) fn put_playlist(&self, fresh: &Playlist, started_at: Instant) {
-        let mut next = match self.0.entities.playlist(&fresh.urn) {
-            Some(known) => crate::merge::merged(&known, fresh),
-            None => fresh.clone(),
+        let mut fresh = fresh.clone();
+        fresh.borrow_track_cover();
+        let urn = fresh.urn.clone();
+        let mut next = match self.0.entities.playlist(&urn) {
+            Some(known) => crate::merge::merged(&known, &fresh),
+            None => fresh,
         };
-        self.apply_playlist_entity_guard(&fresh.urn, started_at, &mut next);
-        self.0.entities.set_playlist_if_changed(&fresh.urn, next);
+        self.apply_playlist_entity_guard(&urn, started_at, &mut next);
+        self.0.entities.set_playlist_if_changed(&urn, next);
     }
 
     fn apply_playlist_entity_guard(&self, urn: &str, started_at: Instant, playlist: &mut Playlist) {
