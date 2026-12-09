@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, rewrite]
+    branches: [main]
     paths: &code
       - "crates/**"
       - "Cargo.toml"
@@ -11,7 +11,7 @@ on:
       - "rust-toolchain.toml"
       - ".github/workflows/ci.yml"
   pull_request:
-    branches: [main, rewrite]
+    branches: [main]
     paths: *code
 
 permissions:
@@ -43,7 +43,7 @@ jobs:
         with:
           key: lint
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/rewrite' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Format
         run: cargo fmt --all --check
@@ -82,7 +82,7 @@ jobs:
         with:
           key: test-${{ matrix.os }}
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/rewrite' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Clippy
         if: matrix.os != 'linux'
@@ -136,7 +136,7 @@ jobs:
         with:
           key: check-${{ matrix.target }}
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/rewrite' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Android NDK
         env:
