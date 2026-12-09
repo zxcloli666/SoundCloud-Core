@@ -1,3 +1,4 @@
+mod backoff;
 mod cpal_host;
 mod devices;
 mod open;

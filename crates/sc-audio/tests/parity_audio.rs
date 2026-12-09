@@ -241,11 +241,11 @@ async fn trailing_silence_emits_ended_with_silence_skipped_true() {
     let mut events = engine.subscribe();
 
     let clip = join_wav(&wav(1.2, 440.0, 0.4), &wav(5.0, 0.0, 0.0));
-    let started = Instant::now();
     engine
         .load(Input::Bytes(clip.into()), LoadOptions::default())
         .await
         .unwrap();
+    engine.seek(1.3).unwrap();
 
     let ended = timeout(Duration::from_secs(5), async {
         loop {
@@ -265,8 +265,8 @@ async fn trailing_silence_emits_ended_with_silence_skipped_true() {
         }
     );
     assert!(
-        started.elapsed() < Duration::from_secs(4),
-        "track ran to full 6.2s instead of skipping trailing silence ({:?})",
-        started.elapsed()
+        engine.position() < 2.5,
+        "track played into the trailing silence (position {})",
+        engine.position()
     );
 }
