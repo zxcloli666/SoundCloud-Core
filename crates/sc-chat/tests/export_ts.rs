@@ -353,7 +353,6 @@ async fn chat_contracts_export_cleanly_with_all_app_modules() {
     for existing in [
         "AppInfo",
         "Tier",
-        "Access",
         "SettingsPatch",
         "AuthSession",
         "Hosts",
