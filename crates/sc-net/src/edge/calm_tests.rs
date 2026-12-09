@@ -3,7 +3,8 @@ use std::time::{Duration, Instant};
 use super::Edge;
 use super::Tier;
 use super::calm::SETTLE;
-use super::state::{Change, Event, Inner, PROVEN_BYTES, Via};
+use super::event::{Change, Event, Via};
+use super::state::{Inner, PROVEN_BYTES};
 
 const STREAM: &str = "stream";
 

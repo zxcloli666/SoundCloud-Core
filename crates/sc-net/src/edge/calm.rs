@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant, SystemTime};
 
-use super::state::Event;
+use super::event::Event;
 
 pub const SETTLE: Duration = Duration::from_secs(45);
 pub const WAKE_SLACK: Duration = Duration::from_secs(20);

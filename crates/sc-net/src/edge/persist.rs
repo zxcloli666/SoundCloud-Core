@@ -72,20 +72,31 @@ pub fn load(dir: &Path) -> Persisted {
         .unwrap_or_default()
 }
 
-pub fn save(inner: &Inner) {
+pub fn save(inner: &mut Inner) {
     let Some(dir) = inner.dir.clone() else { return };
     let Ok(bytes) = serde_json::to_vec(&snapshot(inner, Instant::now(), now_ms())) else {
         return;
     };
+    inner.save_seq += 1;
+    let save_seq = inner.save_seq;
+    let save_lock = inner.save_lock.clone();
     let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     std::thread::spawn(move || {
         if !dir.is_dir() {
             return;
         }
+        let mut last = save_lock.lock().unwrap_or_else(|e| e.into_inner());
+        if save_seq < *last {
+            return;
+        }
         let path = dir.join(STATE_FILE);
         let tmp = dir.join(format!("{STATE_FILE}.tmp-{}-{seq}", std::process::id()));
-        if std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, &path).is_err() {
-            let _ = std::fs::remove_file(&tmp);
+        if std::fs::write(&tmp, &bytes).is_ok() {
+            if std::fs::rename(&tmp, &path).is_ok() {
+                *last = save_seq;
+            } else {
+                let _ = std::fs::remove_file(&tmp);
+            }
         }
     });
 }

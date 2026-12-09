@@ -5,14 +5,11 @@ use std::time::{Duration, Instant};
 
 use rodio::mixer::Mixer;
 
+use super::backoff::{MAX_RECONNECT_DELAY, RECONNECT_DELAY, next_delay};
 use super::open::open_device_sink;
 use super::silent::Output;
 use super::sink::DeviceSink;
 use super::{Command, Handles};
-
-const RECONNECT_DELAY: Duration = Duration::from_millis(500);
-const MAX_RECONNECT_DELAY: Duration = Duration::from_secs(10);
-const RECONNECT_BACKOFF_WINDOW: Duration = Duration::from_secs(30);
 
 pub fn spawn(handles: Handles, commands: Receiver<Command>) -> Arc<Mutex<Mixer>> {
     let (mixer_tx, mixer_rx) = std::sync::mpsc::channel();
@@ -121,17 +118,15 @@ impl OutputThread {
         if self.reconnect_at.is_some() || self.handles.silent || self.handles.step.is_some() {
             return;
         }
-        let failing_again = self
-            .last_reconnect
-            .is_some_and(|at| at.elapsed() < RECONNECT_BACKOFF_WINDOW);
-        if failing_again {
-            self.reconnect_delay = (self.reconnect_delay * 2).min(MAX_RECONNECT_DELAY);
+        self.reconnect_delay = next_delay(
+            self.reconnect_delay,
+            self.last_reconnect.map(|at| at.elapsed()),
+        );
+        if self.reconnect_delay > RECONNECT_DELAY {
             tracing::warn!(
                 "audio output keeps failing, reconnecting in {} ms",
                 self.reconnect_delay.as_millis()
             );
-        } else {
-            self.reconnect_delay = RECONNECT_DELAY;
         }
         self.reconnect_at = Some(Instant::now() + self.reconnect_delay);
     }

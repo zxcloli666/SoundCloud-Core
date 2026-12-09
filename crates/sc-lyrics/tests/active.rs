@@ -129,3 +129,46 @@ async fn the_offset_moves_the_line_boundaries() {
     rig.until("the line is back", || rig.active()["line"] == json!(first))
         .await;
 }
+
+#[tokio::test]
+async fn disabling_follow_clears_and_stops_the_active_lyrics_timeline() {
+    let script = Script::default()
+        .on(&lyrics_path(1), [found(SONG)])
+        .on(&lyrics_path(2), [found("[00:05.00]other")]);
+    let (_dir, rig) = rig(script).await;
+    follow(&rig, 1).await;
+    let first = row(&rig, 1, "first");
+    rig.at(11.0, false);
+    rig.line_is(Some(first)).await;
+    assert_eq!(rig.active()["speech"], json!(first));
+
+    rig.call("lyrics.follow", json!({ "on": false })).await;
+    rig.until("active timeline clears", || {
+        let active = rig.active();
+        active["line"] == Value::Null
+            && active["speech"] == Value::Null
+            && active["word"] == Value::Null
+            && active["rev"] == json!(0)
+    })
+    .await;
+
+    let mut changes = rig.changes();
+    rig.at(21.0, false);
+    rig.at(31.0, false);
+    rig.play(2);
+    rig.until("track changed while unfollowed", || {
+        rig.active()["track"] == json!(urn(2))
+    })
+    .await;
+    assert_eq!(rig.active()["line"], Value::Null);
+    assert_eq!(rig.server.count(&lyrics_path(2)), 0);
+    assert_eq!(writes(&mut changes, "lyrics.active"), 1);
+
+    rig.call("lyrics.follow", json!({ "on": true })).await;
+    rig.until("lyrics fetch resumes on follow", || {
+        rig.entry(2)["status"] == "synced"
+    })
+    .await;
+    rig.at(6.0, false);
+    rig.line_is(Some(row(&rig, 2, "other"))).await;
+}

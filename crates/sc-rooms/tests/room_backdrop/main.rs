@@ -2,6 +2,7 @@
 mod common;
 mod helpers;
 mod origin;
+mod parity;
 mod ports;
 mod steps;
 mod support;

@@ -1,6 +1,7 @@
 use std::time::Instant;
 
-use super::state::{Change, Event, Inner, REVALIDATE, Via};
+use super::event::{Change, Event, Via};
+use super::state::{Inner, REVALIDATE};
 use super::{Edge, Hop, Tier, has_direct, label_of, name, persist, plain_host};
 use crate::events::NetEvent;
 
@@ -96,7 +97,7 @@ impl Edge {
             let change = step(&mut inner, Instant::now());
             let mut why = String::new();
             if change != Change::None {
-                persist::save(&inner);
+                persist::save(&mut inner);
                 why = inner
                     .origins
                     .get(origin)

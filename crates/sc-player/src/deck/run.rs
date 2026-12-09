@@ -6,7 +6,10 @@ use sc_cache::DOWNLOAD_PREFIX;
 use sc_settings::Settings;
 use serde::Deserialize;
 use serde_json::Value;
-use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::broadcast::{
+    self,
+    error::{RecvError, TryRecvError},
+};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep_until};
 
@@ -86,7 +89,10 @@ pub(crate) async fn run(weak: Weak<Mutex<Deck>>, mut inbox: Inbox) {
                 };
                 let mut deck = cell.lock().unwrap_or_else(PoisonError::into_inner);
                 match event {
-                    Ok(event) => deck.on_player(event),
+                    Ok(event) => {
+                        sync_bus(&mut deck, &mut inbox.bus);
+                        deck.on_player(event);
+                    }
                     Err(RecvError::Lagged(_)) => {
                         let (rx, seek_seq) = deck.kit.player.subscribe_deck();
                         inbox.player = rx;
@@ -149,6 +155,20 @@ pub(crate) async fn run(weak: Weak<Mutex<Deck>>, mut inbox: Inbox) {
                 let mut deck = cell.lock().unwrap_or_else(PoisonError::into_inner);
                 deck.on_deadline();
             }
+        }
+    }
+}
+
+fn sync_bus(deck: &mut Deck, bus: &mut broadcast::Receiver<Change>) {
+    loop {
+        match bus.try_recv() {
+            Ok(Change::Slice(slice)) => deck.on_slice(&slice.key, &slice.value),
+            Ok(Change::Event(_)) => {}
+            Err(TryRecvError::Lagged(_)) => {
+                let settings = settings_of(&deck.kit.player.0.app_store);
+                deck.on_settings(settings);
+            }
+            Err(TryRecvError::Empty | TryRecvError::Closed) => break,
         }
     }
 }
