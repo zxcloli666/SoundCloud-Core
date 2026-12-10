@@ -45,6 +45,7 @@ pub(crate) struct Thread {
     pub(crate) unread_after: Option<Seq>,
     pub(crate) unread_count: u32,
     pub(crate) read: Seq,
+    pub(crate) pending_seen: Option<Seq>,
     pub(crate) anchor: Option<ClientId>,
     pub(crate) outbox: Vec<OutboxEntry>,
     pub(crate) overlay: Vec<Overlay>,
@@ -70,6 +71,7 @@ impl Thread {
             unread_after: None,
             unread_count: 0,
             read: 0,
+            pending_seen: None,
             anchor: None,
             outbox: Vec::new(),
             overlay: Vec::new(),
@@ -79,6 +81,36 @@ impl Thread {
             invites: Vec::new(),
             compose: Compose::default(),
         }
+    }
+
+    pub(crate) fn note_pending_seen(&mut self, seq: Seq) {
+        if seq > self.read {
+            self.pending_seen = Some(self.pending_seen.map_or(seq, |prev| prev.max(seq)));
+        }
+    }
+
+    pub(crate) fn clear_unread(&mut self) -> bool {
+        if self.unread_after.is_none() && self.unread_count == 0 {
+            return false;
+        }
+        self.unread_after = None;
+        self.unread_count = 0;
+        true
+    }
+
+    pub(crate) fn caught_up(&self) -> bool {
+        if self.window.more_after {
+            return false;
+        }
+        let summary_ok = self
+            .summary
+            .as_ref()
+            .is_none_or(|summary| summary.unread == 0 || self.read >= summary.last_seq);
+        let window_ok = self
+            .window
+            .newest()
+            .is_none_or(|newest| self.read >= newest);
+        summary_ok && window_ok
     }
 
     pub(crate) fn quote(&self, seq: Seq) -> Option<&Message> {
