@@ -224,19 +224,6 @@ impl Library {
     }
 
     fn count_comment(&self, track: &str, up: bool) {
-        let mut next = None;
-        self.0.entities.update_track(track, |entity| {
-            let count = entity.comment_count.unwrap_or_default();
-            let updated = if up {
-                count + 1
-            } else {
-                count.saturating_sub(1)
-            };
-            entity.comment_count = Some(updated);
-            next = Some(updated);
-        });
-        if let Some(count) = next {
-            self.guard_track_comment_count(track, count);
-        }
+        self.adjust_track_comment_count(track, up);
     }
 }

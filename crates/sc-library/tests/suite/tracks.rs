@@ -145,6 +145,7 @@ async fn comments_page_on_and_a_post_shows_at_once_then_rolls_back_on_error() {
     let key = json!({ "list": "comments", "urn": urn(1) });
     let list = format!("comments:{}", urn(1));
     open(&rig, json!({ "list": "track", "urn": urn(1) })).await;
+    loaded(&rig, &format!("track:{}", urn(1)), 1).await;
     open(&rig, key.clone()).await;
     loaded(&rig, &list, 2).await;
     assert_eq!(
