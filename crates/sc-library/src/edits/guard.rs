@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use sc_model::{Playlist, Sharing, Track};
 
-use crate::edits::Visibility;
+use crate::edits::{Edits, Visibility};
 use crate::library::Library;
 
 const EDIT_GUARD: Duration = Duration::from_secs(30);
@@ -92,10 +92,23 @@ impl Library {
         entry.sharing = Some(Guarded::new(sharing));
     }
 
-    pub(crate) fn guard_track_comment_count(&self, track: &str, count: u32) {
+    pub(crate) fn adjust_track_comment_count(&self, track: &str, up: bool) {
         let mut edits = self.edits();
-        let entry = edits.track_guards.entry(track.to_string()).or_default();
-        entry.comment_count = Some(Guarded::new(count));
+        let mut next = None;
+        self.0.entities.update_track(track, |entity| {
+            let count = entity.comment_count.unwrap_or_default();
+            let updated = if up {
+                count + 1
+            } else {
+                count.saturating_sub(1)
+            };
+            entity.comment_count = Some(updated);
+            next = Some(updated);
+        });
+        if let Some(count) = next {
+            let entry = edits.track_guards.entry(track.to_string()).or_default();
+            entry.comment_count = Some(Guarded::new(count));
+        }
     }
 
     pub(crate) fn drop_track_guard(&self, track: &str) {
@@ -103,41 +116,13 @@ impl Library {
     }
 
     pub(crate) fn put_track(&self, fresh: &Track, started_at: Instant) -> Track {
+        let mut edits = self.edits();
         let mut next = match self.0.entities.track(&fresh.urn) {
             Some(known) => crate::merge::merged_track(&known, fresh),
             None => fresh.clone(),
         };
-        self.apply_track_entity_guard(&fresh.urn, started_at, &mut next);
+        apply_track_guard(&mut edits, &fresh.urn, started_at, &mut next);
         self.0.entities.set_track_if_changed(&fresh.urn, next)
-    }
-
-    fn apply_track_entity_guard(&self, urn: &str, started_at: Instant, track: &mut Track) {
-        let now = Instant::now();
-        let mut edits = self.edits();
-        let Some(guard) = edits.track_guards.get_mut(urn) else {
-            return;
-        };
-        apply_field(&mut guard.title, now, started_at, |v| {
-            track.title = v.clone();
-        });
-        apply_field(&mut guard.description, now, started_at, |v| {
-            track.description = Some(v.clone());
-        });
-        apply_field(&mut guard.genre, now, started_at, |v| {
-            track.genre = Some(v.clone());
-        });
-        apply_field(&mut guard.tag_list, now, started_at, |v| {
-            track.tag_list = Some(v.clone());
-        });
-        apply_field(&mut guard.sharing, now, started_at, |v| {
-            track.sharing = Some(*v);
-        });
-        apply_field(&mut guard.comment_count, now, started_at, |v| {
-            track.comment_count = Some(*v);
-        });
-        if guard.is_empty() {
-            edits.track_guards.remove(urn);
-        }
     }
 
     pub(crate) fn guard_playlist_details(
@@ -190,35 +175,13 @@ impl Library {
         let mut fresh = fresh.clone();
         fresh.borrow_track_cover();
         let urn = fresh.urn.clone();
+        let mut edits = self.edits();
         let mut next = match self.0.entities.playlist(&urn) {
             Some(known) => crate::merge::merged(&known, &fresh),
             None => fresh,
         };
-        self.apply_playlist_entity_guard(&urn, started_at, &mut next);
+        apply_playlist_guard(&mut edits, &urn, started_at, &mut next);
         self.0.entities.set_playlist_if_changed(&urn, next);
-    }
-
-    fn apply_playlist_entity_guard(&self, urn: &str, started_at: Instant, playlist: &mut Playlist) {
-        let now = Instant::now();
-        let mut edits = self.edits();
-        let Some(guard) = edits.playlist_guards.get_mut(urn) else {
-            return;
-        };
-        apply_field(&mut guard.title, now, started_at, |v| {
-            playlist.title = v.clone();
-        });
-        apply_field(&mut guard.description, now, started_at, |v| {
-            playlist.description = v.clone();
-        });
-        apply_field(&mut guard.sharing, now, started_at, |v| {
-            playlist.sharing = Some(v.clone());
-        });
-        apply_field(&mut guard.track_count, now, started_at, |v| {
-            playlist.track_count = *v;
-        });
-        if guard.is_empty() {
-            edits.playlist_guards.remove(urn);
-        }
     }
 
     pub(crate) fn apply_playlist_tracks_guard(
@@ -250,6 +213,61 @@ impl Library {
         if guard.is_empty() {
             edits.playlist_guards.remove(urn);
         }
+    }
+}
+
+fn apply_track_guard(edits: &mut Edits, urn: &str, started_at: Instant, track: &mut Track) {
+    let now = Instant::now();
+    let Some(guard) = edits.track_guards.get_mut(urn) else {
+        return;
+    };
+    apply_field(&mut guard.title, now, started_at, |v| {
+        track.title = v.clone();
+    });
+    apply_field(&mut guard.description, now, started_at, |v| {
+        track.description = Some(v.clone());
+    });
+    apply_field(&mut guard.genre, now, started_at, |v| {
+        track.genre = Some(v.clone());
+    });
+    apply_field(&mut guard.tag_list, now, started_at, |v| {
+        track.tag_list = Some(v.clone());
+    });
+    apply_field(&mut guard.sharing, now, started_at, |v| {
+        track.sharing = Some(*v);
+    });
+    apply_field(&mut guard.comment_count, now, started_at, |v| {
+        track.comment_count = Some(*v);
+    });
+    if guard.is_empty() {
+        edits.track_guards.remove(urn);
+    }
+}
+
+fn apply_playlist_guard(
+    edits: &mut Edits,
+    urn: &str,
+    started_at: Instant,
+    playlist: &mut Playlist,
+) {
+    let now = Instant::now();
+    let Some(guard) = edits.playlist_guards.get_mut(urn) else {
+        return;
+    };
+    apply_field(&mut guard.title, now, started_at, |v| {
+        playlist.title = v.clone();
+    });
+    apply_field(&mut guard.description, now, started_at, |v| {
+        playlist.description = v.clone();
+    });
+    apply_field(&mut guard.sharing, now, started_at, |v| {
+        playlist.sharing = Some(v.clone());
+    });
+    apply_field(&mut guard.track_count, now, started_at, |v| {
+        playlist.track_count = *v;
+    });
+    if guard.is_empty() {
+        edits.playlist_guards.remove(urn);
     }
 }
 

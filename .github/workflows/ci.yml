@@ -8,7 +8,10 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - ".cargo/**"
+      - ".config/nextest.toml"
       - "rust-toolchain.toml"
+      - "scripts/**"
+      - ".github/actions/**"
       - ".github/workflows/ci.yml"
   pull_request:
     branches: [main]
@@ -23,33 +26,56 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
   CARGO_PROFILE_DEV_DEBUG: 0
   CARGO_PROFILE_TEST_DEBUG: 0
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  HOMEBREW_NO_INSTALL_CLEANUP: 1
 
 jobs:
   lint:
     name: Format and clippy
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7
 
       - name: System libraries
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libopus-dev
+        uses: ./.github/actions/apt-packages
+        with:
+          packages: libasound2-dev libopus-dev
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Toolchain
-        run: rustup toolchain install
+        run: bash scripts/ci-toolchain.sh
 
-      - uses: swatinem/rust-cache@v2
+      - name: Restore targets
+        uses: ./.github/actions/target-cache
         with:
-          key: lint
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          mode: restore
+          name: lint
 
       - name: Format
         run: cargo fmt --all --check
 
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+        id: clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked --message-format=json-render-diagnostics -- -D warnings > "$RUNNER_TEMP/build.json"
+
+      - name: Stamp
+        if: always()
+        env:
+          BUILD: ${{ steps.clippy.outcome }}
+        run: bash scripts/ci-mtime.sh stamp "$BUILD"
+
+      - name: Save targets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: ./.github/actions/target-cache
+        with:
+          mode: save
+          name: lint
 
   test:
     name: Tests ${{ matrix.os }}
@@ -59,54 +85,93 @@ jobs:
         include:
           - os: linux
             runner: ubuntu-latest
+            cache: test-linux
           - os: macos
             runner: macos-26-intel
+            cache: test-macos-x64
           - os: windows
             runner: windows-latest
+            cache: test-windows
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
 
       - name: System libraries
         if: matrix.os == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libopus-dev
+        uses: ./.github/actions/apt-packages
+        with:
+          packages: libasound2-dev libopus-dev
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: System libraries
         if: matrix.os == 'macos'
         run: brew install opus
 
       - name: Toolchain
-        run: rustup toolchain install
+        run: bash scripts/ci-toolchain.sh
 
-      - uses: swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
         with:
-          key: test-${{ matrix.os }}
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          tool: nextest
+
+      - name: Restore targets
+        uses: ./.github/actions/target-cache
+        with:
+          mode: restore
+          name: ${{ matrix.cache }}
+
+      - name: Init build log
+        run: true > "$RUNNER_TEMP/build.json"
 
       - name: Clippy
+        id: clippy
         if: matrix.os != 'linux'
-        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --all-features --locked --message-format=json-render-diagnostics -- -D warnings >> "$RUNNER_TEMP/build.json"
+
+      - name: Build tests
+        id: build
+        run: cargo test --workspace --all-features --locked --no-run --message-format=json-render-diagnostics >> "$RUNNER_TEMP/build.json"
 
       - name: Tests
-        run: cargo test --workspace --all-features --locked
+        run: cargo nextest run --workspace --all-features --locked --profile ci --no-fail-fast
 
       - name: iOS targets
         if: matrix.os == 'macos'
         run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 
       - name: Check aarch64-apple-ios
+        id: ios
         if: matrix.os == 'macos'
         env:
           OPUS_LIB_DIR: ${{ runner.temp }}
-        run: cargo check --workspace --all-features --locked --target aarch64-apple-ios
+        run: cargo check --workspace --all-features --locked --target aarch64-apple-ios --message-format=json-render-diagnostics >> "$RUNNER_TEMP/build.json"
 
       - name: Check aarch64-apple-ios-sim
+        id: ios_sim
         if: matrix.os == 'macos'
         env:
           OPUS_LIB_DIR: ${{ runner.temp }}
           BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim: --target=arm64-apple-ios-simulator
-        run: cargo check --workspace --all-features --locked --target aarch64-apple-ios-sim
+        run: cargo check --workspace --all-features --locked --target aarch64-apple-ios-sim --message-format=json-render-diagnostics >> "$RUNNER_TEMP/build.json"
+
+      - name: Stamp
+        if: always()
+        env:
+          BUILD: ${{ (steps.build.outcome == 'success' && (steps.clippy.outcome == 'success' || steps.clippy.outcome == 'skipped') && (steps.ios.outcome == 'success' || steps.ios.outcome == 'skipped') && (steps.ios_sim.outcome == 'success' || steps.ios_sim.outcome == 'skipped')) && 'success' || 'failure' }}
+        run: bash scripts/ci-mtime.sh stamp "$BUILD"
+
+      - name: Save targets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: ./.github/actions/target-cache
+        with:
+          mode: save
+          name: ${{ matrix.cache }}
 
   mobile:
     name: Check ${{ matrix.target }}
@@ -124,19 +189,22 @@ jobs:
             runner: ubuntu-latest
             clang: x86_64-linux-android24-clang
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7
 
       - name: Toolchain
         env:
           TARGET: ${{ matrix.target }}
-        run: rustup toolchain install && rustup target add "$TARGET"
+        run: bash scripts/ci-toolchain.sh && rustup target add "$TARGET"
 
-      - uses: swatinem/rust-cache@v2
+      - name: Restore targets
+        uses: ./.github/actions/target-cache
         with:
-          key: check-${{ matrix.target }}
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          mode: restore
+          name: check-${{ matrix.target }}
 
       - name: Android NDK
         env:
@@ -151,6 +219,20 @@ jobs:
           echo "AR_$name=$bin/llvm-ar" >> "$GITHUB_ENV"
 
       - name: Check
+        id: check
         env:
           OPUS_LIB_DIR: ${{ runner.temp }}
-        run: cargo check --workspace --all-features --locked --target ${{ matrix.target }}
+        run: cargo check --workspace --all-features --locked --target ${{ matrix.target }} --message-format=json-render-diagnostics > "$RUNNER_TEMP/build.json"
+
+      - name: Stamp
+        if: always()
+        env:
+          BUILD: ${{ steps.check.outcome }}
+        run: bash scripts/ci-mtime.sh stamp "$BUILD"
+
+      - name: Save targets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: ./.github/actions/target-cache
+        with:
+          mode: save
+          name: check-${{ matrix.target }}

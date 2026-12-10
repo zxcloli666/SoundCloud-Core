@@ -4,20 +4,23 @@ on:
   push:
     branches: [main]
     tags: ["sc-chat-ffi-v*"]
-    paths:
-      - "crates/**"
+    paths: &chat_paths
+      - "crates/sc-chat/**"
+      - "crates/sc-chat-wire/**"
+      - "crates/sc-chat-runtime/**"
+      - "crates/sc-chat-ffi/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
+      - ".cargo/**"
+      - ".github/actions/target-cache/**"
       - ".github/workflows/chat-mobile.yml"
+      - "scripts/ci-mtime.sh"
+      - "scripts/ci-prune.sh"
+      - "scripts/ci-toolchain.sh"
   pull_request:
     branches: [main]
-    paths:
-      - "crates/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - ".github/workflows/chat-mobile.yml"
+    paths: *chat_paths
   workflow_dispatch:
 
 permissions:
@@ -29,23 +32,27 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
   CRATE: crates/sc-chat-ffi
 
 jobs:
   android:
     name: Android AAR
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7
 
       - name: Toolchain
-        run: rustup toolchain install && rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+        run: bash scripts/ci-toolchain.sh && rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
 
-      - uses: swatinem/rust-cache@v2
+      - name: Restore targets
+        uses: ./.github/actions/target-cache
         with:
-          key: android
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          mode: restore
+          name: chat-mobile-android
 
       - uses: taiki-e/install-action@v2
         with:
@@ -56,16 +63,24 @@ jobs:
           echo "ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}" >> "$GITHUB_ENV"
 
       - name: Native libraries
+        id: libs
         run: >
           cargo ndk --platform 24 -t arm64-v8a -t armeabi-v7a -t x86_64
           -o "$CRATE/android/src/main/jniLibs"
-          build -p sc-chat-ffi --lib --release --locked
+          build -p sc-chat-ffi --lib --release --locked --message-format=json-render-diagnostics > "$RUNNER_TEMP/build.json"
 
       - name: Kotlin bindings
+        id: bindings
         run: >
-          cargo run -p sc-chat-ffi --features bindgen --release --locked --bin uniffi-bindgen --
+          cargo run -p sc-chat-ffi --features bindgen --release --locked --message-format=json-render-diagnostics --bin uniffi-bindgen --
           generate --library target/aarch64-linux-android/release/libsc_chat_ffi.so
-          --language kotlin --no-format --out-dir "$CRATE/android/src/main/kotlin"
+          --language kotlin --no-format --out-dir "$CRATE/android/src/main/kotlin" >> "$RUNNER_TEMP/build.json"
+
+      - name: Stamp
+        if: always()
+        env:
+          BUILD: ${{ (steps.libs.outcome == 'success' && steps.bindings.outcome == 'success') && 'success' || 'failure' }}
+        run: bash scripts/ci-mtime.sh stamp "$BUILD"
 
       - uses: actions/setup-java@v5
         with:
@@ -85,9 +100,19 @@ jobs:
           path: ${{ env.CRATE }}/android/build/outputs/aar/sc-chat-release.aar
           if-no-files-found: error
 
+      - name: Save targets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: ./.github/actions/target-cache
+        with:
+          mode: save
+          name: chat-mobile-android
+
   ios:
     name: iOS XCFramework
     runs-on: macos-26-intel
+    permissions:
+      contents: read
+      packages: write
     env:
       IPHONEOS_DEPLOYMENT_TARGET: "15.0"
       STAGE: ios-out
@@ -96,25 +121,34 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Toolchain
-        run: rustup toolchain install && rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+        run: bash scripts/ci-toolchain.sh && rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
 
-      - uses: swatinem/rust-cache@v2
+      - name: Restore targets
+        uses: ./.github/actions/target-cache
         with:
-          key: ios
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          mode: restore
+          name: chat-mobile-ios-x64
 
       - name: Static libraries
+        id: libs
         run: |
+          : > "$RUNNER_TEMP/build.json"
           for target in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
-            cargo build -p sc-chat-ffi --lib --release --locked --target "$target"
+            cargo build -p sc-chat-ffi --lib --release --locked --target "$target" --message-format=json-render-diagnostics >> "$RUNNER_TEMP/build.json"
           done
 
       - name: Swift bindings
+        id: bindings
         run: >
-          cargo run -p sc-chat-ffi --features bindgen --release --locked --bin uniffi-bindgen --
+          cargo run -p sc-chat-ffi --features bindgen --release --locked --message-format=json-render-diagnostics --bin uniffi-bindgen --
           generate --library target/aarch64-apple-ios/release/libsc_chat_ffi.a
-          --language swift --no-format --out-dir "$STAGE/swift"
+          --language swift --no-format --out-dir "$STAGE/swift" >> "$RUNNER_TEMP/build.json"
+
+      - name: Stamp
+        if: always()
+        env:
+          BUILD: ${{ (steps.libs.outcome == 'success' && steps.bindings.outcome == 'success') && 'success' || 'failure' }}
+        run: bash scripts/ci-mtime.sh stamp "$BUILD"
 
       - name: XCFramework
         run: |
@@ -144,3 +178,10 @@ jobs:
             ${{ env.PACKAGE }}/Sources
             ${{ env.PACKAGE }}/ScChatFFI.xcframework
           if-no-files-found: error
+
+      - name: Save targets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: ./.github/actions/target-cache
+        with:
+          mode: save
+          name: chat-mobile-ios-x64
