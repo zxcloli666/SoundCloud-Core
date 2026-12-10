@@ -1,0 +1,13 @@
+[test-groups.audio-engine]
+max-threads = 1
+
+[profile.ci]
+test-threads = "num-cpus"
+fail-fast = false
+slow-timeout = { period = "15s", terminate-after = 12 }
+status-level = "pass"
+final-status-level = "flaky"
+
+[[profile.ci.overrides]]
+filter = 'package(sc-audio) & test(/^engine::/)'
+test-group = 'audio-engine'
