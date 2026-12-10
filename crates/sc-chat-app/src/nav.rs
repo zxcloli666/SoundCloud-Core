@@ -79,5 +79,8 @@ impl Chat {
         };
         self.0.runtime.set_focus(focus);
         self.0.runtime.set_watching_tail(watching);
+        if let Some(conv) = focus {
+            self.spawn_pending_seen(conv);
+        }
     }
 }

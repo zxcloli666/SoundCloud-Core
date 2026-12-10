@@ -178,3 +178,46 @@ fn parses_index_built_by_desktop_build_mjs_into_expected_items() {
     assert_eq!(chat.media[0].role, NewsMediaRole::Cover);
     assert_eq!(chat.actions.len(), 1);
 }
+
+#[tokio::test]
+async fn real_chat_news_item_populates_channel_total() {
+    let dir = TempDir::new().unwrap();
+    let direct = DirectServer::start().await;
+    let dead_mirror = closed_base();
+
+    let raw: Value = serde_json::from_str(BUILT_INDEX_JSON).unwrap();
+    let discord = raw["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == "discord-server-2025-04")
+        .unwrap()
+        .clone();
+    let index = json!({
+        "schema": 1,
+        "generated": raw["generated"],
+        "rev": raw["rev"],
+        "items": [discord],
+        "revoked": []
+    });
+    assert_eq!(parse_index(&index).unwrap().items.len(), 1);
+    direct.set_index(&index);
+
+    let clock = TestClock::new(NOW_MS);
+    let rig = Rig::start(
+        dir.path(),
+        "9.1.0",
+        &direct.base,
+        &dead_mirror,
+        |cfg| cfg.clock = clock,
+        |_| {},
+    )
+    .await;
+    rig.news.refresh(true).await;
+
+    assert!(rig.news.channel().total >= 1);
+    assert_eq!(rig.news.feed().items.len(), 1);
+    assert_eq!(rig.news.feed().items[0].id, "discord-server-2025-04");
+
+    rig.shutdown().await;
+}

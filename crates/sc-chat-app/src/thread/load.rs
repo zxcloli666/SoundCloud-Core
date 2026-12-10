@@ -89,6 +89,9 @@ impl Chat {
             }
         };
         self.settle_thread(conv).await;
+        if failed.is_none() {
+            self.flush_pending_seen(conv).await;
+        }
         failed.map_or(Ok(()), |error| Err(rpc_error(error)))
     }
 
@@ -177,7 +180,9 @@ fn adopt(thread: &mut Thread, snapshot: ThreadSnapshot) {
     } else if summary.unread > 0 && summary.last_read_seq < summary.last_seq {
         thread.unread_after = Some(summary.last_read_seq);
         thread.unread_count = summary.unread;
-    } else if summary.unread == 0 {
+        thread.read = thread.read.max(summary.last_read_seq);
+    } else {
+        thread.read = thread.read.max(summary.last_read_seq);
         thread.unread_after = None;
         thread.unread_count = 0;
     }
