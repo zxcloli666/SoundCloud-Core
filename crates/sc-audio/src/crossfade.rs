@@ -1,5 +1,6 @@
 use std::f32::consts::FRAC_PI_2;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use rodio::Player;
@@ -29,6 +30,8 @@ struct Fade {
     curve: Curve,
     length: f32,
     elapsed: f32,
+    source: f64,
+    seek_seq: u64,
     r#gen: u64,
 }
 
@@ -76,6 +79,7 @@ pub fn begin(core: &Arc<Core>, outgoing: Player, crossfade: Crossfade) {
     let length = Duration::from_millis(crossfade.ms)
         .clamp(STEP, MAX_LENGTH)
         .as_secs_f32();
+    let (source, seek_seq) = rendered(core);
     let r#gen = {
         let mut slot = core.crossfade.lock().unwrap();
         if let Some(previous) = slot.fade.take() {
@@ -87,6 +91,8 @@ pub fn begin(core: &Arc<Core>, outgoing: Player, crossfade: Crossfade) {
             curve: crossfade.curve,
             length,
             elapsed: 0.0,
+            source,
+            seek_seq,
             r#gen: slot.r#gen,
         });
         slot.r#gen
@@ -124,21 +130,36 @@ pub fn set_paused(core: &Core, paused: bool) {
     }
 }
 
+fn rendered(core: &Core) -> (f64, u64) {
+    let clock = &core.audio_clock;
+    let seek_seq = clock.seek_seq.load(Ordering::Acquire);
+    let source = f64::from_bits(clock.source_pos_bits.load(Ordering::Relaxed));
+    (source, seek_seq)
+}
+
 fn advance(core: &Core, r#gen: u64) -> bool {
-    let paused = core
+    let ended = core
         .player
         .lock()
         .unwrap()
         .as_ref()
-        .is_none_or(|player| player.is_paused());
+        .is_none_or(|player| player.empty());
+    let rate = core.current_rate();
+    let (source, seek_seq) = rendered(core);
     let volume = *core.volume.lock().unwrap();
     let mut slot = core.crossfade.lock().unwrap();
     let Some(fade) = slot.fade.as_mut().filter(|fade| fade.r#gen == r#gen) else {
         return false;
     };
-    if !paused {
-        fade.elapsed = (fade.elapsed + STEP.as_secs_f32()).min(fade.length);
+    if seek_seq == fade.seek_seq {
+        let played = ((source - fade.source).max(0.0) / rate) as f32;
+        fade.elapsed = (fade.elapsed + played).min(fade.length);
     }
+    if ended {
+        fade.elapsed = fade.length;
+    }
+    fade.source = source;
+    fade.seek_seq = seek_seq;
     let (out_gain, in_gain) = fade.gains();
     fade.outgoing.set_volume(volume * out_gain);
     let done = fade.elapsed >= fade.length;
