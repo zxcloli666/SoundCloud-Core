@@ -263,6 +263,15 @@ async fn thread_slices_stay_put_when_nothing_they_show_changed() {
     rig.deliver(2, vec![entry_of(conv, 3, posts(conv, 1..=3))])
         .await;
     rig.open(conv).await;
+    rig.call("chat.seen", json!({"conv": conv, "seq": 3})).await;
+    rig.thread_until(conv, "unread cleared", |thread| {
+        thread["unreadCount"] == 0
+            && !thread["rows"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("unread"))
+    })
+    .await;
     rig.call(
         "chat.compose_text",
         json!({"conv": conv, "text": "hi", "caret": 2}),
@@ -289,4 +298,84 @@ async fn thread_slices_stay_put_when_nothing_they_show_changed() {
     let after: Vec<_> = keys.iter().map(|key| rig.version(key)).collect();
     assert_eq!(before, after);
     assert!(rig.thread(other).is_none());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn seen_clears_unread_separator_once_caught_up_to_bottom() {
+    let rig = Rig::talking(6).await;
+    let conv = id(1);
+
+    let thread = rig.open(conv).await;
+    assert!(
+        thread["rows"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("unread"))
+    );
+    assert!(thread["unreadCount"].as_u64().unwrap() > 0);
+
+    rig.call("chat.seen", json!({"conv": conv, "seq": 4})).await;
+    rig.deliver(10, Vec::new()).await;
+    let partial = rig.thread(conv).unwrap();
+    assert!(
+        partial["rows"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("unread"))
+    );
+
+    rig.call("chat.seen", json!({"conv": conv, "seq": 6})).await;
+    let cleared = rig
+        .thread_until(conv, "unread cleared at bottom", |thread| {
+            thread["unreadCount"] == 0
+                && !thread["rows"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!("unread"))
+        })
+        .await;
+    assert_eq!(cleared["firstUnread"], Value::Null);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn seen_before_focus_flushes_once_thread_is_shown() {
+    let rig = Rig::talking(6).await;
+    let conv = id(1);
+
+    rig.open(conv).await;
+    rig.call(
+        "chat.show",
+        json!({"nav": {"dock": false, "view": "list", "conv": Value::Null}}),
+    )
+    .await;
+
+    rig.call("chat.seen", json!({"conv": conv, "seq": 6})).await;
+    rig.deliver(10, Vec::new()).await;
+    let still_unread = rig.thread(conv).unwrap();
+    assert!(
+        still_unread["rows"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("unread"))
+    );
+
+    rig.call(
+        "chat.show",
+        json!({"nav": {"dock": false, "view": "thread", "conv": conv}}),
+    )
+    .await;
+    let cleared = rig
+        .thread_until(conv, "pending seen flushed on focus", |thread| {
+            thread["unreadCount"] == 0
+                && !thread["rows"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!("unread"))
+        })
+        .await;
+    assert_eq!(cleared["firstUnread"], Value::Null);
+
+    rig.deliver(11, Vec::new()).await;
+    let sent: Vec<i64> = rig.origin.feed.asked().iter().flat_map(reads_in).collect();
+    assert!(sent.contains(&6), "{sent:?}");
 }
