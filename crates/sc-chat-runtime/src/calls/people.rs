@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use sc_chat::api::Api;
+use sc_chat::sc_chat_wire::msg::is_webhook_user;
 use sc_chat::{ChatResult, UserCard, UserId, UserRef};
 use tokio::task::JoinSet;
 
@@ -25,7 +26,7 @@ impl Runtime {
             .await?;
         let unknown: Vec<UserId> = known
             .iter()
-            .filter(|user| user.name == user.id)
+            .filter(|user| user.name == user.id && !is_webhook_user(&user.id))
             .map(|user| user.id.clone())
             .take(CARDS_MAX)
             .collect();

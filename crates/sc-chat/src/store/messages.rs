@@ -152,11 +152,11 @@ fn reindex(
         index::replace(tx, &keys.search, item.id, text.as_deref())?;
     }
     embeds::replace(tx, keys, item.id, conv, &message.embeds)?;
-    let media = match message.body {
-        MessageBody::Deleted => Vec::new(),
+    let (media, webhook_avatar) = match message.body {
+        MessageBody::Deleted => (Vec::new(), None),
         _ => attachments::of(&item),
     };
-    attachments::replace(tx, keys, item.id, conv, &media)?;
+    attachments::replace(tx, keys, item.id, conv, &media, webhook_avatar.as_ref())?;
     if message.body != MessageBody::Deleted {
         return Ok(false);
     }

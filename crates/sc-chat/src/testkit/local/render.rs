@@ -11,10 +11,23 @@ use super::MemoryLocal;
 impl MemoryLocal {
     pub(super) fn render(&self, stored: &StoredMessage) -> Message {
         let mut embeds = Vec::new();
+        let mut webhook = None;
         let body = match &stored.content {
             StoredContent::Open(bytes) => match Envelope::decode(bytes.as_slice()) {
                 Ok(envelope) => {
                     embeds = envelope.embeds.iter().filter_map(from_proto).collect();
+                    if let Ok(crate::envelope::Content::Post(post)) =
+                        crate::envelope::decode(&envelope)
+                    {
+                        webhook = post.webhook.map(|author| crate::WebhookAuthor {
+                            name: author.name,
+                            source: author.source,
+                            avatar: author
+                                .avatar
+                                .as_ref()
+                                .and_then(crate::envelope::attachments::view),
+                        });
+                    }
                     match envelope.body {
                         Some(Body::Text(text)) => MessageBody::Text(RichText {
                             text: text.text,
@@ -47,6 +60,7 @@ impl MemoryLocal {
             embeds,
             attachments: Vec::new(),
             forwarded_from: None,
+            webhook,
             reactions: Vec::new(),
             pinned: false,
             local_only: stored.local_only,
@@ -76,6 +90,7 @@ impl MemoryLocal {
             embeds: Vec::new(),
             attachments: Vec::new(),
             forwarded_from: None,
+            webhook: None,
             reactions: Vec::new(),
             pinned: false,
             local_only: false,

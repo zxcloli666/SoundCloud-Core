@@ -1,7 +1,8 @@
+use sc_chat_wire::msg::WEBHOOK_NAME_MAX;
 use sc_chat_wire::proto::{self, Envelope, envelope::Body};
 
 use super::snapshot::{embed_from_wire, meta_from_wire};
-use super::{Content, Post, attachments, text};
+use super::{Content, Post, PostWebhook, attachments, text, valid_webhook_source};
 use crate::contracts::{
     ChatError, ChatResult, EMBEDS_MAX, Embed, EmbedKind, Forwarded, RichText, Seq,
 };
@@ -58,6 +59,7 @@ fn post(envelope: &Envelope, body: &proto::Text) -> ChatResult<Post> {
             .collect(),
         attachments: attachments::album(&envelope.attachments),
         forwarded_from: envelope.forwarded_from.clone().map(forwarded).transpose()?,
+        webhook: envelope.webhook.clone().and_then(webhook).map(Box::new),
     })
 }
 
@@ -81,6 +83,24 @@ fn forwarded(from: proto::Forwarded) -> ChatResult<Forwarded> {
         user_id: from.user_id,
         name: from.name,
         sent_at_ms: i64::try_from(from.sent_at_ms).map_err(|_| ChatError::Protocol)?,
+    })
+}
+
+fn webhook(raw: proto::WebhookAuthor) -> Option<PostWebhook> {
+    let name = raw.name.trim();
+    if name.is_empty() || name.chars().count() > WEBHOOK_NAME_MAX {
+        return None;
+    }
+    let source = raw.source.trim().to_ascii_lowercase();
+    let source = match valid_webhook_source(&source) {
+        true => source,
+        false => "webhook".to_owned(),
+    };
+    let avatar = raw.avatar.filter(attachments::avatar_ok);
+    Some(PostWebhook {
+        name: name.to_owned(),
+        source,
+        avatar,
     })
 }
 

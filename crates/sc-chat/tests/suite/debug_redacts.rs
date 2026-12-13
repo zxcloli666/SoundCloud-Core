@@ -46,6 +46,7 @@ fn post() -> Content {
         embeds: Vec::new(),
         attachments: vec![keyed()],
         forwarded_from: None,
+        webhook: None,
     })
 }
 

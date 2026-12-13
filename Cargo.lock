@@ -3368,7 +3368,7 @@ dependencies = [
 
 [[package]]
 name = "sc-chat-wire"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "blake2 0.10.6",
  "chacha20poly1305",

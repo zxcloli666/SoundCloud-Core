@@ -52,6 +52,13 @@ pub fn meta_image_ok(attachment: &Attachment) -> bool {
     sealed_ok(attachment, BACKDROP_SERVER_CAP) && attachment.thumb.is_none()
 }
 
+pub fn avatar_ok(attachment: &Attachment) -> bool {
+    sealed_ok(attachment, AVATAR_SERVER_CAP)
+        && attachment.thumb.is_none()
+        && attachment.motion.is_none()
+        && attachment.mime.starts_with("image/")
+}
+
 pub fn group_meta(mut meta: ConversationMeta) -> ConversationMeta {
     meta.avatar = meta
         .avatar

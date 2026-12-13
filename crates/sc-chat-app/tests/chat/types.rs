@@ -44,6 +44,7 @@ async fn chat_types_export_once_beside_every_app_module() {
         "ChatFailed",
         "ChatFailedKind",
         "ChatReply",
+        "ChatWebhookAuthor",
         "ChatSegment",
         "ChatCompose",
         "ComposeMode",

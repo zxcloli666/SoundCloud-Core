@@ -4,7 +4,7 @@ use sc_rpc::RpcError;
 use super::window::posted;
 use super::{ChatLoad, PAGE, THREADS_MAX, Thread, Window};
 use crate::chat::{Chat, State};
-use crate::conv::avatar_media;
+use crate::conv::{avatar_media, note_webhook_media};
 use crate::error::rpc_error;
 use crate::nav::ChatView;
 
@@ -69,6 +69,7 @@ impl Chat {
                     if let Some(media_id) = avatar_media(&snapshot.conversation) {
                         state.media.insert(media_id, conv);
                     }
+                    note_webhook_media(&mut state.media, conv, &snapshot.messages);
                     if let Some(thread) = state.threads.get_mut(&conv) {
                         adopt(thread, snapshot);
                     }
@@ -113,13 +114,16 @@ impl Chat {
         let page = self.0.runtime.history(conv, query(before, None)).await;
         {
             let mut state = self.state();
-            if let Some(thread) = state.threads.get_mut(&conv).filter(|t| t.turn == turn) {
-                thread.loading_before = false;
-                if let Ok(page) = &page {
+            if let Ok(page) = &page {
+                note_webhook_media(&mut state.media, conv, &page.messages);
+                if let Some(thread) = state.threads.get_mut(&conv).filter(|t| t.turn == turn) {
+                    thread.loading_before = false;
                     thread.window.absorb_page(page.messages.clone());
                     thread.window.more_before = page.more;
                     thread.window.trim(true);
                 }
+            } else if let Some(thread) = state.threads.get_mut(&conv).filter(|t| t.turn == turn) {
+                thread.loading_before = false;
             }
         }
         self.settle_thread(conv).await;
@@ -148,6 +152,12 @@ impl Chat {
         };
         {
             let mut state = self.state();
+            if let Ok(page) = &page {
+                note_webhook_media(&mut state.media, conv, &page.messages);
+            }
+            if let Some(latest) = &latest {
+                note_webhook_media(&mut state.media, conv, &latest.messages);
+            }
             if let Some(thread) = state.threads.get_mut(&conv).filter(|t| t.turn == turn) {
                 thread.loading_after = false;
                 if let Ok(page) = &page {

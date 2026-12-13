@@ -1,8 +1,8 @@
-use sc_chat_wire::msg::ENVELOPE_VERSION;
+use sc_chat_wire::msg::{ENVELOPE_VERSION, WEBHOOK_NAME_MAX};
 use sc_chat_wire::proto::{self, Attachment, Envelope, envelope::Body};
 
 use super::snapshot::{embed_to_wire, meta_to_wire};
-use super::{Content, Post, attachments, text};
+use super::{Content, Post, PostWebhook, attachments, text, valid_webhook_source};
 use crate::contracts::{
     ChatError, ChatResult, ConversationMeta, EMBEDS_MAX, Embed, EmbedKind, Forwarded, RichText, Seq,
 };
@@ -57,6 +57,7 @@ fn post_envelope(post: &Post) -> ChatResult<Envelope> {
         embeds: post.embeds.iter().map(embed_to_wire).collect(),
         attachments: post.attachments.clone(),
         forwarded_from: post.forwarded_from.as_ref().map(forwarded).transpose()?,
+        webhook: post.webhook.as_deref().map(webhook).transpose()?,
         ..Envelope::default()
     })
 }
@@ -99,6 +100,33 @@ fn forwarded(from: &Forwarded) -> ChatResult<proto::Forwarded> {
         user_id: from.user_id.clone(),
         name: from.name.clone(),
         sent_at_ms: u64::try_from(from.sent_at_ms).map_err(|_| ChatError::Invalid)?,
+    })
+}
+
+fn webhook(author: &PostWebhook) -> ChatResult<proto::WebhookAuthor> {
+    let name = author.name.trim();
+    if name.is_empty() || name.chars().count() > WEBHOOK_NAME_MAX {
+        return Err(ChatError::Invalid);
+    }
+    let raw_source = author.source.trim().to_ascii_lowercase();
+    let source = if raw_source.is_empty() {
+        "webhook".to_owned()
+    } else if valid_webhook_source(&raw_source) {
+        raw_source
+    } else {
+        return Err(ChatError::Invalid);
+    };
+    if author
+        .avatar
+        .as_ref()
+        .is_some_and(|avatar| !attachments::avatar_ok(avatar))
+    {
+        return Err(ChatError::Invalid);
+    }
+    Ok(proto::WebhookAuthor {
+        name: name.to_owned(),
+        source,
+        avatar: author.avatar.clone(),
     })
 }
 

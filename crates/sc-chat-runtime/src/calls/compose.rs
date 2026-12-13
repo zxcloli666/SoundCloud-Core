@@ -167,6 +167,7 @@ pub fn compose_post(input: &SendInput, attachments: Vec<Attachment>) -> Post {
         text: input.text.clone(),
         reply_to: input.reply_to,
         forwarded_from: None,
+        webhook: None,
     }
 }
 
@@ -241,9 +242,15 @@ fn forward_of(core: &Core, source: MessageRef) -> ChatResult<Post> {
         .collect::<ChatResult<Vec<_>>>()?;
     let author = core.store.users(std::slice::from_ref(&message.sender))?;
     let forwarded_from = message.forwarded_from.unwrap_or_else(|| Forwarded {
-        name: author
-            .first()
-            .map_or_else(|| message.sender.clone(), |user| user.name.clone()),
+        name: message
+            .webhook
+            .as_ref()
+            .map(|webhook| webhook.name.clone())
+            .unwrap_or_else(|| {
+                author
+                    .first()
+                    .map_or_else(|| message.sender.clone(), |user| user.name.clone())
+            }),
         user_id: message.sender,
         sent_at_ms: message.ts,
     });
@@ -254,6 +261,7 @@ fn forward_of(core: &Core, source: MessageRef) -> ChatResult<Post> {
         text,
         reply_to: None,
         forwarded_from: Some(forwarded_from),
+        webhook: None,
     })
 }
 

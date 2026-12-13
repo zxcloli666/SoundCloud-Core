@@ -51,6 +51,7 @@ fn post(text: RichText) -> Post {
         embeds: Vec::new(),
         attachments: Vec::new(),
         forwarded_from: None,
+        webhook: None,
     }
 }
 
@@ -103,6 +104,7 @@ fn every_kind_of_content_survives_a_round_trip() {
                 name: "Max".into(),
                 sent_at_ms: 1_760_958_000_000,
             }),
+            webhook: None,
         }),
         Content::Edit {
             target: 3,

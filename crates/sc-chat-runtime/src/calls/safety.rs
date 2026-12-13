@@ -1,4 +1,5 @@
 use sc_chat::api::wire::{FileBackdropReport, FileReport, SettingsChange};
+use sc_chat::sc_chat_wire::msg::is_webhook_user;
 use sc_chat::{
     BackdropReport, ChatError, ChatResult, ChatSettings, ReportInput, SettingsPatch, UserCard,
     UserId,
@@ -67,6 +68,9 @@ impl Runtime {
     }
 
     pub async fn user_card(&self, user_id: &UserId) -> ChatResult<UserCard> {
+        if is_webhook_user(user_id) {
+            return Err(ChatError::NotFound);
+        }
         let card = UserCard::from(&self.inner.api.user_card(user_id).await?);
         let user = card.user.clone();
         self.inner

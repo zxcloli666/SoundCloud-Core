@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use sc_chat::sc_chat_wire::msg::is_webhook_user;
 use sc_chat::{
     ConvId, ConversationKind, GoneEvent, HistoryQuery, Message, MessageBody, MessagesEvent, Seq,
     SyncEvent, SystemKind,
@@ -7,7 +8,7 @@ use sc_chat::{
 
 use super::ChatLoad;
 use crate::chat::Chat;
-use crate::conv::avatar_media;
+use crate::conv::{avatar_media, note_webhook_media};
 
 impl Chat {
     pub(crate) async fn settle_thread(&self, conv: ConvId) {
@@ -65,6 +66,10 @@ impl Chat {
         let resolve_people = {
             let mut state = self.state();
             let auto_read = foreground && state.focus == Some(conv) && state.tail == Some(conv);
+            if !state.threads.contains_key(&conv) {
+                return;
+            }
+            note_webhook_media(&mut state.media, conv, &event.messages);
             let Some(thread) = state.threads.get_mut(&conv) else {
                 return;
             };
@@ -94,6 +99,7 @@ impl Chat {
             }
             event.messages.iter().any(|m| {
                 !m.sender.is_empty()
+                    && !is_webhook_user(&m.sender)
                     && !state
                         .known_users
                         .get(&m.sender)

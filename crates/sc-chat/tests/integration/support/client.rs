@@ -329,5 +329,6 @@ pub fn post(text: &str) -> Post {
         attachments: Vec::new(),
         reply_to: None,
         forwarded_from: None,
+        webhook: None,
     }
 }

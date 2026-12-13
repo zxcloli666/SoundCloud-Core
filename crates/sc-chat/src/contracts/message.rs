@@ -109,6 +109,15 @@ pub struct Forwarded {
     pub sent_at_ms: Millis,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookAuthor {
+    pub name: String,
+    pub source: String,
+    pub avatar: Option<MessageAttachment>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
@@ -181,6 +190,8 @@ pub struct Message {
     pub embeds: Vec<Embed>,
     pub attachments: Vec<MessageAttachment>,
     pub forwarded_from: Option<Forwarded>,
+    #[serde(default)]
+    pub webhook: Option<WebhookAuthor>,
     pub reactions: Vec<ReactionGroup>,
     pub pinned: bool,
     pub local_only: bool,

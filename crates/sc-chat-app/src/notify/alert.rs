@@ -39,10 +39,17 @@ pub(crate) fn said(
         ConversationKind::Group | ConversationKind::Room | ConversationKind::Public
     );
     if crowd && !reason.personal() {
-        let name = users
-            .iter()
-            .find(|user| user.id == message.sender)
-            .map_or(message.sender.as_str(), |user| user.name.as_str());
+        let name = message
+            .webhook
+            .as_ref()
+            .map(|webhook| webhook.name.as_str())
+            .or_else(|| {
+                users
+                    .iter()
+                    .find(|user| user.id == message.sender)
+                    .map(|user| user.name.as_str())
+            })
+            .unwrap_or(message.sender.as_str());
         parts.insert(
             0,
             ChatSegment {

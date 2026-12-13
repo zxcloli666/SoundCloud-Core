@@ -2,7 +2,7 @@ use sc_chat::{
     ClientId, ConvId, DeliveryState, DeviceId, Embed, Forwarded, GoneMessage, HistoryPage,
     HistoryQuery, MemberRole, Message, MessageAttachment, MessageBody, MessageRef, Millis,
     PeerMark, ReactionGroup, RichText, SendInput, Seq, Span, SpanKind, SystemEvent, SystemKind,
-    UserId,
+    UserId, WebhookAuthor,
 };
 
 #[uniffi::remote(Enum)]
@@ -51,6 +51,13 @@ pub struct Forwarded {
     pub user_id: UserId,
     pub name: String,
     pub sent_at_ms: Millis,
+}
+
+#[uniffi::remote(Record)]
+pub struct WebhookAuthor {
+    pub name: String,
+    pub source: String,
+    pub avatar: Option<MessageAttachment>,
 }
 
 #[uniffi::remote(Enum)]
@@ -115,6 +122,7 @@ pub struct Message {
     pub embeds: Vec<Embed>,
     pub attachments: Vec<MessageAttachment>,
     pub forwarded_from: Option<Forwarded>,
+    pub webhook: Option<WebhookAuthor>,
     pub reactions: Vec<ReactionGroup>,
     pub pinned: bool,
     pub local_only: bool,

@@ -52,6 +52,7 @@ fn album(attachments: Vec<Attachment>, text: &str) -> Post {
         embeds: Vec::new(),
         attachments,
         forwarded_from: None,
+        webhook: None,
     }
 }
 

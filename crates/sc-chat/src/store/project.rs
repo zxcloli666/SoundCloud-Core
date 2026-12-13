@@ -1,8 +1,11 @@
+use sc_chat_wire::msg::is_webhook_user;
+
 use super::content;
 use super::items::Item;
 use super::{StoredContent, StoredMessage};
 use crate::contracts::{
     DeliveryState, Message, MessageBody, MessageClass, PeerMark, ReactionGroup, RichText, SpanKind,
+    WebhookAuthor,
 };
 use crate::envelope::{Content, attachments};
 
@@ -36,6 +39,7 @@ pub fn message(item: &Item, modifiers: &[&Item], context: Context<'_>) -> Messag
         embeds: Vec::new(),
         attachments: Vec::new(),
         forwarded_from: None,
+        webhook: None,
         reactions: Vec::new(),
         pinned: false,
         local_only: row.local_only,
@@ -63,6 +67,14 @@ pub fn fill_body(message: &mut Message, stored: &StoredContent) {
                     .filter_map(attachments::view)
                     .collect();
                 message.forwarded_from = post.forwarded_from;
+                message.webhook = is_webhook_user(&message.sender)
+                    .then_some(post.webhook)
+                    .flatten()
+                    .map(|webhook| WebhookAuthor {
+                        name: webhook.name,
+                        source: webhook.source,
+                        avatar: webhook.avatar.as_ref().and_then(attachments::view),
+                    });
                 MessageBody::Text(post.text)
             }
             Content::Suggest(embed) => {
@@ -97,6 +109,7 @@ fn apply(message: &mut Message, modifier: &Item) {
             message.attachments.clear();
             message.mentions.clear();
             message.forwarded_from = None;
+            message.webhook = None;
         }
         Content::Pin { target, on } if aims(target) => message.pinned = on,
         _ => {}

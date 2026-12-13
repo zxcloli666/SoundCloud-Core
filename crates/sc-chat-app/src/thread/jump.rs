@@ -3,6 +3,7 @@ use sc_rpc::RpcError;
 
 use super::{JUMP_PAGES, PAGE, Window};
 use crate::chat::Chat;
+use crate::conv::note_webhook_media;
 use crate::error::rpc_error;
 
 impl Chat {
@@ -49,7 +50,11 @@ impl Chat {
                 .await
                 .map_err(rpc_error)?;
             let mut state = self.state();
-            let Some(thread) = state.threads.get_mut(&conv).filter(|t| t.turn == turn) else {
+            if !state.threads.get(&conv).is_some_and(|t| t.turn == turn) {
+                return Ok(());
+            }
+            note_webhook_media(&mut state.media, conv, &page.messages);
+            let Some(thread) = state.threads.get_mut(&conv) else {
                 return Ok(());
             };
             let more = page.more;
@@ -82,10 +87,13 @@ impl Chat {
     async fn detach_to_latest(&self, conv: ConvId, turn: u64) -> Result<(), RpcError> {
         let latest = self.0.runtime.open(conv).await.map_err(rpc_error)?;
         let mut state = self.state();
-        if let Some(thread) = state.threads.get_mut(&conv).filter(|t| t.turn == turn) {
-            thread.window = Window::default();
-            thread.window.more_before = latest.more_before;
-            thread.window.absorb_page(latest.messages);
+        if state.threads.get(&conv).is_some_and(|t| t.turn == turn) {
+            note_webhook_media(&mut state.media, conv, &latest.messages);
+            if let Some(thread) = state.threads.get_mut(&conv) {
+                thread.window = Window::default();
+                thread.window.more_before = latest.more_before;
+                thread.window.absorb_page(latest.messages);
+            }
         }
         Ok(())
     }

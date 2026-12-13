@@ -1,13 +1,14 @@
 use sc_chat::outbox::OutboxEntry;
 use sc_chat::{
     ClientId, DeliveryState, Embed, Forwarded, Message, MessageBody, MessageClass, Millis,
-    ReactionGroup, Seq, SystemEvent, UserId,
+    ReactionGroup, Seq, SystemEvent, UserId, WebhookAuthor,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::album_layout::{ChatAlbumBox, album_layout};
+use crate::conv::media_src;
 use crate::segments::{ChatSegment, segments};
 
 const SNIPPET_MAX: usize = 140;
@@ -49,10 +50,19 @@ pub struct ChatFailed {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
+pub struct ChatWebhookAuthor {
+    pub name: String,
+    pub source: String,
+    pub avatar: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct ChatReply {
     pub seq: Seq,
     pub client_id: Option<ClientId>,
     pub author: Option<UserId>,
+    pub webhook_name: Option<String>,
     pub kind: Option<ChatMsgKind>,
     pub snippet: String,
     pub has_media: bool,
@@ -64,6 +74,7 @@ pub struct ChatMsg {
     pub client_id: ClientId,
     pub seq: Option<Seq>,
     pub author: UserId,
+    pub webhook: Option<ChatWebhookAuthor>,
     pub mine: bool,
     pub at: Millis,
     pub edited_at: Option<Millis>,
@@ -107,6 +118,7 @@ impl ChatMsg {
             client_id: message.client_id,
             seq: message.seq,
             author: message.sender.clone(),
+            webhook: message.webhook.as_ref().map(webhook_of),
             mine: message.mine,
             at: message.ts,
             edited_at: message.edited_at,
@@ -157,12 +169,24 @@ pub(crate) fn kind_of(body: &MessageBody) -> ChatMsgKind {
     }
 }
 
+fn webhook_of(webhook: &WebhookAuthor) -> ChatWebhookAuthor {
+    ChatWebhookAuthor {
+        name: webhook.name.clone(),
+        source: webhook.source.clone(),
+        avatar: webhook
+            .avatar
+            .as_ref()
+            .map(|avatar| media_src(avatar.media_id, "image")),
+    }
+}
+
 fn reply_of(seq: Seq, quoted: Option<&Message>) -> ChatReply {
     let Some(quoted) = quoted else {
         return ChatReply {
             seq,
             client_id: None,
             author: None,
+            webhook_name: None,
             kind: None,
             snippet: String::new(),
             has_media: false,
@@ -172,6 +196,7 @@ fn reply_of(seq: Seq, quoted: Option<&Message>) -> ChatReply {
         seq,
         client_id: Some(quoted.client_id),
         author: Some(quoted.sender.clone()),
+        webhook_name: quoted.webhook.as_ref().map(|webhook| webhook.name.clone()),
         kind: Some(kind_of(&quoted.body)),
         snippet: snippet(quoted),
         has_media: !quoted.attachments.is_empty(),

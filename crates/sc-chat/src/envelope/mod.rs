@@ -4,7 +4,7 @@ mod encode;
 mod snapshot;
 mod text;
 
-use sc_chat_wire::msg::encode_padded;
+use sc_chat_wire::msg::{WEBHOOK_SOURCE_MAX, encode_padded};
 use sc_chat_wire::proto::Attachment;
 
 use crate::contracts::{
@@ -19,6 +19,13 @@ pub const REACTION_MAX: usize = 64;
 pub const LINK_MAX: usize = 2048;
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct PostWebhook {
+    pub name: String,
+    pub source: String,
+    pub avatar: Option<Attachment>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Post {
     pub text: RichText,
     pub reply_to: Option<Seq>,
@@ -26,6 +33,7 @@ pub struct Post {
     pub embeds: Vec<Embed>,
     pub attachments: Vec<Attachment>,
     pub forwarded_from: Option<Forwarded>,
+    pub webhook: Option<Box<PostWebhook>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -85,6 +93,7 @@ pub fn post_body_len(text: &str) -> usize {
         embeds: Vec::new(),
         attachments: Vec::new(),
         forwarded_from: None,
+        webhook: None,
     };
     match encode(&Content::Post(post)) {
         Ok(envelope) => encode_padded(&envelope).len(),
@@ -106,6 +115,14 @@ pub fn open(ck: &Ck, at: &MessageAt, target: Option<Seq>, body: &[u8]) -> ChatRe
         _ if content.target() == target => Ok(content),
         _ => Err(ChatError::Protocol),
     }
+}
+
+pub(super) fn valid_webhook_source(source: &str) -> bool {
+    !source.is_empty()
+        && source.len() <= WEBHOOK_SOURCE_MAX
+        && source.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_' || byte == b'-'
+        })
 }
 
 #[cfg(test)]

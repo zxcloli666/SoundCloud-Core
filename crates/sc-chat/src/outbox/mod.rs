@@ -229,6 +229,7 @@ fn pending(item: &OutboxItem, sender: String, failed: bool) -> Message {
         embeds: Vec::new(),
         attachments: Vec::new(),
         forwarded_from: None,
+        webhook: None,
         reactions: Vec::new(),
         pinned: false,
         local_only: false,

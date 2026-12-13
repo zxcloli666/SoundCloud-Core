@@ -108,6 +108,7 @@ fn suggest_message(conv: ConvId, seq: i64, actor: &str, urn: &str, ts: i64) -> M
         embeds: Vec::new(),
         attachments: Vec::new(),
         forwarded_from: None,
+        webhook: None,
         reactions: Vec::new(),
         local_only: false,
         pinned: false,

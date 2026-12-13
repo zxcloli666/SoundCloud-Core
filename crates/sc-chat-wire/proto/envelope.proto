@@ -19,6 +19,7 @@ message Envelope {
   repeated Attachment attachments = 18;
   repeated Embed embeds = 19;
   Forwarded forwarded_from = 20;
+  WebhookAuthor webhook = 21;
 }
 
 message Text {
@@ -79,6 +80,12 @@ message Forwarded {
   string user_id = 1;
   string name = 2;
   uint64 sent_at_ms = 3;
+}
+
+message WebhookAuthor {
+  string name = 1;
+  string source = 2;
+  Attachment avatar = 3;
 }
 
 enum EmbedKind {

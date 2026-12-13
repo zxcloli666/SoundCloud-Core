@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::chat::{Chat, State};
-use crate::conv::{ChatConv, avatar_media};
+use crate::conv::{ChatConv, avatar_media, webhook_media};
 use crate::mute::next_lapse;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -243,6 +243,12 @@ impl Chat {
                     .threads
                     .values()
                     .filter_map(|t| t.summary.as_ref().and_then(avatar_media)),
+            )
+            .chain(
+                state
+                    .threads
+                    .values()
+                    .flat_map(|t| webhook_media(&t.window.messages)),
             )
             .collect();
         state.media.retain(|id, _| kept_media.contains(id));

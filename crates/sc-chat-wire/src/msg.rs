@@ -8,6 +8,16 @@ pub const ENVELOPE_VERSION: u32 = 1;
 pub const TEXT_MAX: usize = 4096;
 pub const PAD_BLOCK: usize = 256;
 pub const EMBEDS_MAX: usize = 3;
+pub const WEBHOOK_USER_PREFIX: &str = "webhook:";
+pub const WEBHOOK_DEVICE_ID: [u8; 16] = [
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x70, 0x00, 0x80, 0x00, 0x77, 0x65, 0x62, 0x68, 0x6f, 0x6f,
+];
+pub const WEBHOOK_NAME_MAX: usize = 64;
+pub const WEBHOOK_SOURCE_MAX: usize = 24;
+
+pub fn is_webhook_user(user_id: &str) -> bool {
+    user_id.starts_with(WEBHOOK_USER_PREFIX)
+}
 
 const LABEL: &[u8] = b"scd-chat/msg/v1";
 

@@ -1,3 +1,4 @@
+use sc_chat::sc_chat_wire::msg::is_webhook_user;
 use sc_chat::{
     ClientId, ConvId, ConversationKind, ConversationSummary, DeliveryState, EDIT_WINDOW_MS, Member,
     MemberRole, MemberState, Message, MessageBody, Millis,
@@ -93,7 +94,7 @@ pub(crate) fn actions_of(
         discard: !sent,
         delete: sent,
         delete_for_all: for_all(message, summary, room_moderator),
-        report: !message.mine && sent && text,
+        report: !message.mine && sent && text && !is_webhook_user(&message.sender),
         can_sanction: can_sanction(summary, &message.sender, me, members),
     }
 }
@@ -136,7 +137,11 @@ pub(crate) fn can_sanction(
     me: Option<&str>,
     staff: &[Member],
 ) -> bool {
-    if !is_public_staff(summary) || target.is_empty() || me == Some(target) {
+    if !is_public_staff(summary)
+        || target.is_empty()
+        || me == Some(target)
+        || is_webhook_user(target)
+    {
         return false;
     }
     if summary.role == MemberRole::Owner {

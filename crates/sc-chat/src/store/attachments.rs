@@ -1,4 +1,5 @@
 use rusqlite::{Connection, OptionalExtension, params};
+use sc_chat_wire::msg::is_webhook_user;
 use sc_chat_wire::prost::Message;
 use sc_chat_wire::proto::Attachment;
 use uuid::Uuid;
@@ -7,6 +8,8 @@ use super::items::Item;
 use super::{Store, StoreKeys, StoredContent, content, group_meta, seal};
 use crate::contracts::{ChatError, ChatResult, ConvId};
 use crate::envelope::Content;
+
+const WEBHOOK_AVATAR_POSITION: u32 = u32::MAX;
 
 impl Store {
     pub fn attachment(
@@ -22,13 +25,19 @@ impl Store {
     }
 }
 
-pub fn of(item: &Item) -> Vec<Attachment> {
+pub fn of(item: &Item) -> (Vec<Attachment>, Option<Attachment>) {
     match &item.message.content {
         StoredContent::Open(bytes) => match content::decode(bytes) {
-            Content::Post(post) => post.attachments,
-            _ => Vec::new(),
+            Content::Post(post) => (
+                post.attachments,
+                is_webhook_user(&item.message.sender)
+                    .then_some(post.webhook)
+                    .flatten()
+                    .and_then(|webhook| webhook.avatar),
+            ),
+            _ => (Vec::new(), None),
         },
-        _ => Vec::new(),
+        _ => (Vec::new(), None),
     }
 }
 
@@ -38,6 +47,7 @@ pub fn replace(
     message_id: i64,
     conv: ConvId,
     attachments: &[Attachment],
+    webhook_avatar: Option<&Attachment>,
 ) -> ChatResult<()> {
     tx.prepare_cached("DELETE FROM message_media WHERE message_id = ?1")?
         .execute([message_id])?;
@@ -59,6 +69,23 @@ pub fn replace(
         insert.execute(params![
             message_id,
             position,
+            conv.as_bytes(),
+            media_id.as_bytes(),
+            sealed.nonce,
+            sealed.body
+        ])?;
+    }
+    if let Some(avatar) = webhook_avatar
+        && let Ok(media_id) = Uuid::parse_str(&avatar.media_id)
+    {
+        let sealed = seal::seal(
+            &keys.body,
+            &aad(message_id, WEBHOOK_AVATAR_POSITION),
+            &avatar.encode_to_vec(),
+        )?;
+        insert.execute(params![
+            message_id,
+            WEBHOOK_AVATAR_POSITION,
             conv.as_bytes(),
             media_id.as_bytes(),
             sealed.nonce,

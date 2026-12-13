@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashSet};
 
+use sc_chat::sc_chat_wire::msg::is_webhook_user;
 use sc_chat::{ConvId, UserCard, UserId, UserRef};
 use sc_chat_runtime::Status;
 use serde::{Deserialize, Serialize};
@@ -67,7 +68,7 @@ impl Chat {
                         .known_users
                         .get(id)
                         .is_some_and(|(known, _)| known.name != known.id);
-                    !id.is_empty() && !named
+                    !id.is_empty() && !is_webhook_user(id) && !named
                 })
                 .collect()
         };

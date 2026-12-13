@@ -104,7 +104,9 @@ pub use gate::ChatGate;
 pub use legacy::{ChatDock, LEGACY_PREFS, legacy_dock};
 pub use list::ChatList;
 pub use members::{ChatMember, ChatMembers};
-pub use message::{ChatFailed, ChatFailedKind, ChatMsg, ChatMsgKind, ChatReply, ChatTick};
+pub use message::{
+    ChatFailed, ChatFailedKind, ChatMsg, ChatMsgKind, ChatReply, ChatTick, ChatWebhookAuthor,
+};
 pub use mute::FOREVER_AFTER_MS;
 pub use nav::{ChatNav, ChatView};
 pub use notify::{ChatOpened, ChatToast};

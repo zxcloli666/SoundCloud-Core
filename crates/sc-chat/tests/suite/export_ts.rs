@@ -23,7 +23,7 @@ use sc_chat::{
     ReactionGroup, ReportInput, ReportReason, RichText, RoomBackdrop, RoomCover, RoomImages,
     RoomInvite, RoomModeration, RoomPreview, RoomSettingsPatch, SearchHit, SearchQuery, SendInput,
     SettingsPatch, Span, SpanKind, SyncEvent, SystemEvent, SystemKind, ThreadSnapshot, Tier,
-    TypingEvent, UploadObject, UploadState, UserCard, UserRef,
+    TypingEvent, UploadObject, UploadState, UserCard, UserRef, WebhookAuthor,
 };
 use sc_library::{Deps as LibraryDeps, Timing as LibraryTiming};
 use sc_net::{
@@ -163,6 +163,7 @@ struct ChatContracts {
     upload_state: UploadState,
     user_card: UserCard,
     user_ref: UserRef,
+    webhook_author: WebhookAuthor,
 }
 
 async fn full_app(root: &std::path::Path) -> App {
@@ -485,6 +486,7 @@ async fn chat_contracts_export_cleanly_with_all_app_modules() {
         "UploadState",
         "UserCard",
         "UserRef",
+        "WebhookAuthor",
     ] {
         assert!(names.contains(chat), "missing chat type {chat}");
     }

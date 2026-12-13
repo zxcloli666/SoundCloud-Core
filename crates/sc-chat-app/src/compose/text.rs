@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use sc_chat::sc_chat_wire::msg::is_webhook_user;
 use sc_chat::{ConvId, ConversationKind, TEXT_MAX, UserId, UserRef};
 use sc_rpc::RpcError;
 
@@ -43,6 +44,7 @@ impl Chat {
                 let mut seen: HashSet<String> = pool.iter().map(|u| u.id.clone()).collect();
                 for msg in &thread.window.messages {
                     if Some(msg.sender.as_str()) == me.as_deref()
+                        || is_webhook_user(&msg.sender)
                         || !seen.insert(msg.sender.clone())
                     {
                         continue;

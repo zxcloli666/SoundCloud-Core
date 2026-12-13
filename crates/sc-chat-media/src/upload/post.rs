@@ -246,6 +246,7 @@ fn post_of(message: Message) -> ChatResult<Post> {
         embeds: message.embeds,
         forwarded_from: message.forwarded_from,
         attachments: Vec::new(),
+        webhook: None,
     })
 }
 

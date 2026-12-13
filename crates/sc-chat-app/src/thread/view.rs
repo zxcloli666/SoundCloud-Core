@@ -7,6 +7,7 @@ use sc_chat::{
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use uuid::Uuid;
 
 use super::Thread;
 use crate::actions::{can_pin, can_set_timer, has_timer, is_public_staff};
@@ -63,6 +64,7 @@ pub(crate) struct Built {
     pub(crate) thread: ChatThread,
     pub(crate) msgs: Vec<(ClientId, ChatMsg)>,
     pub(crate) media: Vec<MessageAttachment>,
+    pub(crate) webhook_avatars: Vec<Uuid>,
 }
 
 impl Thread {
@@ -94,6 +96,16 @@ impl Thread {
             .iter()
             .flat_map(|message| message.attachments.iter().cloned())
             .collect();
+        let webhook_avatars = shown
+            .iter()
+            .filter_map(|message| {
+                message
+                    .webhook
+                    .as_ref()
+                    .and_then(|webhook| webhook.avatar.as_ref())
+                    .map(|avatar| avatar.media_id)
+            })
+            .collect();
         let thread = ChatThread {
             load: self.load,
             rows,
@@ -123,6 +135,7 @@ impl Thread {
             thread,
             msgs,
             media,
+            webhook_avatars,
         }
     }
 
@@ -212,9 +225,20 @@ fn joins(before: &Message, message: &Message, same_day: bool) -> bool {
     !system(before)
         && !system(message)
         && before.sender == message.sender
+        && webhook_identity(before) == webhook_identity(message)
         && before.mine == message.mine
         && same_day
         && message.ts - before.ts < GROUP_GAP_MS
+}
+
+fn webhook_identity(message: &Message) -> Option<(&str, &str, Option<Uuid>)> {
+    message.webhook.as_ref().map(|webhook| {
+        (
+            webhook.name.as_str(),
+            webhook.source.as_str(),
+            webhook.avatar.as_ref().map(|avatar| avatar.media_id),
+        )
+    })
 }
 
 fn system(message: &Message) -> bool {

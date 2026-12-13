@@ -161,6 +161,14 @@ impl<L: Local> SyncEngine<L> {
     }
 
     async fn user_ref(&self, user_id: &UserId) -> ChatResult<UserRef> {
+        if sc_chat_wire::msg::is_webhook_user(user_id) {
+            return Ok(UserRef {
+                id: user_id.clone(),
+                name: String::new(),
+                avatar_url: None,
+                permalink: None,
+            });
+        }
         if let Some(found) = self.store.users(std::slice::from_ref(user_id))?.pop() {
             return Ok(found);
         }

@@ -85,6 +85,7 @@ pub fn said(body: &str) -> Post {
         embeds: Vec::new(),
         attachments: Vec::new(),
         forwarded_from: None,
+        webhook: None,
     }
 }
 

@@ -1,6 +1,8 @@
+use std::collections::HashMap;
+
 use sc_chat::{
-    ConvId, ConversationKind, ConversationSummary, MemberRole, MemberState, Millis, NotifyLevel,
-    PreviewKind, UserId,
+    ConvId, ConversationKind, ConversationSummary, MemberRole, MemberState, Message, Millis,
+    NotifyLevel, PreviewKind, UserId,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -86,6 +88,26 @@ pub(crate) fn avatar_media(summary: &ConversationSummary) -> Option<Uuid> {
     match summary.kind {
         ConversationKind::Group => summary.avatar_media_id,
         _ => None,
+    }
+}
+
+pub(crate) fn webhook_media<'a>(messages: &'a [Message]) -> impl Iterator<Item = Uuid> + 'a {
+    messages.iter().filter_map(|message| {
+        message
+            .webhook
+            .as_ref()
+            .and_then(|webhook| webhook.avatar.as_ref())
+            .map(|avatar| avatar.media_id)
+    })
+}
+
+pub(crate) fn note_webhook_media(
+    media: &mut HashMap<Uuid, ConvId>,
+    conv: ConvId,
+    messages: &[Message],
+) {
+    for media_id in webhook_media(messages) {
+        media.insert(media_id, conv);
     }
 }
 

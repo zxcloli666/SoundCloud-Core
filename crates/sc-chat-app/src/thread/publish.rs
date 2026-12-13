@@ -22,6 +22,9 @@ impl Chat {
         let Some(built) = built else {
             return;
         };
+        for media_id in &built.webhook_avatars {
+            state.media.insert(*media_id, conv);
+        }
         self.publish_pictures(&mut state, conv, &built.media);
         let msgs = &self.0.slices.msgs;
         let prefix = format!("{conv}:");
