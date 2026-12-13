@@ -29,6 +29,7 @@ pub enum StripKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum ArtistSort {
+    Taste,
     Popular,
     Trending,
     Listeners,

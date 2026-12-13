@@ -147,6 +147,11 @@ pub enum ListKey {
         #[ts(optional)]
         q: Option<String>,
     },
+    DiscoverAlbumFeed {
+        #[serde(default)]
+        #[ts(optional)]
+        kind: Option<AlbumKind>,
+    },
     DiscoverYears {
         years: u32,
         albums: u32,
@@ -293,6 +298,9 @@ impl ListKey {
                 kind.map(|kind| word(&kind)).unwrap_or_default(),
                 segment(q.as_deref().unwrap_or_default()),
             ],
+            Self::DiscoverAlbumFeed { kind } => {
+                vec![kind.map(|kind| word(&kind)).unwrap_or_default()]
+            }
             Self::DiscoverYears {
                 years,
                 albums,
@@ -356,6 +364,7 @@ impl ListKey {
             Self::SearchWave { .. } => "search_wave",
             Self::DiscoverArtists { .. } => "discover_artists",
             Self::DiscoverAlbums { .. } => "discover_albums",
+            Self::DiscoverAlbumFeed { .. } => "discover_album_feed",
             Self::DiscoverYears { .. } => "discover_years",
             Self::DiscoverTags { .. } => "discover_tags",
             Self::DiscoverSpotlight { .. } => "discover_spotlight",
@@ -514,6 +523,10 @@ mod tests {
             q: None,
         };
         assert_eq!(discover.id(), "discover_albums:recent:ep:");
+        let feed = ListKey::DiscoverAlbumFeed {
+            kind: Some(AlbumKind::Album),
+        };
+        assert_eq!(feed.id(), "discover_album_feed:album");
     }
 
     #[test]

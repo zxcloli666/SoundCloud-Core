@@ -73,13 +73,13 @@ pub use kinds::{AlbumKind, AlbumSort, ArtistSort, SearchMode, SearchSource, Stri
 pub use library::{Library, Timing};
 pub use notice::{LibraryNotice, NOTICE_EVENT};
 pub use pages::{
-    Album, AlbumArtist, Artist, ArtistAlbum, ArtistScAccount, ArtistSocial, ArtistStar, Aura,
-    AuraPalette, CatalogAlbum, CatalogAlbumArtist, CatalogArtist, CatalogTag, Cluster, ClusterId,
-    ClusterNeighbor, DiscoverSummary, GenreShelf, ListenerKind, PageData, RECAP_MIN_PLAYS,
-    RecapRhythm, RecapSlideKind, RecapSummary, RelatedArtist, Rhythm, SpotlightItem, Stats,
-    StatsDelta, StatsTotals, StatsUnit, TimelineBar, TopArtist, TopTrack, WaveTrouble, YearAlbums,
-    YearBucket, YearTracks, aura_presets, build_recap, group_albums_by_year, group_tracks_by_year,
-    recap_window_year, resolve_aura,
+    Album, AlbumArtist, AlbumFeedPage, AlbumFeedShelf, Artist, ArtistAlbum, ArtistScAccount,
+    ArtistSocial, ArtistStar, Aura, AuraPalette, CatalogAlbum, CatalogAlbumArtist, CatalogArtist,
+    CatalogTag, Cluster, ClusterId, ClusterNeighbor, DiscoverSummary, GenreShelf, ListenerKind,
+    PageData, RECAP_MIN_PLAYS, RecapRhythm, RecapSlideKind, RecapSummary, RelatedArtist, Rhythm,
+    SpotlightItem, Stats, StatsDelta, StatsTotals, StatsUnit, TimelineBar, TopArtist, TopTrack,
+    WaveTrouble, YearAlbums, YearBucket, YearTracks, aura_presets, build_recap,
+    group_albums_by_year, group_tracks_by_year, recap_window_year, resolve_aura,
 };
 pub use reactions::comments::{COMMENT_LIKE_FAMILY, CommentLike};
 pub use reactions::moments::{

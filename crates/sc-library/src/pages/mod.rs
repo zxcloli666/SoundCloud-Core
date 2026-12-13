@@ -19,8 +19,8 @@ pub use artist::{Artist, ArtistAlbum, ArtistScAccount, ArtistSocial, ArtistStar,
 pub use artist_groups::{YearAlbums, YearTracks, group_albums_by_year, group_tracks_by_year};
 pub use aura::{Aura, AuraPalette, aura_presets, resolve_aura};
 pub use catalog::{
-    CatalogAlbum, CatalogAlbumArtist, CatalogArtist, CatalogTag, DiscoverSummary, SpotlightItem,
-    YearBucket,
+    AlbumFeedPage, AlbumFeedShelf, CatalogAlbum, CatalogAlbumArtist, CatalogArtist, CatalogTag,
+    DiscoverSummary, SpotlightItem, YearBucket,
 };
 pub use stats::{
     ListenerKind, RECAP_MIN_PLAYS, RecapRhythm, RecapSlideKind, RecapSummary, Rhythm, Stats,
@@ -57,6 +57,9 @@ pub enum PageData {
     },
     Lyrics {
         lines: wave::Lines,
+    },
+    AlbumFeed {
+        feed: AlbumFeedPage,
     },
     Years {
         buckets: Vec<YearBucket>,
@@ -128,6 +131,9 @@ pub(crate) fn single(key: &ListKey, mut value: Value) -> Option<(Vec<Item>, Page
         },
         ListKey::Stats { .. } => PageData::Stats {
             stats: Box::new(decode::<stats::RawStats>(value)?.build()),
+        },
+        ListKey::DiscoverAlbumFeed { .. } => PageData::AlbumFeed {
+            feed: decode(value)?,
         },
         ListKey::DiscoverYears { .. } => PageData::Years {
             buckets: decode::<catalog::Buckets>(value)?.buckets,

@@ -50,6 +50,8 @@ pub struct CatalogAlbum {
     #[serde(default)]
     pub release_month: Option<u8>,
     #[serde(default)]
+    pub release_date: Option<String>,
+    #[serde(default)]
     pub cover_url: Option<String>,
     #[serde(default)]
     pub confidence: f64,
@@ -62,6 +64,8 @@ pub struct CatalogAlbum {
     pub popularity: f64,
     #[serde(default)]
     pub star: bool,
+    #[serde(default)]
+    pub reason: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -89,6 +93,30 @@ pub struct YearBucket {
     pub year: i32,
     #[serde(default)]
     pub items: Vec<CatalogAlbum>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
+#[ts(rename_all = "camelCase", optional_fields = nullable)]
+pub struct AlbumFeedShelf {
+    #[serde(default)]
+    pub items: Vec<CatalogAlbum>,
+    #[serde(default)]
+    pub window_days: Option<u32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
+#[ts(rename_all = "camelCase")]
+pub struct AlbumFeedPage {
+    #[serde(default)]
+    pub personalized: bool,
+    #[serde(default)]
+    pub today: AlbumFeedShelf,
+    #[serde(default)]
+    pub week: AlbumFeedShelf,
+    #[serde(default)]
+    pub for_you: AlbumFeedShelf,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]

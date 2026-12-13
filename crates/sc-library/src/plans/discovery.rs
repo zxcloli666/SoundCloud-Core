@@ -105,6 +105,12 @@ impl ListKey {
                 optional(&mut plan, "q", q.clone());
                 plan
             }
+            Self::DiscoverAlbumFeed { kind } => {
+                let path = "/discover/albums/feed".into();
+                let mut plan = of(path, Single, Page, Some(FEED_STALE));
+                optional(&mut plan, "kind", kind.map(|kind| word(&kind)));
+                plan
+            }
             Self::DiscoverYears {
                 years,
                 albums,

@@ -225,6 +225,7 @@ async fn single(api: &Api, key: &ListKey, plan: &Plan) -> Result<Page, ApiError>
         | ListKey::ArtistStar { .. }
         | ListKey::UserAura { .. }
         | ListKey::Stats { .. }
+        | ListKey::DiscoverAlbumFeed { .. }
         | ListKey::DiscoverYears { .. }
         | ListKey::DiscoverTags { .. }
         | ListKey::DiscoverSpotlight { .. }
