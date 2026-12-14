@@ -30,6 +30,7 @@ pub(crate) struct MomentState {
     pub page_open: bool,
     pub recap: Option<(i32, i64)>,
     pub recap_asked: Option<i32>,
+    pub server_recap_year: Option<Option<i32>>,
 }
 
 #[derive(Deserialize)]
@@ -59,7 +60,26 @@ impl Pay {
         self.0.seen.update(|seen| seen.mark(key))
     }
 
+    pub fn set_recap_window(&self, year: Option<i32>) {
+        let changed = {
+            let mut st = self.lock();
+            let next = Some(year);
+            if st.moments.server_recap_year == next {
+                false
+            } else {
+                st.moments.server_recap_year = next;
+                true
+            }
+        };
+        if changed {
+            self.publish_moment();
+        }
+    }
+
     fn recap_window(&self) -> Option<i32> {
+        if let Some(override_year) = self.lock().moments.server_recap_year {
+            return override_year;
+        }
         let (year, month, day) = ymd_from_secs(self.0.clock.now_secs(), self.tz());
         recap_year(year, month, day)
     }

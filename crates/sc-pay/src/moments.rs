@@ -9,7 +9,7 @@ use crate::text::PayText;
 use crate::types::{PayIntent, PayPlan};
 
 pub const RECAP_MIN_PLAYS: i64 = 20;
-const LAST_JANUARY_DAY: u32 = 10;
+const LAST_JANUARY_DAY: u32 = 7;
 const YEAR_PLAN_ID: &str = "m12";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

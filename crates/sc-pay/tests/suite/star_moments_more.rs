@@ -71,6 +71,36 @@ async fn the_recap_nudge_needs_the_window_enough_plays_and_no_dismissal() {
 }
 
 #[tokio::test]
+async fn server_recap_window_overrides_local_clock_in_both_directions() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = recap_rig(dir.path(), 25).await;
+    rig.wait_slice::<PayMomentView>(MOMENT_KEY, |v| v.moment.is_some())
+        .await;
+    rig.pay.set_recap_window(None);
+    rig.wait_slice::<PayMomentView>(MOMENT_KEY, |v| v.moment.is_none())
+        .await;
+
+    let wrong_clock = tempfile::tempdir().unwrap();
+    let world = World::new(&Sub::free());
+    let rig = StarRig::start(
+        wrong_clock.path(),
+        START_SECS,
+        world.handler(),
+        stats(Arc::new(AtomicI64::new(25))),
+    )
+    .await;
+    rig.sign_in().await;
+    rig.settle().await;
+    assert!(rig.slice::<PayMomentView>(MOMENT_KEY).moment.is_none());
+    rig.pay.set_recap_window(Some(2026));
+    let moment = rig
+        .wait_slice::<PayMomentView>(MOMENT_KEY, |v| v.moment.is_some())
+        .await
+        .moment;
+    assert!(matches!(moment, Some(PayMoment::Recap { year: 2026, .. })));
+}
+
+#[tokio::test]
 async fn winback_opens_for_a_recent_end_and_stays_closed_after_dismissal_and_restart() {
     let dir = tempfile::tempdir().unwrap();
     let mut sub = Sub::free();

@@ -3794,6 +3794,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-recap"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "sc-api",
+ "sc-app",
+ "sc-auth",
+ "sc-rpc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+]
+
+[[package]]
 name = "sc-rooms"
 version = "0.1.0"
 dependencies = [

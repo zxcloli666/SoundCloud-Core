@@ -4,7 +4,7 @@ use ts_rs::TS;
 use super::{ListenerKind, Stats, TopArtist, TopTrack};
 
 pub const RECAP_MIN_PLAYS: u64 = 20;
-const LAST_JANUARY_DAY: u32 = 10;
+const LAST_JANUARY_DAY: u32 = 7;
 const TOP_TRACKS_CAP: usize = 5;
 const TRACKS_SLIDE_MIN: usize = 3;
 
@@ -170,8 +170,8 @@ mod tests {
     #[test]
     fn recap_window_covers_december_and_early_january() {
         assert_eq!(recap_window_year(2026, 12, 1), Some(2026));
-        assert_eq!(recap_window_year(2027, 1, 10), Some(2026));
-        assert_eq!(recap_window_year(2027, 1, 11), None);
+        assert_eq!(recap_window_year(2027, 1, 7), Some(2026));
+        assert_eq!(recap_window_year(2027, 1, 8), None);
         assert_eq!(recap_window_year(2026, 6, 15), None);
     }
 
