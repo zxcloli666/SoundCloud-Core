@@ -20,11 +20,11 @@ pub use model::{
     RecapDesktopCrown, RecapDropTrap, RecapEra, RecapGalaxyPoint, RecapGeography, RecapHighlight,
     RecapInsights, RecapLanguageBucket, RecapLoadArgs, RecapLoveAtFirstPlay, RecapLyricLine,
     RecapMarathon, RecapMilestoneTrack, RecapPrevYear, RecapQuiz, RecapQuizArtistOption,
-    RecapQuizTrackOption, RecapRareGem, RecapRecordDay, RecapRhythm, RecapSecretObsession,
-    RecapSkipReflex, RecapSonicAxis, RecapSonicCluster, RecapSonicDna, RecapSonicOpposites,
-    RecapSonicPivot, RecapSoundTwin, RecapState, RecapStatus, RecapStreak, RecapTimeMachine,
-    RecapTotals, RecapTrack, RecapTrackRef, RecapUnderground, RecapUntouchableTrack,
-    RecapWindowStatus,
+    RecapQuizTrackOption, RecapRareGem, RecapRecordDay, RecapRepeatStreak, RecapRhythm,
+    RecapSecretObsession, RecapSkipReflex, RecapSonicAxis, RecapSonicCluster, RecapSonicDna,
+    RecapSonicOpposites, RecapSonicPivot, RecapSoundTwin, RecapState, RecapStatus, RecapStreak,
+    RecapTimeMachine, RecapTotals, RecapTrack, RecapTrackRef, RecapTwinVisibilityArgs,
+    RecapTwinVisibilityResponse, RecapUnderground, RecapUntouchableTrack, RecapWindowStatus,
 };
 
 pub const SLICE_KEY: &str = "recap.state";

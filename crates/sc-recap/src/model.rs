@@ -18,18 +18,16 @@ pub enum RecapStatus {
 pub enum RecapActKind {
     Opening,
     TimeAndScale,
-    DropTrap,
     QuizArtist,
     TopArtist,
+    TopArtists,
     QuizTrack,
+    TopTrack,
     TopTracks,
-    CrownAndSecrets,
+    SignatureMoment,
     NightVsDay,
-    Obsessions,
-    ErasAndPivot,
-    SonicGalaxy,
-    UndergroundAndTime,
     SoundTwin,
+    TasteCoords,
     ArchetypeFinale,
 }
 
@@ -68,6 +66,8 @@ pub struct RecapData {
     pub window: RecapWindowStatus,
     pub min_plays_required: u32,
     pub ready: bool,
+    #[serde(default)]
+    pub twin_visible: bool,
     pub totals: RecapTotals,
     pub archetype: RecapArchetype,
     pub top_tracks: Vec<RecapTrack>,
@@ -82,7 +82,7 @@ pub struct RecapData {
     pub badges: Vec<RecapBadge>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(optional_fields = nullable)]
 pub struct RecapTotals {
@@ -99,6 +99,10 @@ pub struct RecapTotals {
     pub superlikes_added: u32,
     pub dislikes_added: u32,
     pub blocked_artists_count: u32,
+    #[serde(default)]
+    pub top_listener_pct: Option<f32>,
+    #[serde(default)]
+    pub total_desktop_listeners: Option<u32>,
     pub prev_year: Option<RecapPrevYear>,
 }
 
@@ -173,6 +177,10 @@ pub struct RecapTrack {
     pub highlight: Option<RecapHighlight>,
     pub desktop_share_pct: Option<f32>,
     pub desktop_total_plays: Option<u32>,
+    #[serde(default)]
+    pub top_listener_pct: Option<f32>,
+    #[serde(default)]
+    pub track_listeners_count: Option<u32>,
     pub sc_play_count: Option<u64>,
     pub release_year: Option<i32>,
     pub genre: Option<String>,
@@ -201,6 +209,10 @@ pub struct RecapArtist {
     pub longest_streak_days: u32,
     pub country: Option<String>,
     pub monthly_listeners: Option<u64>,
+    #[serde(default)]
+    pub top_listener_pct: Option<f32>,
+    #[serde(default)]
+    pub artist_listeners_count: Option<u32>,
     pub top_track_urn: Option<String>,
     pub top_track_title: Option<String>,
     pub top_track_artwork_url: Option<String>,
@@ -212,6 +224,10 @@ pub struct RecapArtist {
 #[ts(optional_fields = nullable)]
 pub struct RecapInsights {
     pub drop_trap: Option<RecapDropTrap>,
+    #[serde(default)]
+    pub repeat_streak: Option<RecapRepeatStreak>,
+    #[serde(default)]
+    pub superlike_anthem: Option<RecapSecretObsession>,
     pub desktop_crown: Option<RecapDesktopCrown>,
     pub secret_obsession: Option<RecapSecretObsession>,
     pub untouchable_track: Option<RecapUntouchableTrack>,
@@ -235,6 +251,14 @@ pub struct RecapDropTrap {
     pub track: RecapTrackRef,
     pub moment_ms: u32,
     pub rewinds_count: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RecapRepeatStreak {
+    pub track: RecapTrackRef,
+    pub count: u32,
+    pub date: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -523,10 +547,26 @@ pub struct RecapSonicPivot {
 pub struct RecapSoundTwin {
     pub kind: String,
     pub similarity_pct: u32,
+    #[serde(default)]
+    pub is_revealed: bool,
+    #[serde(default)]
+    pub self_visible: bool,
     pub name: String,
     pub urn: Option<String>,
     pub avatar_url: Option<String>,
     pub subtitle_key: String,
+    #[serde(default)]
+    pub clue_city: Option<String>,
+    #[serde(default)]
+    pub clue_country: Option<String>,
+    #[serde(default)]
+    pub shared_genre: Option<String>,
+    #[serde(default)]
+    pub shared_artist_name: Option<String>,
+    #[serde(default)]
+    pub shared_tracks_count: u32,
+    #[serde(default)]
+    pub cluster_size: u32,
     pub shared_tracks: Vec<RecapTrackRef>,
     pub gift_tracks: Vec<RecapTrackRef>,
 }
@@ -573,4 +613,16 @@ pub struct RecapBadge {
 pub struct RecapLoadArgs {
     pub year: Option<i32>,
     pub force: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RecapTwinVisibilityArgs {
+    pub visible: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RecapTwinVisibilityResponse {
+    pub visible: bool,
 }

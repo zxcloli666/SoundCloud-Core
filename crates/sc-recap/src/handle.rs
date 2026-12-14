@@ -8,7 +8,10 @@ use sc_app::{App, Slice};
 use tracing::warn;
 
 use crate::acts::build_acts;
-use crate::model::{RecapData, RecapState, RecapStatus, RecapWindowStatus};
+use crate::model::{
+    RecapData, RecapState, RecapStatus, RecapTwinVisibilityArgs, RecapTwinVisibilityResponse,
+    RecapWindowStatus,
+};
 
 pub const RECAP_MIN_PLAYS: u32 = 20;
 
@@ -248,6 +251,39 @@ impl RecapHandle {
                 failed
             }
         }
+    }
+
+    pub async fn set_twin_visibility(&self, visible: bool) -> Result<bool, ApiError> {
+        let body = RecapTwinVisibilityArgs { visible };
+        let call = Call::post("/history/recap/twin-visibility")
+            .json(&body)
+            .timeout(STATUS_TIMEOUT);
+        let resp = self
+            .inner
+            .api
+            .call::<RecapTwinVisibilityResponse>(call)
+            .await?;
+
+        {
+            let mut guard = self.inner.cache.lock().unwrap_or_else(|e| e.into_inner());
+            for cached in guard.by_year.values_mut() {
+                cached.twin_visible = resp.visible;
+                if let Some(twin) = cached.sound_twin.as_mut() {
+                    twin.self_visible = resp.visible;
+                }
+            }
+        }
+
+        let mut next = self.inner.slice.get();
+        if let Some(data) = next.data.as_mut() {
+            data.twin_visible = resp.visible;
+            if let Some(twin) = data.sound_twin.as_mut() {
+                twin.self_visible = resp.visible;
+            }
+            self.inner.slice.set(next);
+        }
+
+        Ok(resp.visible)
     }
 }
 

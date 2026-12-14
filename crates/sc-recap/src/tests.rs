@@ -230,10 +230,39 @@ fn build_acts_filters_to_available_sections() {
     let acts = build_acts(&data);
     assert_eq!(acts.first(), Some(&RecapActKind::Opening));
     assert_eq!(acts.last(), Some(&RecapActKind::ArchetypeFinale));
-    assert!(acts.contains(&RecapActKind::DropTrap));
+    assert!(acts.contains(&RecapActKind::TopArtist));
+    assert!(acts.contains(&RecapActKind::TopTrack));
+    assert!(acts.contains(&RecapActKind::SignatureMoment));
+    assert!(acts.contains(&RecapActKind::NightVsDay));
     assert!(acts.contains(&RecapActKind::SoundTwin));
-    assert!(acts.contains(&RecapActKind::SonicGalaxy));
-    assert!(!acts.contains(&RecapActKind::Obsessions));
+    assert!(acts.contains(&RecapActKind::TasteCoords));
+    assert!(!acts.contains(&RecapActKind::QuizArtist));
+    assert!(!acts.contains(&RecapActKind::TopTracks));
+}
+
+#[test]
+fn build_acts_keeps_top_artist_and_top_lists_alongside_quizzes() {
+    let mut raw = sample_payload(2026, true);
+    let artist0 = raw["topArtists"][0].clone();
+    let track0 = raw["topTracks"][0].clone();
+    raw["topArtists"].as_array_mut().unwrap().push(artist0);
+    raw["topTracks"].as_array_mut().unwrap().push(track0);
+    raw["quiz"]["topArtistChoices"] = json!([
+        { "artistKey": "a", "name": "Kuro", "avatarUrl": null },
+        { "artistKey": "b", "name": "Sora", "avatarUrl": null }
+    ]);
+    raw["quiz"]["topTrackChoices"] = json!([
+        { "urn": "soundcloud:tracks:1", "title": "Midnight Drift", "artistName": "Kuro", "artworkUrl": null },
+        { "urn": "soundcloud:tracks:2", "title": "Dawn", "artistName": "Sora", "artworkUrl": null }
+    ]);
+    let data: RecapData = serde_json::from_value(raw).expect("parse");
+    let acts = build_acts(&data);
+    assert!(acts.contains(&RecapActKind::QuizArtist));
+    assert!(acts.contains(&RecapActKind::TopArtist));
+    assert!(acts.contains(&RecapActKind::TopArtists));
+    assert!(acts.contains(&RecapActKind::QuizTrack));
+    assert!(acts.contains(&RecapActKind::TopTrack));
+    assert!(acts.contains(&RecapActKind::TopTracks));
 }
 
 #[tokio::test]
@@ -248,6 +277,9 @@ async fn server_status_controls_window_and_load_caches_until_closed() {
     let rc = recap_calls.clone();
 
     let server = Server::start(move |hit| {
+        if hit.path == "/history/recap/twin-visibility" {
+            return Reply::json(200, r#"{"visible":true}"#);
+        }
         if hit.path == "/history/recap/status" {
             let n = sc.fetch_add(1, Ordering::SeqCst);
             return if n == 0 {
@@ -295,6 +327,24 @@ async fn server_status_controls_window_and_load_caches_until_closed() {
     assert_eq!(cached.status, RecapStatus::Ready);
     assert_eq!(recap_calls.load(Ordering::SeqCst), 1);
 
+    let visible = handle
+        .set_twin_visibility(true)
+        .await
+        .expect("toggle twin visibility");
+    assert!(visible);
+    assert!(handle.state().data.as_ref().unwrap().twin_visible);
+    assert!(
+        handle
+            .state()
+            .data
+            .as_ref()
+            .unwrap()
+            .sound_twin
+            .as_ref()
+            .unwrap()
+            .self_visible
+    );
+
     let closed_after_force = handle.load(&app, Some(2026), true).await;
     assert_eq!(closed_after_force.status, RecapStatus::Closed);
     assert_eq!(closed_after_force.window_year, None);
@@ -329,6 +379,10 @@ async fn typescript_exports_recap_without_duplicate_type_names() {
         "\"recap.status\"",
         "\"recap.load\"",
         "\"recap.clear\"",
+        "\"recap.set_twin_visibility\"",
+        "RecapTwinVisibilityArgs",
+        "RecapTwinVisibilityResponse",
+        "RecapRepeatStreak",
         "RecapState",
         "RecapStatus",
         "RecapWindowStatus",
