@@ -9,7 +9,7 @@
   "copy_missed": "못 찾은 곡 복사",
   "create_failed": "플레이리스트 \"{title}\"을(를) 만들 수 없습니다",
   "default_title": "가져옴",
-  "delayed": "SoundCloud가 요청을 제한하고 있어 플레이리스트는 나중에 만들어집니다",
+  "delayed": "SoundCloud의 일시적인 제한으로 플레이리스트가 나중에 자동으로 만들어집니다",
   "destination": "저장 위치",
   "discard": "버리기",
   "drop_file": "목록을 가져오려면 파일을 놓으세요",

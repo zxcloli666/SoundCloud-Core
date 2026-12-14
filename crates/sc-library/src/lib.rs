@@ -93,7 +93,8 @@ pub use reactions::{
 pub use setup::{Deps, register};
 pub use sort::LibraryArrangeMode;
 pub use status::{
-    CreateState, PlaylistCreate, SYNC_KEY, SyncPhase, SyncStatus, SyncView, phase_of,
+    CreateState, PlaylistCreate, SYNC_KEY, SyncActionBucket, SyncActionKind, SyncPhase, SyncStatus,
+    SyncView, phase_of,
 };
 pub use upload::{
     ARTWORK_EXTENSIONS, AUDIO_EXTENSIONS, UPLOAD_DRAFT_KEY, UPLOAD_FAMILY, UPLOADS_KEY, Upload,

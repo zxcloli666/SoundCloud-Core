@@ -19,6 +19,32 @@ pub const SYNC_KEY: &str = "library.sync";
 const RETRY_COOLDOWN: Duration = Duration::from_secs(2 * 60);
 const SYNCED_WRITES: [&str; 5] = ["likes", "me/followings", "playlists", "tracks", "reposts"];
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum SyncActionKind {
+    Likes,
+    Follows,
+    Playlists,
+    Tracks,
+    Comments,
+    Reactions,
+    #[default]
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(optional_fields = nullable)]
+pub struct SyncActionBucket {
+    pub kind: SyncActionKind,
+    pub pending_count: u32,
+    pub delayed_count: u32,
+    pub failed_count: u32,
+    pub dead_count: u32,
+    pub retry_in_sec: Option<u32>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(optional_fields = nullable)]
@@ -29,6 +55,7 @@ pub struct SyncStatus {
     pub retry_in_sec: Option<u32>,
     pub dead_count: u32,
     pub needs_relogin: bool,
+    pub actions: Vec<SyncActionBucket>,
     pub playlist_creates: Option<Vec<PlaylistCreate>>,
     pub playlist_creates_truncated: bool,
 }

@@ -9,7 +9,7 @@
   "copy_missed": "Copiar no encontradas",
   "create_failed": "No se pudo crear la playlist \"{title}\"",
   "default_title": "Importado",
-  "delayed": "SoundCloud está limitando, la playlist se creará más tarde",
+  "delayed": "Límite temporal de SoundCloud: la playlist se creará automáticamente más tarde",
   "destination": "Dónde guardar",
   "discard": "Descartar",
   "drop_file": "Suelta un archivo con la lista para importarlo",

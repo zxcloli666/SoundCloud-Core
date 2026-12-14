@@ -9,7 +9,7 @@
   "copy_missed": "Bulunamayanları kopyala",
   "create_failed": "\"{title}\" çalma listesi oluşturulamadı",
   "default_title": "İçe aktarılan",
-  "delayed": "SoundCloud istekleri sınırlıyor, çalma listesi daha sonra oluşturulacak",
+  "delayed": "Geçici SoundCloud sınırı — çalma listesi daha sonra otomatik olarak oluşturulacak",
   "destination": "Nereye kaydedilsin",
   "discard": "Vazgeç",
   "drop_file": "Listeyi içe aktarmak için dosyayı bırakın",

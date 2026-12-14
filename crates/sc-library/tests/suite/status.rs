@@ -5,7 +5,18 @@ use serde_json::{Value, json};
 
 #[tokio::test]
 async fn the_sync_status_polls_and_a_synced_write_wakes_it() {
-    let busy = json!({ "pendingCount": 2, "failedCount": 3, "deadCount": 1, "playlistCreates": [{ "targetUrn": "soundcloud:playlists:1", "title": "new", "state": "queued" }] });
+    let busy = json!({
+        "pendingCount": 2,
+        "failedCount": 3,
+        "delayedCount": 1,
+        "retryInSec": 900,
+        "deadCount": 1,
+        "actions": [
+            { "kind": "likes", "pendingCount": 1, "delayedCount": 1, "failedCount": 0, "deadCount": 0, "retryInSec": 900 },
+            { "kind": "futureKind", "pendingCount": 1, "delayedCount": 0, "failedCount": 2, "deadCount": 1 }
+        ],
+        "playlistCreates": [{ "targetUrn": "soundcloud:playlists:1", "title": "new", "state": "queued" }]
+    });
     let done = json!({ "pendingCount": 0, "playlistCreates": [] });
     let rig = rig(Script::default()
         .on("/me/sync", [ok(&busy.to_string()), ok(&done.to_string())])
@@ -20,6 +31,10 @@ async fn the_sync_status_polls_and_a_synced_write_wakes_it() {
     let sync = get(&rig.app, "library.sync").unwrap();
     assert_eq!(sync["failedOnly"], 2);
     assert_eq!(sync["status"]["playlistCreates"][0]["state"], "queued");
+    assert_eq!(sync["status"]["actions"][0]["kind"], "likes");
+    assert_eq!(sync["status"]["actions"][0]["delayedCount"], 1);
+    assert_eq!(sync["status"]["actions"][0]["retryInSec"], 900);
+    assert_eq!(sync["status"]["actions"][1]["kind"], "other");
     assert!(rig.library.like(&urn(1), true).await);
     let app = rig.app.clone();
     settle("synced", move || {
@@ -112,6 +127,8 @@ async fn the_typescript_names_every_family_slice_and_method() {
         "DislikeUndo",
         "BlockedArtist",
         "SyncView",
+        "SyncActionKind",
+        "SyncActionBucket",
         "failedOnly",
         "uploadCancelled",
         "LibraryNotice",
