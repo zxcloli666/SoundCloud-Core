@@ -50,7 +50,10 @@ pub use curve::{
 };
 pub use eq::Equalizer;
 pub use eq_file::{EQ_FILE_MAX, EQ_OPEN_EXTENSIONS, EQ_SAVE_EXTENSIONS};
-pub use fx::{EFFECT_PRESETS, EffectPreset, Fx, FxPatch, Range};
+pub use fx::{
+    DEFAULT_WARMTH, EFFECT_PRESETS, EffectPreset, Fx, FxPatch, REVERB_PRESETS, Range, ReverbPreset,
+    ReverbSpace, WARMTH_RANGE,
+};
 pub use sound::{LOCKED, Sound};
 pub use speed::Speed;
 pub use tokens::{

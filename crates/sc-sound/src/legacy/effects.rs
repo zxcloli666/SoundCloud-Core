@@ -63,6 +63,7 @@ impl OldFx {
         let patch = FxPatch {
             reverb: self.reverb,
             room: self.room,
+            warmth: None,
             eight_d: self.eight_d,
             eight_d_hz: self.eight_d_hz,
             bass_db: self.bass_db,

@@ -144,3 +144,17 @@ fn only_off_is_free() {
     assert!(EffectPreset::Custom.needs_premium());
     assert!(EffectPreset::Bass.needs_premium());
 }
+
+#[test]
+fn warmth_defaults_on_old_json_and_clamps_on_patch() {
+    let raw = r#"{"enabled":true,"preset":"custom","restore":null,"reverb":0.3,"room":0.6,"eightD":false,"eightDHz":0.15,"bassDb":0.0}"#;
+    let fx: Fx = serde_json::from_str(raw).unwrap();
+    assert_eq!(fx.warmth, 0.55);
+
+    let clamped = fx.patched(FxPatch {
+        warmth: Some(2.5),
+        ..FxPatch::default()
+    });
+    assert_eq!(clamped.warmth, 1.0);
+    assert_eq!(clamped.engine().warmth, 1.0);
+}

@@ -30,7 +30,7 @@ pub use normalization::resolve_gain_checked;
 pub use opus::is_ogg_opus;
 pub use player::{BuiltPlayer, StartAt, create_player};
 pub use resample::SourceTracker;
-pub use seek::{InPlaceSeek, SeekControl};
+pub use seek::{InPlaceSeek, SeekControl, TransportState};
 
 pub type Bytes = Arc<[u8]>;
 

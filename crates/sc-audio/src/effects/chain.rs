@@ -8,8 +8,8 @@ use super::shelf::LowShelf;
 const CONTROL_FRAMES: u32 = 32;
 const GLIDE_SECS: f32 = 0.015;
 const SNAP: f32 = 1e-4;
-const DRY_DUCK: f32 = 0.4;
-const WET_GAIN: f32 = 3.0;
+const DRY_DUCK: f32 = 0.30;
+const WET_GAIN: f32 = 0.90;
 
 const REVERB: u8 = 1;
 const PAN: u8 = 2;
@@ -24,6 +24,7 @@ pub struct Chain {
     targets: Targets,
     reverb_mix: f32,
     room: f32,
+    warmth: f32,
     pan_depth: f32,
     pan_hz: f32,
     bass_db: f32,
@@ -44,6 +45,8 @@ impl Chain {
     pub fn new(params: Arc<EffectsParams>, sample_rate: u32) -> Self {
         let rate = sample_rate as f32;
         let targets = params.targets();
+        let mut reverb = Reverb::new(rate, targets.reverb > 0.0, targets.room);
+        reverb.set_warmth(targets.warmth);
         Self {
             params,
             sample_rate: rate,
@@ -53,13 +56,14 @@ impl Chain {
             targets,
             reverb_mix: targets.reverb,
             room: targets.room,
+            warmth: targets.warmth,
             pan_depth: targets.pan,
             pan_hz: targets.pan_hz,
             bass_db: targets.bass_db,
             phase: 0.0,
             shelf: [LowShelf::new(rate as f64), LowShelf::new(rate as f64)],
             head: HeadPan::new(),
-            reverb: Reverb::new(rate),
+            reverb,
         }
     }
 
@@ -117,6 +121,7 @@ impl Chain {
         }
         if self.active & REVERB != 0 {
             self.reverb.set_room(self.room);
+            self.reverb.set_warmth(self.warmth);
         }
     }
 
@@ -125,6 +130,7 @@ impl Chain {
         let targets = self.targets;
         approach(&mut self.reverb_mix, targets.reverb, glide);
         approach(&mut self.room, targets.room, glide);
+        approach(&mut self.warmth, targets.warmth, glide);
         approach(&mut self.pan_depth, targets.pan, glide);
         approach(&mut self.pan_hz, targets.pan_hz, glide);
         approach(&mut self.bass_db, targets.bass_db, glide);

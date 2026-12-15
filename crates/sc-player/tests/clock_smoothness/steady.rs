@@ -127,6 +127,7 @@ async fn steady_mac2048_slowed_reverb() {
     let fx_all = FxSettings {
         reverb: 0.45,
         room: 0.75,
+        warmth: 0.65,
         eight_d: true,
         eight_d_hz: 0.15,
         bass_db: 6.0,

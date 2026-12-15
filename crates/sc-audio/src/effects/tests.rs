@@ -292,3 +292,206 @@ fn cpu_cost_per_block() {
     );
     assert!(per_us(busy) > 0.0);
 }
+
+#[test]
+fn warmth_tames_high_frequencies_in_the_reverb_tail() {
+    let input = sine(5_000.0, 0.5, 2.0);
+    let bright = render(
+        &input,
+        params(
+            settings(|s| {
+                s.reverb = 0.8;
+                s.room = 0.5;
+                s.warmth = 0.0;
+            }),
+            true,
+        ),
+    );
+    let warm = render(
+        &input,
+        params(
+            settings(|s| {
+                s.reverb = 0.8;
+                s.room = 0.5;
+                s.warmth = 1.0;
+            }),
+            true,
+        ),
+    );
+    let dry = render(&input, params(Settings::default(), true));
+    let wet_diff = |out: &[(f32, f32)]| -> f64 {
+        out[secs(0.5)..]
+            .iter()
+            .zip(&dry[secs(0.5)..])
+            .map(|(a, b)| {
+                let d = f64::from(a.0 - b.0 * 0.76);
+                d * d
+            })
+            .sum()
+    };
+    let bright_e = wet_diff(&bright);
+    let warm_e = wet_diff(&warm);
+    eprintln!("5 kHz wet energy: bright {bright_e:.2}, warm {warm_e:.2}");
+    assert!(bright_e > warm_e * 3.0, "{bright_e} vs {warm_e}");
+}
+
+#[test]
+fn highpass_keeps_sub_bass_clean_in_the_reverb_tail() {
+    let mut low = sine(50.0, 0.5, 0.5);
+    low.resize(secs(1.5), (0.0, 0.0));
+    let mut mid = sine(1_000.0, 0.5, 0.5);
+    mid.resize(secs(1.5), (0.0, 0.0));
+    let fx = settings(|s| {
+        s.reverb = 0.6;
+        s.room = 0.5;
+        s.warmth = 0.2;
+    });
+    let low_out = render(&low, params(fx, true));
+    let mid_out = render(&mid, params(fx, true));
+    let low_tail = energy(&low_out[secs(0.6)..secs(1.4)]).0;
+    let mid_tail = energy(&mid_out[secs(0.6)..secs(1.4)]).0;
+    eprintln!("reverb tail energy: 50 Hz {low_tail:.4}, 1 kHz {mid_tail:.4}");
+    assert!(mid_tail > low_tail * 5.0, "{mid_tail} vs {low_tail}");
+}
+
+#[test]
+fn pause_lets_reverb_tail_ring_out_without_clicking() {
+    use crate::clock::OutputFormat;
+    use crate::decode::create_player;
+    use crate::sound::Sound;
+    use rodio::mixer::mixer;
+
+    let mut wav = Vec::new();
+    let total_frames = RATE as usize * 2;
+    let data_bytes = (total_frames * 2 * 2) as u32;
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&RATE.to_le_bytes());
+    wav.extend_from_slice(&(RATE * 4).to_le_bytes());
+    wav.extend_from_slice(&4u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data_bytes.to_le_bytes());
+    for i in 0..total_frames {
+        let v = ((i as f32 / RATE as f32 * 440.0 * TAU).sin() * 0.6 * i16::MAX as f32) as i16;
+        wav.extend_from_slice(&v.to_le_bytes());
+        wav.extend_from_slice(&v.to_le_bytes());
+    }
+
+    let bytes: crate::decode::Bytes = wav.into();
+    let ch = NonZero::new(2).unwrap();
+    let sr = NonZero::new(RATE).unwrap();
+    let (mix, mut out) = mixer(ch, sr);
+    let sound = Sound::new();
+    sound.effects.set_premium(true);
+    sound.effects.set(settings(|s| {
+        s.reverb = 0.6;
+        s.room = 0.7;
+    }));
+    let speed = Arc::new(std::sync::atomic::AtomicU64::new(1.0f64.to_bits()));
+    let built = create_player(
+        &bytes,
+        &mix,
+        OutputFormat {
+            channels: 2,
+            sample_rate: RATE,
+        },
+        speed,
+        1.0,
+        1.0,
+        false,
+        sound,
+        crate::analyser::AnalyserBuffer::new(),
+        crate::decode::StartAt::Zero,
+        false,
+        None,
+    )
+    .unwrap();
+
+    let playing: Vec<f32> = out.by_ref().take(secs(0.6) * 2).collect();
+    assert!(energy(&pairs(playing)).0 > 1.0);
+
+    built.player.pause();
+    built.seek.hold();
+    let after_pause = pairs(out.by_ref().take(secs(1.2) * 2).collect());
+    let early_tail = energy(&after_pause[secs(0.05)..secs(0.45)]).0;
+    let late_tail = energy(&after_pause[secs(0.8)..secs(1.2)]).0;
+    let click = largest_step(&after_pause[..secs(0.05)]);
+    eprintln!("pause tail early {early_tail:.4}, late {late_tail:.4}, step {click:.4}");
+    assert!(
+        early_tail > 1e-2,
+        "expected audible reverb tail after pause: {early_tail}"
+    );
+    assert!(
+        late_tail < early_tail * 0.5,
+        "expected tail to decay: {late_tail} vs {early_tail}"
+    );
+    assert!(click < 0.15, "unexpected click on pause: {click}");
+
+    built.player.stop();
+}
+
+#[test]
+fn three_stage_convolver_matches_direct_convolution() {
+    use super::convolver::Convolver;
+    use super::impulse::{HEAD_BLOCK, TAIL_BLOCK, from_time_domain};
+
+    let ir_len = 17_000;
+    let mut h_l = vec![0.0f32; ir_len];
+    let mut h_r = vec![0.0f32; ir_len];
+    h_l[0] = 0.5;
+    h_l[511] = -0.3;
+    h_l[2047] = 0.25;
+    h_l[2048] = -0.35;
+    h_l[8191] = 0.4;
+    h_l[8192] = -0.25;
+    h_l[16_500] = 0.2;
+    h_r[17] = 0.6;
+    h_r[2048] = 0.3;
+    h_r[8192] = 0.35;
+    h_r[15_999] = -0.15;
+
+    let ir = Arc::new(from_time_domain(0, &h_l, &h_r, TAIL_BLOCK + 1));
+    let mut conv = Convolver::new(ir);
+    let total = 18_000;
+    let mut out_l = Vec::with_capacity(total);
+    let mut out_r = Vec::with_capacity(total);
+    for i in 0..total {
+        let (x_l, x_r) = if i == 0 {
+            (1.0, 0.5)
+        } else if i == 123 {
+            (-0.4, 0.8)
+        } else {
+            (0.0, 0.0)
+        };
+        let (yl, yr) = conv.process(x_l, x_r);
+        out_l.push(yl);
+        out_r.push(yr);
+    }
+
+    let mut max_err = 0.0f32;
+    for t in HEAD_BLOCK..total {
+        let n = t - HEAD_BLOCK;
+        let exp_l = h_l.get(n).copied().unwrap_or(0.0) * 1.0
+            + if n >= 123 {
+                h_l.get(n - 123).copied().unwrap_or(0.0) * -0.4
+            } else {
+                0.0
+            };
+        let exp_r = h_r.get(n).copied().unwrap_or(0.0) * 0.5
+            + if n >= 123 {
+                h_r.get(n - 123).copied().unwrap_or(0.0) * 0.8
+            } else {
+                0.0
+            };
+        max_err = max_err
+            .max((out_l[t] - exp_l).abs())
+            .max((out_r[t] - exp_r).abs());
+    }
+    eprintln!("three-stage vs direct max error: {max_err:e}");
+    assert!(max_err < 1e-5, "{max_err}");
+}

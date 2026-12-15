@@ -18,12 +18,23 @@ impl Range {
     }
 }
 
+pub const DEFAULT_WARMTH: f64 = 0.55;
+
+fn default_warmth() -> f64 {
+    DEFAULT_WARMTH
+}
+
 pub const REVERB_RANGE: Range = Range {
     min: 0.0,
     max: 1.0,
     step: 0.01,
 };
 pub const ROOM_RANGE: Range = Range {
+    min: 0.0,
+    max: 1.0,
+    step: 0.01,
+};
+pub const WARMTH_RANGE: Range = Range {
     min: 0.0,
     max: 1.0,
     step: 0.01,
@@ -38,6 +49,44 @@ pub const BASS_DB_RANGE: Range = Range {
     max: 12.0,
     step: 0.5,
 };
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum ReverbSpace {
+    Room,
+    Hall,
+    Air,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ReverbPreset {
+    pub id: ReverbSpace,
+    pub reverb: f64,
+    pub room: f64,
+    pub warmth: f64,
+}
+
+pub const REVERB_PRESETS: [ReverbPreset; 3] = [
+    ReverbPreset {
+        id: ReverbSpace::Room,
+        reverb: 0.18,
+        room: 0.11,
+        warmth: 0.45,
+    },
+    ReverbPreset {
+        id: ReverbSpace::Hall,
+        reverb: 0.28,
+        room: 0.43,
+        warmth: 0.55,
+    },
+    ReverbPreset {
+        id: ReverbSpace::Air,
+        reverb: 0.42,
+        room: 0.86,
+        warmth: 0.68,
+    },
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -66,6 +115,7 @@ pub const EFFECT_PRESETS: [EffectPreset; 6] = [
 pub struct FxPatch {
     pub reverb: Option<f64>,
     pub room: Option<f64>,
+    pub warmth: Option<f64>,
     pub eight_d: Option<bool>,
     pub eight_d_hz: Option<f64>,
     pub bass_db: Option<f64>,
@@ -79,6 +129,8 @@ pub struct Fx {
     pub restore: Option<Speed>,
     pub reverb: f64,
     pub room: f64,
+    #[serde(default = "default_warmth")]
+    pub warmth: f64,
     pub eight_d: bool,
     pub eight_d_hz: f64,
     pub bass_db: f64,
@@ -92,6 +144,7 @@ impl Default for Fx {
             restore: None,
             reverb: 0.0,
             room: 0.5,
+            warmth: DEFAULT_WARMTH,
             eight_d: false,
             eight_d_hz: 0.15,
             bass_db: 0.0,
@@ -123,6 +176,7 @@ impl EffectPreset {
             Self::SlowedReverb => FxPatch {
                 reverb: Some(0.45),
                 room: Some(0.75),
+                warmth: Some(0.65),
                 ..plain
             },
             Self::SpedUp => plain,
@@ -215,6 +269,7 @@ impl Fx {
         Fx {
             reverb: within(patch.reverb, self.reverb, REVERB_RANGE),
             room: within(patch.room, self.room, ROOM_RANGE),
+            warmth: within(patch.warmth, self.warmth, WARMTH_RANGE),
             eight_d: patch.eight_d.unwrap_or(self.eight_d),
             eight_d_hz: within(patch.eight_d_hz, self.eight_d_hz, EIGHT_D_HZ_RANGE),
             bass_db: within(patch.bass_db, self.bass_db, BASS_DB_RANGE),
@@ -227,6 +282,7 @@ impl Fx {
         EngineFx {
             reverb: if on { self.reverb as f32 } else { 0.0 },
             room: self.room as f32,
+            warmth: self.warmth as f32,
             eight_d: on && self.eight_d,
             eight_d_hz: self.eight_d_hz as f32,
             bass_db: if on { self.bass_db as f32 } else { 0.0 },

@@ -3,6 +3,7 @@ use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 
 use rodio::mixer::Mixer;
+use rodio::source::UniformSourceIterator;
 use rodio::{Player, Source};
 
 use super::resample::{ResampleSource, SourceTracker};
@@ -16,6 +17,7 @@ use crate::eq::{EqSource, GainSource};
 use crate::error::Error;
 use crate::pitch::PitchSource;
 use crate::sound::Sound;
+use crate::types::{ChannelCount, SampleRate};
 
 #[derive(Clone, Copy, Debug)]
 pub enum StartAt {
@@ -34,8 +36,7 @@ pub struct BuiltPlayer {
 fn build_chain(
     bytes: &Bytes,
     normalization_gain: f32,
-    sound: Sound,
-    analyser: Arc<AnalyserBuffer>,
+    sound: &Sound,
     with_duration: bool,
 ) -> Result<(impl Source<Item = f32> + Send + 'static, Option<f64>), Error> {
     let source = open_source(bytes)?;
@@ -47,15 +48,9 @@ fn build_chain(
     } else {
         None
     };
-    let chain = DeclickSource::new(AnalyserSource::new(
-        EffectsSource::new(
-            EqSource::new(
-                PitchSource::new(GainSource::new(source, normalization_gain), sound.pitch),
-                sound.eq,
-            ),
-            sound.effects,
-        ),
-        analyser,
+    let chain = DeclickSource::new(PitchSource::new(
+        GainSource::new(source, normalization_gain),
+        sound.pitch.clone(),
     ));
     Ok((chain, duration))
 }
@@ -75,13 +70,7 @@ pub fn create_player(
     with_duration: bool,
     mut tracker: Option<SourceTracker>,
 ) -> Result<BuiltPlayer, Error> {
-    let (mut chain, duration) = build_chain(
-        bytes,
-        normalization_gain,
-        sound.clone(),
-        analyser.clone(),
-        with_duration,
-    )?;
+    let (mut chain, duration) = build_chain(bytes, normalization_gain, &sound, with_duration)?;
     let seeked = match start_at {
         StartAt::Zero => false,
         StartAt::Required(pos) if pos.is_zero() => false,
@@ -104,21 +93,28 @@ pub fn create_player(
                 true
             }
             Err(_) => {
-                chain = build_chain(bytes, normalization_gain, sound, analyser, false)?.0;
+                chain = build_chain(bytes, normalization_gain, &sound, false)?.0;
                 false
             }
         },
     };
 
     let resampled = ResampleSource::new(chain, format, speed_bits, tracker);
+    let eq = EqSource::new(resampled, sound.eq);
+    let analysed = AnalyserSource::new(eq, analyser);
     let (player, output) = Player::new();
-    let (seek_source, guarded, seek) = SeekSource::wrap(resampled, output);
-    mixer.add(guarded);
+    let (seek_source, guarded, seek) = SeekSource::wrap(analysed, output);
     player.set_volume(volume);
     if start_paused {
         player.pause();
     }
     player.append(seek_source);
+
+    let dst_ch = ChannelCount::new(format.channels.max(1)).unwrap();
+    let dst_sr = SampleRate::new(format.sample_rate.max(1)).unwrap();
+    let uniform = UniformSourceIterator::new(guarded, dst_ch, dst_sr);
+    let effected = EffectsSource::with_transport(uniform, sound.effects, seek.transport());
+    mixer.add(effected);
 
     Ok(BuiltPlayer {
         player,

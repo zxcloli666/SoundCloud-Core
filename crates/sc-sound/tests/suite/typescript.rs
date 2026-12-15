@@ -35,6 +35,8 @@ async fn the_typescript_names_every_slice_and_method() {
         "SoundTokens",
         "SoundCatalog",
         "EffectPreset",
+        "ReverbSpace",
+        "ReverbPreset",
         "FxPatch",
         "EqImported",
     ] {

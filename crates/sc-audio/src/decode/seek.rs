@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -18,6 +18,7 @@ struct Slot {
     pending: AtomicBool,
     alive: AtomicBool,
     held: AtomicBool,
+    seek_gen: AtomicU64,
 }
 
 impl Slot {
@@ -34,12 +35,33 @@ pub struct SeekControl {
     slot: Arc<Slot>,
 }
 
+#[derive(Clone)]
+pub struct TransportState {
+    slot: Arc<Slot>,
+}
+
+impl TransportState {
+    pub fn is_paused(&self) -> bool {
+        self.slot.held.load(Ordering::Acquire)
+    }
+
+    pub fn seek_gen(&self) -> u64 {
+        self.slot.seek_gen.load(Ordering::Acquire)
+    }
+}
+
 pub enum InPlaceSeek {
     Done(Result<(), SeekError>),
     Unavailable,
 }
 
 impl SeekControl {
+    pub fn transport(&self) -> TransportState {
+        TransportState {
+            slot: Arc::clone(&self.slot),
+        }
+    }
+
     pub fn cancel(&self) {
         self.slot.pending.store(false, Ordering::Release);
         let _ = self.slot.order.lock().unwrap().take();
@@ -95,6 +117,7 @@ impl<S: Source<Item = f32>> SeekSource<S> {
             pending: AtomicBool::new(false),
             alive: AtomicBool::new(true),
             held: AtomicBool::new(false),
+            seek_gen: AtomicU64::new(0),
         });
         (
             Self {
@@ -137,6 +160,9 @@ impl<S: Source<Item = f32>> Iterator for SeekSource<S> {
             };
             if let Some(order) = order {
                 let res = self.source.try_seek(order.pos);
+                if res.is_ok() {
+                    self.slot.seek_gen.fetch_add(1, Ordering::Release);
+                }
                 let _ = order.reply.send(res);
             }
         }

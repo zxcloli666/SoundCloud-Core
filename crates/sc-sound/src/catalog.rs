@@ -7,8 +7,8 @@ use ts_rs::TS;
 
 use crate::curve::{CURVE_HEIGHT, CURVE_WIDTH, GAIN_STEP};
 use crate::fx::{
-    BASS_DB_RANGE, EFFECT_PRESETS, EIGHT_D_HZ_RANGE, EffectPreset, Fx, REVERB_RANGE, ROOM_RANGE,
-    Range,
+    BASS_DB_RANGE, EFFECT_PRESETS, EIGHT_D_HZ_RANGE, EffectPreset, Fx, REVERB_PRESETS,
+    REVERB_RANGE, ROOM_RANGE, Range, ReverbPreset, WARMTH_RANGE,
 };
 
 pub const CATALOG_KEY: &str = "sound.catalog";
@@ -19,6 +19,7 @@ const PREAMP_STEP: f64 = 0.5;
 #[serde(rename_all = "camelCase")]
 pub struct SoundCatalog {
     pub effects: Vec<EffectScene>,
+    pub reverb_presets: Vec<ReverbPreset>,
     pub fx_ranges: FxRanges,
     pub eq: EqBounds,
 }
@@ -30,6 +31,7 @@ pub struct EffectScene {
     pub rate: f64,
     pub reverb: f64,
     pub room: f64,
+    pub warmth: f64,
     pub eight_d: bool,
     pub eight_d_hz: f64,
     pub bass_db: f64,
@@ -40,6 +42,7 @@ pub struct EffectScene {
 pub struct FxRanges {
     pub reverb: Range,
     pub room: Range,
+    pub warmth: Range,
     pub eight_d_hz: Range,
     pub bass_db: Range,
 }
@@ -66,9 +69,11 @@ pub struct EqBounds {
 pub fn catalog() -> SoundCatalog {
     SoundCatalog {
         effects: EFFECT_PRESETS.into_iter().map(scene).collect(),
+        reverb_presets: REVERB_PRESETS.to_vec(),
         fx_ranges: FxRanges {
             reverb: REVERB_RANGE,
             room: ROOM_RANGE,
+            warmth: WARMTH_RANGE,
             eight_d_hz: EIGHT_D_HZ_RANGE,
             bass_db: BASS_DB_RANGE,
         },
@@ -105,6 +110,7 @@ fn scene(preset: EffectPreset) -> EffectScene {
         rate: preset.resting_rate(),
         reverb: fx.reverb,
         room: fx.room,
+        warmth: fx.warmth,
         eight_d: fx.eight_d,
         eight_d_hz: fx.eight_d_hz,
         bass_db: fx.bass_db,
