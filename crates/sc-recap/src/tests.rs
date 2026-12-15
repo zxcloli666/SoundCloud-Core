@@ -45,6 +45,35 @@ fn track_ref_json(id: &str, title: &str) -> serde_json::Value {
 
 fn sample_payload(year: i32, ready: bool) -> serde_json::Value {
     let main_ref = track_ref_json("1", "Midnight Drift");
+    let sound_twin = json!({
+        "kind": "listener",
+        "similarityPct": 91,
+        "name": "Sora",
+        "urn": "soundcloud:users:99",
+        "avatarUrl": "https://img/s.jpg",
+        "subtitleKey": "twinListenerRevealed",
+        "isRevealed": true,
+        "selfVisible": true,
+        "twinHours": 142,
+        "twinPlays": 1820,
+        "twinPeakHour": 2,
+        "twinRhythmKey": "nightOwl",
+        "twinDesktopSinceYear": 2024,
+        "twinPlatform": "macOS",
+        "twinAuraHex": "#7c3aed",
+        "sharedTracks": [main_ref.clone()],
+        "giftTracks": [{
+            "urn": "soundcloud:tracks:99",
+            "scTrackId": "99",
+            "title": "Hidden Gem",
+            "artistName": "Kuro",
+            "artistUrn": "soundcloud:users:10",
+            "artworkUrl": null,
+            "durationMs": 195000,
+            "highlight": null,
+            "plays": 47
+        }]
+    });
     json!({
         "year": year,
         "availableYears": [2026, 2025],
@@ -204,16 +233,7 @@ fn sample_payload(year: i32, ready: bool) -> serde_json::Value {
             "opposites": null,
             "pivotMonth": null
         },
-        "soundTwin": {
-            "kind": "artist",
-            "similarityPct": 91,
-            "name": "Sora",
-            "urn": "soundcloud:users:99",
-            "avatarUrl": "https://img/s.jpg",
-            "subtitleKey": "sonic_mirror",
-            "sharedTracks": [main_ref.clone()],
-            "giftTracks": []
-        },
+        "soundTwin": sound_twin,
         "quiz": {
             "topTrackChoices": [],
             "correctTrackUrn": "soundcloud:tracks:1",
@@ -278,7 +298,7 @@ async fn server_status_controls_window_and_load_caches_until_closed() {
 
     let server = Server::start(move |hit| {
         if hit.path == "/history/recap/twin-visibility" {
-            return Reply::json(200, r#"{"visible":true}"#);
+            return Reply::json(200, r#"{"visible":false}"#);
         }
         if hit.path == "/history/recap/status" {
             let n = sc.fetch_add(1, Ordering::SeqCst);
@@ -327,14 +347,22 @@ async fn server_status_controls_window_and_load_caches_until_closed() {
     assert_eq!(cached.status, RecapStatus::Ready);
     assert_eq!(recap_calls.load(Ordering::SeqCst), 1);
 
+    let state = handle.state();
+    assert!(state.data.as_ref().unwrap().twin_visible);
+    let twin = state.data.as_ref().unwrap().sound_twin.as_ref().unwrap();
+    assert_eq!(twin.twin_hours, Some(142));
+    assert_eq!(twin.twin_platform.as_deref(), Some("macOS"));
+    assert_eq!(twin.twin_aura_hex.as_deref(), Some("#7c3aed"));
+    assert_eq!(twin.gift_tracks[0].plays, Some(47));
+
     let visible = handle
-        .set_twin_visibility(true)
+        .set_twin_visibility(false)
         .await
         .expect("toggle twin visibility");
-    assert!(visible);
-    assert!(handle.state().data.as_ref().unwrap().twin_visible);
+    assert!(!visible);
+    assert!(!handle.state().data.as_ref().unwrap().twin_visible);
     assert!(
-        handle
+        !handle
             .state()
             .data
             .as_ref()

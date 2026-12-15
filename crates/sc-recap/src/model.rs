@@ -56,6 +56,10 @@ pub struct RecapState {
     pub error: Option<String>,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(optional_fields = nullable)]
@@ -66,7 +70,7 @@ pub struct RecapData {
     pub window: RecapWindowStatus,
     pub min_plays_required: u32,
     pub ready: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub twin_visible: bool,
     pub totals: RecapTotals,
     pub archetype: RecapArchetype,
@@ -154,6 +158,8 @@ pub struct RecapTrackRef {
     pub artwork_url: Option<String>,
     pub duration_ms: u32,
     pub highlight: Option<RecapHighlight>,
+    #[serde(default)]
+    pub plays: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -549,7 +555,7 @@ pub struct RecapSoundTwin {
     pub similarity_pct: u32,
     #[serde(default)]
     pub is_revealed: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub self_visible: bool,
     pub name: String,
     pub urn: Option<String>,
@@ -567,6 +573,20 @@ pub struct RecapSoundTwin {
     pub shared_tracks_count: u32,
     #[serde(default)]
     pub cluster_size: u32,
+    #[serde(default)]
+    pub twin_hours: Option<u32>,
+    #[serde(default)]
+    pub twin_plays: Option<u32>,
+    #[serde(default)]
+    pub twin_peak_hour: Option<u8>,
+    #[serde(default)]
+    pub twin_rhythm_key: Option<String>,
+    #[serde(default)]
+    pub twin_desktop_since_year: Option<i32>,
+    #[serde(default)]
+    pub twin_platform: Option<String>,
+    #[serde(default)]
+    pub twin_aura_hex: Option<String>,
     pub shared_tracks: Vec<RecapTrackRef>,
     pub gift_tracks: Vec<RecapTrackRef>,
 }
