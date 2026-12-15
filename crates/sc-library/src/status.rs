@@ -126,6 +126,10 @@ impl Library {
         true
     }
 
+    pub fn refresh_sync(&self) {
+        self.0.wake_sync.notify_one();
+    }
+
     fn apply_sync_status(&self, status: Option<SyncStatus>) {
         let before = self.0.sync.read(|view| {
             view.status
