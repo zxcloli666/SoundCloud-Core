@@ -138,7 +138,10 @@ impl Library {
         }
         if matches!(
             key,
-            ListKey::Album { .. } | ListKey::ArtistTracks { .. } | ListKey::ArtistCovers { .. }
+            ListKey::Album { .. }
+                | ListKey::ArtistTracks { .. }
+                | ListKey::ArtistCovers { .. }
+                | ListKey::ArtistSnippets { .. }
         ) {
             rows.retain(|(_, track)| !wanted(track));
         }

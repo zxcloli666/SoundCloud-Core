@@ -27,13 +27,25 @@ impl<L: Local> SyncEngine<L> {
             self.failed(error)?;
         }
         if let Err(error) = self.devices().await {
+            if matches!(error, ChatError::Offline | ChatError::Busy { .. }) {
+                self.with(|state| state.devices_retry = true);
+            }
             self.failed(error)?;
         }
         if let Err(error) = self.queue_quiet_rooms() {
             self.failed(error)?;
         }
+        match first(self.poll_loop(clock), self.outbox_loop(clock)).await {
+            First::Left(result) | First::Right(result) => result,
+        }
+    }
+
+    async fn poll_loop(&self, clock: &dyn Clock) -> ChatResult<()> {
         while !self.stopped() {
             self.wake.reset();
+            if self.stopped() {
+                break;
+            }
             if self.reset_pending() {
                 self.nap(clock, jitter::upto(RESET_JITTER_MS)).await;
                 if self.stopped() {
@@ -46,9 +58,6 @@ impl<L: Local> SyncEngine<L> {
                 }
             }
             if let Err(error) = self.tick_gate().await {
-                self.failed(error)?;
-            }
-            if let Err(error) = self.flush_outbox().await {
                 self.failed(error)?;
             }
             let plan = match self.next_plan() {
@@ -77,6 +86,48 @@ impl<L: Local> SyncEngine<L> {
             self.pause(clock, pause).await;
         }
         Ok(())
+    }
+
+    async fn outbox_loop(&self, clock: &dyn Clock) -> ChatResult<()> {
+        while !self.stopped() {
+            self.outbox_wake.reset();
+            if self.stopped() {
+                break;
+            }
+            if self.reset_pending() {
+                self.outbox_wake.wait().await;
+                continue;
+            }
+            let next = match self.store.outbox_next_at() {
+                Ok(next) => next,
+                Err(error) => {
+                    let after = self.failed(error)?;
+                    self.pause_outbox(clock, after).await;
+                    continue;
+                }
+            };
+            let Some(next_at) = next else {
+                self.outbox_wake.wait().await;
+                continue;
+            };
+            let now = self.now();
+            if next_at > now {
+                let wait = u64::try_from(next_at - now).unwrap_or_default();
+                self.pause_outbox(clock, wait).await;
+                continue;
+            }
+            if let Err(error) = self.flush_outbox().await {
+                let after = self.failed(error)?;
+                self.pause_outbox(clock, after).await;
+            }
+        }
+        Ok(())
+    }
+
+    async fn pause_outbox(&self, clock: &dyn Clock, ms: u64) {
+        if ms > 0 && !self.stopped() {
+            first(clock.sleep(ms), self.outbox_wake.wait()).await;
+        }
     }
 
     pub async fn step(&self, plan: PollPlan) -> ChatResult<SyncOutcome> {

@@ -24,6 +24,7 @@ mod spectrum;
 mod state;
 mod stored;
 mod taste;
+mod telemetry;
 mod types;
 mod view;
 
@@ -95,6 +96,7 @@ pub fn register(
     timing: Timing,
 ) -> Result<Player, StoreError> {
     let doc = stored::open(store, &app.config().data_dir)?;
+    let telemetry = telemetry::TelemetryQueue::open(store, api.clone())?;
     let state = doc.get().into_state();
     let initial_clock = view::PlayerClock::of(&state);
     let drawing = app.watch_drawing();
@@ -115,7 +117,9 @@ pub fn register(
         clock_tx: watch::Sender::new(initial_clock),
         drawing: drawing.clone(),
         clock_task: Mutex::new(None),
+        telemetry_task: Mutex::new(None),
         doc,
+        telemetry,
         api: api.clone(),
         app_store: app.store().clone(),
         store: store.clone(),
@@ -128,6 +132,11 @@ pub fn register(
         .spawn(clock::watch_drawing(player.downgrade(), drawing))
         .abort_handle();
     *player::lock(&player.0.clock_task) = Some(clock_task);
+    let telemetry_task = app
+        .runtime()
+        .spawn(telemetry::run(player.downgrade()))
+        .abort_handle();
+    *player::lock(&player.0.telemetry_task) = Some(telemetry_task);
     player.change(|state| state.queue.touch());
     app.provide(player.clone());
     rpc::register_methods(app);

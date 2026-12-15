@@ -24,6 +24,9 @@ pub struct Shelf {
     pub stuck_after: Option<Duration>,
     pub top_up_delay: Option<Duration>,
     pub related: Option<Value>,
+    pub fail_history: Option<u16>,
+    pub fail_listened: Option<u16>,
+    pub fail_events: Option<u16>,
 }
 
 pub fn answer(shelf: &Shelf, rows: &AtomicU64, hit: &Hit) -> Reply {
@@ -73,6 +76,9 @@ pub fn answer(shelf: &Shelf, rows: &AtomicU64, hit: &Hit) -> Reply {
     }
     match (hit.method.as_str(), path) {
         ("POST", "/history") => {
+            if let Some(status) = shelf.fail_history {
+                return Reply::json(status, "{}");
+            }
             let row = rows.fetch_add(1, Ordering::SeqCst) + 1;
             Reply::json(200, &json!({ "id": format!("h{row}") }).to_string())
         }
@@ -91,8 +97,14 @@ pub fn answer(shelf: &Shelf, rows: &AtomicU64, hit: &Hit) -> Reply {
         ("GET", "/tracks") => Reply::json(200, r#"{"collection":[]}"#),
         (_, "/1/validate-token") => Reply::json(200, r#"{"valid":true,"user_name":"u"}"#),
         (_, "/1/submit-listens") => Reply::json(200, r#"{"status":"ok"}"#),
-        ("POST", "/events") => Reply::json(200, "{}"),
-        ("POST", listened) if listened.starts_with("/history/") => Reply::json(200, "{}"),
+        ("POST", "/events") => match shelf.fail_events {
+            Some(status) => Reply::json(status, "{}"),
+            None => Reply::json(200, "{}"),
+        },
+        ("POST", listened) if listened.starts_with("/history/") => match shelf.fail_listened {
+            Some(status) => Reply::json(status, "{}"),
+            None => Reply::json(200, "{}"),
+        },
         _ => Reply::json(404, "{}"),
     }
 }

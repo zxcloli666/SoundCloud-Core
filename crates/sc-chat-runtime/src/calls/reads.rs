@@ -24,9 +24,23 @@ impl Runtime {
             .status
             .read(|status| status.typing.get(&conversation_id).cloned())
             .unwrap_or_default();
-        self.inner
-            .blocking(move |core| snapshot(core, conversation_id, typing))
-            .await
+        let (snap, has_sealed) = self
+            .inner
+            .blocking(move |core| {
+                let snap = snapshot(core, conversation_id, typing)?;
+                let has_sealed = core.store.sealed_min_epoch(conversation_id)?.is_some();
+                Ok((snap, has_sealed))
+            })
+            .await?;
+        if has_sealed
+            && let Some(core) = self.core()
+            && !core.sync.status().history.locked
+        {
+            self.inner.spawn(async move {
+                let _ = core.sync.recover_sealed(conversation_id).await;
+            });
+        }
+        Ok(snap)
     }
 
     pub async fn history(
@@ -38,13 +52,27 @@ impl Runtime {
             limit: query.limit.clamp(1, HISTORY_MAX),
             ..query
         };
-        let local = self
+        let (local, has_sealed) = self
             .inner
-            .blocking(move |core| core.store.messages(conversation_id, &query))
+            .blocking(move |core| {
+                let page = core.store.messages(conversation_id, &query)?;
+                let has_sealed = core.store.sealed_min_epoch(conversation_id)?.is_some();
+                Ok((page, has_sealed))
+            })
             .await?;
         let full = local.messages.len() >= query.limit as usize;
         let at_start = query.before.is_some() && !local.more;
         if query.after.is_some() || full || at_start {
+            if has_sealed
+                && let Some(core) = self.core()
+                && !core.sync.status().history.locked
+                && core.sync.recover_sealed(conversation_id).await.is_ok()
+            {
+                return self
+                    .inner
+                    .blocking(move |core| core.store.messages(conversation_id, &query))
+                    .await;
+            }
             return Ok(local);
         }
         let core = self.ready()?;

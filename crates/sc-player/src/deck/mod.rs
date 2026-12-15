@@ -156,6 +156,7 @@ pub fn bind(app: &mut Builder, player: &Player, parts: Parts) {
         bus: app.store().bus().subscribe(),
         jobs,
     };
+    let auth_token = parts.auth.token();
     let deck = Deck {
         kit: Kit {
             player: player.clone(),
@@ -191,9 +192,19 @@ pub fn bind(app: &mut Builder, player: &Player, parts: Parts) {
     let deck = Arc::new(Mutex::new(deck));
     let weak = Arc::downgrade(&deck);
     let deck_task = app.runtime().spawn(run::run(weak, inbox)).abort_handle();
+    let auth_task = app
+        .runtime()
+        .spawn(watch_auth_telemetry(player.downgrade(), auth_token))
+        .abort_handle();
     app.provide(DeckSlot {
         deck,
-        tasks: vec![deck_task, output_task, preview_task, spectrum_task],
+        tasks: vec![
+            deck_task,
+            auth_task,
+            output_task,
+            preview_task,
+            spectrum_task,
+        ],
     });
     app.method("player.cancel_load", |app: App, _: ()| async move {
         if app.state::<Player>().allowed(Action::Control) {
@@ -208,4 +219,18 @@ pub(crate) fn settings_of(store: &sc_app::Store) -> Settings {
         .get(sc_settings::SLICE_KEY)
         .and_then(|slice| Settings::deserialize(&*slice.value).ok())
         .unwrap_or_default()
+}
+
+async fn watch_auth_telemetry(
+    weak: crate::player::PlayerWeak,
+    mut token: watch::Receiver<Option<String>>,
+) {
+    let _ = token.borrow_and_update();
+    while token.changed().await.is_ok() {
+        if token.borrow_and_update().is_some()
+            && let Some(player) = weak.upgrade()
+        {
+            player.0.telemetry.on_online_success();
+        }
+    }
 }

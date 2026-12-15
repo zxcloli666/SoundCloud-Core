@@ -1,11 +1,13 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use crate::crypto::Ck;
 use crate::outbox::OutboxItem;
 use crate::store::{StoredContent, StoredMessage, SyncState};
 use crate::sync::Local;
 use crate::{
     ChatError, ChatResult, ClientId, ConvId, ConversationKind, ConversationMeta,
-    ConversationSummary, GoneMessage, HistoryPage, HistoryQuery, MemberState, Message, Millis,
-    PeerMark, Seq, UserId, UserRef,
+    ConversationSummary, DeviceId, GoneMessage, HistoryPage, HistoryQuery, MemberState, Message,
+    Millis, PeerMark, Seq, UserId, UserRef,
 };
 
 use super::MemoryLocal;
@@ -36,10 +38,29 @@ impl Local for MemoryLocal {
         Ok(self.summary(id))
     }
 
+    fn locked_conversations(&self) -> ChatResult<Vec<ConvId>> {
+        let data = self.data.lock().unwrap();
+        Ok(data
+            .conversations
+            .values()
+            .filter(|summary| summary.history_locked)
+            .map(|summary| summary.id)
+            .collect())
+    }
+
     fn put_conversations(&self, items: &[ConversationSummary]) -> ChatResult<()> {
         let mut data = self.data.lock().unwrap();
         for item in items {
             data.conversations.insert(item.id, item.clone());
+        }
+        Ok(())
+    }
+
+    fn set_key_epoch(&self, id: ConvId, epoch: u32) -> ChatResult<()> {
+        let mut data = self.data.lock().unwrap();
+        if data.conversations.contains_key(&id) {
+            let entry = data.epochs.entry(id).or_default();
+            *entry = (*entry).max(epoch);
         }
         Ok(())
     }
@@ -158,6 +179,39 @@ impl Local for MemoryLocal {
             .collect())
     }
 
+    fn sealed_conversations(&self) -> ChatResult<Vec<(ConvId, u32)>> {
+        let data = self.data.lock().unwrap();
+        let mut by_conv: BTreeMap<ConvId, u32> = BTreeMap::new();
+        for message in data.messages.values() {
+            if matches!(message.content, StoredContent::Sealed(_)) {
+                by_conv
+                    .entry(message.conversation_id)
+                    .and_modify(|min| *min = (*min).min(message.epoch))
+                    .or_insert(message.epoch);
+            }
+        }
+        Ok(by_conv.into_iter().collect())
+    }
+
+    fn sealed_min_epoch(&self, id: ConvId) -> ChatResult<Option<u32>> {
+        Ok(self
+            .stored(id)
+            .into_iter()
+            .filter(|message| matches!(message.content, StoredContent::Sealed(_)))
+            .map(|message| message.epoch)
+            .min())
+    }
+
+    fn sealed_epochs(&self, id: ConvId) -> ChatResult<Vec<u32>> {
+        let epochs: BTreeSet<u32> = self
+            .stored(id)
+            .into_iter()
+            .filter(|message| matches!(message.content, StoredContent::Sealed(_)))
+            .map(|message| message.epoch)
+            .collect();
+        Ok(epochs.into_iter().collect())
+    }
+
     fn put_ck(&self, id: ConvId, epoch: u32, ck: &Ck) -> ChatResult<()> {
         if self
             .data
@@ -184,6 +238,7 @@ impl Local for MemoryLocal {
         let mut data = self.data.lock().unwrap();
         for id in ids {
             data.conversations.remove(id);
+            data.epochs.remove(id);
             data.messages.retain(|(conv, _), _| conv != id);
             data.keys.retain(|(conv, _), _| conv != id);
             data.marks.remove(id);
@@ -228,14 +283,20 @@ impl Local for MemoryLocal {
         Ok(self.due(now, limit))
     }
 
+    fn outbox_next_at(&self) -> ChatResult<Option<Millis>> {
+        Ok(self.next_at())
+    }
+
     fn outbox_sent(
         &self,
         client_id: ClientId,
         seq: Seq,
         ts: Millis,
         expires_at: Option<Millis>,
+        epoch: u32,
+        sender_device: Option<DeviceId>,
     ) -> ChatResult<()> {
-        self.sent(client_id, seq, ts, expires_at);
+        self.sent(client_id, seq, ts, expires_at, epoch, sender_device);
         Ok(())
     }
 

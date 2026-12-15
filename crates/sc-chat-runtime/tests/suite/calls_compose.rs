@@ -311,3 +311,78 @@ async fn reading_up_to_a_seq_is_queued_for_the_next_sync() {
 
     runtime.mark_read(CHAT, 5).await.unwrap();
 }
+
+#[tokio::test]
+async fn sending_completes_without_cancelling_an_active_long_poll() {
+    use sc_chat::api::wire::b64;
+    use sc_chat::sc_chat_wire::ck::seal_for_device;
+    use sc_chat::testkit::START_MS;
+    use serde_json::json;
+
+    let kit = Kit::signed_in();
+    kit.server.json("GET", "/chat/devices", json!([]));
+    let sync_gate = kit.held.hold("POST", "/chat/sync");
+    kit.server.json(
+        "POST",
+        "/chat/sync",
+        json!({
+            "pos": 1,
+            "inc": Uuid::from_u128(0x1c),
+            "reset": false,
+            "convs": [],
+            "gone": [],
+            "gone_msgs": [],
+            "devices": [],
+            "requests_count": 0,
+        }),
+    );
+
+    let runtime = kit.ready().await;
+    let core = runtime.core().unwrap();
+    core.store
+        .set_sync_state(sc_chat::store::SyncState {
+            pos: 1,
+            inc: Some(Uuid::from_u128(0x1c)),
+        })
+        .unwrap();
+    core.store.put_conversations(&[summary(CHAT, 0)]).unwrap();
+    let sealed_ck = seal_for_device(
+        &core.keys.box_public().unwrap(),
+        CHAT.as_bytes(),
+        1,
+        core.device_id.as_bytes(),
+        &[0x33; 32],
+        [0x44; 32],
+    )
+    .unwrap();
+    kit.server.json(
+        "GET",
+        &format!("/chat/conversations/{CHAT}/keys"),
+        json!([{"epoch": 1, "sealed": b64::encode(&sealed_ck)}]),
+    );
+    let send_path = format!("/chat/conversations/{CHAT}/messages");
+    let send_gate = kit.held.hold("POST", &send_path);
+    kit.server.json(
+        "POST",
+        &send_path,
+        json!({"seq": 1, "ts": START_MS + 1_000, "expires_at": null}),
+    );
+
+    sync_gate.reached().await;
+
+    runtime
+        .send(input(rich("hello during poll")))
+        .await
+        .unwrap();
+
+    send_gate.reached().await;
+    send_gate.open();
+    send_gate.finished().await;
+
+    assert_eq!(kit.calls("POST", "/chat/sync"), 0);
+    assert_eq!(kit.calls("POST", &send_path), 1);
+
+    sync_gate.open();
+    sync_gate.finished().await;
+    assert_eq!(kit.calls("POST", "/chat/sync"), 1);
+}

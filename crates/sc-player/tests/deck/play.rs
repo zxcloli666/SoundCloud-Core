@@ -9,10 +9,10 @@ use crate::rig::{Rig, rig, shelf, track, until, urn};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_track_loads_plays_and_moves_on_at_its_natural_end() {
-    let rig = rig(shelf(&[(1, 1.5), (2, 3.0)])).await;
+    let rig = rig(shelf(&[(1, 5.5), (2, 3.0)])).await;
     rig.sign_in().await;
     let trace = trace(&rig);
-    rig.play(&[track(1, 1.5), track(2, 3.0)]);
+    rig.play(&[track(1, 5.5), track(2, 3.0)]);
 
     until("track 1 plays", || rig.playing_file(1)).await;
     assert_eq!(rig.slice("player.now")["quality"], "hq");
@@ -45,7 +45,7 @@ async fn a_track_loads_plays_and_moves_on_at_its_natural_end() {
     assert_eq!(rows[0]["scTrackId"], urn(1));
     assert_eq!(rows[0]["title"], "track 1");
     assert_eq!(rows[0]["artistName"], "artist");
-    assert_eq!(rows[0]["duration"], 1500);
+    assert_eq!(rows[0]["duration"], 5500);
     until("the listened time of track 1", || {
         !rig.server.bodies("POST", "/history/h1/listened").is_empty()
     })
@@ -53,8 +53,8 @@ async fn a_track_loads_plays_and_moves_on_at_its_natural_end() {
     let listened = rig.server.bodies("POST", "/history/h1/listened");
     let ms = listened[0]["listenedMs"].as_u64().unwrap();
     assert!(
-        (900..=1700).contains(&ms),
-        "listened {ms} ms of 1500, trace {:?}",
+        (5000..=5800).contains(&ms),
+        "listened {ms} ms of 5500, trace {:?}",
         trace.lock().unwrap()
     );
 
@@ -91,10 +91,10 @@ async fn a_seek_moves_the_engine_and_reports_one_seek_event() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn crossfade_starts_the_next_track_before_the_end() {
-    let rig = rig(shelf(&[(1, 3.0), (2, 3.0)])).await;
+    let rig = rig(shelf(&[(1, 7.0), (2, 3.0)])).await;
     rig.sign_in().await;
     rig.settings(json!({ "crossfadeSec": 1 })).await;
-    rig.play(&[track(1, 3.0), track(2, 3.0)]);
+    rig.play(&[track(1, 7.0), track(2, 3.0)]);
 
     until("track 1 plays", || rig.playing_file(1)).await;
     let mut heard = 0.0_f64;
@@ -107,7 +107,7 @@ async fn crossfade_starts_the_next_track_before_the_end() {
     })
     .await;
     assert!(
-        (1.2..2.5).contains(&heard),
+        (5.0..6.5).contains(&heard),
         "switched at {heard:.2} s of track 1"
     );
     assert!(rig.cache.is_cached(&urn(2)));

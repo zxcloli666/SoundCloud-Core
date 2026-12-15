@@ -128,6 +128,16 @@ impl Store {
             .transpose()
     }
 
+    pub fn locked_conversations(&self) -> ChatResult<Vec<ConvId>> {
+        let conn = self.conn()?;
+        let mut stmt =
+            conn.prepare_cached("SELECT id FROM conversations WHERE history_locked = 1")?;
+        let rows = stmt
+            .query_map([], |row| uuid_at(row, 0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
     pub fn note_server_floor(&self, id: ConvId, floor: Seq) -> ChatResult<()> {
         self.conn()?
             .prepare_cached(

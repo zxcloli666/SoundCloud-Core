@@ -3,7 +3,7 @@ use std::collections::HashSet;
 
 use super::gate::LOCAL_MAX;
 use super::local::Local;
-use super::{SyncEngine, summary};
+use super::{SyncEngine, fatal, summary};
 use crate::api::wire::ConversationView;
 use crate::contracts::{
     ChatError, ChatResult, ConvId, CoreEvent, MessagesEvent, MessagesOrigin, Seq, SyncEvent,
@@ -51,7 +51,10 @@ impl<L: Local> SyncEngine<L> {
         let mut conversations = Vec::with_capacity(listed.views.len());
         let mut budget = CATCH_UP_BUDGET;
         for view in &listed.views {
-            self.note_view(view);
+            self.note_view(view)?;
+            if !self.history_locked() {
+                self.with(|state| state.locked_keys.retain(|(id, _)| *id != view.id));
+            }
             let existing = self.store.conversation(view.id)?;
             let mut summary = self.summary_of(view, existing.as_ref()).await?;
             let mut messages = Vec::new();
@@ -70,6 +73,17 @@ impl<L: Local> SyncEngine<L> {
                     messages,
                 }));
             }
+            if !self.history_locked() {
+                match self.recover_sealed_unseen(view.id).await {
+                    Ok(()) => {
+                        if let Some(fresh) = self.store.conversation(view.id)? {
+                            summary = fresh;
+                        }
+                    }
+                    Err(error) if fatal(&error) => return Err(error),
+                    Err(_) => {}
+                }
+            }
             conversations.push(summary);
         }
         conversations.extend(self.catch_up_rooms(&local).await?);
@@ -84,11 +98,17 @@ impl<L: Local> SyncEngine<L> {
             pos: pending.pos,
             inc: Some(pending.inc),
         })?;
-        self.with(|state| {
+        let cleared = self.with(|state| {
             if state.reset == Some(pending) {
                 state.reset = None;
+                true
+            } else {
+                false
             }
         });
+        if cleared {
+            self.outbox_wake.raise();
+        }
         Ok(())
     }
 

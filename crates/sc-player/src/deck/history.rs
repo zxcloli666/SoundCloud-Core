@@ -6,10 +6,11 @@ use serde::de::IgnoredAny;
 use serde_json::json;
 
 use super::Deck;
-use super::listened::Report;
+use super::listened::{HistoryOutcome, Report};
 use super::run::Msg;
 use crate::autopilot::is_local;
-use crate::types::RepeatMode;
+use crate::clock::{now_ms, utc_rfc3339};
+use crate::telemetry::is_retryable;
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -19,11 +20,7 @@ struct Row {
 
 impl Deck {
     pub(crate) fn begin_history(&mut self, track: &Track) {
-        let looping = self
-            .kit
-            .player
-            .read(|state| state.queue.repeat == RepeatMode::One);
-        if is_local(&track.urn) || track.title.is_empty() || looping {
+        if is_local(&track.urn) || track.title.is_empty() {
             return;
         }
         self.history_token += 1;
@@ -32,6 +29,8 @@ impl Deck {
             self.send_listened(report);
         }
         let artist = artist_display(track).primary;
+        let now = now_ms();
+        let local_id = format!("local-{now}-{token}");
         let body = json!({
             "scTrackId": track.urn,
             "title": display_title(track),
@@ -39,26 +38,36 @@ impl Deck {
             "artistUrn": track.user.urn,
             "artworkUrl": track.artwork_url,
             "duration": track.duration,
+            "playedAt": utc_rfc3339(now),
         });
-        let api = self.kit.player.0.api.clone();
+        let player = self.kit.player.clone();
+        let api = player.0.api.clone();
         let tx = self.kit.tx.clone();
         tokio::spawn(async move {
-            let id = match api
+            let outcome = match api
                 .call::<Option<Row>>(Call::post("/history").json(&body))
                 .await
             {
-                Ok(row) => row.and_then(|row| row.id),
+                Ok(row) => {
+                    player.0.telemetry.on_online_success();
+                    HistoryOutcome::Resolved(row.and_then(|row| row.id))
+                }
+                Err(error) if is_retryable(&error) => {
+                    tracing::info!("[Deck] history queued offline: {error}");
+                    player.0.telemetry.enqueue_history(local_id.clone(), body);
+                    HistoryOutcome::Queued(local_id)
+                }
                 Err(error) => {
                     tracing::info!("[Deck] history row not written: {error}");
-                    None
+                    HistoryOutcome::Dropped
                 }
             };
-            let _ = tx.send(Msg::History { token, id });
+            let _ = tx.send(Msg::History { token, outcome });
         });
     }
 
-    pub(crate) fn on_history(&mut self, token: u64, id: Option<String>) {
-        for report in self.meter.identify(token, id) {
+    pub(crate) fn on_history(&mut self, token: u64, outcome: HistoryOutcome) {
+        for report in self.meter.identify(token, outcome) {
             self.send_listened(report);
         }
     }
@@ -69,17 +78,26 @@ impl Deck {
         }
     }
 
-    pub(crate) fn send_listened(&self, (id, ms): Report) {
-        let call = Call::post(format!("/history/{id}/listened")).json(&json!({ "listenedMs": ms }));
-        self.post(call);
-    }
-
-    pub(crate) fn post(&self, call: Call) {
-        let api = self.kit.player.0.api.clone();
-        tokio::spawn(async move {
-            if let Err(error) = api.call::<IgnoredAny>(call).await {
-                tracing::debug!("[Deck] {error}");
+    pub(crate) fn send_listened(&self, report: Report) {
+        match report {
+            Report::Server(id, ms) => {
+                let player = self.kit.player.clone();
+                let api = player.0.api.clone();
+                let call = Call::post(format!("/history/{id}/listened"))
+                    .json(&json!({ "listenedMs": ms }));
+                tokio::spawn(async move {
+                    match api.call::<IgnoredAny>(call).await {
+                        Ok(_) => player.0.telemetry.on_online_success(),
+                        Err(error) if is_retryable(&error) => {
+                            player.0.telemetry.enqueue_listened(id, ms);
+                        }
+                        Err(error) => tracing::debug!("[Deck] {error}"),
+                    }
+                });
             }
-        });
+            Report::Queued(local_id, ms) => {
+                self.kit.player.0.telemetry.attach_listened(&local_id, ms);
+            }
+        }
     }
 }

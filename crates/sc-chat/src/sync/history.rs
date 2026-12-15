@@ -1,5 +1,5 @@
-use super::SyncEngine;
 use super::local::Local;
+use super::{SyncEngine, fatal};
 use crate::api::wire::MessagesPage;
 use crate::contracts::{ChatResult, ConvId, HistoryPage, HistoryQuery};
 
@@ -10,8 +10,16 @@ impl<L: Local> SyncEngine<L> {
         query: &HistoryQuery,
     ) -> ChatResult<HistoryPage> {
         let page = self.api.history(conversation_id, query).await?;
+        if !self.history_locked() {
+            self.with(|state| state.locked_keys.retain(|(id, _)| *id != conversation_id));
+        }
         self.store_rows(conversation_id, &page.messages).await?;
         self.note_start(conversation_id, query, &page)?;
+        if let Err(error) = self.recover_sealed_unseen(conversation_id).await
+            && fatal(&error)
+        {
+            return Err(error);
+        }
         let mut local = self.store.messages(conversation_id, query)?;
         local.more = page.more;
         Ok(local)

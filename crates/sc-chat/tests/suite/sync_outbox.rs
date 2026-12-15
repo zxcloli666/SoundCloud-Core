@@ -306,3 +306,86 @@ async fn an_album_post_names_its_images_and_a_text_post_names_none() {
     assert!(calls[0].body.get("media").is_none());
     assert_eq!(calls[1].body["media"], json!([first, second]));
 }
+
+#[tokio::test]
+async fn sending_from_outbox_completes_without_cancelling_an_active_long_poll() {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    let rig = rig_on(&[Tier::Direct]);
+    rig.local
+        .set_sync_state(SyncState {
+            pos: 1,
+            inc: Some(INC),
+        })
+        .unwrap();
+    rig.local.put_conversations(&[summary(A, 6)]).unwrap();
+    rig.local.add_key(A, 1, ck_bytes(A, 1));
+    rig.server.json("GET", "/chat/devices", json!([]));
+
+    let local = rig.local.clone();
+    let engine_for_poll = rig.engine.clone();
+    rig.server.on(
+        "POST",
+        "/chat/sync",
+        Step::Stall(Box::new(move || {
+            local.queue(OutboxItem {
+                client_id: CLIENT,
+                conversation_id: A,
+                class: MessageClass::Post,
+                target_seq: None,
+                envelope: text("while polling").encode_to_vec(),
+                created_at: START_MS,
+                attempts: 0,
+                next_at: START_MS,
+            });
+            engine_for_poll.kick_outbox();
+        })),
+    );
+    rig.server.json(
+        "GET",
+        &format!("/chat/conversations/{A}/keys"),
+        keys(A, &[1]),
+    );
+    let sent_notify = Arc::new(tokio::sync::Notify::new());
+    let notify_send = sent_notify.clone();
+    let send_path = format!("/chat/conversations/{A}/messages");
+    rig.server.on(
+        "POST",
+        &send_path,
+        Step::Run(
+            Box::new(move || notify_send.notify_one()),
+            Box::new(Step::Json(
+                200,
+                json!({"seq": 7, "ts": START_MS + 1_000, "expires_at": null}),
+            )),
+        ),
+    );
+
+    let engine = rig.engine.clone();
+    let clock = rig.clock.clone();
+    let runner = tokio::spawn(async move { engine.run(clock.as_ref()).await });
+
+    tokio::time::timeout(Duration::from_secs(5), sent_notify.notified())
+        .await
+        .expect("outbox send fires while long-poll is active");
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !rig.local.outbox().is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("outbox settles while long-poll stays active");
+
+    assert_eq!(rig.server.calls_to("POST", "/chat/sync").len(), 1);
+    assert_eq!(rig.server.calls_to("POST", &send_path).len(), 1);
+    assert_eq!(rig.local.stored(A).len(), 1);
+    assert_eq!(rig.local.stored(A)[0].seq, 7);
+
+    rig.engine.stop();
+    tokio::time::timeout(Duration::from_secs(5), runner)
+        .await
+        .expect("engine stops")
+        .unwrap()
+        .unwrap();
+}

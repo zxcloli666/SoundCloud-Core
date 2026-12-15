@@ -21,6 +21,7 @@ struct Data {
     outbox: Vec<(OutboxItem, bool)>,
     kept_above: Vec<(ConvId, Seq)>,
     group_meta: HashMap<ConvId, ConversationMeta>,
+    epochs: HashMap<ConvId, u32>,
 }
 
 pub struct MemoryLocal {
@@ -47,6 +48,13 @@ impl MemoryLocal {
 
     pub fn summary(&self, id: ConvId) -> Option<ConversationSummary> {
         self.data.lock().unwrap().conversations.get(&id).cloned()
+    }
+
+    pub fn key_epoch(&self, id: ConvId) -> Option<u32> {
+        let data = self.data.lock().unwrap();
+        data.conversations
+            .contains_key(&id)
+            .then(|| data.epochs.get(&id).copied().unwrap_or_default())
     }
 
     pub fn has_key(&self, id: ConvId, epoch: u32) -> bool {

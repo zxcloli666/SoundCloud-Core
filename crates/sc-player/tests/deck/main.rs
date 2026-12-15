@@ -13,3 +13,4 @@ mod server;
 mod sleep;
 mod sound;
 mod spectrum;
+mod telemetry;

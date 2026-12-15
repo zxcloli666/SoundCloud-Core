@@ -141,7 +141,7 @@ impl Runtime {
             .inner
             .blocking(move |core| core.outbox.push(item))
             .await?;
-        self.kick();
+        self.kick_outbox();
         Ok(message)
     }
 

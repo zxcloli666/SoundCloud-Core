@@ -80,7 +80,7 @@ impl<L: Local> SyncEngine<L> {
         sent: Option<Seq>,
     ) -> ChatResult<Option<Applied>> {
         if let Ok(epoch) = u32::try_from(entry.key_epoch) {
-            self.with(|state| state.note_epoch(entry.id, epoch));
+            self.note_epoch(entry.id, epoch)?;
         }
         let existing = self.store.conversation(entry.id)?;
         let local_last = existing.as_ref().map(|summary| summary.last_seq);

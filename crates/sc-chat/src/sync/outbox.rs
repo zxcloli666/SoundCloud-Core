@@ -5,7 +5,7 @@ use super::local::Local;
 use super::{SyncEngine, fatal, jitter, summary};
 use crate::api::wire::{SendAnswer, SendMessage};
 use crate::contracts::{
-    ChatError, ChatResult, ConvId, ConversationKind, CoreEvent, HistoryQuery, Message,
+    ChatError, ChatResult, ConvId, ConversationKind, CoreEvent, DeviceId, HistoryQuery, Message,
     MessageClass, MessagesEvent, MessagesOrigin, Seq, UserId,
 };
 use crate::crypto::MessageAt;
@@ -20,6 +20,12 @@ pub const SEND_RETRY_START_MS: u64 = 2_000;
 pub const SEND_RETRY_MAX_MS: u64 = 60_000;
 pub const SEND_PAUSED_RETRY_MS: u64 = 60_000;
 
+struct Sent {
+    answer: SendAnswer,
+    epoch: u32,
+    sender_device: DeviceId,
+}
+
 impl<L: Local> SyncEngine<L> {
     pub async fn flush_outbox(&self) -> ChatResult<usize> {
         let mut sent = 0;
@@ -27,14 +33,16 @@ impl<L: Local> SyncEngine<L> {
             let due = self.store.outbox_due(self.now(), OUTBOX_BATCH)?;
             for item in &due {
                 match self.send_item(item).await {
-                    Ok(answer) => {
+                    Ok(done) => {
                         self.store.outbox_sent(
                             item.client_id,
-                            answer.seq,
-                            answer.ts,
-                            answer.expires_at,
+                            done.answer.seq,
+                            done.answer.ts,
+                            done.answer.expires_at,
+                            done.epoch,
+                            Some(done.sender_device),
                         )?;
-                        self.after_send(item, answer.seq)?;
+                        self.after_send(item, done.answer.seq)?;
                         sent += 1;
                     }
                     Err(error) if fatal(&error) => return Err(error),
@@ -48,14 +56,14 @@ impl<L: Local> SyncEngine<L> {
         Ok(sent)
     }
 
-    async fn send_item(&self, item: &OutboxItem) -> ChatResult<SendAnswer> {
+    async fn send_item(&self, item: &OutboxItem) -> ChatResult<Sent> {
         match self.send_once(item, false).await {
             Err(ChatError::EpochStale) => self.send_once(item, true).await,
             other => other,
         }
     }
 
-    async fn send_once(&self, item: &OutboxItem, stale: bool) -> ChatResult<SendAnswer> {
+    async fn send_once(&self, item: &OutboxItem, stale: bool) -> ChatResult<Sent> {
         let identity = self.api.identity().ok_or(ChatError::NotReady)?;
         let envelope =
             Envelope::decode(item.envelope.as_slice()).map_err(|_| ChatError::Invalid)?;
@@ -81,7 +89,12 @@ impl<L: Local> SyncEngine<L> {
             media,
             pings: self.pings_of(item, &envelope)?,
         };
-        self.api.send(item.conversation_id, &message).await
+        let answer = self.api.send(item.conversation_id, &message).await?;
+        Ok(Sent {
+            answer,
+            epoch,
+            sender_device: identity.device_id,
+        })
     }
 
     fn pings_of(&self, item: &OutboxItem, envelope: &Envelope) -> ChatResult<Vec<String>> {

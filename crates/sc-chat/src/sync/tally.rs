@@ -74,6 +74,21 @@ impl<L: Local> SyncEngine<L> {
 
     pub(super) fn save(&self, summaries: &[ConversationSummary]) -> ChatResult<()> {
         self.store.put_conversations(summaries)?;
+        let epochs: Vec<(ConvId, u32)> = self.with(|state| {
+            summaries
+                .iter()
+                .filter_map(|summary| {
+                    state
+                        .epochs
+                        .get(&summary.id)
+                        .copied()
+                        .map(|epoch| (summary.id, epoch))
+                })
+                .collect()
+        });
+        for (id, epoch) in epochs {
+            self.store.set_key_epoch(id, epoch)?;
+        }
         let now = self.now();
         self.with(|state| {
             for summary in summaries {

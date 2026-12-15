@@ -183,3 +183,114 @@ async fn artist_years_play_orders_by_year_and_skips_wanted() {
         Some("soundcloud:tracks:5")
     );
 }
+
+#[tokio::test]
+async fn artist_snippets_paginates_by_page_size_and_respects_sort() {
+    let page0_items: Vec<_> = (1..=30)
+        .map(|id| dated_track(id, Some(2024), Some("2024-06-15"), false))
+        .collect();
+    let page0 = json!({
+        "collection": page0_items,
+        "page": 0,
+        "page_size": 30,
+    })
+    .to_string();
+    let page1 = json!({
+        "collection": [
+            dated_track(31, Some(2023), Some("2023-03-01"), false),
+            dated_track(32, Some(2022), Some("2022-01-10"), false),
+        ],
+        "page": 1,
+        "page_size": 30,
+    })
+    .to_string();
+    let recent_page = json!({
+        "collection": [
+            dated_track(40, Some(2025), Some("2025-01-05"), false),
+        ],
+        "page": 0,
+        "page_size": 30,
+    })
+    .to_string();
+    let rig = rig(Script::default()
+        .on(
+            "/artists/11/snippets?limit=30&page=0&sort=popular",
+            [ok(&page0)],
+        )
+        .on(
+            "/artists/11/snippets?limit=30&page=1&sort=popular",
+            [ok(&page1)],
+        )
+        .on(
+            "/artists/11/snippets?limit=30&page=0&sort=recent",
+            [ok(&recent_page)],
+        ))
+    .await;
+    rig.sign_in().await;
+
+    let popular = ListKey::ArtistSnippets {
+        id: "11".into(),
+        sort: TracksSort::Popular,
+    };
+    let popular_id = rig.library.open(popular.clone());
+    loaded(&rig, popular_id.trim_start_matches("list:"), 30).await;
+    let view0 = rig.app.store().get(&popular_id).unwrap();
+    assert_eq!(view0.value["more"], true);
+
+    let track1 = rig.app.store().get("track:soundcloud:tracks:1").unwrap();
+    assert_eq!(track1.value["enrichment"]["release_year"], 2024);
+    assert_eq!(track1.value["enrichment"]["release_date"], "2024-06-15");
+
+    rig.library.more(&popular);
+    loaded(&rig, popular_id.trim_start_matches("list:"), 32).await;
+    let view1 = rig.app.store().get(&popular_id).unwrap();
+    assert_eq!(view1.value["more"], false);
+
+    let recent = ListKey::ArtistSnippets {
+        id: "11".into(),
+        sort: TracksSort::Recent,
+    };
+    let recent_id = rig.library.open(recent);
+    loaded(&rig, recent_id.trim_start_matches("list:"), 1).await;
+    let recent_view = rig.app.store().get(&recent_id).unwrap();
+    assert_eq!(recent_view.value["more"], false);
+}
+
+#[tokio::test]
+async fn artist_snippets_plays_and_skips_wanted() {
+    let page = json!({
+        "collection": [
+            dated_track(1, Some(2024), Some("2024-01-01"), false),
+            dated_track(2, Some(2024), Some("2024-02-01"), false),
+            dated_track(3, Some(2024), Some("2024-03-01"), true),
+        ],
+        "page": 0,
+        "page_size": 30,
+    })
+    .to_string();
+    let rig = rig(Script::default().on(
+        "/artists/11/snippets?limit=30&page=0&sort=popular",
+        [ok(&page)],
+    ))
+    .await;
+    rig.sign_in().await;
+
+    let key = ListKey::ArtistSnippets {
+        id: "11".into(),
+        sort: TracksSort::Popular,
+    };
+    assert!(
+        rig.library
+            .play(&key, Some("soundcloud:tracks:2"), false)
+            .await
+    );
+    let queue = rig.player.queue();
+    assert_eq!(
+        queue.tracks,
+        vec!["soundcloud:tracks:1", "soundcloud:tracks:2"]
+    );
+    assert_eq!(
+        rig.player.now().track.as_deref(),
+        Some("soundcloud:tracks:2")
+    );
+}

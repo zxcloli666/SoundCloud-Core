@@ -38,9 +38,39 @@ impl Store {
         Ok(items.into_iter().map(|item| item.message).collect())
     }
 
+    pub fn sealed_conversations(&self) -> ChatResult<Vec<(ConvId, u32)>> {
+        let conn = self.conn()?;
+        let mut stmt = conn.prepare_cached(
+            "SELECT conversation_id, MIN(epoch) FROM messages WHERE content = 'sealed' GROUP BY conversation_id",
+        )?;
+        let rows = stmt
+            .query_map([], |row| Ok((super::codec::uuid_at(row, 0)?, row.get(1)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn sealed_min_epoch(&self, id: ConvId) -> ChatResult<Option<u32>> {
+        Ok(self.conn()?.query_row(
+            "SELECT MIN(epoch) FROM messages WHERE conversation_id = ?1 AND content = 'sealed'",
+            [id.as_bytes()],
+            |row| row.get(0),
+        )?)
+    }
+
+    pub fn sealed_epochs(&self, id: ConvId) -> ChatResult<Vec<u32>> {
+        let conn = self.conn()?;
+        let mut stmt = conn.prepare_cached(
+            "SELECT DISTINCT epoch FROM messages WHERE conversation_id = ?1 AND content = 'sealed' ORDER BY epoch",
+        )?;
+        let rows = stmt
+            .query_map([id.as_bytes()], |row| row.get(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
     pub fn set_key_epoch(&self, id: ConvId, epoch: u32) -> ChatResult<()> {
         self.conn()?.execute(
-            "UPDATE conversations SET key_epoch = ?2 WHERE id = ?1",
+            "UPDATE conversations SET key_epoch = max(key_epoch, ?2) WHERE id = ?1",
             params![id.as_bytes(), epoch],
         )?;
         Ok(())

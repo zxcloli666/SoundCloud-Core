@@ -1,6 +1,6 @@
 use crate::outbox::OutboxItem;
 use crate::store::{StoredContent, StoredMessage};
-use crate::{ClientId, ConvId, Message, MessageClass, Millis, Seq};
+use crate::{ClientId, ConvId, DeviceId, Message, MessageClass, Millis, Seq};
 
 use super::MemoryLocal;
 
@@ -15,12 +15,25 @@ impl MemoryLocal {
             .collect()
     }
 
+    pub(super) fn next_at(&self) -> Option<Millis> {
+        self.data
+            .lock()
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(_, failed)| !failed)
+            .map(|(item, _)| item.next_at)
+            .min()
+    }
+
     pub(super) fn sent(
         &self,
         client_id: ClientId,
         seq: Seq,
         ts: Millis,
         expires_at: Option<Millis>,
+        epoch: u32,
+        sender_device: Option<DeviceId>,
     ) {
         let mut data = self.data.lock().unwrap();
         let Some(at) = data
@@ -31,14 +44,18 @@ impl MemoryLocal {
             return;
         };
         let (item, _) = data.outbox.remove(at);
+        if data.conversations.contains_key(&item.conversation_id) {
+            let entry = data.epochs.entry(item.conversation_id).or_default();
+            *entry = (*entry).max(epoch);
+        }
         let message = StoredMessage {
             conversation_id: item.conversation_id,
             seq,
             client_id,
             sender: self.me.clone(),
-            sender_device: None,
+            sender_device,
             class: item.class,
-            epoch: 0,
+            epoch,
             target_seq: item.target_seq,
             ts,
             expires_at,

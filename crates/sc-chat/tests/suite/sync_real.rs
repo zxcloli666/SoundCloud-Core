@@ -277,3 +277,57 @@ async fn a_delete_for_everyone_from_another_device_scrubs_the_target() {
         Some(sc_chat::PreviewKind::Deleted)
     );
 }
+
+#[tokio::test]
+async fn flush_outbox_persists_key_epoch_and_sender_device_in_sqlite() {
+    let rig = real();
+    let sealed = sc_chat::sc_chat_wire::ck::seal_for_device(
+        &rig.keys.box_public().unwrap(),
+        A.as_bytes(),
+        3,
+        DEVICE.as_bytes(),
+        &CK,
+        [8; 32],
+    )
+    .unwrap();
+    rig.server.json(
+        "GET",
+        &format!("/chat/conversations/{A}/keys"),
+        json!([{"epoch": 3, "sealed": b64::encode(&sealed)}]),
+    );
+    let send_path = format!("/chat/conversations/{A}/messages");
+    rig.server.json(
+        "POST",
+        &send_path,
+        json!({"seq": 1, "ts": START_MS + 1_000, "expires_at": null}),
+    );
+
+    let outbox = Outbox::new(rig.engine.store().clone());
+    let client_id = Uuid::from_u128(0xc9);
+    outbox
+        .push(OutboxItem {
+            client_id,
+            conversation_id: A,
+            class: MessageClass::Post,
+            target_seq: None,
+            envelope: text("epoch three").encode_to_vec(),
+            created_at: START_MS,
+            attempts: 0,
+            next_at: START_MS,
+        })
+        .unwrap();
+
+    assert_eq!(rig.engine.flush_outbox().await, Ok(1));
+
+    assert_eq!(rig.engine.store().key_epoch(A).unwrap(), Some(3));
+    let conn = rig.engine.store().conn().unwrap();
+    let (epoch, sender_device): (u32, Option<Vec<u8>>) = conn
+        .query_row(
+            "SELECT epoch, sender_device FROM messages WHERE conversation_id = ?1 AND seq = 1",
+            [A.as_bytes()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(epoch, 3);
+    assert_eq!(sender_device.as_deref(), Some(DEVICE.as_bytes().as_slice()));
+}

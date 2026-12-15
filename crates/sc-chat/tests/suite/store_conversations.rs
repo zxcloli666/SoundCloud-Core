@@ -266,3 +266,37 @@ fn a_gone_message_takes_its_preview_text_along() {
         Some(previewed("тайное превью", 3))
     );
 }
+
+#[test]
+fn sealed_locked_and_key_epoch_queries_reflect_persisted_rows() {
+    let store = store();
+    let a = conv();
+    let b = conv();
+    let mut locked_summary = summary(a, ConversationKind::Direct);
+    locked_summary.history_locked = true;
+    store
+        .put_conversations(&[locked_summary, summary(b, ConversationKind::Direct)])
+        .unwrap();
+
+    let mut sealed_old = post(a, 1, PEER, "old");
+    sealed_old.epoch = 1;
+    sealed_old.content = sc_chat::store::StoredContent::Sealed(vec![1, 2, 3]);
+    let mut sealed_newer = post(a, 2, PEER, "newer");
+    sealed_newer.epoch = 3;
+    sealed_newer.content = sc_chat::store::StoredContent::Sealed(vec![4, 5, 6]);
+    let mut open_row = post(b, 1, PEER, "open");
+    open_row.epoch = 2;
+    store
+        .put_messages(&[sealed_old, sealed_newer, open_row])
+        .unwrap();
+
+    assert_eq!(store.sealed_conversations().unwrap(), vec![(a, 1)]);
+    assert_eq!(store.sealed_min_epoch(a).unwrap(), Some(1));
+    assert_eq!(store.sealed_min_epoch(b).unwrap(), None);
+    assert_eq!(store.sealed_epochs(a).unwrap(), vec![1, 3]);
+    assert_eq!(store.locked_conversations().unwrap(), vec![a]);
+
+    store.set_key_epoch(a, 4).unwrap();
+    store.set_key_epoch(a, 2).unwrap();
+    assert_eq!(store.key_epoch(a).unwrap(), Some(4));
+}

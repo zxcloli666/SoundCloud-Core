@@ -2,9 +2,11 @@ use std::time::Duration;
 
 use sc_api::Call;
 use serde::de::IgnoredAny;
+use serde_json::Value;
 use tokio::sync::watch;
 
 use crate::player::Player;
+use crate::telemetry::is_retryable;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TasteKind {
@@ -28,10 +30,44 @@ impl Player {
         let weak = self.downgrade();
         self.0.taste.send_modify(|count| *count += 1);
         self.0.runtime.spawn(async move {
-            if let Err(error) = api.call::<IgnoredAny>(call).await {
-                tracing::debug!("[Player] taste write failed: {error}");
+            match api.call::<IgnoredAny>(call).await {
+                Ok(_) => {
+                    if let Some(player) = weak.upgrade() {
+                        player.0.telemetry.on_online_success();
+                    }
+                }
+                Err(error) => {
+                    tracing::debug!("[Player] taste write failed: {error}");
+                }
             }
             if let Some(player) = weak.upgrade() {
+                player
+                    .0
+                    .taste
+                    .send_modify(|count| *count = count.saturating_sub(1));
+            }
+        });
+    }
+
+    pub(crate) fn send_play_event(&self, body: Value) {
+        let api = self.0.api.clone();
+        let weak = self.downgrade();
+        self.0.taste.send_modify(|count| *count += 1);
+        self.0.runtime.spawn(async move {
+            let result = api
+                .call::<IgnoredAny>(Call::post("/events").json(&body))
+                .await;
+            if let Some(player) = weak.upgrade() {
+                match result {
+                    Ok(_) => player.0.telemetry.on_online_success(),
+                    Err(error) => {
+                        if is_retryable(&error) {
+                            player.0.telemetry.enqueue_event(body);
+                        } else {
+                            tracing::debug!("[Player] play event dropped: {error}");
+                        }
+                    }
+                }
                 player
                     .0
                     .taste

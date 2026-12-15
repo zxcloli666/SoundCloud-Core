@@ -1,5 +1,5 @@
 use super::local::Local;
-use super::{SyncEngine, summary, transient};
+use super::{SyncEngine, fatal, summary, transient};
 use crate::contracts::{
     ChatError, ChatResult, ConvId, ConversationKind, ConversationSummary, CoreEvent, HistoryQuery,
     MemberRole, MemberState, MessagesEvent, MessagesOrigin, Millis, NotifyLevel, Seq,
@@ -51,6 +51,9 @@ impl<L: Local> SyncEngine<L> {
                 ended.push(*id);
                 continue;
             }
+            if !self.history_locked() {
+                self.with(|state| state.locked_keys.retain(|(conv, _)| conv != id));
+            }
             let messages = self.catch_up(*id, summary.last_seq).await?;
             self.room_meta(&mut summary, false).await?;
             summary::absorb(&mut summary, &messages);
@@ -61,6 +64,17 @@ impl<L: Local> SyncEngine<L> {
                     origin: MessagesOrigin::Sync,
                     messages,
                 }));
+            }
+            if !self.history_locked() {
+                match self.recover_sealed_unseen(*id).await {
+                    Ok(()) => {
+                        if let Some(fresh) = self.store.conversation(*id)? {
+                            summary = fresh;
+                        }
+                    }
+                    Err(error) if fatal(&error) => return Err(error),
+                    Err(_) => {}
+                }
             }
             rooms.push(summary);
         }

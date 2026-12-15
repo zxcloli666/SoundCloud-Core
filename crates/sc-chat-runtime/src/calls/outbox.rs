@@ -15,7 +15,7 @@ impl Runtime {
         self.inner
             .blocking(move |core| core.outbox.retry(client_id, now))
             .await?;
-        self.kick();
+        self.kick_outbox();
         Ok(())
     }
 }

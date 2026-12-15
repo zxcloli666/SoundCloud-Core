@@ -191,3 +191,45 @@ fn system_rows_and_local_targets_never_queue() {
     on_local.target_seq = Some(-5);
     assert!(outbox.push(on_local).is_err());
 }
+
+#[test]
+fn sent_as_stores_real_epoch_sender_device_and_updates_conversation_key_epoch() {
+    let store = Arc::new(store());
+    let id = conv();
+    store
+        .put_conversations(&[summary(id, ConversationKind::Direct)])
+        .unwrap();
+    let outbox = Outbox::new(store.clone());
+    let first = item(id, "first", 10);
+    outbox.push(first.clone()).unwrap();
+    let device = Uuid::from_u128(0xd7);
+    outbox
+        .sent_as(first.client_id, 1, 5_000, None, 4, Some(device))
+        .unwrap();
+
+    assert_eq!(store.key_epoch(id).unwrap(), Some(4));
+    let conn = store.conn().unwrap();
+    let (epoch, sender_device): (u32, Option<Vec<u8>>) = conn
+        .query_row(
+            "SELECT epoch, sender_device FROM messages WHERE conversation_id = ?1 AND seq = 1",
+            [id.as_bytes()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(epoch, 4);
+    assert_eq!(sender_device.as_deref(), Some(device.as_bytes().as_slice()));
+    drop(conn);
+
+    let second = item(id, "second", 20);
+    outbox.push(second.clone()).unwrap();
+    outbox.sent(second.client_id, 2, 6_000, None).unwrap();
+    let conn = store.conn().unwrap();
+    let second_epoch: u32 = conn
+        .query_row(
+            "SELECT epoch FROM messages WHERE conversation_id = ?1 AND seq = 2",
+            [id.as_bytes()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(second_epoch, 4);
+}

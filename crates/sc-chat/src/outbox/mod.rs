@@ -6,8 +6,8 @@ use std::sync::Arc;
 use rusqlite::params;
 
 use crate::contracts::{
-    ChatError, ChatResult, ClientId, ConvId, DeliveryState, Message, MessageBody, MessageClass,
-    Millis, Seq,
+    ChatError, ChatResult, ClientId, ConvId, DeliveryState, DeviceId, Message, MessageBody,
+    MessageClass, Millis, Seq,
 };
 use crate::store::{
     Hidden, Store, StoredContent, StoredMessage, codec, messages, meta, project, seal,
@@ -101,12 +101,44 @@ impl Outbox {
         Ok(found.into_iter().map(|(item, _)| item).collect())
     }
 
+    pub fn next_at(&self) -> ChatResult<Option<Millis>> {
+        Ok(self.store.conn()?.query_row(
+            "SELECT MIN(next_at) FROM outbox WHERE failed = 0",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
     pub fn sent(
         &self,
         client_id: ClientId,
         seq: Seq,
         ts: Millis,
         expires_at: Option<Millis>,
+    ) -> ChatResult<()> {
+        self.mark_sent(client_id, seq, ts, expires_at, None, None)
+    }
+
+    pub fn sent_as(
+        &self,
+        client_id: ClientId,
+        seq: Seq,
+        ts: Millis,
+        expires_at: Option<Millis>,
+        epoch: u32,
+        sender_device: Option<DeviceId>,
+    ) -> ChatResult<()> {
+        self.mark_sent(client_id, seq, ts, expires_at, Some(epoch), sender_device)
+    }
+
+    fn mark_sent(
+        &self,
+        client_id: ClientId,
+        seq: Seq,
+        ts: Millis,
+        expires_at: Option<Millis>,
+        epoch: Option<u32>,
+        sender_device: Option<DeviceId>,
     ) -> ChatResult<()> {
         let mut conn = self.store.conn()?;
         let tx = conn.transaction()?;
@@ -124,6 +156,16 @@ impl Outbox {
             "DELETE FROM outbox WHERE client_id = ?1",
             [client_id.as_bytes()],
         )?;
+        let epoch = match epoch {
+            Some(epoch) => {
+                tx.execute(
+                    "UPDATE conversations SET key_epoch = max(key_epoch, ?2) WHERE id = ?1",
+                    params![item.conversation_id.as_bytes(), epoch],
+                )?;
+                epoch
+            }
+            None => rows::key_epoch(&tx, item.conversation_id)?,
+        };
         let me = meta::me(&tx)?;
         if let Some(me) = me
             && !rows::has_message(&tx, item.conversation_id, seq)?
@@ -133,9 +175,9 @@ impl Outbox {
                 seq,
                 client_id,
                 sender: me,
-                sender_device: None,
+                sender_device,
                 class: item.class,
-                epoch: rows::key_epoch(&tx, item.conversation_id)?,
+                epoch,
                 target_seq: item.target_seq,
                 ts,
                 expires_at,

@@ -12,10 +12,12 @@ const COVER: Duration = Duration::from_secs(30 * 60);
 const TIMED_PAGES: usize = 6;
 const ARTIST_LIMIT: usize = 80;
 const ARTIST_RECENT_LIMIT: usize = 200;
+const ARTIST_SNIPPETS_LIMIT: usize = 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Paging {
     Pages(usize),
+    PageSized(usize),
     First(usize),
     Cursor(usize),
     Offset(usize),
@@ -140,6 +142,16 @@ impl ListKey {
                     word(sort)
                 );
                 of(at("/artists", id, &rest), Collection, Track, Some(TRACK))
+            }
+            Self::ArtistSnippets { id, sort } => {
+                let mut plan = of(
+                    at("/artists", id, "/snippets"),
+                    Paging::PageSized(ARTIST_SNIPPETS_LIMIT),
+                    Track,
+                    Some(TRACK),
+                );
+                plan.query.push(("sort", word(sort)));
+                plan
             }
             Self::ArtistCovers { id } => {
                 let rest = format!("/covers?limit={ARTIST_LIMIT}");

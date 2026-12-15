@@ -228,3 +228,131 @@ async fn the_picture_page_is_capped_like_history() {
     assert!(page.messages.is_empty());
     assert!(!page.more);
 }
+
+fn seed_sealed(core: &sc_chat_runtime::Core, text: &str) -> serde_json::Value {
+    use sc_chat::api::wire::b64;
+    use sc_chat::crypto::{self, Ck, MessageAt};
+    use sc_chat::sc_chat_wire::ck::seal_for_device;
+    use sc_chat::sc_chat_wire::proto::{self, envelope::Body};
+    use sc_chat::store::{StoredContent, StoredMessage};
+    use sc_chat::testkit::{PEER, PEER_DEVICE, START_MS};
+    use sc_chat::{MessageClass, MessagePreview, PreviewKind};
+
+    let ck_bytes = [0x42u8; 32];
+    let ck = Ck::from_bytes(ck_bytes);
+    let client_id = Uuid::from_u128(0x7001);
+    let env = proto::Envelope {
+        v: 1,
+        body: Some(Body::Text(proto::Text {
+            text: text.into(),
+            spans: Vec::new(),
+        })),
+        ..Default::default()
+    };
+    let at = MessageAt {
+        conversation_id: CHAT,
+        epoch: 1,
+        sender_device: PEER_DEVICE,
+        client_id,
+        class: MessageClass::Post,
+    };
+    let sealed_body = crypto::seal_message(&ck, &at, &env).unwrap();
+    let mut chat = summary(CHAT, 1);
+    chat.history_locked = true;
+    chat.preview = Some(MessagePreview {
+        seq: 1,
+        sender: PEER.into(),
+        kind: PreviewKind::Locked,
+        text: String::new(),
+        ts: START_MS + 1_000,
+        expires_at: None,
+    });
+    core.store.put_conversations(&[chat]).unwrap();
+    core.store
+        .put_messages(&[StoredMessage {
+            conversation_id: CHAT,
+            seq: 1,
+            client_id,
+            sender: PEER.into(),
+            sender_device: Some(PEER_DEVICE),
+            class: MessageClass::Post,
+            epoch: 1,
+            target_seq: None,
+            ts: START_MS + 1_000,
+            expires_at: None,
+            local_only: false,
+            content: StoredContent::Sealed(sealed_body),
+        }])
+        .unwrap();
+    let sealed_ck = seal_for_device(
+        &core.keys.box_public().unwrap(),
+        CHAT.as_bytes(),
+        1,
+        core.device_id.as_bytes(),
+        &ck_bytes,
+        [0x19; 32],
+    )
+    .unwrap();
+    serde_json::json!([{"epoch": 1, "sealed": b64::encode(&sealed_ck)}])
+}
+
+#[tokio::test]
+async fn opening_a_thread_with_sealed_messages_recovers_keys_in_background() {
+    use std::time::Duration;
+
+    use sc_chat::{MessageBody, PreviewKind};
+
+    let kit = Kit::signed_in();
+    let runtime = kit.ready().await;
+    let core = runtime.core().unwrap();
+    let key_reply = seed_sealed(&core, "recovered on open");
+    let keys_path = format!("/chat/conversations/{CHAT}/keys");
+    kit.server.json("GET", &keys_path, key_reply);
+    kit.events.clear();
+
+    let _ = runtime.open(CHAT).await.unwrap();
+
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let reopened = runtime.open(CHAT).await.unwrap();
+            if matches!(
+                reopened.messages.first().map(|m| &m.body),
+                Some(MessageBody::Text(rich)) if rich.text == "recovered on open"
+            ) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("sealed message decrypted after open");
+
+    let snap = runtime.open(CHAT).await.unwrap();
+    assert!(!snap.conversation.history_locked);
+    let preview = snap.conversation.preview.unwrap();
+    assert_eq!(preview.kind, PreviewKind::Text);
+    assert_eq!(preview.text, "recovered on open");
+}
+
+#[tokio::test]
+async fn local_history_recovers_sealed_messages_before_returning() {
+    use sc_chat::MessageBody;
+
+    let kit = Kit::signed_in();
+    let runtime = kit.ready().await;
+    let core = runtime.core().unwrap();
+    let key_reply = seed_sealed(&core, "recovered on history");
+    let keys_path = format!("/chat/conversations/{CHAT}/keys");
+    kit.server.json("GET", &keys_path, key_reply);
+
+    let page = runtime
+        .history(CHAT, history(None, Some(0), 50))
+        .await
+        .unwrap();
+
+    assert_eq!(page.messages.len(), 1);
+    assert!(matches!(
+        &page.messages[0].body,
+        MessageBody::Text(rich) if rich.text == "recovered on history"
+    ));
+}

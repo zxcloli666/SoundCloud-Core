@@ -26,6 +26,8 @@ pub struct Artist {
     #[serde(default)]
     pub track_count_featured: u32,
     #[serde(default)]
+    pub snippet_count: u32,
+    #[serde(default)]
     pub album_count: u32,
     #[serde(default)]
     pub related_artists: Vec<RelatedArtist>,
@@ -98,4 +100,24 @@ pub struct ArtistStar {
     pub custom_hex: Option<String>,
     #[serde(default)]
     pub source_sc_user_id: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn artist_parses_snippet_count_and_defaults_to_zero() {
+        let with_snippets: Artist = serde_json::from_str(
+            r#"{"id":"11","name":"Kavinsky","track_count":10,"snippet_count":4}"#,
+        )
+        .unwrap();
+        assert_eq!(with_snippets.snippet_count, 4);
+        let serialized = serde_json::to_value(&with_snippets).unwrap();
+        assert_eq!(serialized["snippetCount"], 4);
+
+        let without_snippets: Artist =
+            serde_json::from_str(r#"{"id":"11","name":"Kavinsky"}"#).unwrap();
+        assert_eq!(without_snippets.snippet_count, 0);
+    }
 }

@@ -66,6 +66,7 @@ struct Atmosphere {
 struct Paged {
     collection: Vec<Value>,
     has_more: bool,
+    page_size: Option<usize>,
     next_href: Option<String>,
     total: Option<u64>,
     sync: Option<CollectionSync>,
@@ -98,7 +99,7 @@ pub(crate) async fn page(
     at: Option<&Next>,
 ) -> Result<Page, ApiError> {
     match plan.paging {
-        Paging::Pages(size) | Paging::First(size) => {
+        Paging::Pages(size) | Paging::First(size) | Paging::PageSized(size) => {
             let number = match at {
                 Some(Next::Page(number)) => *number,
                 _ => 0,
@@ -107,7 +108,14 @@ pub(crate) async fn page(
                 .query("limit", size)
                 .query("page", number);
             let body: Paged = api.call(asked(call, plan)).await?;
-            let more = body.has_more && matches!(plan.paging, Paging::Pages(_));
+            let more = match plan.paging {
+                Paging::Pages(_) => body.has_more,
+                Paging::PageSized(size) => {
+                    let page_size = body.page_size.unwrap_or(size);
+                    page_size > 0 && body.collection.len() >= page_size
+                }
+                _ => false,
+            };
             let (items, doc) = match key {
                 ListKey::SearchLyrics { .. } => lyrics(body.collection),
                 _ => (parse_all(plan.kind, body.collection), None),

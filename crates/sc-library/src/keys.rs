@@ -88,6 +88,10 @@ pub enum ListKey {
         role: ArtistRole,
         sort: TracksSort,
     },
+    ArtistSnippets {
+        id: String,
+        sort: TracksSort,
+    },
     ArtistCovers {
         id: String,
     },
@@ -274,6 +278,9 @@ impl ListKey {
             Self::ArtistTracks { id, role, sort } => {
                 vec![id.clone(), word(role), word(sort)]
             }
+            Self::ArtistSnippets { id, sort } => {
+                vec![id.clone(), word(sort)]
+            }
             Self::Stats { period, offset } => vec![word(period), offset.to_string()],
             Self::SearchTracks { mode, q, user } => {
                 vec![
@@ -352,6 +359,7 @@ impl ListKey {
             Self::UserAura { .. } => "user_aura",
             Self::Artist { .. } => "artist",
             Self::ArtistTracks { .. } => "artist_tracks",
+            Self::ArtistSnippets { .. } => "artist_snippets",
             Self::ArtistCovers { .. } => "artist_covers",
             Self::ArtistAlbums { .. } => "artist_albums",
             Self::ArtistStar { .. } => "artist_star",
@@ -497,6 +505,11 @@ mod tests {
             sort: TracksSort::Recent,
         };
         assert_eq!(tracks.id(), "artist_tracks:a1:featured:recent");
+        let snippets = ListKey::ArtistSnippets {
+            id: "a1".into(),
+            sort: TracksSort::Popular,
+        };
+        assert_eq!(snippets.id(), "artist_snippets:a1:popular");
         let stats = ListKey::Stats {
             period: StatsPeriod::Month,
             offset: -180,

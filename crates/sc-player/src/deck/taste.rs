@@ -6,11 +6,21 @@ use super::Deck;
 use crate::autopilot::is_local;
 use crate::taste::{TasteKind, TasteNote};
 
-const SKIP_UNDER_SEC: f64 = 30.0;
-const FULL_PLAY_SHARE: f64 = 0.5;
+const FULL_PLAY_MIN_MS: u64 = 30_000;
+const SHORT_TRACK_LIMIT_SEC: f64 = 60.0;
+const SHORT_TRACK_MIN_MS: u64 = 5_000;
+const SHORT_TRACK_SHARE: f64 = 0.5;
 const LATE_SKIP_SHARE: f64 = 0.7;
 const SEEK_MAX_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 const SEEK_REJECTED: [u16; 4] = [400, 404, 415, 422];
+
+pub(crate) fn full_play_threshold_ms(duration_sec: f64) -> u64 {
+    if duration_sec > 0.0 && duration_sec < SHORT_TRACK_LIMIT_SEC {
+        ((duration_sec * 1000.0 * SHORT_TRACK_SHARE).round() as u64).max(SHORT_TRACK_MIN_MS)
+    } else {
+        FULL_PLAY_MIN_MS
+    }
+}
 
 pub(crate) struct PendingSeek {
     urn: String,
@@ -27,8 +37,11 @@ impl Deck {
         if current.ended || self.ended.as_deref() == Some(current.track.urn.as_str()) {
             return;
         }
-        let share = (current.duration > 0.0).then(|| self.pos / current.duration);
-        if self.pos < SKIP_UNDER_SEC || share.unwrap_or(0.0) < LATE_SKIP_SHARE {
+        let listened_ms = self.meter.listened_ms();
+        let threshold_ms = full_play_threshold_ms(current.duration);
+        let share = (current.duration > 0.0)
+            .then(|| ((listened_ms as f64 / 1000.0) / current.duration).min(1.0));
+        if listened_ms < threshold_ms || share.unwrap_or(0.0) < LATE_SKIP_SHARE {
             self.record(TasteKind::Skip, &current.track.urn, share);
         } else {
             self.record_full_play(false);
@@ -39,17 +52,15 @@ impl Deck {
         let Some(current) = &self.current else {
             return;
         };
-        let (pos, duration) = (self.pos, current.duration);
-        let enough = complete
-            || pos >= SKIP_UNDER_SEC
-            || (duration > 0.0 && pos >= duration * FULL_PLAY_SHARE);
-        if !enough {
+        let listened_ms = self.meter.listened_ms();
+        if listened_ms < full_play_threshold_ms(current.duration) {
             return;
         }
         let share = if complete {
             Some(1.0)
         } else {
-            (duration > 0.0).then(|| (pos / duration).min(1.0))
+            (current.duration > 0.0)
+                .then(|| ((listened_ms as f64 / 1000.0) / current.duration).min(1.0))
         };
         self.record(TasteKind::FullPlay, &current.track.urn, share);
     }
@@ -129,10 +140,26 @@ impl Deck {
             urn: urn.to_owned(),
             share,
         });
-        player.send_taste(Call::post("/events").json(&body));
+        player.send_play_event(body);
     }
 }
 
 fn seek_ms(secs: f64) -> u64 {
     (secs * 1000.0).round().clamp(0.0, SEEK_MAX_MS) as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::full_play_threshold_ms;
+
+    #[test]
+    fn full_play_threshold_handles_long_short_and_unknown_durations() {
+        assert_eq!(full_play_threshold_ms(0.0), 30_000);
+        assert_eq!(full_play_threshold_ms(-5.0), 30_000);
+        assert_eq!(full_play_threshold_ms(60.0), 30_000);
+        assert_eq!(full_play_threshold_ms(180.0), 30_000);
+        assert_eq!(full_play_threshold_ms(40.0), 20_000);
+        assert_eq!(full_play_threshold_ms(10.0), 5_000);
+        assert_eq!(full_play_threshold_ms(6.0), 5_000);
+    }
 }

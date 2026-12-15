@@ -37,7 +37,7 @@ impl<L: Local> SyncEngine<L> {
     }
 
     pub async fn adopt(&self, view: &ConversationView) -> ChatResult<ConversationSummary> {
-        self.note_view(view);
+        self.note_view(view)?;
         let existing = self.store.conversation(view.id)?;
         let summary = self.summary_of(view, existing.as_ref()).await?;
         self.save(std::slice::from_ref(&summary))?;
@@ -74,7 +74,7 @@ impl<L: Local> SyncEngine<L> {
         }
         match view {
             Some(view) => {
-                self.note_view(&view);
+                self.note_view(&view)?;
                 Ok(Some(self.summary_of(&view, existing.as_ref()).await?))
             }
             None => Ok(existing),
@@ -154,10 +154,22 @@ impl<L: Local> SyncEngine<L> {
         Ok(summary::from_view(view, existing, facts))
     }
 
-    pub(super) fn note_view(&self, view: &ConversationView) {
-        if let Ok(epoch) = u32::try_from(view.key_epoch) {
-            self.with(|state| state.note_epoch(view.id, epoch));
+    pub(super) fn note_epoch(&self, conversation_id: ConvId, epoch: u32) -> ChatResult<()> {
+        let newest = self.with(|state| {
+            state.note_epoch(conversation_id, epoch);
+            state.epochs.get(&conversation_id).copied()
+        });
+        if let Some(epoch) = newest {
+            self.store.set_key_epoch(conversation_id, epoch)?;
         }
+        Ok(())
+    }
+
+    pub(super) fn note_view(&self, view: &ConversationView) -> ChatResult<()> {
+        if let Ok(epoch) = u32::try_from(view.key_epoch) {
+            self.note_epoch(view.id, epoch)?;
+        }
+        Ok(())
     }
 
     async fn user_ref(&self, user_id: &UserId) -> ChatResult<UserRef> {

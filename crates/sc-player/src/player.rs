@@ -15,6 +15,7 @@ use crate::inputs::Inputs;
 use crate::state::{Marks, State};
 use crate::stored::Stored;
 use crate::taste::TasteNote;
+use crate::telemetry::TelemetryQueue;
 use crate::view::{PlayerClock, PlayerNow, PlayerQueue, PlayerSleep};
 
 pub(crate) const EVENTS: usize = 256;
@@ -59,7 +60,9 @@ pub(crate) struct Inner {
     pub clock_tx: watch::Sender<PlayerClock>,
     pub drawing: watch::Receiver<bool>,
     pub clock_task: Mutex<Option<AbortHandle>>,
+    pub telemetry_task: Mutex<Option<AbortHandle>>,
     pub doc: Doc<Stored>,
+    pub telemetry: TelemetryQueue,
     pub api: Api,
     pub app_store: AppStore,
     pub store: sc_store::Store,
@@ -70,6 +73,11 @@ pub(crate) struct Inner {
 impl Drop for Inner {
     fn drop(&mut self) {
         if let Ok(mut task) = self.clock_task.lock()
+            && let Some(handle) = task.take()
+        {
+            handle.abort();
+        }
+        if let Ok(mut task) = self.telemetry_task.lock()
             && let Some(handle) = task.take()
         {
             handle.abort();
@@ -112,7 +120,8 @@ impl Player {
     }
 
     pub async fn flush(&self) -> Result<(), StoreError> {
-        self.0.doc.flush().await
+        self.0.doc.flush().await?;
+        self.0.telemetry.flush().await
     }
 
     pub(crate) fn state(&self) -> MutexGuard<'_, State> {

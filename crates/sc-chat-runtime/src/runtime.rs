@@ -110,6 +110,12 @@ impl Runtime {
         }
     }
 
+    pub fn kick_outbox(&self) {
+        if let Some(core) = self.inner.core() {
+            core.sync.kick_outbox();
+        }
+    }
+
     pub fn network_changed(&self) {
         self.inner.network_changed();
     }

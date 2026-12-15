@@ -14,6 +14,7 @@ use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep_until};
 
 use super::job::Loaded;
+use super::listened::HistoryOutcome;
 use super::load::Plan;
 use super::race::Stage;
 use super::{Deck, settings_of};
@@ -46,7 +47,7 @@ pub(crate) enum Msg {
     },
     History {
         token: u64,
-        id: Option<String>,
+        outcome: HistoryOutcome,
     },
     Searched {
         epoch: u64,
@@ -180,7 +181,7 @@ impl Deck {
             Msg::Gating { epoch } => self.on_gating(epoch),
             Msg::Race { epoch, stage } => self.on_race(epoch, stage),
             Msg::Done { epoch, result } => self.on_done(epoch, result),
-            Msg::History { token, id } => self.on_history(token, id),
+            Msg::History { token, outcome } => self.on_history(token, outcome),
             Msg::Searched { epoch, plan, found } => self.on_searched(epoch, plan, found),
             Msg::Fresh { urn, patches } => self.on_fresh(&urn, patches),
             Msg::ServersDown { urn } => self.on_servers_down(&urn),

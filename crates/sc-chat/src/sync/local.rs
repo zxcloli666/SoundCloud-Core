@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use crate::contracts::{
-    ChatResult, ClientId, ConvId, ConversationMeta, ConversationSummary, GoneMessage, HistoryPage,
-    HistoryQuery, Message, MessageClass, Millis, PeerMark, Seq, UserId, UserRef,
+    ChatResult, ClientId, ConvId, ConversationMeta, ConversationSummary, DeviceId, GoneMessage,
+    HistoryPage, HistoryQuery, Message, MessageClass, Millis, PeerMark, Seq, UserId, UserRef,
 };
 use crate::crypto::Ck;
 use crate::outbox::{Outbox, OutboxItem};
@@ -13,7 +13,9 @@ pub trait Local: Send + Sync {
     fn set_sync_state(&self, state: SyncState) -> ChatResult<()>;
     fn known(&self, limit: usize) -> ChatResult<Vec<(ConvId, Seq)>>;
     fn conversation(&self, id: ConvId) -> ChatResult<Option<ConversationSummary>>;
+    fn locked_conversations(&self) -> ChatResult<Vec<ConvId>>;
     fn put_conversations(&self, items: &[ConversationSummary]) -> ChatResult<()>;
+    fn set_key_epoch(&self, id: ConvId, epoch: u32) -> ChatResult<()>;
     fn put_group_meta(&self, id: ConvId, meta: &ConversationMeta) -> ChatResult<()>;
     fn put_room_meta(&self, id: ConvId, meta: Option<&ConversationMeta>) -> ChatResult<()>;
     fn quiet_rooms(&self, limit: usize) -> ChatResult<Vec<ConvId>>;
@@ -25,18 +27,24 @@ pub trait Local: Send + Sync {
     fn messages(&self, id: ConvId, query: &HistoryQuery) -> ChatResult<HistoryPage>;
     fn note_server_floor(&self, id: ConvId, floor: Seq) -> ChatResult<()>;
     fn sealed_messages(&self, id: ConvId, epoch: u32) -> ChatResult<Vec<StoredMessage>>;
+    fn sealed_conversations(&self) -> ChatResult<Vec<(ConvId, u32)>>;
+    fn sealed_min_epoch(&self, id: ConvId) -> ChatResult<Option<u32>>;
+    fn sealed_epochs(&self, id: ConvId) -> ChatResult<Vec<u32>>;
     fn put_ck(&self, id: ConvId, epoch: u32, ck: &Ck) -> ChatResult<()>;
     fn ck(&self, id: ConvId, epoch: u32) -> ChatResult<Option<Ck>>;
     fn purge_conversations(&self, ids: &[ConvId]) -> ChatResult<()>;
     fn purge_messages(&self, gone: &[GoneMessage]) -> ChatResult<()>;
     fn keep_local_above(&self, server_last: &[(ConvId, Seq)]) -> ChatResult<()>;
     fn outbox_due(&self, now: Millis, limit: usize) -> ChatResult<Vec<OutboxItem>>;
+    fn outbox_next_at(&self) -> ChatResult<Option<Millis>>;
     fn outbox_sent(
         &self,
         client_id: ClientId,
         seq: Seq,
         ts: Millis,
         expires_at: Option<Millis>,
+        epoch: u32,
+        sender_device: Option<DeviceId>,
     ) -> ChatResult<()>;
     fn outbox_failed(&self, client_id: ClientId, retry_at: Option<Millis>) -> ChatResult<()>;
     fn outbox_pending(&self, id: ConvId) -> ChatResult<Vec<Message>>;
@@ -78,8 +86,16 @@ impl Local for LocalStore {
         self.store.conversation(id)
     }
 
+    fn locked_conversations(&self) -> ChatResult<Vec<ConvId>> {
+        self.store.locked_conversations()
+    }
+
     fn put_conversations(&self, items: &[ConversationSummary]) -> ChatResult<()> {
         self.store.put_conversations(items)
+    }
+
+    fn set_key_epoch(&self, id: ConvId, epoch: u32) -> ChatResult<()> {
+        self.store.set_key_epoch(id, epoch)
     }
 
     fn put_group_meta(&self, id: ConvId, meta: &ConversationMeta) -> ChatResult<()> {
@@ -126,6 +142,18 @@ impl Local for LocalStore {
         self.store.sealed_messages(id, epoch)
     }
 
+    fn sealed_conversations(&self) -> ChatResult<Vec<(ConvId, u32)>> {
+        self.store.sealed_conversations()
+    }
+
+    fn sealed_min_epoch(&self, id: ConvId) -> ChatResult<Option<u32>> {
+        self.store.sealed_min_epoch(id)
+    }
+
+    fn sealed_epochs(&self, id: ConvId) -> ChatResult<Vec<u32>> {
+        self.store.sealed_epochs(id)
+    }
+
     fn put_ck(&self, id: ConvId, epoch: u32, ck: &Ck) -> ChatResult<()> {
         self.store.put_ck(id, epoch, ck)
     }
@@ -150,14 +178,21 @@ impl Local for LocalStore {
         self.outbox.due(now, limit)
     }
 
+    fn outbox_next_at(&self) -> ChatResult<Option<Millis>> {
+        self.outbox.next_at()
+    }
+
     fn outbox_sent(
         &self,
         client_id: ClientId,
         seq: Seq,
         ts: Millis,
         expires_at: Option<Millis>,
+        epoch: u32,
+        sender_device: Option<DeviceId>,
     ) -> ChatResult<()> {
-        self.outbox.sent(client_id, seq, ts, expires_at)
+        self.outbox
+            .sent_as(client_id, seq, ts, expires_at, epoch, sender_device)
     }
 
     fn outbox_failed(&self, client_id: ClientId, retry_at: Option<Millis>) -> ChatResult<()> {

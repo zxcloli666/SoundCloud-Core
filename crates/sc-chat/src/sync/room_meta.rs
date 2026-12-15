@@ -118,7 +118,7 @@ impl<L: Local> SyncEngine<L> {
         if view.id != id {
             return Err(ChatError::Protocol);
         }
-        self.note_view(&view);
+        self.note_view(&view)?;
         self.read_meta(&view).await
     }
 

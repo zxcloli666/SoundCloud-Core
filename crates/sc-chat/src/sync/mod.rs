@@ -69,6 +69,7 @@ pub struct SyncEngine<L: Local = LocalStore> {
     visible: AtomicBool,
     stopped: AtomicBool,
     wake: Signal,
+    outbox_wake: Signal,
     halt: Signal,
     state: Mutex<State>,
 }
@@ -100,6 +101,7 @@ impl<L: Local> SyncEngine<L> {
             visible: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
             wake: Signal::default(),
+            outbox_wake: Signal::default(),
             halt: Signal::default(),
             state: Mutex::new(State::default()),
         }
@@ -169,21 +171,28 @@ impl<L: Local> SyncEngine<L> {
 
     pub fn kick(&self) {
         self.wake.raise();
+        self.outbox_wake.raise();
+    }
+
+    pub fn kick_outbox(&self) {
+        self.outbox_wake.raise();
     }
 
     pub fn stop(&self) {
-        self.stopped.store(true, Ordering::Relaxed);
+        self.stopped.store(true, Ordering::Release);
         self.wake.raise();
+        self.outbox_wake.raise();
         self.halt.raise();
     }
 
     pub fn stopped(&self) -> bool {
-        self.stopped.load(Ordering::Relaxed)
+        self.stopped.load(Ordering::Acquire)
     }
 
     pub fn reset_network(&self) {
         self.with(|state| state.tiers.reset());
         self.wake.raise();
+        self.outbox_wake.raise();
     }
 
     pub fn plan(&self, tier: Tier) -> PollPlan {
