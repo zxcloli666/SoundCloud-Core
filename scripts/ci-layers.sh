@@ -98,9 +98,6 @@ fetch_meta() {
     digest=$(printf '%s' "$manifest" | jq -r '.layers[0].digest // empty' | tr -d '\r')
     size=$(printf '%s' "$manifest" | jq -r '.layers[0].size // 0' | tr -d '\r')
     if [ -n "$digest" ]; then
-      if [ "$layer" = deps ] && [ "$size" -lt 1048576 ]; then
-        continue
-      fi
       printf '%s\t%s\t%s\t%s\n' "$tag" "$digest" "$size" "$([ "$tag" = "$exact" ] && echo exact || echo latest)" > "$out"
       return 0
     fi
@@ -202,6 +199,7 @@ do_restore() {
     return 0
   fi
 
+  verify_restored_layers
   touch .ci/layers/active .ci/restored
   if [ -n "${GITHUB_OUTPUT:-}" ]; then
     if [ "$(cat .ci/layers/deps.kind 2>/dev/null || true)" = exact ]; then
@@ -211,6 +209,33 @@ do_restore() {
     fi
   fi
   bash scripts/ci-mtime.sh restore
+}
+
+has_hash_on_disk() {
+  local h=$1 p
+  for p in "$TARGET"/*/.fingerprint/*-"$h" "$TARGET"/*/*/.fingerprint/*-"$h" "$TARGET"/*/deps/*-"$h"* "$TARGET"/*/*/deps/*-"$h"* "$TARGET"/*/build/*-"$h" "$TARGET"/*/*/build/*-"$h"; do
+    [ -e "$p" ] && return 0
+  done
+  return 1
+}
+
+verify_restored_layers() {
+  local l sample h ok
+  for l in deps base ws; do
+    [ -s ".ci/layers/$l.hashes" ] || continue
+    sample=$(head -n 5 ".ci/layers/$l.hashes" | tr -d '\r')
+    ok=false
+    for h in $sample; do
+      if has_hash_on_disk "$h"; then
+        ok=true
+        break
+      fi
+    done
+    if [ "$ok" != true ]; then
+      echo "::warning::layer $l restored without artifacts, invalidating"
+      rm -f ".ci/layers/$l.hashes" ".ci/layers/$l.sha" ".ci/layers/$l.kind"
+    fi
+  done
 }
 
 collect_layer_files() {
@@ -309,6 +334,10 @@ do_save() {
     fi
 
     collect_layer_files "$l" "$pack/meta/$l.hashes" "$pack/$l.files"
+    if [ -s "$pack/meta/$l.hashes" ] && ! grep -qE '/(\.fingerprint|deps|build)/' "$pack/$l.files"; then
+      echo "::error::layer $l matched 0 target artifacts" >&2
+      exit 1
+    fi
     if [ ! -s "$pack/$l.files" ]; then
       echo "layer $l has no target files, skipped"
       continue
