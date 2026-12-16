@@ -1,0 +1,19 @@
+{
+  "updated": "Тему {name} оновлено",
+  "revoked": "Версію теми {name} відкликано",
+  "download_failed": "Не вдалося завантажити тему {name}",
+  "check_failed": "Тема {name} не пройшла перевірку",
+  "breaks_ui": "Тема {name} ламає інтерфейс, повернули як було",
+  "crash_off": "Тему {name} вимкнено після збою",
+  "safe_mode_off": "Власний CSS і тему вимкнено. Натисніть ті самі клавіші, щоб повернути",
+  "safe_mode_on": "Стилі знову увімкнено",
+  "safe_mode_relaunch": "Запуск із --no-custom-css: власний CSS і тему вимкнено",
+  "css_asset_type": "Лише картинки: PNG, JPG, WebP, GIF, SVG або AVIF",
+  "css_asset_size": "Файл завеликий, ліміт {mb} МБ",
+  "css_asset_failed": "Не вдалося зберегти файл",
+  "font_upload_failed": "Не вдалося прочитати шрифт. Потрібен файл TTF, OTF, WOFF або WOFF2.",
+  "pick_asset_title": "Додати картинку",
+  "pick_asset_label": "Зображення",
+  "pick_font_title": "Завантажити файл шрифту",
+  "pick_font_label": "Шрифти"
+}

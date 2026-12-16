@@ -1,0 +1,20 @@
+{
+  "new_message": "رسالة جديدة",
+  "kicked": "تم طردك",
+  "removed": "تمت إزالتك من الدردشة",
+  "banned": "تم حظرك",
+  "muted": "تم كتم صوتك",
+  "host": "أصبحت المضيف الآن",
+  "chat": "دردشة",
+  "group": "مجموعة",
+  "public": "دردشة عامة",
+  "room": "غرفة",
+  "track": "مقطع: {title}",
+  "playlist": "قائمة تشغيل: {title}",
+  "profile": "ملف شخصي: {title}",
+  "photo": "صورة",
+  "photos": "{count} صور",
+  "room_invite": "دعوة إلى غرفة",
+  "device_title": "جهاز جديد في الدردشات",
+  "device_body": "{device}. هل كنت أنت؟"
+}

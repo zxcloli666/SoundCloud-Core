@@ -1,0 +1,20 @@
+{
+  "new_message": "Neue Nachricht",
+  "kicked": "Du wurdest rausgeworfen",
+  "removed": "Du wurdest aus dem Chat entfernt",
+  "banned": "Du wurdest gesperrt",
+  "muted": "Du wurdest stummgeschaltet",
+  "host": "Du bist jetzt Host",
+  "chat": "Chat",
+  "group": "Gruppe",
+  "public": "Öffentlicher Chat",
+  "room": "Raum",
+  "track": "Track: {title}",
+  "playlist": "Playlist: {title}",
+  "profile": "Profil: {title}",
+  "photo": "Foto",
+  "photos": "{count} Fotos",
+  "room_invite": "Raumeinladung",
+  "device_title": "Neues Gerät in Chats",
+  "device_body": "{device}. Warst du das?"
+}

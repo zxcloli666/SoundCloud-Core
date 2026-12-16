@@ -1,0 +1,13 @@
+{
+  "flat": "Linear",
+  "bassBoost": "Bass-Boost",
+  "bassDestroyer": "Bass-Destroyer",
+  "trebleBoost": "Höhen-Boost",
+  "vocal": "Gesang",
+  "rock": "Rock",
+  "electronic": "Elektronisch",
+  "classical": "Klassik",
+  "loudness": "Loudness",
+  "vShape": "V-Kurve",
+  "nightMode": "Nacht"
+}

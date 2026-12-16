@@ -1,0 +1,23 @@
+{
+  "title": "Відео",
+  "loading": "Відео завантажується",
+  "failed": "Відео не завантажилося",
+  "none": "Для цього треку немає відео",
+  "order": "Порядок",
+  "place": "Де грає відео",
+  "place_cover": "Обкладинка",
+  "place_background": "Фон",
+  "cover_opacity": "Обкладинка поверх відео",
+  "clip": "Кліп",
+  "loop": "Петля",
+  "generated": "Згенероване",
+  "generated_hint": "Зроблено ШІ",
+  "no_codec": "Немає H.264",
+  "cache_size": "Відео",
+  "cache_limit": "Ліміт кешу відео",
+  "cache_limit_desc": "Першими видаляються ролики, які ви найдовше не дивилися",
+  "badge": "є відео: {kind}",
+  "badge_clip": "кліп",
+  "badge_loop": "петля",
+  "badge_generated": "ШІ"
+}

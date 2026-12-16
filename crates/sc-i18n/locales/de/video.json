@@ -1,0 +1,23 @@
+{
+  "title": "Video",
+  "loading": "Video lädt",
+  "failed": "Video konnte nicht geladen werden",
+  "none": "Kein Video für diesen Track",
+  "order": "Reihenfolge",
+  "place": "Wo das Video läuft",
+  "place_cover": "Cover",
+  "place_background": "Hintergrund",
+  "cover_opacity": "Cover über Video",
+  "clip": "Clip",
+  "loop": "Loop",
+  "generated": "Generiert",
+  "generated_hint": "Von KI erstellt",
+  "no_codec": "Kein H.264",
+  "cache_size": "Video",
+  "cache_limit": "Limit für Video-Cache",
+  "cache_limit_desc": "Clips, die am längsten nicht angesehen wurden, werden zuerst gelöscht",
+  "badge": "Video verfügbar: {kind}",
+  "badge_clip": "Clip",
+  "badge_loop": "Loop",
+  "badge_generated": "KI"
+}

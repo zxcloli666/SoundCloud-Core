@@ -8,7 +8,7 @@ use crate::types::{
 pub fn plural_suffix(lang: Lang, count: usize) -> &'static str {
     let millions = count != 0 && count.is_multiple_of(1_000_000);
     match lang {
-        Lang::Ru => {
+        Lang::Ru | Lang::Uk => {
             let m10 = count % 10;
             let m100 = count % 100;
             if m10 == 1 && m100 != 11 {
@@ -19,8 +19,24 @@ pub fn plural_suffix(lang: Lang, count: usize) -> &'static str {
                 "many"
             }
         }
+        Lang::Ar => {
+            let m100 = count % 100;
+            if count == 0 {
+                "zero"
+            } else if count == 1 {
+                "one"
+            } else if count == 2 {
+                "two"
+            } else if (3..=10).contains(&m100) {
+                "few"
+            } else if (11..=99).contains(&m100) {
+                "many"
+            } else {
+                "other"
+            }
+        }
         Lang::Ko => "other",
-        Lang::En | Lang::Tr => {
+        Lang::En | Lang::Tr | Lang::De => {
             if count == 1 {
                 "one"
             } else {

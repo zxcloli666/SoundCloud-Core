@@ -1,0 +1,15 @@
+{
+  "arranged": "تم تعديل ترتيب المقاطع",
+  "dupes_removed": "تمت إزالة التكرارات",
+  "reordered": "تم حفظ ترتيب المقاطع",
+  "comment_deleted": "تم الحذف",
+  "undo": "تراجع",
+  "releases_title": "إصدارات جديدة",
+  "releases_open": "فتح",
+  "releases_notify_body_zero": "لا توجد إصدارات جديدة ({count}): {artists}",
+  "releases_notify_body_one": "إصدار جديد واحد ({count}): {artists}",
+  "releases_notify_body_two": "إصداران جديدان ({count}): {artists}",
+  "releases_notify_body_few": "{count} إصدارات جديدة: {artists}",
+  "releases_notify_body_many": "{count} إصداراً جديداً: {artists}",
+  "releases_notify_body_other": "{count} إصدار جديد: {artists}"
+}

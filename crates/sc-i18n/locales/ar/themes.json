@@ -1,0 +1,19 @@
+{
+  "updated": "تم تحديث {name}",
+  "revoked": "تم سحب هذا الإصدار من {name}",
+  "download_failed": "تعذر تنزيل {name}",
+  "check_failed": "فشل {name} في فحص الأمان",
+  "breaks_ui": "{name} يفسد تخطيط الواجهة، لذلك تمت استعادة الوضع السابق",
+  "crash_off": "تم إيقاف {name} بعد حدوث عطل",
+  "safe_mode_off": "تم إيقاف CSS المخصص والسمة. اضغط على نفس المفاتيح لإعادتهما",
+  "safe_mode_on": "تمت إعادة تفعيل الأنماط",
+  "safe_mode_relaunch": "تم التشغيل مع --no-custom-css: تم إيقاف CSS المخصص والسمة",
+  "css_asset_type": "الصور فقط: PNG أو JPG أو WebP أو GIF أو SVG أو AVIF",
+  "css_asset_size": "الملف كبير جداً، الحد الأقصى {mb} ميجابايت",
+  "css_asset_failed": "تعذر حفظ الملف",
+  "font_upload_failed": "تعذرت قراءة هذا الخط. استخدم ملف TTF أو OTF أو WOFF أو WOFF2.",
+  "pick_asset_title": "إضافة صورة",
+  "pick_asset_label": "الصور",
+  "pick_font_title": "رفع ملف خط",
+  "pick_font_label": "الخطوط"
+}

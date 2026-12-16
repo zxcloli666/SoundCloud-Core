@@ -1,0 +1,13 @@
+{
+  "arranged": "Порядок треків змінено",
+  "dupes_removed": "Дублі видалено",
+  "reordered": "Порядок треків збережено",
+  "comment_deleted": "Видалено",
+  "undo": "Скасувати",
+  "releases_title": "Нові релізи",
+  "releases_open": "Відкрити",
+  "releases_notify_body_one": "{count} новий реліз: {artists}",
+  "releases_notify_body_few": "{count} нових релізи: {artists}",
+  "releases_notify_body_many": "{count} нових релізів: {artists}",
+  "releases_notify_body_other": "{count} нових релізи: {artists}"
+}

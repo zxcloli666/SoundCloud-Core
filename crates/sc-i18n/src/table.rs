@@ -46,6 +46,9 @@ const GROUPS: &[[(Lang, &str, &str); 18]] = &[
     lang_entries!(Lang::Pt, "pt"),
     lang_entries!(Lang::Es, "es"),
     lang_entries!(Lang::Fr, "fr"),
+    lang_entries!(Lang::Uk, "uk"),
+    lang_entries!(Lang::De, "de"),
+    lang_entries!(Lang::Ar, "ar"),
 ];
 
 pub(crate) type LangMap = HashMap<Lang, HashMap<String, String>>;

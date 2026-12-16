@@ -1,0 +1,11 @@
+{
+  "arranged": "Tracks neu sortiert",
+  "dupes_removed": "Duplikate entfernt",
+  "reordered": "Track-Reihenfolge gespeichert",
+  "comment_deleted": "Gelöscht",
+  "undo": "Rückgängig",
+  "releases_title": "Neue Releases",
+  "releases_open": "Öffnen",
+  "releases_notify_body_one": "{count} neues Release: {artists}",
+  "releases_notify_body_other": "{count} neue Releases: {artists}"
+}

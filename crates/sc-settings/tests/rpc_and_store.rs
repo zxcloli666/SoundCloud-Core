@@ -186,7 +186,7 @@ async fn patch_rejects_invalid_values_and_unknown_fields_atomically() {
 
     let cases = [
         json!({ "unknownField": true }),
-        json!({ "language": "de" }),
+        json!({ "language": "ja" }),
         json!({ "language": "ru-RU" }),
         json!({ "language": null }),
         json!({ "streamQuality": "lossless" }),
@@ -525,7 +525,10 @@ async fn system_locale_sets_language_only_when_unset() {
         ("pt-BR", Language::Pt),
         ("es-MX", Language::Es),
         ("fr-CA", Language::Fr),
-        ("de-DE", Language::En),
+        ("uk-UA", Language::Uk),
+        ("de-DE", Language::De),
+        ("ar-SA", Language::Ar),
+        ("ja-JP", Language::En),
     ] {
         let dir = tempdir().unwrap();
         let store = Store::new(dir.path().join("state"), tokio::runtime::Handle::current())

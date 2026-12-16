@@ -1,0 +1,19 @@
+{
+  "updated": "{name} aktualisiert",
+  "revoked": "Diese Version von {name} wurde zurückgezogen",
+  "download_failed": "{name} konnte nicht heruntergeladen werden",
+  "check_failed": "{name} hat die Sicherheitsprüfung nicht bestanden",
+  "breaks_ui": "{name} zerstört das Layout und wurde zurückgesetzt",
+  "crash_off": "{name} wurde nach einem Absturz deaktiviert",
+  "safe_mode_off": "Eigenes CSS und Theme sind aus. Drücke dieselben Tasten, um sie wieder einzuschalten",
+  "safe_mode_on": "Stile sind wieder aktiv",
+  "safe_mode_relaunch": "Mit --no-custom-css gestartet: Eigenes CSS und Theme sind aus",
+  "css_asset_type": "Nur Bilder: PNG, JPG, WebP, GIF, SVG oder AVIF",
+  "css_asset_size": "Datei ist zu groß, Limit ist {mb} MB",
+  "css_asset_failed": "Datei konnte nicht gespeichert werden",
+  "font_upload_failed": "Schriftart konnte nicht gelesen werden. Nutze eine TTF-, OTF-, WOFF- oder WOFF2-Datei.",
+  "pick_asset_title": "Bild hinzufügen",
+  "pick_asset_label": "Bilder",
+  "pick_font_title": "Schriftart hochladen",
+  "pick_font_label": "Schriftarten"
+}

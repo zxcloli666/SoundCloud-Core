@@ -274,6 +274,9 @@ fn language_tag(lang: Lang) -> &'static str {
         Lang::Pt => "pt-BR",
         Lang::Es => "es-ES",
         Lang::Fr => "fr-FR",
+        Lang::Uk => "uk-UA",
+        Lang::De => "de-DE",
+        Lang::Ar => "ar-SA",
     }
 }
 

@@ -9,6 +9,16 @@ fn plural_suffix_follows_cldr() {
     assert_eq!(plural_suffix(Lang::Fr, 2), "other");
     assert_eq!(plural_suffix(Lang::En, 0), "other");
     assert_eq!(plural_suffix(Lang::Ru, 22), "few");
+    assert_eq!(plural_suffix(Lang::Uk, 22), "few");
+    assert_eq!(plural_suffix(Lang::Uk, 5), "many");
+    assert_eq!(plural_suffix(Lang::De, 1), "one");
+    assert_eq!(plural_suffix(Lang::De, 2), "other");
+    assert_eq!(plural_suffix(Lang::Ar, 0), "zero");
+    assert_eq!(plural_suffix(Lang::Ar, 1), "one");
+    assert_eq!(plural_suffix(Lang::Ar, 2), "two");
+    assert_eq!(plural_suffix(Lang::Ar, 5), "few");
+    assert_eq!(plural_suffix(Lang::Ar, 15), "many");
+    assert_eq!(plural_suffix(Lang::Ar, 100), "other");
     assert_eq!(plural_suffix(Lang::Ko, 1), "other");
 }
 
@@ -45,10 +55,16 @@ fn parses_known_codes_and_falls_back_to_en() {
     assert_eq!(Lang::parse("pt"), Lang::Pt);
     assert_eq!(Lang::parse("es"), Lang::Es);
     assert_eq!(Lang::parse("fr"), Lang::Fr);
+    assert_eq!(Lang::parse("uk"), Lang::Uk);
+    assert_eq!(Lang::parse("de"), Lang::De);
+    assert_eq!(Lang::parse("ar"), Lang::Ar);
     assert_eq!(Lang::parse("ru-RU"), Lang::Ru);
     assert_eq!(Lang::parse("pt-BR"), Lang::Pt);
     assert_eq!(Lang::parse("KO_kr"), Lang::Ko);
-    assert_eq!(Lang::parse("de"), Lang::En);
+    assert_eq!(Lang::parse("uk-UA"), Lang::Uk);
+    assert_eq!(Lang::parse("de-DE"), Lang::De);
+    assert_eq!(Lang::parse("ar_SA"), Lang::Ar);
+    assert_eq!(Lang::parse("ja"), Lang::En);
     assert_eq!(Lang::parse(""), Lang::En);
 }
 

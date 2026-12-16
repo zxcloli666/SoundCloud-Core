@@ -17,10 +17,13 @@ pub enum Lang {
     Pt,
     Es,
     Fr,
+    Uk,
+    De,
+    Ar,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 7] = [
+    pub const ALL: [Lang; 10] = [
         Lang::En,
         Lang::Ru,
         Lang::Tr,
@@ -28,6 +31,9 @@ impl Lang {
         Lang::Pt,
         Lang::Es,
         Lang::Fr,
+        Lang::Uk,
+        Lang::De,
+        Lang::Ar,
     ];
 
     pub fn parse(raw: &str) -> Self {
@@ -40,6 +46,9 @@ impl Lang {
             "pt" => Self::Pt,
             "es" => Self::Es,
             "fr" => Self::Fr,
+            "uk" => Self::Uk,
+            "de" => Self::De,
+            "ar" => Self::Ar,
             _ => Self::En,
         }
     }
@@ -53,6 +62,9 @@ impl Lang {
             Self::Pt => "pt",
             Self::Es => "es",
             Self::Fr => "fr",
+            Self::Uk => "uk",
+            Self::De => "de",
+            Self::Ar => "ar",
         }
     }
 }
@@ -65,7 +77,7 @@ impl fmt::Display for Lang {
 
 pub fn plural_suffix(lang: Lang, count: u64) -> &'static str {
     match lang {
-        Lang::Ru => {
+        Lang::Ru | Lang::Uk => {
             let m10 = count % 10;
             let m100 = count % 100;
             if m10 == 1 && m100 != 11 {
@@ -76,6 +88,22 @@ pub fn plural_suffix(lang: Lang, count: u64) -> &'static str {
                 "many"
             }
         }
+        Lang::Ar => {
+            let m100 = count % 100;
+            if count == 0 {
+                "zero"
+            } else if count == 1 {
+                "one"
+            } else if count == 2 {
+                "two"
+            } else if (3..=10).contains(&m100) {
+                "few"
+            } else if (11..=99).contains(&m100) {
+                "many"
+            } else {
+                "other"
+            }
+        }
         Lang::Ko | Lang::Tr => "other",
         Lang::Fr | Lang::Pt => {
             if count <= 1 {
@@ -84,7 +112,7 @@ pub fn plural_suffix(lang: Lang, count: u64) -> &'static str {
                 "other"
             }
         }
-        Lang::En | Lang::Es => {
+        Lang::En | Lang::Es | Lang::De => {
             if count == 1 {
                 "one"
             } else {
