@@ -331,18 +331,20 @@ async fn a_local_name_never_asks_doh() {
     assert_eq!(doh_calls.count(), 0);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_hanging_system_resolver_gives_way_to_doh_within_a_second() {
     let port = server().await;
+    let doh_calls = Calls::default();
     let resolver = fallback(
         system(Ok(ips(&["188.165.221.195"])), 5_000, &Calls::default()),
-        doh(Ok(ips(&["188.165.221.195"])), 60, &Calls::default()),
+        doh(Ok(ips(&["188.165.221.195"])), 60, &doh_calls),
     );
-    let started = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
     assert_eq!(
         fetch(&resolver, "api.scnative.dev", port).await.unwrap(),
         "ok"
     );
+    assert_eq!(doh_calls.count(), 1);
     assert!(
         started.elapsed() < Duration::from_secs(1),
         "{:?}",

@@ -63,18 +63,37 @@ async fn hidden_window_finishes_upload_with_zero_ui_publishes_and_reconciles_on_
     assert!(uploading["bytesTotal"].as_u64().unwrap() > 0);
 
     rig.app.set_surface("main", false);
-    tokio::time::sleep(Duration::from_millis(40)).await;
+    assert!(!rig.app.drawing());
+    let upload_id: Uuid = serde_json::from_value(upload.clone()).unwrap();
+    let mut uploads = rig.chat().media().uploads().states().subscribe();
     let mut bus = rig.app.store().bus().subscribe();
 
     bucket.release();
-    for _ in 0..80 {
-        if bucket.object(IMAGE).is_some() {
-            break;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if rig
+                .chat()
+                .media()
+                .uploads()
+                .states()
+                .list()
+                .into_iter()
+                .any(|row| row.id == upload_id && row.state == sc_chat::UploadState::Uploaded)
+            {
+                break;
+            }
+            if let Ok(sc_chat_media::UploadChange::Set { status }) = uploads.recv().await
+                && status.id == upload_id
+                && status.state == sc_chat::UploadState::Uploaded
+            {
+                break;
+            }
         }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
+    })
+    .await
+    .expect("upload finished while hidden");
     assert!(bucket.object(IMAGE).is_some());
-    tokio::time::sleep(Duration::from_millis(80)).await;
+    tokio::time::sleep(Duration::from_millis(40)).await;
     assert!(collect_media_slices(&mut bus).is_empty());
 
     rig.app.set_surface("main", true);

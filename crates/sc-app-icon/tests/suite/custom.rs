@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use common::{Harness, write_legacy, write_picture};
 use sc_app_icon::decode;

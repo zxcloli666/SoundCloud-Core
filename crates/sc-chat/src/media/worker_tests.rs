@@ -40,17 +40,23 @@ fn no_more_jobs_run_at_once_than_the_slots() {
     let running = Arc::new(AtomicUsize::new(0));
     let peak = Arc::new(AtomicUsize::new(0));
     let start = Arc::new(Barrier::new(8));
+    let pair = Arc::new(Barrier::new(2));
     let threads: Vec<_> = (0..8)
         .map(|_| {
-            let (worker, running, peak, start) =
-                (worker.clone(), running.clone(), peak.clone(), start.clone());
+            let (worker, running, peak, start, pair) = (
+                worker.clone(),
+                running.clone(),
+                peak.clone(),
+                start.clone(),
+                pair.clone(),
+            );
             thread::spawn(move || {
                 start.wait();
                 worker
                     .run(move || {
                         let now = running.fetch_add(1, Ordering::SeqCst) + 1;
                         peak.fetch_max(now, Ordering::SeqCst);
-                        thread::sleep(Duration::from_millis(30));
+                        pair.wait();
                         running.fetch_sub(1, Ordering::SeqCst);
                         Ok(())
                     })

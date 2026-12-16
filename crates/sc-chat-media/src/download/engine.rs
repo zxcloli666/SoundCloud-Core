@@ -37,6 +37,7 @@ pub struct Downloads {
     refused: Refused,
     flights: Flights<Key, ChatResult<Fetched>>,
     stopped: watch::Sender<u64>,
+    retry_delays_ms: Vec<u64>,
 }
 
 enum Remote {
@@ -60,7 +61,14 @@ impl Downloads {
             refused: Refused::default(),
             flights: Flights::default(),
             stopped: watch::Sender::new(0),
+            retry_delays_ms: RETRY_DELAYS_MS.to_vec(),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_retry_delays(mut self, delays_ms: Vec<u64>) -> Self {
+        self.retry_delays_ms = delays_ms;
+        self
     }
 
     pub fn states(&self) -> &Arc<DownloadStates> {
@@ -139,9 +147,9 @@ impl Downloads {
                 Ok(fetched) => return Ok(fetched),
                 Err(error)
                     if matches!(error, ChatError::Offline | ChatError::Busy { .. })
-                        && attempt < RETRY_DELAYS_MS.len() =>
+                        && attempt < self.retry_delays_ms.len() =>
                 {
-                    let delay = RETRY_DELAYS_MS[attempt];
+                    let delay = self.retry_delays_ms[attempt];
                     attempt += 1;
                     tokio::select! {
                         _ = tokio::time::sleep(Duration::from_millis(delay)) => {}

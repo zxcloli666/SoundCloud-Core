@@ -142,6 +142,7 @@ pub(crate) struct Inner {
     pub notice: Event<crate::LibraryNotice>,
     pub blocklist: Doc<Blocklist>,
     pub wake_sync: Arc<Notify>,
+    pub boot_done: AtomicU64,
     pub generation: AtomicU64,
     pub likes_epoch: AtomicU64,
     pub all_likes: tokio::sync::Mutex<Option<AllLikes>>,
@@ -203,6 +204,10 @@ pub(crate) struct TastePrefs {
 pub struct Library(pub(crate) Arc<Inner>);
 
 impl Library {
+    pub fn boot_count(&self) -> u64 {
+        self.0.boot_done.load(Ordering::SeqCst)
+    }
+
     pub(crate) fn generation(&self) -> u64 {
         self.0.generation.load(Ordering::SeqCst)
     }

@@ -1,10 +1,10 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use super::Asked;
 use super::open::{self, Opened, Unopened};
 use super::part_size::PartSize;
 use super::stage::{self, Failed, Stage};
+use super::{Asked, Timeouts};
 
 const ATTEMPTS: usize = 5;
 const INCOMPLETE: u16 = 409;
@@ -15,9 +15,10 @@ pub async fn open(
     node: &str,
     asked: &Asked,
     body: &[u8],
+    timeouts: Timeouts,
 ) -> Result<Opened, String> {
     let Some((stage, missing)) =
-        stage::create(client.clone(), part_size, node, body.len() as u64).await?
+        stage::create(client.clone(), part_size, node, body.len() as u64, timeouts).await?
     else {
         return open::plain(&client, node, asked)
             .await

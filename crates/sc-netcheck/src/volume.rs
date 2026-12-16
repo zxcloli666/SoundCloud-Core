@@ -95,12 +95,22 @@ async fn measure_through(
     size: u64,
     carrier: Option<&str>,
 ) -> VolumeProbe {
-    let measured = link::probe_through(client, url, size, carrier).await;
+    measure_through_with_stall(client, url, size, carrier, link::STALL).await
+}
+
+async fn measure_through_with_stall(
+    client: &wreq::Client,
+    url: &str,
+    size: u64,
+    carrier: Option<&str>,
+    stall: Duration,
+) -> VolumeProbe {
+    let measured = link::probe_through_with_stall(client, url, size, carrier, stall).await;
     let bytes = u64::try_from(measured.link.bytes).unwrap_or_default();
     let cut = cut(measured.shape, bytes, size)
         || (measured.connected
             && silent(measured.shape, bytes)
-            && small_passes(client, url, carrier).await);
+            && small_passes(client, url, carrier, stall).await);
     VolumeProbe {
         host: url::Url::parse(carrier.unwrap_or(url))
             .ok()
@@ -136,8 +146,13 @@ fn silent(shape: Shape, bytes: u64) -> bool {
     shape == Shape::Blackhole && bytes < link::CUT_FLOOR
 }
 
-async fn small_passes(client: &wreq::Client, url: &str, carrier: Option<&str>) -> bool {
-    link::probe_through(client, url, link::SMALL_BYTES, carrier)
+async fn small_passes(
+    client: &wreq::Client,
+    url: &str,
+    carrier: Option<&str>,
+    stall: Duration,
+) -> bool {
+    link::probe_through_with_stall(client, url, link::SMALL_BYTES, carrier, stall)
         .await
         .shape
         .usable()
@@ -157,7 +172,11 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
-    use super::{cut, measure, per_second, silent};
+    use super::{cut, measure_through_with_stall, per_second, silent};
+
+    async fn measure(client: &wreq::Client, url: &str, size: u64) -> crate::model::VolumeProbe {
+        measure_through_with_stall(client, url, size, None, Duration::from_millis(200)).await
+    }
 
     #[derive(Clone, Copy)]
     enum Ending {

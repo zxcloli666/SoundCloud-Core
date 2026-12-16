@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use sc_api::testing::{Server, endpoints, net};
-use sc_api::{Api, ApiEvent, Hosts, Session};
+use sc_api::{Api, ApiEvent, Hosts, ProbeTiming, Session};
 use sc_net::Net;
 use tempfile::TempDir;
 use tokio::sync::broadcast::Receiver;
@@ -22,7 +22,13 @@ pub async fn rig(main: &Server, star: &Server) -> Rig {
 pub fn rig_at(main: &str, star: &str, status: &str) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let net = net(dir.path());
-    let api = Api::new(net.clone(), endpoints(main, star, status));
+    let timing = ProbeTiming {
+        hop_timeout: Duration::from_millis(200),
+        confirm_delay: Duration::from_millis(50),
+        internet_timeout: Duration::from_millis(200),
+        remote_timeout: Duration::from_millis(200),
+    };
+    let api = Api::with_probe_timing(net.clone(), endpoints(main, star, status), timing);
     Rig { dir, net, api }
 }
 

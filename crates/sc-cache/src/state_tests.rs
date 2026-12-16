@@ -230,3 +230,20 @@ async fn the_inventory_marks_clean_and_raw_stages() {
         ]
     );
 }
+
+#[tokio::test]
+async fn non_liked_finalize_preserves_an_existing_pin() {
+    let rig = fixture("preserve-pin");
+    let cache = &rig.cache;
+    let urn = "soundcloud:tracks:10";
+    let raw = cache.incoming_file_path(urn);
+    std::fs::write(&raw, raw_bytes()).unwrap();
+    cache.finalize_incoming(&raw, true, None).await;
+
+    cache.finalize_incoming(&raw, false, Some(180_000)).await;
+
+    let meta = read_meta(&raw).unwrap();
+    assert!(meta.liked);
+    assert_eq!(meta.expected_duration_ms, Some(180_000));
+    assert!(cache.is_pinned(urn));
+}

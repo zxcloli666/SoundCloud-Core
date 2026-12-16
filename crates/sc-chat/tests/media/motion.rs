@@ -178,11 +178,18 @@ fn too_long_an_animation_is_refused() {
 
 #[test]
 fn too_many_pixels_across_frames_are_refused() {
+    assert_eq!(sc_chat::media::MOTION_PIXELS, 480 * 480 * 150);
+    let budget = 64 * 64 * 30;
+    let check = |webp: &[u8]| {
+        let (ciphertext, attachment) = forged_motion(webp);
+        sc_chat::media::open_motion_with_pixel_budget(&worker(), &ciphertext, &attachment, budget)
+            .map(|_| ())
+    };
     assert_eq!(
-        opened(&animated(1000, 1000, 40, 100)),
+        check(&animated(64, 64, 40, 100)),
         Err(MediaError::Dimensions)
     );
-    assert_eq!(opened(&animated(1000, 1000, 30, 100)), Ok(()));
+    assert_eq!(check(&animated(64, 64, 30, 100)), Ok(()));
 }
 
 #[test]

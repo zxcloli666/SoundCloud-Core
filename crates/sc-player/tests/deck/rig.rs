@@ -80,6 +80,7 @@ async fn build(
     let rows = Arc::new(AtomicU64::new(0));
     let stuck_after = shelf.stuck_after;
     let top_up_delay = shelf.top_up_delay;
+    let short_track_min_ms = shelf.short_track_min_ms;
     let shelf = Arc::new(Mutex::new(shelf));
     let served = shelf.clone();
     let server = Server::start(move |hit| answer(&served.lock().unwrap(), &rows, hit)).await;
@@ -112,6 +113,10 @@ async fn build(
         player_timing.top_up_delay = delay;
     }
     let player = sc_player::register(&mut builder, &store, &api, player_timing).unwrap();
+    player.set_telemetry_timing(
+        short_track_min_ms.unwrap_or(5_000),
+        Duration::from_millis(50),
+    );
     let (prefs, prefs_rx) = watch::channel(Prefs::default());
     let cache = sc_cache::register(
         &mut builder,

@@ -39,6 +39,7 @@ mod sound_tests;
 #[cfg(test)]
 mod stored_tests;
 
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
 use sc_api::Api;
@@ -125,6 +126,7 @@ pub fn register(
         store: store.clone(),
         runtime: app.runtime().clone(),
         timing,
+        short_track_min_ms: AtomicU64::new(deck::taste::SHORT_TRACK_MIN_MS),
     };
     let player = Player(Arc::new(inner));
     let clock_task = app

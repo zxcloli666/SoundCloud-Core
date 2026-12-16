@@ -15,6 +15,23 @@ pub fn unix_ms_f64() -> f64 {
         .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
 }
 
+pub fn sample_clocks() -> (Instant, f64) {
+    let mut best = (Duration::MAX, Instant::now(), unix_ms_f64());
+    for _ in 0..16 {
+        let before = Instant::now();
+        let unix = unix_ms_f64();
+        let after = Instant::now();
+        let span = after.saturating_duration_since(before);
+        if span < best.0 {
+            best = (span, before + span / 2, unix);
+            if span < Duration::from_micros(250) {
+                break;
+            }
+        }
+    }
+    (best.1, best.2)
+}
+
 pub fn make_wav(secs: f64, sr: u32, stereo: bool, lead_silence: f64) -> Vec<u8> {
     let ch: u16 = if stereo { 2 } else { 1 };
     let bps: u16 = if stereo { 16 } else { 8 };

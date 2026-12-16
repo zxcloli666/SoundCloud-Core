@@ -4,7 +4,9 @@ mod items;
 mod tests;
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use sc_api::Api;
 use sc_store::{Doc, Error as StoreError, Migrations, Store};
@@ -25,6 +27,7 @@ pub(crate) struct TelemetryQueue {
     notify: Arc<Notify>,
     resolved: Mutex<VecDeque<(String, String)>>,
     api: Api,
+    base_backoff_ms: AtomicU64,
 }
 
 impl TelemetryQueue {
@@ -37,7 +40,17 @@ impl TelemetryQueue {
             notify: Arc::new(Notify::new()),
             resolved: Mutex::new(VecDeque::new()),
             api,
+            base_backoff_ms: AtomicU64::new(BASE_BACKOFF_MS),
         })
+    }
+
+    pub(crate) fn set_retry_base(&self, base: Duration) {
+        let ms = u64::try_from(base.as_millis()).unwrap_or(u64::MAX).max(1);
+        self.base_backoff_ms.store(ms, Ordering::Relaxed);
+    }
+
+    pub(super) fn base_backoff_ms(&self) -> u64 {
+        self.base_backoff_ms.load(Ordering::Relaxed)
     }
 
     pub(crate) async fn flush(&self) -> Result<(), StoreError> {
@@ -62,6 +75,7 @@ impl TelemetryQueue {
 
     pub(crate) fn enqueue_history(&self, local_id: String, body: Value) {
         let now = now_ms();
+        let delay = self.base_backoff_ms();
         self.doc.update(|state| {
             prune_and_cap(&mut state.items, now);
             state.items.push(TelemetryItem::History {
@@ -70,7 +84,7 @@ impl TelemetryQueue {
                 listened_ms: None,
                 created_at_ms: now,
                 attempts: 1,
-                next_retry_ms: now.saturating_add(BASE_BACKOFF_MS),
+                next_retry_ms: now.saturating_add(delay),
             });
             prune_and_cap(&mut state.items, now);
         });
@@ -114,7 +128,11 @@ impl TelemetryQueue {
         if ms == 0 {
             return;
         }
-        self.enqueue_listened_at(history_id, ms, now_ms().saturating_add(BASE_BACKOFF_MS));
+        self.enqueue_listened_at(
+            history_id,
+            ms,
+            now_ms().saturating_add(self.base_backoff_ms()),
+        );
     }
 
     fn enqueue_listened_at(&self, history_id: String, ms: u64, next_retry_ms: u64) {
@@ -149,13 +167,14 @@ impl TelemetryQueue {
 
     pub(crate) fn enqueue_event(&self, body: Value) {
         let now = now_ms();
+        let delay = self.base_backoff_ms();
         self.doc.update(|state| {
             prune_and_cap(&mut state.items, now);
             state.items.push(TelemetryItem::Event {
                 body,
                 created_at_ms: now,
                 attempts: 1,
-                next_retry_ms: now.saturating_add(BASE_BACKOFF_MS),
+                next_retry_ms: now.saturating_add(delay),
             });
             prune_and_cap(&mut state.items, now);
         });

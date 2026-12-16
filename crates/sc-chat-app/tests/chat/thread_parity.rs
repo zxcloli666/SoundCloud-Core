@@ -34,12 +34,22 @@ async fn hidden_window_publishes_zero_thread_slices_and_matches_rows_on_show() {
     rig.open(conv).await;
 
     rig.app.set_surface("main", false);
-    tokio::time::sleep(Duration::from_millis(40)).await;
+    assert!(!rig.app.drawing());
+    let mut core = rig.chat().subscribe_core();
     let mut bus = rig.app.store().bus().subscribe();
 
     rig.deliver(3, vec![entry_of(conv, 6, posts(conv, 5..=6))])
         .await;
-    tokio::time::sleep(Duration::from_millis(80)).await;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while let Ok(event) = core.recv().await {
+            if matches!(event, sc_chat::CoreEvent::Sync(_)) {
+                break;
+            }
+        }
+    })
+    .await
+    .expect("sync event processed while hidden");
+    tokio::time::sleep(Duration::from_millis(40)).await;
     assert!(
         collect_thread_slices(&mut bus).is_empty(),
         "hidden surface must publish 0 thread slices"

@@ -1,6 +1,6 @@
 use crate::common;
 
-use common::{ME, Script, encoded, loaded, ok, rig, status};
+use common::{ME, Script, encoded, get, loaded, ok, rig, settle, status};
 use sc_library::{ArtistRole, ListKey, TracksSort};
 use sc_player::QueueContextKind;
 use serde_json::json;
@@ -63,8 +63,13 @@ async fn follow_survives_stale_refetch_and_rolls_back_on_rate_limit() {
     let after_follow = rig.app.store().get(&format!("user:{target}")).unwrap();
     assert_eq!(after_follow.value["followers_count"], 101);
 
+    let before = rig.writes("GET", &user_path);
     rig.library.refresh(&key);
-    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+    settle("stale user refetch landed", || {
+        rig.writes("GET", &user_path) > before
+            && get(&rig.app, &id).is_some_and(|view| view["fetching"] == false)
+    })
+    .await;
     let after_stale = rig.app.store().get(&format!("user:{target}")).unwrap();
     assert_eq!(after_stale.value["followers_count"], 101);
     assert_eq!(rig.reaction(target)["followed"], true);

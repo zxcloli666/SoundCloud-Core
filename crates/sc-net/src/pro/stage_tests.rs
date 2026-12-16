@@ -6,7 +6,7 @@ use super::fake_relay::{self, Kind};
 use super::faulty_link::{self, Fault};
 use super::part_size::{GROW_AFTER, PartSize, SMALLEST_PART, START_PART};
 use super::stage::{holes, parts};
-use super::{Asked, ProClient};
+use super::{Asked, ProClient, Timeouts};
 use crate::edge::Edge;
 
 const SEALED: usize = 60 * 1024;
@@ -18,7 +18,15 @@ fn pro_client() -> ProClient {
         .pool_max_idle_per_host(0)
         .build()
         .unwrap();
-    ProClient::from_client(client, Edge::default())
+    ProClient::from_client(client, Edge::default()).with_timeouts(Timeouts {
+        ask: Duration::from_millis(300),
+        part: Duration::from_millis(250),
+        close: Duration::from_millis(200),
+        pause: Duration::from_millis(20),
+        waiting: Duration::from_millis(400),
+        ready: Duration::from_millis(300),
+        quiet_limit: Duration::from_secs(2),
+    })
 }
 
 fn sealed(len: usize) -> Vec<u8> {

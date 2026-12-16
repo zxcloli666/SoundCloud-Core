@@ -6,7 +6,7 @@ use sc_cache::{BULK_KEY, SAVED_KEY};
 use serde_json::{Value, json};
 use tokio::sync::{Notify, watch};
 
-use crate::rig::{RawReply, build, slice, start_raw, wait_slice};
+use super::rig::{RawReply, build, slice, start_raw, wait_slice};
 
 const TRACK_SIZE: usize = 128 * 1024;
 const SAMPLE_JPEG: &[u8] = &[

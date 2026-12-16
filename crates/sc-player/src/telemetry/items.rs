@@ -66,7 +66,7 @@ impl TelemetryItem {
         }
     }
 
-    pub(super) fn bump_attempt(&mut self, now: u64, retry_after_secs: Option<u64>) {
+    pub(super) fn bump_attempt(&mut self, now: u64, retry_after_secs: Option<u64>, base_ms: u64) {
         let attempts = match self {
             Self::History { attempts, .. }
             | Self::Listened { attempts, .. }
@@ -75,7 +75,7 @@ impl TelemetryItem {
                 *attempts
             }
         };
-        let delay = backoff_ms(attempts, retry_after_secs);
+        let delay = backoff_ms_from(base_ms, attempts, retry_after_secs);
         self.set_next_retry_ms(now.saturating_add(delay));
     }
 }
@@ -96,11 +96,14 @@ pub(crate) fn is_retryable(error: &ApiError) -> bool {
     }
 }
 
+#[cfg(test)]
 pub(super) fn backoff_ms(attempts: u32, retry_after_secs: Option<u64>) -> u64 {
+    backoff_ms_from(BASE_BACKOFF_MS, attempts, retry_after_secs)
+}
+
+pub(super) fn backoff_ms_from(base_ms: u64, attempts: u32, retry_after_secs: Option<u64>) -> u64 {
     let shift = attempts.saturating_sub(1).min(10);
-    let exp = BASE_BACKOFF_MS
-        .saturating_mul(1u64 << shift)
-        .min(MAX_BACKOFF_MS);
+    let exp = base_ms.saturating_mul(1u64 << shift).min(MAX_BACKOFF_MS);
     let header = retry_after_secs
         .map(|secs| secs.saturating_mul(1000).min(MAX_BACKOFF_MS))
         .unwrap_or(0);

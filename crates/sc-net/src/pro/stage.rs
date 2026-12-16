@@ -7,15 +7,12 @@ use futures_util::stream::{self, StreamExt};
 use http::{StatusCode, Version};
 use serde::{Deserialize, Serialize};
 
+use super::Timeouts;
 use super::part_size::PartSize;
 
 const PARALLEL: usize = 4;
 const ATTEMPTS: usize = 5;
 const ROUNDS: usize = 16;
-const ASK_TIMEOUT: Duration = Duration::from_secs(10);
-const PART_TIMEOUT: Duration = Duration::from_secs(6);
-const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
-const PAUSE: Duration = Duration::from_millis(500);
 const MOST_HOLES: usize = 257;
 const LOST: [StatusCode; 2] = [StatusCode::NOT_FOUND, StatusCode::PAYLOAD_TOO_LARGE];
 const UNSTAGED: [StatusCode; 2] = [StatusCode::NOT_FOUND, StatusCode::METHOD_NOT_ALLOWED];
@@ -51,6 +48,7 @@ pub struct Stage {
     url: String,
     pub id: String,
     size: u64,
+    timeouts: Timeouts,
 }
 
 pub async fn create(
@@ -58,14 +56,15 @@ pub async fn create(
     part_size: Arc<PartSize>,
     node: &str,
     size: u64,
+    timeouts: Timeouts,
 ) -> Result<Option<(Stage, Vec<Range<u64>>)>, String> {
     let mut last = String::new();
     for attempt in 0..ATTEMPTS {
-        paused(attempt).await;
+        paused(timeouts.pause, attempt).await;
         let asked = client
             .post(format!("{node}/stage"))
             .version(Version::HTTP_11)
-            .timeout(ASK_TIMEOUT)
+            .timeout(timeouts.ask)
             .json(&Asked { size })
             .send()
             .await;
@@ -92,6 +91,7 @@ pub async fn create(
                     url: format!("{node}/stage/{}", staged.id),
                     id: staged.id,
                     size,
+                    timeouts,
                 };
                 return Ok(Some((stage, missing)));
             }
@@ -107,6 +107,7 @@ pub async fn reopen(
     node: &str,
     id: &str,
     size: u64,
+    timeouts: Timeouts,
 ) -> Result<(Stage, Vec<Range<u64>>), Failed> {
     let stage = Stage {
         client,
@@ -114,6 +115,7 @@ pub async fn reopen(
         url: format!("{node}/stage/{id}"),
         id: id.to_string(),
         size,
+        timeouts,
     };
     let missing = stage.missing().await?;
     Ok((stage, missing))
@@ -159,12 +161,12 @@ impl Stage {
     pub async fn missing(&self) -> Result<Vec<Range<u64>>, Failed> {
         let mut last = String::new();
         for attempt in 0..ATTEMPTS {
-            paused(attempt).await;
+            paused(self.timeouts.pause, attempt).await;
             let asked = self
                 .client
                 .get(&self.url)
                 .version(Version::HTTP_11)
-                .timeout(ASK_TIMEOUT);
+                .timeout(self.timeouts.ask);
             match staged(asked).await {
                 Ok(staged) => {
                     return holes(&staged.missing, staged.size, self.size).map_err(Failed::Gone);
@@ -183,7 +185,7 @@ impl Stage {
             self.client
                 .delete(&self.url)
                 .version(Version::HTTP_11)
-                .timeout(CLOSE_TIMEOUT)
+                .timeout(self.timeouts.close)
                 .send()
                 .await
                 .ok();
@@ -196,7 +198,7 @@ impl Stage {
             .client
             .put(format!("{}?at={}", self.url, part.start))
             .version(Version::HTTP_11)
-            .timeout(PART_TIMEOUT)
+            .timeout(self.timeouts.part)
             .body(bytes)
             .send()
             .await
@@ -256,9 +258,9 @@ pub fn parts(missing: &[Range<u64>], size: usize) -> Vec<Range<u64>> {
         .collect()
 }
 
-async fn paused(attempt: usize) {
+async fn paused(pause: Duration, attempt: usize) {
     if attempt > 0 {
-        tokio::time::sleep(PAUSE * attempt as u32).await;
+        tokio::time::sleep(pause * attempt as u32).await;
     }
 }
 

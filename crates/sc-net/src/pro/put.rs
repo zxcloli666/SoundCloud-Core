@@ -8,7 +8,7 @@ use tokio::sync::watch;
 use super::open::{self, Opened, Unopened};
 use super::part_size::PartSize;
 use super::stage::{self, Failed, Stage, bytes_in};
-use super::{Asked, STAGED_OVER};
+use super::{Asked, STAGED_OVER, Timeouts};
 
 const FIRST_PART: u64 = 32 * 1024;
 const LAST_PART: u64 = 4 * 1024;
@@ -112,6 +112,7 @@ async fn restored(
         node,
         id,
         body.len() as u64,
+        Timeouts::default(),
     )
     .await
     {
@@ -132,9 +133,15 @@ async fn staged_anew(
     body: &[u8],
     progress: &watch::Sender<Staging>,
 ) -> Result<Filled, StagedFailure> {
-    let created = stage::create(client.clone(), part_size.clone(), node, body.len() as u64)
-        .await
-        .map_err(link)?;
+    let created = stage::create(
+        client.clone(),
+        part_size.clone(),
+        node,
+        body.len() as u64,
+        Timeouts::default(),
+    )
+    .await
+    .map_err(link)?;
     let Some((stage, missing)) = created else {
         return Ok(Filled::Inline);
     };

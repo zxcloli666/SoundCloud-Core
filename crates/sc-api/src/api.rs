@@ -66,9 +66,29 @@ fn beacon(url: &str, status: u16, body_starts: &str) -> Beacon {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProbeTiming {
+    pub hop_timeout: Duration,
+    pub confirm_delay: Duration,
+    pub internet_timeout: Duration,
+    pub remote_timeout: Duration,
+}
+
+impl Default for ProbeTiming {
+    fn default() -> Self {
+        Self {
+            hop_timeout: Duration::from_secs(5),
+            confirm_delay: Duration::from_secs(2),
+            internet_timeout: Duration::from_secs(10),
+            remote_timeout: Duration::from_secs(10),
+        }
+    }
+}
+
 pub(crate) struct Shared {
     pub(crate) net: Net,
     pub(crate) endpoints: Endpoints,
+    pub(crate) probe_timing: ProbeTiming,
     pub(crate) runtime: Handle,
     session: Mutex<Option<Session>>,
     book: Mutex<Book>,
@@ -84,12 +104,17 @@ pub struct Api(pub(crate) Arc<Shared>);
 
 impl Api {
     pub fn new(net: Net, endpoints: Endpoints) -> Self {
+        Self::with_probe_timing(net, endpoints, ProbeTiming::default())
+    }
+
+    pub fn with_probe_timing(net: Net, endpoints: Endpoints, probe_timing: ProbeTiming) -> Self {
         let book = Book::default();
         let view = watch::Sender::new(book.view(Instant::now(), None));
         let (events, _) = broadcast::channel(EVENT_CAPACITY);
         Self(Arc::new(Shared {
             net,
             endpoints,
+            probe_timing,
             runtime: Handle::current(),
             session: Mutex::new(None),
             book: Mutex::new(book),

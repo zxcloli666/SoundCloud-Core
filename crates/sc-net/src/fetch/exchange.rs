@@ -49,6 +49,18 @@ pub(super) async fn exchange(
     dns: &Fallback,
     request: &FetchRequest,
 ) -> (Head, Vec<u8>, Option<Duration>) {
+    exchange_with_stall(pooled, fresh, pro, tracer, dns, request, BODY_STALL).await
+}
+
+pub(super) async fn exchange_with_stall(
+    pooled: &wreq::Client,
+    fresh: &wreq::Client,
+    pro: &ProClient,
+    tracer: &Tracer,
+    dns: &Fallback,
+    request: &FetchRequest,
+    body_stall: Duration,
+) -> (Head, Vec<u8>, Option<Duration>) {
     let deadline = request
         .timeout_ms
         .map(|ms| tokio::time::Instant::now() + Duration::from_millis(ms));
@@ -124,7 +136,7 @@ pub(super) async fn exchange(
         url: response.uri().to_string(),
         stalled,
     };
-    match read_body(response, deadline).await {
+    match read_body(response, deadline, body_stall).await {
         Ok(body) => {
             flight.answered(status.as_u16(), body.len() as u64);
             (head, body, answered_in)
@@ -143,11 +155,12 @@ pub(super) async fn exchange(
 async fn read_body(
     response: wreq::Response,
     deadline: Option<tokio::time::Instant>,
+    body_stall: Duration,
 ) -> Result<Vec<u8>, String> {
     let mut body = Vec::new();
     let mut chunks = std::pin::pin!(response.bytes_stream());
     loop {
-        let stall_at = tokio::time::Instant::now() + BODY_STALL;
+        let stall_at = tokio::time::Instant::now() + body_stall;
         let until = deadline.map_or(stall_at, |at| at.min(stall_at));
         match tokio::time::timeout_at(until, chunks.next()).await {
             Err(_) if until < stall_at => {

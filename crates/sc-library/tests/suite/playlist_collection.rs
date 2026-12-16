@@ -168,12 +168,15 @@ async fn stale_refetch_after_put_does_not_overwrite_confirmed_playlist_edits() {
     loaded(&rig, &tracks_list(1), 3).await;
 
     let pl_key = format!("playlist:{}", playlist_urn(1));
+    let pl_list = format!("list:playlist:{}", playlist_urn(1));
+    let user_pl_list = format!("list:user_playlists:{}", urn_user(1));
+    let tracks_slice = format!("list:{}", tracks_list(1));
+    let user_pl_path = format!("/users/{}/playlists", encoded(&urn_user(1)));
+    let list_idle = |key: &str| get(&rig.app, key).is_some_and(|view| view["fetching"] == false);
+
     let mut bus = rig.app.store().bus().subscribe();
     let before_pl = rig.writes("GET", &pl_path);
-    let before_user = rig.writes(
-        "GET",
-        &format!("/users/{}/playlists", encoded(&urn_user(1))),
-    );
+    let before_user = rig.writes("GET", &user_pl_path);
 
     rig.call(
         "library.playlist_details",
@@ -182,10 +185,9 @@ async fn stale_refetch_after_put_does_not_overwrite_confirmed_playlist_edits() {
     .await;
     settle("stale details refetches landed", || {
         rig.writes("GET", &pl_path) > before_pl
-            && rig.writes(
-                "GET",
-                &format!("/users/{}/playlists", encoded(&urn_user(1))),
-            ) > before_user
+            && rig.writes("GET", &user_pl_path) > before_user
+            && list_idle(&pl_list)
+            && list_idle(&user_pl_list)
     })
     .await;
     let entity = get(&rig.app, &pl_key).unwrap();
@@ -194,6 +196,7 @@ async fn stale_refetch_after_put_does_not_overwrite_confirmed_playlist_edits() {
     assert_eq!(count_slice_changes(&mut bus, &pl_key), 1);
 
     let before_pl = rig.writes("GET", &pl_path);
+    let before_user = rig.writes("GET", &user_pl_path);
     rig.call(
         "library.playlist_sharing",
         json!({ "urn": playlist_urn(1), "sharing": "private" }),
@@ -201,6 +204,9 @@ async fn stale_refetch_after_put_does_not_overwrite_confirmed_playlist_edits() {
     .await;
     settle("stale sharing refetch landed", || {
         rig.writes("GET", &pl_path) > before_pl
+            && rig.writes("GET", &user_pl_path) > before_user
+            && list_idle(&pl_list)
+            && list_idle(&user_pl_list)
     })
     .await;
     assert_eq!(get(&rig.app, &pl_key).unwrap()["sharing"], "private");
@@ -213,13 +219,14 @@ async fn stale_refetch_after_put_does_not_overwrite_confirmed_playlist_edits() {
     )
     .await;
     settle("stale remove refetch landed", || {
-        rig.writes("GET", &pl_path) > before_pl
+        rig.writes("GET", &pl_path) > before_pl && list_idle(&pl_list)
     })
     .await;
     assert_eq!(get(&rig.app, &pl_key).unwrap()["track_count"], 2);
     assert_eq!(count_slice_changes(&mut bus, &pl_key), 1);
 
     let before_tr = rig.writes("GET", &tracks_path(1));
+    let before_pl = rig.writes("GET", &pl_path);
     let moved = rig
         .call(
             "library.playlist_move_track",
@@ -229,9 +236,12 @@ async fn stale_refetch_after_put_does_not_overwrite_confirmed_playlist_edits() {
     assert_eq!(moved, json!(true));
     settle("stale reorder refetch landed", || {
         rig.writes("GET", &tracks_path(1)) > before_tr
+            && rig.writes("GET", &pl_path) > before_pl
+            && list_idle(&tracks_slice)
+            && list_idle(&pl_list)
     })
     .await;
-    let items = get(&rig.app, &format!("list:{}", tracks_list(1))).unwrap()["items"].clone();
+    let items = get(&rig.app, &tracks_slice).unwrap()["items"].clone();
     assert_eq!(items, json!([urn(3), urn(1)]));
 }
 

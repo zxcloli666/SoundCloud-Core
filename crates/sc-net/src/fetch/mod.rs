@@ -10,9 +10,9 @@ use wreq::redirect::Policy;
 
 use crate::pace::Pace;
 
-#[cfg(test)]
-use self::exchange::exchange;
 pub(crate) use self::exchange::perform;
+#[cfg(test)]
+use self::exchange::{exchange, exchange_with_stall};
 pub use self::headers::outgoing;
 pub(crate) use self::routed::perform_routed;
 pub use self::types::{
@@ -39,8 +39,12 @@ pub fn pinging(mut emulation: wreq::Emulation, pace: Pace) -> wreq::Emulation {
 }
 
 pub(crate) fn ping(http2: &mut Http2Options, pace: Pace) {
-    http2.keep_alive_interval = Some(pace.silence());
-    http2.keep_alive_timeout = PING_TIMEOUT;
+    ping_with(http2, pace.silence(), PING_TIMEOUT);
+}
+
+pub(crate) fn ping_with(http2: &mut Http2Options, interval: Duration, timeout: Duration) {
+    http2.keep_alive_interval = Some(interval);
+    http2.keep_alive_timeout = timeout;
     http2.keep_alive_while_idle = false;
 }
 

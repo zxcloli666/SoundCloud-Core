@@ -124,6 +124,17 @@ pub struct Rig {
 
 impl Rig {
     pub fn new() -> Self {
+        Self::with_seams(sc_chat_ffi::Seams::default())
+    }
+
+    pub fn with_clock(clock: Arc<dyn sc_chat::Clock>) -> Self {
+        Self::with_seams(sc_chat_ffi::Seams {
+            clock: Some(clock),
+            ..sc_chat_ffi::Seams::default()
+        })
+    }
+
+    fn with_seams(seams: sc_chat_ffi::Seams) -> Self {
         let dir = std::env::temp_dir().join(format!("sc-chat-ffi-{}", uuid::Uuid::new_v4()));
         let keys = Arc::new(MemoryKeys::default());
         let transport = Arc::new(Garbage::default());
@@ -134,8 +145,14 @@ impl Rig {
             device_name: "Test phone".into(),
             app_version: "0.0.0".into(),
         };
-        let client =
-            ChatClient::new(setup, keys.clone(), transport.clone(), events.clone()).unwrap();
+        let client = ChatClient::with_seams(
+            setup,
+            keys.clone(),
+            transport.clone(),
+            events.clone(),
+            seams,
+        )
+        .unwrap();
         Self {
             client,
             keys,

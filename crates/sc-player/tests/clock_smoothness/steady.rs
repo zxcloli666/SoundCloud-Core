@@ -5,7 +5,7 @@ use sc_player::PitchMode;
 
 use super::rig::SteppingRig;
 use super::step_config;
-use super::wav::{make_track, make_wav, unix_ms_f64};
+use super::wav::{make_track, make_wav, sample_clocks};
 
 #[allow(clippy::too_many_arguments)]
 async fn check_steady_case(
@@ -28,8 +28,7 @@ async fn check_steady_case(
     rig.wait_playing(1).await;
 
     tokio::time::sleep(Duration::from_millis(550)).await;
-    let win_start = Instant::now();
-    let win_start_unix = unix_ms_f64();
+    let (win_start, win_start_unix) = sample_clocks();
     tokio::time::sleep(Duration::from_millis(1600)).await;
     let win_end = Instant::now();
     rig.wait_ticks_past(win_end).await;

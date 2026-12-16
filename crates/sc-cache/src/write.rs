@@ -9,7 +9,7 @@ use tokio::io::{AsyncWriteExt, BufWriter};
 use crate::audio::{MIN_AUDIO_SIZE, SNIFF_LEN, is_valid_audio};
 use crate::cache::Cache;
 use crate::fsops::temp_file_path;
-use crate::meta::{DownloadSource, Metadata, PlaybackQuality, write_meta};
+use crate::meta::{DownloadSource, Metadata, PlaybackQuality, read_meta, write_meta};
 use crate::names::urn_to_filename;
 use crate::progress::Reporter;
 
@@ -33,6 +33,14 @@ async fn holds_audio(path: &Path) -> bool {
         .is_ok_and(|meta| meta.len() >= MIN_AUDIO_SIZE)
 }
 
+async fn write_committed_meta(target: &Path, meta: &Metadata) {
+    let mut merged = meta.clone();
+    if read_meta(target).is_some_and(|existing| existing.liked) {
+        merged.liked = true;
+    }
+    write_meta(target, &merged).await;
+}
+
 async fn commit(temp: &Path, target: &Path, meta: &Metadata) -> Result<PathBuf, DownloadError> {
     if holds_audio(target).await {
         drop_temp(temp).await;
@@ -40,7 +48,7 @@ async fn commit(temp: &Path, target: &Path, meta: &Metadata) -> Result<PathBuf, 
     }
     let first = match tokio::fs::rename(temp, target).await {
         Ok(()) => {
-            write_meta(target, meta).await;
+            write_committed_meta(target, meta).await;
             return Ok(target.to_path_buf());
         }
         Err(error) => error,
@@ -52,7 +60,7 @@ async fn commit(temp: &Path, target: &Path, meta: &Metadata) -> Result<PathBuf, 
     tokio::fs::remove_file(target).await.ok();
     match tokio::fs::rename(temp, target).await {
         Ok(()) => {
-            write_meta(target, meta).await;
+            write_committed_meta(target, meta).await;
             Ok(target.to_path_buf())
         }
         Err(second) => {

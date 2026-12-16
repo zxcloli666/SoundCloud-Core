@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
@@ -68,6 +69,7 @@ pub(crate) struct Inner {
     pub store: sc_store::Store,
     pub runtime: Handle,
     pub timing: Timing,
+    pub short_track_min_ms: AtomicU64,
 }
 
 impl Drop for Inner {
@@ -122,6 +124,17 @@ impl Player {
     pub async fn flush(&self) -> Result<(), StoreError> {
         self.0.doc.flush().await?;
         self.0.telemetry.flush().await
+    }
+
+    pub fn set_telemetry_timing(&self, short_track_min_ms: u64, retry_base: Duration) {
+        self.0
+            .short_track_min_ms
+            .store(short_track_min_ms, Ordering::Relaxed);
+        self.0.telemetry.set_retry_base(retry_base);
+    }
+
+    pub(crate) fn short_track_min_ms(&self) -> u64 {
+        self.0.short_track_min_ms.load(Ordering::Relaxed)
     }
 
     pub(crate) fn state(&self) -> MutexGuard<'_, State> {

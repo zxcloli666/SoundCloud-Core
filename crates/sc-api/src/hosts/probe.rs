@@ -9,8 +9,6 @@ use crate::api::Api;
 use crate::event::ApiEvent;
 use crate::route::Host;
 
-const HOP_TIMEOUT: Duration = Duration::from_secs(5);
-const CONFIRM_DELAY: Duration = Duration::from_secs(2);
 const MIN_GAP: Duration = Duration::from_secs(5);
 const RECHECK: Duration = Duration::from_secs(15);
 
@@ -111,7 +109,7 @@ impl Api {
 
     async fn probe_once(&self, host: Host) -> Probe {
         let url = format!("{}/health", self.base(host));
-        match self.edge_probe(&url, HOP_TIMEOUT).await {
+        match self.edge_probe(&url, self.0.probe_timing.hop_timeout).await {
             Outcome::Answered(status) => Probe {
                 alive: status < 500,
                 net_fail: false,
@@ -131,7 +129,7 @@ impl Api {
         if first.alive {
             return first;
         }
-        tokio::time::sleep(CONFIRM_DELAY).await;
+        tokio::time::sleep(self.0.probe_timing.confirm_delay).await;
         let second = self.probe_once(host).await;
         if second.alive {
             return second;

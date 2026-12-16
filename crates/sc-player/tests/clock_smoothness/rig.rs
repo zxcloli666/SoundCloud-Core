@@ -182,16 +182,33 @@ impl SteppingRig {
     ) -> usize {
         let pubs = self.pubs.lock().unwrap().clone();
         let ticks = self.ticks.lock().unwrap().clone();
+        let win_end_unix =
+            win_start_unix + win_end.duration_since(win_start).as_secs_f64() * 1000.0;
+        let recv_unix = |at: Instant| {
+            if at >= win_start {
+                win_start_unix + at.duration_since(win_start).as_secs_f64() * 1000.0
+            } else {
+                win_start_unix - win_start.duration_since(at).as_secs_f64() * 1000.0
+            }
+        };
+        let mut eff_unix = Vec::with_capacity(pubs.len());
+        let mut last = f64::NEG_INFINITY;
+        for p in &pubs {
+            let at = recv_unix(p.at).min(p.clock.at as f64).max(last);
+            eff_unix.push(at);
+            last = at;
+        }
         let mut cur = pubs
             .iter()
+            .zip(eff_unix.iter())
             .rev()
-            .find(|p| p.at <= win_start)
-            .map(|p| p.clock)
+            .find(|(_, at)| **at <= win_start_unix)
+            .map(|(p, _)| p.clock)
             .unwrap_or_else(|| self.current_clock());
-        let mut pub_idx = pubs.partition_point(|p| p.at <= win_start);
-        let pub_count = pubs
+        let mut pub_idx = eff_unix.partition_point(|at| *at <= win_start_unix);
+        let pub_count = eff_unix
             .iter()
-            .filter(|p| p.at > win_start && p.at <= win_end)
+            .filter(|at| **at > win_start_unix && **at <= win_end_unix)
             .count();
 
         let step = Duration::from_secs_f64(1.0 / 60.0);
@@ -203,12 +220,12 @@ impl SteppingRig {
         let mut max_err = 0.0f64;
         let mut worst = String::new();
         while t <= win_end {
-            while pub_idx < pubs.len() && pubs[pub_idx].at <= t {
+            let now_ms = win_start_unix + t.duration_since(win_start).as_secs_f64() * 1000.0;
+            while pub_idx < pubs.len() && eff_unix[pub_idx] <= now_ms {
                 prev_cur = cur;
                 cur = pubs[pub_idx].clock;
                 pub_idx += 1;
             }
-            let now_ms = win_start_unix + t.duration_since(win_start).as_secs_f64() * 1000.0;
             let drawn = extrapolate(&cur, duration, now_ms);
             if let Some(p) = prev
                 && drawn + 1e-6 < p

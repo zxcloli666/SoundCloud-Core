@@ -1,4 +1,4 @@
-mod raw_common;
+use crate::raw_common;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;

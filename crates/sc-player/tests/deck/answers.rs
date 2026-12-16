@@ -27,6 +27,7 @@ pub struct Shelf {
     pub fail_history: Option<u16>,
     pub fail_listened: Option<u16>,
     pub fail_events: Option<u16>,
+    pub short_track_min_ms: Option<u64>,
 }
 
 pub fn answer(shelf: &Shelf, rows: &AtomicU64, hit: &Hit) -> Reply {

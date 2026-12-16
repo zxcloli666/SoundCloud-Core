@@ -54,7 +54,7 @@ async fn audio_loop(
     }
     loop {
         tokio::select! {
-            changed = prefs.changed() => {
+            changed = prefs.changed(), if visible => {
                 if changed.is_err() {
                     return;
                 }
@@ -65,6 +65,10 @@ async fn audio_loop(
                         Err(_) => break,
                     }
                 }
+                visible = *drawing.borrow_and_update();
+                if !visible {
+                    continue;
+                }
                 let Some(cache) = weak.upgrade() else {
                     return;
                 };
@@ -72,6 +76,10 @@ async fn audio_loop(
                 tick.reset();
             }
             _ = tick.tick(), if visible => {
+                visible = *drawing.borrow_and_update();
+                if !visible {
+                    continue;
+                }
                 let Some(cache) = weak.upgrade() else {
                     return;
                 };

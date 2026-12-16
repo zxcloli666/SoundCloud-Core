@@ -6,14 +6,11 @@ use futures_util::stream::{self, BoxStream, StreamExt};
 use http::Version;
 use tokio::sync::mpsc;
 
+use super::Timeouts;
 use super::piece_size::PieceSize;
 
 const PARALLEL: usize = 8;
 const ATTEMPTS: usize = 5;
-const WAITING_TIMEOUT: Duration = Duration::from_secs(12);
-const READY_TIMEOUT: Duration = Duration::from_secs(5);
-const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
-const QUIET_LIMIT: Duration = Duration::from_secs(60);
 const END: &str = "x-pro-end";
 const TOTAL: &str = "x-pro-total";
 
@@ -33,6 +30,7 @@ struct Taker {
     client: wreq::Client,
     piece_size: Arc<PieceSize>,
     answer: Arc<str>,
+    timeouts: Timeouts,
 }
 
 pub fn stream(
@@ -40,12 +38,14 @@ pub fn stream(
     piece_size: Arc<PieceSize>,
     answer: String,
     known_total: Option<u64>,
+    timeouts: Timeouts,
 ) -> BoxStream<'static, Result<Bytes, String>> {
     let (out, mut pieces) = mpsc::channel(PARALLEL);
     let taker = Taker {
         client,
         piece_size,
         answer: answer.into(),
+        timeouts,
     };
     tokio::spawn(async move {
         if let Err(error) = taker.deliver(known_total, &out).await {
@@ -75,7 +75,8 @@ impl Taker {
             }
             let len = (taker.piece_size.get() as u64).min(total - from);
             let next = taker.clone();
-            let span = async move { next.span(from, len, READY_TIMEOUT).await };
+            let ready = taker.timeouts.ready;
+            let span = async move { next.span(from, len, ready).await };
             Some((span, (taker, from + len)))
         });
         let mut ordered = std::pin::pin!(spans.buffered(PARALLEL));
@@ -95,7 +96,7 @@ impl Taker {
         let mut quiet_since = Instant::now();
         loop {
             let piece = self
-                .piece(at, self.piece_size.get(), WAITING_TIMEOUT)
+                .piece(at, self.piece_size.get(), self.timeouts.waiting)
                 .await?;
             at += piece.bytes.len() as u64;
             if !piece.bytes.is_empty() {
@@ -110,7 +111,7 @@ impl Taker {
             if let Some(total) = piece.total {
                 return Ok(Some((at, total)));
             }
-            if quiet_since.elapsed() >= QUIET_LIMIT {
+            if quiet_since.elapsed() >= self.timeouts.quiet_limit {
                 return Err("pro: the origin went quiet".to_string());
             }
         }
@@ -133,7 +134,7 @@ impl Taker {
                     ..piece
                 });
             }
-            if quiet_since.elapsed() >= QUIET_LIMIT {
+            if quiet_since.elapsed() >= self.timeouts.quiet_limit {
                 return Err("pro: the origin went quiet".to_string());
             }
         }
@@ -195,7 +196,7 @@ impl Taker {
         self.client
             .delete(&*self.answer)
             .version(Version::HTTP_11)
-            .timeout(CLOSE_TIMEOUT)
+            .timeout(self.timeouts.close)
             .send()
             .await
             .ok();

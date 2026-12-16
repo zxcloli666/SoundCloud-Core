@@ -50,13 +50,19 @@ fn a_small_backdrop_is_not_upscaled() {
 
 #[test]
 fn incompressible_noise_steps_down_until_it_fits() {
-    let prepared = prepare_backdrop(&png(
-        &image::DynamicImage::ImageRgb8(noise(2000, 1500)).into_rgba8()
-    ))
+    assert_eq!(sc_chat::media::BACKDROP_SIDE, 1920);
+    assert_eq!(BACKDROP_SERVER_CAP, 600 * 1024);
+    const SIDES: [u32; 4] = [400, 320, 256, 192];
+    const CAP: usize = 32 * 1024;
+    let prepared = sc_chat::media::prepare_backdrop_with_ladder(
+        &png(&image::DynamicImage::ImageRgb8(noise(480, 360)).into_rgba8()),
+        &SIDES,
+        CAP,
+    )
     .unwrap();
     let side = prepared.attachment.w.max(prepared.attachment.h);
-    assert!(side < 1920, "{side}");
-    assert!(prepared.image.len() <= BACKDROP_SERVER_CAP);
+    assert!(side < SIDES[0], "{side}");
+    assert!(prepared.image.len() <= CAP);
     assert!(open_image(&worker(), &prepared.image, &prepared.attachment).is_ok());
 }
 

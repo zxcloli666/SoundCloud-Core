@@ -54,32 +54,40 @@ fn library() -> PathBuf {
         .unwrap_or_else(|| panic!("{name} is built next to {}", dir.display()))
 }
 
-fn generated(language: &str) -> String {
-    let out = std::env::temp_dir().join(format!("sc-chat-ffi-{language}-{}", uuid::Uuid::new_v4()));
+fn generated() -> (String, String) {
+    let out = std::env::temp_dir().join(format!("sc-chat-ffi-bindings-{}", uuid::Uuid::new_v4()));
     let status = Command::new(env!("CARGO_BIN_EXE_uniffi-bindgen"))
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .args(["generate", "--library"])
         .arg(library())
-        .args(["--language", language, "--no-format", "--out-dir"])
+        .args([
+            "--crate",
+            "sc_chat_ffi",
+            "--metadata-no-deps",
+            "--language",
+            "kotlin",
+            "--language",
+            "swift",
+            "--no-format",
+            "--out-dir",
+        ])
         .arg(&out)
         .status()
         .unwrap();
-    assert!(status.success(), "uniffi-bindgen {language}");
-    let text = sources(&out);
+    assert!(status.success(), "uniffi-bindgen kotlin+swift");
+    let kotlin = sources(&out, "kt");
+    let swift = sources(&out, "swift");
     let _ = std::fs::remove_dir_all(&out);
-    text
+    (kotlin, swift)
 }
 
-fn sources(dir: &Path) -> String {
+fn sources(dir: &Path, extension: &str) -> String {
     let mut text = String::new();
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
-            text.push_str(&sources(&path));
-        } else if matches!(
-            path.extension().and_then(|ext| ext.to_str()),
-            Some("kt" | "swift")
-        ) {
+            text.push_str(&sources(&path, extension));
+        } else if path.extension().and_then(|ext| ext.to_str()) == Some(extension) {
             text.push_str(&std::fs::read_to_string(&path).unwrap());
         }
     }
@@ -94,8 +102,8 @@ fn missing(text: &str, shape: impl Fn(&str) -> String) -> Vec<&'static str> {
 }
 
 #[test]
-fn the_kotlin_bindings_carry_every_media_call() {
-    let kotlin = generated("kotlin");
+fn the_kotlin_and_swift_bindings_carry_every_media_call() {
+    let (kotlin, swift) = generated();
     assert_eq!(
         missing(&kotlin, |call| format!("fun `{call}`(")),
         Vec::<&str>::new()
@@ -104,11 +112,7 @@ fn the_kotlin_bindings_carry_every_media_call() {
     assert!(kotlin.contains("KEYCHAIN_DENIED"));
     assert!(kotlin.contains("KEYCHAIN_UNAVAILABLE"));
     assert!(!kotlin.contains("class Unimplemented("));
-}
 
-#[test]
-fn the_swift_bindings_carry_every_media_call() {
-    let swift = generated("swift");
     assert_eq!(
         missing(&swift, |call| format!("func {call}(")),
         Vec::<&str>::new()

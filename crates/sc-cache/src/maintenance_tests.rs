@@ -91,8 +91,7 @@ async fn hidden_surface_sleeps_maintenance_while_offline_writes_keep_working() {
     let wired = wire(Some(&server), prefs, None, |_| {});
     let cache = &wired.cache;
     wired.app.set_surface("main", false);
-    tokio::time::sleep(Duration::from_millis(60)).await;
-    assert!(!wired.app.drawing());
+    until("surface hidden", || !wired.app.drawing()).await;
 
     let entry = wired
         .app

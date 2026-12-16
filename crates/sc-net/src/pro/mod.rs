@@ -57,12 +57,38 @@ pub struct Probed {
     pub ms: u32,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Timeouts {
+    pub ask: Duration,
+    pub part: Duration,
+    pub close: Duration,
+    pub pause: Duration,
+    pub waiting: Duration,
+    pub ready: Duration,
+    pub quiet_limit: Duration,
+}
+
+impl Default for Timeouts {
+    fn default() -> Self {
+        Self {
+            ask: Duration::from_secs(10),
+            part: Duration::from_secs(6),
+            close: Duration::from_secs(5),
+            pause: Duration::from_millis(500),
+            waiting: Duration::from_secs(12),
+            ready: Duration::from_secs(5),
+            quiet_limit: Duration::from_secs(60),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct ProClient {
     client: wreq::Client,
     edge: Edge,
     part_size: Arc<PartSize>,
     piece_size: Arc<PieceSize>,
+    timeouts: Timeouts,
 }
 
 impl ProClient {
@@ -88,7 +114,14 @@ impl ProClient {
             edge,
             part_size: Arc::new(PartSize::new()),
             piece_size: Arc::new(PieceSize::new()),
+            timeouts: Timeouts::default(),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_timeouts(mut self, timeouts: Timeouts) -> Self {
+        self.timeouts = timeouts;
+        self
     }
 
     pub async fn fetch(&self, node: &str, asked: Asked) -> Result<Answer, String> {
@@ -100,6 +133,7 @@ impl ProClient {
                     node,
                     &asked,
                     body,
+                    self.timeouts,
                 )
                 .await?
             }
@@ -115,6 +149,7 @@ impl ProClient {
             self.piece_size.clone(),
             format!("{node}/take/{}", opened.id),
             total,
+            self.timeouts,
         );
         Ok(Answer {
             status: opened.status,

@@ -98,6 +98,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         notice: app.event(NOTICE_EVENT),
         blocklist,
         wake_sync: Arc::new(Notify::new()),
+        boot_done: AtomicU64::new(0),
         generation: AtomicU64::new(0),
         likes_epoch: AtomicU64::new(0),
         all_likes: tokio::sync::Mutex::new(None),

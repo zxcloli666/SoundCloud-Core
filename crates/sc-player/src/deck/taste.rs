@@ -8,15 +8,15 @@ use crate::taste::{TasteKind, TasteNote};
 
 const FULL_PLAY_MIN_MS: u64 = 30_000;
 const SHORT_TRACK_LIMIT_SEC: f64 = 60.0;
-const SHORT_TRACK_MIN_MS: u64 = 5_000;
+pub(crate) const SHORT_TRACK_MIN_MS: u64 = 5_000;
 const SHORT_TRACK_SHARE: f64 = 0.5;
 const LATE_SKIP_SHARE: f64 = 0.7;
 const SEEK_MAX_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 const SEEK_REJECTED: [u16; 4] = [400, 404, 415, 422];
 
-pub(crate) fn full_play_threshold_ms(duration_sec: f64) -> u64 {
+pub(crate) fn full_play_threshold_ms(duration_sec: f64, short_min_ms: u64) -> u64 {
     if duration_sec > 0.0 && duration_sec < SHORT_TRACK_LIMIT_SEC {
-        ((duration_sec * 1000.0 * SHORT_TRACK_SHARE).round() as u64).max(SHORT_TRACK_MIN_MS)
+        ((duration_sec * 1000.0 * SHORT_TRACK_SHARE).round() as u64).max(short_min_ms)
     } else {
         FULL_PLAY_MIN_MS
     }
@@ -38,7 +38,8 @@ impl Deck {
             return;
         }
         let listened_ms = self.meter.listened_ms();
-        let threshold_ms = full_play_threshold_ms(current.duration);
+        let threshold_ms =
+            full_play_threshold_ms(current.duration, self.kit.player.short_track_min_ms());
         let share = (current.duration > 0.0)
             .then(|| ((listened_ms as f64 / 1000.0) / current.duration).min(1.0));
         if listened_ms < threshold_ms || share.unwrap_or(0.0) < LATE_SKIP_SHARE {
@@ -53,7 +54,9 @@ impl Deck {
             return;
         };
         let listened_ms = self.meter.listened_ms();
-        if listened_ms < full_play_threshold_ms(current.duration) {
+        if listened_ms
+            < full_play_threshold_ms(current.duration, self.kit.player.short_track_min_ms())
+        {
             return;
         }
         let share = if complete {
@@ -150,16 +153,16 @@ fn seek_ms(secs: f64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::full_play_threshold_ms;
+    use super::{SHORT_TRACK_MIN_MS, full_play_threshold_ms};
 
     #[test]
     fn full_play_threshold_handles_long_short_and_unknown_durations() {
-        assert_eq!(full_play_threshold_ms(0.0), 30_000);
-        assert_eq!(full_play_threshold_ms(-5.0), 30_000);
-        assert_eq!(full_play_threshold_ms(60.0), 30_000);
-        assert_eq!(full_play_threshold_ms(180.0), 30_000);
-        assert_eq!(full_play_threshold_ms(40.0), 20_000);
-        assert_eq!(full_play_threshold_ms(10.0), 5_000);
-        assert_eq!(full_play_threshold_ms(6.0), 5_000);
+        assert_eq!(full_play_threshold_ms(0.0, SHORT_TRACK_MIN_MS), 30_000);
+        assert_eq!(full_play_threshold_ms(-5.0, SHORT_TRACK_MIN_MS), 30_000);
+        assert_eq!(full_play_threshold_ms(60.0, SHORT_TRACK_MIN_MS), 30_000);
+        assert_eq!(full_play_threshold_ms(180.0, SHORT_TRACK_MIN_MS), 30_000);
+        assert_eq!(full_play_threshold_ms(40.0, SHORT_TRACK_MIN_MS), 20_000);
+        assert_eq!(full_play_threshold_ms(10.0, SHORT_TRACK_MIN_MS), 5_000);
+        assert_eq!(full_play_threshold_ms(6.0, SHORT_TRACK_MIN_MS), 5_000);
     }
 }

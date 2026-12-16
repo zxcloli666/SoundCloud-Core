@@ -99,6 +99,10 @@ impl Library {
             library.open(ListKey::Superlikes);
             library.close(&ListKey::Superlikes);
         }
+        library
+            .0
+            .boot_done
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 
     pub(super) fn forget_account(&self) {

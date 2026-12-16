@@ -61,7 +61,11 @@ impl Rig {
             keys: Arc::new(DeviceKeys::generate().unwrap()),
         }));
         let api = Arc::new(api);
-        let http = sc_net::wreq::Client::builder().no_proxy().build().unwrap();
+        let http = sc_net::wreq::Client::builder()
+            .no_proxy()
+            .connect_timeout(std::time::Duration::from_millis(200))
+            .build()
+            .unwrap();
         let nowhere: Routes = Arc::new(|_| Vec::new());
         let wire = Wire::routed(
             Edge::default(),
@@ -70,12 +74,15 @@ impl Rig {
             nowhere,
             routes(world.s3.clone(), hops.clone()),
         );
-        let downloads = Arc::new(Downloads::new(
-            api.clone(),
-            Arc::new(TestChat::default()),
-            cache.clone(),
-            wire,
-        ));
+        let downloads = Arc::new(
+            Downloads::new(
+                api.clone(),
+                Arc::new(TestChat::default()),
+                cache.clone(),
+                wire,
+            )
+            .with_retry_delays(vec![10, 20]),
+        );
         let notices = Mutex::new((downloads.states().subscribe(), Vec::new()));
         Self {
             world,

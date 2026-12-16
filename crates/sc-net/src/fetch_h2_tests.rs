@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use wreq::http2::Http2Options;
 
-use super::{FetchRequest, Head, NetKind, Route, configured, perform, ping};
+use super::{FetchRequest, Head, NetKind, Route, configured, perform, ping_with};
 use crate::attempt::AttemptRing;
 use crate::dns;
 use crate::edge::{Edge, Tier};
@@ -13,9 +13,17 @@ use crate::test_server::{Mode, h2_server, h2_server_then};
 use crate::trace::TraceState;
 use crate::traced::Tracer;
 
+const QUICK_INTERVAL: Duration = Duration::from_millis(200);
+const PATIENT_INTERVAL: Duration = Duration::from_millis(600);
+const TEST_PING_TIMEOUT: Duration = Duration::from_millis(400);
+
 fn paced(pace: Pace, idle: usize) -> wreq::Client {
     let mut http2 = Http2Options::default();
-    ping(&mut http2, pace);
+    let interval = match pace {
+        Pace::Quick => QUICK_INTERVAL,
+        Pace::Patient => PATIENT_INTERVAL,
+    };
+    ping_with(&mut http2, interval, TEST_PING_TIMEOUT);
     configured(
         wreq::Client::builder()
             .no_proxy()
@@ -77,7 +85,7 @@ async fn a_get_queued_on_a_frozen_h2_connection_is_replayed_on_a_fresh_one() {
     let client = h2_client();
     let started = Instant::now();
     let ((stalled, _), (queued, body)) = tokio::join!(fetched(&client, get(&url)), async {
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        tokio::time::sleep(Duration::from_millis(60)).await;
         fetched(&client, get(&url)).await
     });
     let Head::Failed { error } = stalled else {
@@ -94,7 +102,7 @@ async fn a_get_queued_on_a_frozen_h2_connection_is_replayed_on_a_fresh_one() {
     assert!(stalled);
     assert_eq!(body, b"ok");
     assert!(
-        started.elapsed() < Duration::from_secs(9),
+        started.elapsed() < Duration::from_secs(5),
         "{:?}",
         started.elapsed()
     );
@@ -112,7 +120,7 @@ async fn a_get_queued_on_a_frozen_h2_connection_is_replayed_on_a_fresh_one() {
     assert!(!stalled);
     assert_eq!(body, b"ok");
     assert!(
-        fresh.elapsed() < Duration::from_secs(2),
+        fresh.elapsed() < Duration::from_secs(5),
         "{:?}",
         fresh.elapsed()
     );
@@ -125,7 +133,7 @@ async fn each_replay_gets_a_connection_of_its_own() {
     let client = h2_client();
     let started = Instant::now();
     let queued = || async {
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        tokio::time::sleep(Duration::from_millis(60)).await;
         fetched(&client, get(&url)).await
     };
     let ((stalled, _), first, second) =
@@ -143,7 +151,7 @@ async fn each_replay_gets_a_connection_of_its_own() {
         assert_eq!(body, b"ok");
     }
     assert!(
-        started.elapsed() < Duration::from_secs(9),
+        started.elapsed() < Duration::from_secs(5),
         "{:?}",
         started.elapsed()
     );
@@ -152,7 +160,7 @@ async fn each_replay_gets_a_connection_of_its_own() {
 
 #[tokio::test]
 async fn a_slow_link_keeps_its_connection_with_the_patient_pings() {
-    let lag = Duration::from_millis(7_500);
+    let lag = Duration::from_millis(750);
     let (quick_url, quick_accepted) = h2_server(Mode::Lagging(lag)).await;
     let (patient_url, patient_accepted) = h2_server(Mode::Lagging(lag)).await;
     let quick = h2_client();
@@ -191,7 +199,7 @@ async fn a_get_with_another_hop_left_is_not_replayed() {
     });
     let started = Instant::now();
     let ((stalled, _), (queued, _)) = tokio::join!(fetched(&client, get(&url)), async {
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        tokio::time::sleep(Duration::from_millis(60)).await;
         fetched(&client, first_hop).await
     });
     assert!(matches!(stalled, Head::Failed { .. }), "{stalled:?}");
@@ -200,7 +208,7 @@ async fn a_get_with_another_hop_left_is_not_replayed() {
     };
     assert_eq!(error.kind, NetKind::Timeout);
     assert!(
-        started.elapsed() < Duration::from_secs(9),
+        started.elapsed() < Duration::from_secs(5),
         "{:?}",
         started.elapsed()
     );
@@ -212,7 +220,7 @@ async fn a_post_queued_on_a_frozen_h2_connection_is_not_replayed() {
     let (url, accepted) = h2_server(Mode::Freeze).await;
     let client = h2_client();
     let ((stalled, _), (queued, _)) = tokio::join!(fetched(&client, get(&url)), async {
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        tokio::time::sleep(Duration::from_millis(60)).await;
         fetched(&client, post(&url)).await
     });
     assert!(matches!(stalled, Head::Failed { .. }), "{stalled:?}");
@@ -225,12 +233,12 @@ async fn a_post_queued_on_a_frozen_h2_connection_is_not_replayed() {
 
 #[tokio::test]
 async fn a_lagging_link_keeps_its_pooled_connection() {
-    let lag = Duration::from_millis(3_500);
+    let lag = Duration::from_millis(350);
     let (url, accepted) = h2_server(Mode::Lagging(lag)).await;
     let client = h2_client();
     let (head, _) = fetched(&client, get(&url)).await;
     assert!(matches!(head, Head::Answer { status: 200, .. }), "{head:?}");
-    tokio::time::sleep(Duration::from_millis(4_500)).await;
+    tokio::time::sleep(Duration::from_millis(450)).await;
     let asked = Instant::now();
     let (head, body) = fetched(&client, get(&url)).await;
     let Head::Answer {
@@ -248,7 +256,7 @@ async fn a_lagging_link_keeps_its_pooled_connection() {
 
 #[tokio::test]
 async fn a_slow_answer_on_a_live_connection_is_not_cut_by_the_pings() {
-    let (url, accepted) = h2_server(Mode::Slow(Duration::from_secs(7))).await;
+    let (url, accepted) = h2_server(Mode::Slow(Duration::from_millis(800))).await;
     let client = h2_client();
     let started = Instant::now();
     let (head, body) = fetched(&client, get(&url)).await;
@@ -257,6 +265,6 @@ async fn a_slow_answer_on_a_live_connection_is_not_cut_by_the_pings() {
     };
     assert_eq!(status, 200);
     assert_eq!(body, b"ok");
-    assert!(started.elapsed() >= Duration::from_secs(7));
+    assert!(started.elapsed() >= Duration::from_millis(800));
     assert_eq!(accepted.load(Ordering::SeqCst), 1);
 }

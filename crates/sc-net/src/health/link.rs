@@ -14,7 +14,7 @@ const WARMUP_BYTES: u64 = 16 * 1024;
 pub const CUT_FLOOR: u64 = 5 * 1024;
 const DEADLINE: Duration = Duration::from_secs(25);
 const DEADLINE_SLACK: Duration = Duration::from_secs(5);
-const STALL: Duration = Duration::from_secs(6);
+pub const STALL: Duration = Duration::from_secs(6);
 const FLOOR_BPS: u64 = 384_000;
 const ATTRIBUTION_RATIO: u32 = 4;
 const DIGEST_HEADER: &str = "x-probe-sha256";
@@ -80,6 +80,16 @@ pub async fn probe_through(
     size: u64,
     carrier: Option<&str>,
 ) -> Measured {
+    probe_through_with_stall(client, url, size, carrier, STALL).await
+}
+
+pub async fn probe_through_with_stall(
+    client: &Client,
+    url: &str,
+    size: u64,
+    carrier: Option<&str>,
+    stall: Duration,
+) -> Measured {
     let started = Instant::now();
     let request = match carrier {
         Some(carrier) => client
@@ -118,7 +128,7 @@ pub async fn probe_through(
     let mut torn = false;
 
     loop {
-        let next = match tokio::time::timeout(STALL, body.next()).await {
+        let next = match tokio::time::timeout(stall, body.next()).await {
             Ok(next) => next,
             Err(_) => return failed(Shape::Blackhole, bytes, started),
         };

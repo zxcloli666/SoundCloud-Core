@@ -51,6 +51,11 @@ jobs:
       - name: Toolchain
         run: bash scripts/ci-toolchain.sh
 
+      - name: Cargo cache
+        uses: ./.github/actions/cargo-cache
+        with:
+          save: 'false'
+
       - name: Restore targets
         uses: ./.github/actions/target-cache
         with:
@@ -71,11 +76,124 @@ jobs:
         run: bash scripts/ci-mtime.sh stamp "$BUILD"
 
       - name: Save targets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.head_ref == 'ci/fast-no-flakes' && github.event.pull_request.head.repo.full_name == github.repository)
         uses: ./.github/actions/target-cache
         with:
           mode: save
           name: lint
+
+  lint-windows:
+    name: Lint windows
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Toolchain
+        run: bash scripts/ci-toolchain.sh
+
+      - name: Cargo cache
+        uses: ./.github/actions/cargo-cache
+        with:
+          save: 'false'
+
+      - name: Linker
+        run: |
+          if command -v lld-link > /dev/null 2>&1; then
+            echo "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link" >> "$GITHUB_ENV"
+          elif [ -x "/c/Program Files/LLVM/bin/lld-link.exe" ]; then
+            echo "/c/Program Files/LLVM/bin" >> "$GITHUB_PATH"
+            echo "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link" >> "$GITHUB_ENV"
+          fi
+
+      - name: Restore targets
+        uses: ./.github/actions/target-cache
+        with:
+          mode: restore
+          name: lint-windows
+
+      - name: Clippy
+        id: clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked --message-format=json-render-diagnostics -- -D warnings > "$RUNNER_TEMP/build.json"
+
+      - name: Stamp
+        if: always()
+        env:
+          BUILD: ${{ steps.clippy.outcome }}
+        run: bash scripts/ci-mtime.sh stamp "$BUILD"
+
+      - name: Save targets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.head_ref == 'ci/fast-no-flakes' && github.event.pull_request.head.repo.full_name == github.repository)
+        uses: ./.github/actions/target-cache
+        with:
+          mode: save
+          name: lint-windows
+
+  lint-ios-macos:
+    name: Lint and iOS macos
+    runs-on: macos-26-intel
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: System libraries
+        uses: ./.github/actions/brew-opus
+        with:
+          save: 'false'
+
+      - name: Toolchain
+        run: bash scripts/ci-toolchain.sh && rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+
+      - name: Cargo cache
+        uses: ./.github/actions/cargo-cache
+        with:
+          save: 'false'
+
+      - name: Restore targets
+        uses: ./.github/actions/target-cache
+        with:
+          mode: restore
+          name: lint-ios-macos-x64
+
+      - name: Init build log
+        run: true > "$RUNNER_TEMP/build.json"
+
+      - name: Clippy
+        id: clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked --message-format=json-render-diagnostics -- -D warnings >> "$RUNNER_TEMP/build.json"
+
+      - name: Check aarch64-apple-ios
+        id: ios
+        env:
+          OPUS_LIB_DIR: ${{ runner.temp }}
+        run: cargo check --workspace --all-features --locked --target aarch64-apple-ios --message-format=json-render-diagnostics >> "$RUNNER_TEMP/build.json"
+
+      - name: Check aarch64-apple-ios-sim
+        id: ios_sim
+        env:
+          OPUS_LIB_DIR: ${{ runner.temp }}
+          BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim: --target=arm64-apple-ios-simulator
+        run: cargo check --workspace --all-features --locked --target aarch64-apple-ios-sim --message-format=json-render-diagnostics >> "$RUNNER_TEMP/build.json"
+
+      - name: Stamp
+        if: always()
+        env:
+          BUILD: ${{ (steps.clippy.outcome == 'success' && steps.ios.outcome == 'success' && steps.ios_sim.outcome == 'success') && 'success' || 'failure' }}
+        run: bash scripts/ci-mtime.sh stamp "$BUILD"
+
+      - name: Save targets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.head_ref == 'ci/fast-no-flakes' && github.event.pull_request.head.repo.full_name == github.repository)
+        uses: ./.github/actions/target-cache
+        with:
+          mode: save
+          name: lint-ios-macos-x64
 
   test:
     name: Tests ${{ matrix.os }}
@@ -111,10 +229,27 @@ jobs:
 
       - name: System libraries
         if: matrix.os == 'macos'
-        run: brew install opus
+        uses: ./.github/actions/brew-opus
+        with:
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Toolchain
         run: bash scripts/ci-toolchain.sh
+
+      - name: Cargo cache
+        uses: ./.github/actions/cargo-cache
+        with:
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
+      - name: Linker
+        if: matrix.os == 'windows'
+        run: |
+          if command -v lld-link > /dev/null 2>&1; then
+            echo "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link" >> "$GITHUB_ENV"
+          elif [ -x "/c/Program Files/LLVM/bin/lld-link.exe" ]; then
+            echo "/c/Program Files/LLVM/bin" >> "$GITHUB_PATH"
+            echo "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link" >> "$GITHUB_ENV"
+          fi
 
       - uses: taiki-e/install-action@v2
         with:
@@ -126,48 +261,21 @@ jobs:
           mode: restore
           name: ${{ matrix.cache }}
 
-      - name: Init build log
-        run: true > "$RUNNER_TEMP/build.json"
-
-      - name: Clippy
-        id: clippy
-        if: matrix.os != 'linux'
-        run: cargo clippy --workspace --all-targets --all-features --locked --message-format=json-render-diagnostics -- -D warnings >> "$RUNNER_TEMP/build.json"
-
       - name: Build tests
         id: build
-        run: cargo test --workspace --all-features --locked --no-run --message-format=json-render-diagnostics >> "$RUNNER_TEMP/build.json"
+        run: cargo test --workspace --all-features --locked --no-run --message-format=json-render-diagnostics > "$RUNNER_TEMP/build.json"
 
       - name: Tests
         run: cargo nextest run --workspace --all-features --locked --profile ci --no-fail-fast
 
-      - name: iOS targets
-        if: matrix.os == 'macos'
-        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-
-      - name: Check aarch64-apple-ios
-        id: ios
-        if: matrix.os == 'macos'
-        env:
-          OPUS_LIB_DIR: ${{ runner.temp }}
-        run: cargo check --workspace --all-features --locked --target aarch64-apple-ios --message-format=json-render-diagnostics >> "$RUNNER_TEMP/build.json"
-
-      - name: Check aarch64-apple-ios-sim
-        id: ios_sim
-        if: matrix.os == 'macos'
-        env:
-          OPUS_LIB_DIR: ${{ runner.temp }}
-          BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim: --target=arm64-apple-ios-simulator
-        run: cargo check --workspace --all-features --locked --target aarch64-apple-ios-sim --message-format=json-render-diagnostics >> "$RUNNER_TEMP/build.json"
-
       - name: Stamp
         if: always()
         env:
-          BUILD: ${{ (steps.build.outcome == 'success' && (steps.clippy.outcome == 'success' || steps.clippy.outcome == 'skipped') && (steps.ios.outcome == 'success' || steps.ios.outcome == 'skipped') && (steps.ios_sim.outcome == 'success' || steps.ios_sim.outcome == 'skipped')) && 'success' || 'failure' }}
+          BUILD: ${{ steps.build.outcome }}
         run: bash scripts/ci-mtime.sh stamp "$BUILD"
 
       - name: Save targets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.head_ref == 'ci/fast-no-flakes' && github.event.pull_request.head.repo.full_name == github.repository)
         uses: ./.github/actions/target-cache
         with:
           mode: save
@@ -200,6 +308,11 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: bash scripts/ci-toolchain.sh && rustup target add "$TARGET"
 
+      - name: Cargo cache
+        uses: ./.github/actions/cargo-cache
+        with:
+          save: 'false'
+
       - name: Restore targets
         uses: ./.github/actions/target-cache
         with:
@@ -231,7 +344,7 @@ jobs:
         run: bash scripts/ci-mtime.sh stamp "$BUILD"
 
       - name: Save targets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.head_ref == 'ci/fast-no-flakes' && github.event.pull_request.head.repo.full_name == github.repository)
         uses: ./.github/actions/target-cache
         with:
           mode: save

@@ -57,7 +57,7 @@ async fn deadband_suppresses_noise_and_recovers_without_backward_move() {
     assert!((settled.rate - 1.0).abs() < 1e-6);
 
     app.set_surface("app", false);
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(!app.drawing());
     let hidden_writes = Arc::new(AtomicUsize::new(0));
     let count = hidden_writes.clone();
     let mut bus = app.store().bus().subscribe();

@@ -7,7 +7,6 @@ use tokio::time::Instant;
 use super::HostVerdict;
 use crate::api::Api;
 
-const TIMEOUT: Duration = Duration::from_secs(10);
 const CACHE: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,8 +38,9 @@ impl Api {
     }
 
     async fn status_page(&self) -> Option<Value> {
+        let timeout = self.0.probe_timing.remote_timeout;
         let url = &self.0.endpoints.status;
-        let response = self.0.net.fetch(self.get(url, TIMEOUT)).await;
+        let response = self.0.net.fetch(self.get(url, timeout)).await;
         if let Head::Answer { status, .. } = response.head
             && let Some(payload) = payload_of(status, &response.body)
         {
@@ -53,7 +53,7 @@ impl Api {
                 headers: Vec::new(),
                 body: None,
             };
-            let answer = tokio::time::timeout(TIMEOUT, self.0.net.pro().whole(&host, asked)).await;
+            let answer = tokio::time::timeout(timeout, self.0.net.pro().whole(&host, asked)).await;
             if let Ok(Ok((status, body))) = answer
                 && let Some(payload) = payload_of(status, &body)
             {

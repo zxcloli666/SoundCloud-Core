@@ -15,6 +15,25 @@ pub fn open_motion(
     ciphertext: &[u8],
     attachment: &Attachment,
 ) -> Result<OpenedImage, MediaError> {
+    open_motion_budgeted(worker, ciphertext, attachment, MOTION_PIXELS)
+}
+
+#[cfg(feature = "test-support")]
+pub fn open_motion_with_pixel_budget(
+    worker: &MediaWorker,
+    ciphertext: &[u8],
+    attachment: &Attachment,
+    max_pixels: u64,
+) -> Result<OpenedImage, MediaError> {
+    open_motion_budgeted(worker, ciphertext, attachment, max_pixels)
+}
+
+fn open_motion_budgeted(
+    worker: &MediaWorker,
+    ciphertext: &[u8],
+    attachment: &Attachment,
+    max_pixels: u64,
+) -> Result<OpenedImage, MediaError> {
     let motion = attachment.motion.as_ref().ok_or(MediaError::Mismatch)?;
     let plain = unseal(
         ciphertext,
@@ -43,7 +62,7 @@ pub fn open_motion(
     if frames > MOTION_FRAMES || decoder.loop_duration() > u64::from(MOTION_DURATION_MS) {
         return Err(MediaError::Motion);
     }
-    if pixels * u64::from(frames) > MOTION_PIXELS {
+    if pixels * u64::from(frames) > max_pixels {
         return Err(MediaError::Dimensions);
     }
     if (w, h, frames) != (motion.w, motion.h, motion.frames)

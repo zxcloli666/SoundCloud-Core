@@ -293,12 +293,12 @@ fn player_timing() -> sc_player::Timing {
 
 impl Rig {
     pub async fn sign_in(&self) {
+        let before = self.library.boot_count();
         self.auth.set_session("t").await.unwrap();
         let app = self.app.clone();
         settle("me entity", move || has(&app, &format!("user:{ME}"))).await;
-        let server = &self.server;
-        settle("boot loads", || server.count("/blocked-artists") > 0).await;
-        quiet(30).await;
+        let library = self.library.clone();
+        settle("boot loads", move || library.boot_count() > before).await;
     }
 
     pub async fn call(&self, method: &str, args: Value) -> Value {

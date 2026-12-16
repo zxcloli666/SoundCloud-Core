@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use common::{Harness, wait_change, write_legacy};
 use sc_app_icon::{DEFAULT, preset_ids};

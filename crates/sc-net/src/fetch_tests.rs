@@ -8,8 +8,8 @@ use wreq::Method;
 use wreq::http2::Http2Options;
 
 use super::{
-    FetchRequest, Head, NetKind, Route, configured, exchange, frame, net_kind, outgoing, perform,
-    ping,
+    FetchRequest, Head, NetKind, Route, configured, exchange, exchange_with_stall, frame, net_kind,
+    outgoing, perform, ping,
 };
 use crate::attempt::{AttemptRing, Role};
 use crate::dns::{self, Fallback};
@@ -322,12 +322,25 @@ async fn silence_before_the_headers_is_a_timeout() {
 
 #[tokio::test]
 async fn a_slow_server_answers_within_the_caller_budget() {
+    let (_, tracer, dns, _) = deps();
+    let client = client();
+    let pro = ProClient::from_client(client.clone(), Edge::default());
     let (url, _heard) = server(
         b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok",
-        Duration::from_secs(12),
+        Duration::from_millis(350),
     )
     .await;
-    let (head, body) = fetched(request(url, "GET", Some(30_000))).await;
+    let ask = request(url, "GET", Some(3_000));
+    let (head, body, _) = exchange_with_stall(
+        &client,
+        &client,
+        &pro,
+        &tracer,
+        &dns,
+        &ask,
+        Duration::from_millis(150),
+    )
+    .await;
     let Head::Answer { status, .. } = head else {
         panic!("an answer, got {head:?}");
     };
@@ -337,6 +350,9 @@ async fn a_slow_server_answers_within_the_caller_budget() {
 
 #[tokio::test]
 async fn a_body_that_stalls_after_the_headers_is_a_body_failure() {
+    let (_, tracer, dns, _) = deps();
+    let client = client();
+    let pro = ProClient::from_client(client.clone(), Edge::default());
     let (url, _heard) = held(
         b"HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\npartial",
         Duration::ZERO,
@@ -344,14 +360,24 @@ async fn a_body_that_stalls_after_the_headers_is_a_body_failure() {
     )
     .await;
     let started = std::time::Instant::now();
-    let (head, body) = fetched(request(url, "GET", Some(90_000))).await;
+    let ask = request(url, "GET", Some(90_000));
+    let (head, body, _) = exchange_with_stall(
+        &client,
+        &client,
+        &pro,
+        &tracer,
+        &dns,
+        &ask,
+        Duration::from_millis(200),
+    )
+    .await;
     let Head::Failed { error } = head else {
         panic!("a failure, got {head:?}");
     };
     assert_eq!(error.kind, NetKind::Body);
     assert_eq!(error.message, "the body stalled");
     assert!(body.is_empty());
-    assert!(started.elapsed() < Duration::from_secs(11));
+    assert!(started.elapsed() < Duration::from_secs(2));
 }
 
 #[tokio::test]

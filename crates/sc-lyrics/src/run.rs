@@ -121,6 +121,15 @@ pub(crate) async fn run(
                 return;
             };
             let lyrics = Lyrics(inner);
+            let next_shown = *drawing.borrow_and_update();
+            if next_shown != shown {
+                if next_shown {
+                    lyrics.on_show();
+                } else {
+                    lyrics.on_hide();
+                }
+                shown = next_shown;
+            }
             match step {
                 Step::Slice(key) => {
                     if &*key == sc_auth::SLICE_KEY {
@@ -144,16 +153,7 @@ pub(crate) async fn run(
                     }
                     reachable = now;
                 }
-                Step::DrawingChanged => {
-                    let next_shown = *drawing.borrow_and_update();
-                    if next_shown && !shown {
-                        lyrics.on_show();
-                    } else if !next_shown && shown {
-                        lyrics.on_hide();
-                    }
-                    shown = next_shown;
-                }
-                Step::Tick => {}
+                Step::DrawingChanged | Step::Tick => {}
             }
             let discord = lyrics.discord_enabled();
             sync_channels(&lyrics, shown, discord, &mut bus, &mut events, &mut clock);

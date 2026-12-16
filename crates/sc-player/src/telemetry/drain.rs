@@ -83,11 +83,12 @@ impl TelemetryQueue {
             }
             Err(error) if is_retryable(&error) => {
                 let retry_after = error.retry_after();
+                let base_ms = self.base_backoff_ms();
                 self.doc.update(|state| {
                     if let Some(item) = state.items.iter_mut().find(|item| {
                         matches!(item, TelemetryItem::History { local_id: id, .. } if *id == local_id)
                     }) {
-                        item.bump_attempt(now, retry_after);
+                        item.bump_attempt(now, retry_after, base_ms);
                     }
                 });
                 true
@@ -138,11 +139,12 @@ impl TelemetryQueue {
             }
             Err(error) if is_retryable(&error) => {
                 let retry_after = error.retry_after();
+                let base_ms = self.base_backoff_ms();
                 self.doc.update(|state| {
                     if let Some(item) = state.items.iter_mut().find(|item| {
                         matches!(item, TelemetryItem::Listened { history_id: id, .. } if *id == history_id)
                     }) {
-                        item.bump_attempt(now, retry_after);
+                        item.bump_attempt(now, retry_after, base_ms);
                     }
                 });
                 true
@@ -176,11 +178,12 @@ impl TelemetryQueue {
             }
             Err(error) if is_retryable(&error) => {
                 let retry_after = error.retry_after();
+                let base_ms = self.base_backoff_ms();
                 self.doc.update(|state| {
                     if let Some(pos) = find_event(&state.items, index, &body)
                         && let Some(item) = state.items.get_mut(pos)
                     {
-                        item.bump_attempt(now, retry_after);
+                        item.bump_attempt(now, retry_after, base_ms);
                     }
                 });
                 true

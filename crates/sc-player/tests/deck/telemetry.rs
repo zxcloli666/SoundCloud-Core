@@ -63,12 +63,13 @@ async fn seeking_past_seventy_percent_and_skipping_emits_skip_not_full_play() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn offline_telemetry_persists_across_reload_and_flushes_on_recovery() {
-    let mut s = shelf(&[(1, 5.5)]);
+    let mut s = shelf(&[(1, 0.8)]);
+    s.short_track_min_ms = Some(400);
     s.fail_history = Some(503);
     s.fail_events = Some(503);
     let rig = rig(s).await;
     rig.sign_in().await;
-    rig.play(&[track(1, 5.5)]);
+    rig.play(&[track(1, 0.8)]);
 
     until("track 1 finishes", || {
         rig.slice("player.now")["playing"] == false
@@ -85,7 +86,6 @@ async fn offline_telemetry_persists_across_reload_and_flushes_on_recovery() {
 
     rig.player.flush().await.unwrap();
 
-    // Reopen on the same store directory with healthy server endpoints.
     let rig = rig.reopen(&[]).await;
     {
         let mut guard = rig.shelf.lock().unwrap();
@@ -111,7 +111,7 @@ async fn offline_telemetry_persists_across_reload_and_flushes_on_recovery() {
     let listened_ms = rig.server.bodies("POST", "/history/h1/listened")[0]["listenedMs"]
         .as_u64()
         .unwrap();
-    assert!(listened_ms >= 5_000, "expected >= 5000, got {listened_ms}");
+    assert!(listened_ms >= 400, "expected >= 400, got {listened_ms}");
 
     until("queued full_play event flushed after reload", || {
         !rig.events("full_play").is_empty()
@@ -121,12 +121,13 @@ async fn offline_telemetry_persists_across_reload_and_flushes_on_recovery() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn non_retryable_4xx_telemetry_is_dropped_not_queued() {
-    let mut s = shelf(&[(1, 5.5)]);
+    let mut s = shelf(&[(1, 0.8)]);
+    s.short_track_min_ms = Some(400);
     s.fail_history = Some(400);
     s.fail_events = Some(422);
     let rig = rig(s).await;
     rig.sign_in().await;
-    rig.play(&[track(1, 5.5)]);
+    rig.play(&[track(1, 0.8)]);
 
     until("track 1 finishes", || {
         rig.slice("player.now")["playing"] == false

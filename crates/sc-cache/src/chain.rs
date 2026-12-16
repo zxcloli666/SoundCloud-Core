@@ -141,7 +141,7 @@ impl Cache {
         }
         let mut meta =
             read_meta(incoming_path).unwrap_or_else(|| Metadata::bare(liked, expected_duration_ms));
-        meta.liked = liked;
+        meta.liked |= liked;
         if expected_duration_ms.is_some() {
             meta.expected_duration_ms = expected_duration_ms;
         }

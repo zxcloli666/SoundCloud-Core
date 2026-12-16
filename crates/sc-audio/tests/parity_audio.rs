@@ -182,8 +182,8 @@ async fn capture_fade_ramp(engine: &Engine, reference: &mut Reference) -> Vec<f3
 
 #[tokio::test]
 async fn crossfade_curve_changes_rendered_ramp_energy() {
-    let silent = wav(6.0, 0.0, 0.0);
-    let tone = wav(6.0, 440.0, 0.5);
+    let silent = wav(3.0, 0.0, 0.0);
+    let tone = wav(3.0, 440.0, 0.5);
 
     let measure = |curve: Curve| {
         let silent = silent.clone();
@@ -205,7 +205,7 @@ async fn crossfade_curve_changes_rendered_ramp_energy() {
                 .load(
                     Input::Bytes(tone.into()),
                     LoadOptions {
-                        crossfade: Some(Crossfade { ms: 1_200, curve }),
+                        crossfade: Some(Crossfade { ms: 600, curve }),
                         ..LoadOptions::default()
                     },
                 )
@@ -219,9 +219,11 @@ async fn crossfade_curve_changes_rendered_ramp_energy() {
         }
     };
 
-    let equal_power = measure(Curve::EqualPower).await;
-    let linear = measure(Curve::Linear).await;
-    let smooth = measure(Curve::Smooth).await;
+    let (equal_power, linear, smooth) = tokio::join!(
+        measure(Curve::EqualPower),
+        measure(Curve::Linear),
+        measure(Curve::Smooth),
+    );
 
     assert!(
         equal_power > linear * 1.15,

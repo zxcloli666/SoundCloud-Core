@@ -17,6 +17,10 @@ pub use cipher::{BLOCK, Blob, Role, open_blob, seal_blob, sealed_len};
 pub use error::MediaError;
 pub use open::{OpenedImage, open_image, open_thumb};
 pub use open_motion::open_motion;
+#[cfg(feature = "test-support")]
+pub use open_motion::open_motion_with_pixel_budget;
+#[cfg(feature = "test-support")]
+pub use prepare::prepare_backdrop_with_ladder;
 pub use prepare::{
     PreparedAvatar, PreparedBackdrop, PreparedImage, prepare_avatar, prepare_backdrop,
     prepare_image,

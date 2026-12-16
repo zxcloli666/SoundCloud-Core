@@ -82,8 +82,30 @@ pub fn prepare_avatar(bytes: &[u8]) -> Result<PreparedAvatar, MediaError> {
 }
 
 pub fn prepare_backdrop(bytes: &[u8]) -> Result<PreparedBackdrop, MediaError> {
-    let base = base(bytes, BACKDROP_SIDE)?;
-    let image = encode(&base, &ladder::BACKDROP)?;
+    prepare_backdrop_with(bytes, BACKDROP_SIDE, &ladder::BACKDROP)
+}
+
+#[cfg(feature = "test-support")]
+pub fn prepare_backdrop_with_ladder(
+    bytes: &[u8],
+    sides: &'static [u32],
+    cap: usize,
+) -> Result<PreparedBackdrop, MediaError> {
+    let ladder = ladder::Ladder {
+        sides,
+        qualities: ladder::BACKDROP.qualities,
+        cap,
+    };
+    prepare_backdrop_with(bytes, sides[0], &ladder)
+}
+
+fn prepare_backdrop_with(
+    bytes: &[u8],
+    side: u32,
+    ladder: &ladder::Ladder,
+) -> Result<PreparedBackdrop, MediaError> {
+    let base = base(bytes, side)?;
+    let image = encode(&base, ladder)?;
     let image_blob = seal_blob(Role::Image, &image.webp)?;
     Ok(PreparedBackdrop {
         attachment: attachment(&base, &image, &image_blob, None),

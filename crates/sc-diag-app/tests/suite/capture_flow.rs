@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use sc_api::Call;
 use sc_api::testing::Reply;

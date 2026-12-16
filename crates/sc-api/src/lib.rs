@@ -15,7 +15,7 @@ mod window;
 #[cfg(feature = "testing")]
 pub mod testing;
 
-pub use api::{Api, Beacon, Endpoints, Session};
+pub use api::{Api, Beacon, Endpoints, ProbeTiming, Session};
 pub use call::{Call, Method};
 pub use error::ApiError;
 pub use event::{ApiEvent, Refusal};

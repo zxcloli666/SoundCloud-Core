@@ -1,0 +1,41 @@
+name: brew-opus
+description: Install Homebrew opus with main-only cache
+
+inputs:
+  save:
+    description: true saves the opus Cellar cache on miss
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Cache opus
+      if: inputs.save == 'true'
+      uses: actions/cache@v4
+      with:
+        path: |
+          /usr/local/Cellar/opus
+          /opt/homebrew/Cellar/opus
+        key: brew-opus-${{ runner.os }}-${{ runner.arch }}
+
+    - name: Restore opus
+      if: inputs.save != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          /usr/local/Cellar/opus
+          /opt/homebrew/Cellar/opus
+        key: brew-opus-${{ runner.os }}-${{ runner.arch }}
+
+    - name: Install opus
+      shell: bash
+      run: |
+        if pkg-config --exists opus 2>/dev/null; then
+          exit 0
+        fi
+        cellar=$(brew --cellar)/opus
+        if [ -d "$cellar" ] && [ -n "$(ls -A "$cellar" 2>/dev/null)" ]; then
+          brew link --overwrite opus || brew install opus
+        else
+          brew install opus
+        fi

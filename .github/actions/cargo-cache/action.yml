@@ -1,0 +1,32 @@
+name: cargo-cache
+description: Restore cargo registry and git cache, saving only on main
+
+inputs:
+  save:
+    description: true saves the cache on miss
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Cache cargo crates
+      if: inputs.save == 'true'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+        key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+        restore-keys: |
+          cargo-${{ runner.os }}-
+
+    - name: Restore cargo crates
+      if: inputs.save != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+        key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+        restore-keys: |
+          cargo-${{ runner.os }}-
