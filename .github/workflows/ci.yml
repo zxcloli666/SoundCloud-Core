@@ -76,7 +76,7 @@ jobs:
         run: bash scripts/ci-mtime.sh stamp "$BUILD"
 
       - name: Save targets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.head_ref == 'ci/fast-no-flakes' && github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: ./.github/actions/target-cache
         with:
           mode: save
@@ -128,7 +128,7 @@ jobs:
         run: bash scripts/ci-mtime.sh stamp "$BUILD"
 
       - name: Save targets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.head_ref == 'ci/fast-no-flakes' && github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: ./.github/actions/target-cache
         with:
           mode: save
@@ -189,7 +189,7 @@ jobs:
         run: bash scripts/ci-mtime.sh stamp "$BUILD"
 
       - name: Save targets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.head_ref == 'ci/fast-no-flakes' && github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: ./.github/actions/target-cache
         with:
           mode: save
@@ -275,7 +275,7 @@ jobs:
         run: bash scripts/ci-mtime.sh stamp "$BUILD"
 
       - name: Save targets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.head_ref == 'ci/fast-no-flakes' && github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: ./.github/actions/target-cache
         with:
           mode: save
@@ -344,7 +344,7 @@ jobs:
         run: bash scripts/ci-mtime.sh stamp "$BUILD"
 
       - name: Save targets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.head_ref == 'ci/fast-no-flakes' && github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: ./.github/actions/target-cache
         with:
           mode: save
