@@ -10,6 +10,7 @@ pub mod probe;
 pub mod report;
 pub mod route;
 pub mod rpc;
+mod runner;
 pub mod scrub;
 pub mod status;
 pub mod store;
@@ -20,23 +21,19 @@ pub mod volume;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use futures_util::future::{BoxFuture, FutureExt, Shared};
-use futures_util::stream::{self, StreamExt};
 use sc_app::{Builder, Slice};
 use sc_i18n::Lang;
-use sc_net::attempt::{millis, now_ms};
+use sc_net::attempt::now_ms;
 use sc_net::{Net, NetEvent};
 use serde_json::Value;
 use tokio::runtime::Handle;
 use tokio::sync::broadcast;
 
-use crate::model::{
-    EdgeSnapshot, Hint, Internet, NetCheckState, NetReport, REPORT_VERSION, Remote, ReportAppInfo,
-    TargetId, Trigger, Verdict,
-};
-use crate::probe::{NetProbe, distinct, env_proxy_names};
+use crate::model::{NetCheckState, NetReport, Trigger, Verdict};
+use crate::probe::NetProbe;
 
 pub use crate::dpi::{
     CutPlan, DpiAdvice, DpiKind, EXCLUDED_DOMAINS, ExcludeList, VerdictText, addrs_list,
@@ -60,10 +57,7 @@ pub const STALE_MS: u64 = 2 * 60_000;
 
 const AUTO_GAP: Duration = Duration::from_secs(600);
 const AUTO_GAP_MAX: Duration = Duration::from_secs(3600);
-const PARALLEL: usize = 6;
-const RECENT_EVENTS: usize = 40;
 const MAX_REASON: usize = 32;
-const ENV_BUDGET: Duration = Duration::from_secs(5);
 
 pub type CallStateFn = Arc<dyn Fn() -> BoxFuture<'static, Option<String>> + Send + Sync>;
 
@@ -270,190 +264,6 @@ impl NetCheck {
         memory.flight = Some(flight.clone());
         flight
     }
-
-    fn app_info(&self) -> ReportAppInfo {
-        ReportAppInfo {
-            version: self.0.net.app_version().to_string(),
-            os: std::env::consts::OS.to_string(),
-            arch: std::env::consts::ARCH.to_string(),
-            install: self.0.install.clone(),
-        }
-    }
-
-    fn edge_snapshot(&self) -> EdgeSnapshot {
-        let edge = self.0.net.edge();
-        EdgeSnapshot {
-            pins: edge.pins(),
-            pool: edge.relay_pool(),
-            pro: edge.pro_pins(),
-        }
-    }
-
-    async fn detect_env(&self) -> (Option<EnvInfo>, bool) {
-        let Some(probe) = self.0.probe.as_ref() else {
-            return (None, true);
-        };
-        let Ok(mut info) = tokio::time::timeout(ENV_BUDGET, probe.detect_env()).await else {
-            return (None, false);
-        };
-        info.dpi = distinct(info.dpi);
-        let api_url = format!("https://{}/", self.0.net.edge().primary_relay_host("api"));
-        info.proxy = self.0.net.is_proxied(&api_url);
-        info.env_proxy = env_proxy_names();
-        (Some(info), false)
-    }
-
-    async fn execute(&self, trigger: Trigger, reason: Option<String>) -> NetReport {
-        let started = Instant::now();
-        let call = match &self.0.call_state {
-            Some(fetch) => fetch().await,
-            None => None,
-        };
-        let list = targets::targets(
-            self.0.net.edge(),
-            call.as_deref().is_some_and(|state| state != "off"),
-        );
-        let ours: Vec<bool> = list.iter().map(targets::Target::ours).collect();
-        let hosts = list
-            .iter()
-            .filter(|target| target.ours())
-            .map(|target| target.host.clone())
-            .collect();
-        let mut report = NetReport {
-            version: REPORT_VERSION,
-            at_ms: now_ms(),
-            trigger,
-            reason,
-            duration_ms: 0,
-            app: self.app_info(),
-            verdict: Verdict::Checking,
-            hint: Hint::None,
-            remote: Remote::Unknown,
-            internet: Internet::Unknown,
-            targets: list.iter().map(targets::Target::pending).collect(),
-            doh: Vec::new(),
-            env: None,
-            probe_missing: self.0.probe.is_none(),
-            edge: self.edge_snapshot(),
-            recent: self.0.net.attempts().recent_paths(RECENT_EVENTS),
-            addrs: Vec::new(),
-            volume: None,
-            relay_volume: Vec::new(),
-            pro_volume: Vec::new(),
-            call,
-        };
-        self.publish(true, Some(report.clone()));
-        let size = volume::size(trigger);
-        let net = &self.0.net;
-        let os_probe = self.0.probe.as_deref();
-        let collect = async {
-            let mut checks = stream::iter(list.into_iter().enumerate())
-                .map(|(at, target)| async move {
-                    let volume = async {
-                        if targets::direct_allowed(net, trigger) {
-                            volume::of(net, &target, size).await
-                        } else {
-                            None
-                        }
-                    };
-                    let (mut check, volume) =
-                        tokio::join!(targets::check(net, &target, os_probe, trigger), volume);
-                    check.volume = volume;
-                    (at, check)
-                })
-                .buffer_unordered(PARALLEL);
-            while let Some((at, mut check)) = checks.next().await {
-                scrub::target(&mut check);
-                report.targets[at] = check;
-                self.publish(true, Some(report.clone()));
-            }
-        };
-        let environment = self.detect_env();
-        let providers = async {
-            if targets::direct_allowed(net, trigger) {
-                targets::doh_providers(net).await
-            } else {
-                Vec::new()
-            }
-        };
-        let known = addrs::known(net, hosts);
-        let ((), doh, (env, probe_missing), known) =
-            tokio::join!(collect, providers, environment, known);
-        report.doh = doh;
-        report.volume = volume::primary(&report.targets);
-        report.relay_volume = volume::of_kind(&report.targets, TargetId::Relay);
-        report.pro_volume = volume::of_kind(&report.targets, TargetId::Pro);
-        report.env = env;
-        report.probe_missing = probe_missing;
-        let checked: Vec<_> = report
-            .targets
-            .iter()
-            .zip(ours)
-            .filter(|(_, ours)| *ours)
-            .map(|(check, _)| check.clone())
-            .collect();
-        report.addrs = addrs::ours(&checked, known);
-        let online = targets::internet_seen(&report.targets, &report.doh);
-        let main_ok = report
-            .targets
-            .iter()
-            .any(|target| target.carries(route::API));
-        let (internet, remote) = tokio::join!(
-            async {
-                if online {
-                    Internet::Online
-                } else {
-                    status::internet(net.client()).await
-                }
-            },
-            async {
-                if !main_ok {
-                    status::remote(net).await
-                } else {
-                    Remote::Unknown
-                }
-            }
-        );
-        report.internet = internet;
-        report.remote = remote;
-        report.verdict = verdict::with_volume(
-            verdict::verdict(&report.targets, internet, remote),
-            report.volume.as_ref(),
-        );
-        report.hint = verdict::hint(report.verdict, report.env.as_ref(), &report.targets);
-        let pro_carries = report.pro_volume.iter().any(|volume| !volume.cut);
-        if verdict::nothing_carries(report.verdict, &report.relay_volume) && pro_carries {
-            net.edge()
-                .escalate_all("net check: nothing carries, pro does");
-        } else if verdict::relays_lag(&report.relay_volume) && pro_carries {
-            net.edge()
-                .escalate_relayed("net check: relays lag, pro carries");
-        }
-        report.recent = net.attempts().recent_paths(RECENT_EVENTS);
-        report.edge = self.edge_snapshot();
-        report.duration_ms = millis(started.elapsed());
-        scrub::report(&mut report);
-        self.finish(&report).await;
-        report
-    }
-
-    async fn finish(&self, report: &NetReport) {
-        let bytes = {
-            let mut memory = self.memory();
-            let mut reports = std::mem::take(&mut memory.reports);
-            reports.insert(0, report.clone());
-            let (kept, bytes) = store::bounded(reports);
-            memory.reports = kept;
-            memory.finished_ms = Some(now_ms());
-            memory.flight = None;
-            bytes
-        };
-        store::save(&self.0.path, bytes).await;
-        for line in report::log_lines(report) {
-            tracing::info!("{line}");
-        }
-        self.publish(false, Some(report.clone()));
-    }
 }
 
 pub fn is_stale(report: Option<&NetReport>, now_ms: u64) -> bool {
@@ -512,142 +322,5 @@ fn reason_of(raw: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use futures_util::future::{self, FutureExt};
-    use sc_diag::diag::Service;
-    use sc_net::attempt::{Attempt, AttemptRing, Role};
-    use sc_net::edge::Tier;
-    use sc_net::fail::FailKind;
-
-    use crate::fixture::sample;
-    use crate::model::{Hint, NetReport, Trigger, Verdict};
-    use crate::{Memory, STALE_MS, auto_due, auto_gap, is_stale, reason_of, shown_verdict};
-
-    const MINUTE_MS: u64 = 60_000;
-
-    fn auto(verdict: Verdict) -> NetReport {
-        NetReport {
-            trigger: Trigger::Auto,
-            verdict,
-            hint: Hint::Zapret,
-            ..sample(0)
-        }
-    }
-
-    #[test]
-    fn auto_runs_back_off_while_the_verdict_stays_the_same() {
-        let minutes = |reports: &[NetReport]| auto_gap(reports).as_secs() / 60;
-        assert_eq!(minutes(&[]), 10);
-        let same = auto(Verdict::RelayOnly);
-        assert_eq!(minutes(std::slice::from_ref(&same)), 10);
-        assert_eq!(minutes(&[same.clone(), same.clone()]), 20);
-        assert_eq!(minutes(&[same.clone(), same.clone(), same.clone()]), 40);
-        assert_eq!(minutes(&vec![same.clone(); 5]), 60);
-        let changed = [auto(Verdict::Reset), same.clone(), same.clone()];
-        assert_eq!(minutes(&changed), 10);
-        let manual = [same.clone(), sample(0), same.clone()];
-        assert_eq!(minutes(&manual), 10);
-        let rehinted = NetReport {
-            hint: Hint::None,
-            ..same.clone()
-        };
-        assert_eq!(minutes(&[same, rehinted]), 10);
-        assert!(auto_gap(&vec![auto(Verdict::Offline); 5]) <= Duration::from_secs(3600));
-    }
-
-    #[test]
-    fn an_automatic_check_waits_for_the_gap_and_never_overlaps() {
-        let now = 100 * MINUTE_MS;
-        assert!(auto_due(&Memory::default(), now));
-        let finished = |ago: u64, reports: Vec<NetReport>| Memory {
-            reports,
-            finished_ms: Some(now - ago * MINUTE_MS),
-            ..Memory::default()
-        };
-        assert!(!auto_due(&finished(5, Vec::new()), now));
-        assert!(auto_due(&finished(10, Vec::new()), now));
-        let streak = vec![auto(Verdict::Reset); 2];
-        assert!(!auto_due(&finished(15, streak.clone()), now));
-        assert!(auto_due(&finished(20, streak), now));
-        let running = Memory {
-            flight: Some(future::pending().boxed().shared()),
-            ..Memory::default()
-        };
-        assert!(!auto_due(&running, now));
-    }
-
-    #[test]
-    fn a_reason_from_the_frontend_is_short_and_plain() {
-        assert_eq!(reason_of("main-down"), "main-down");
-        assert_eq!(reason_of("x?session_id=1&y"), "xsessionid1y");
-        assert_eq!(reason_of(&"a".repeat(100)).len(), 32);
-    }
-
-    #[test]
-    fn the_net_check_reads_the_attempt_ring() {
-        let ring = AttemptRing::new();
-        let origin = "paths-view.scnative.dev";
-        let make = |origin: &str, status: u16, fail: Option<FailKind>| Attempt {
-            at_ms: 1,
-            trace: "t".repeat(32),
-            span: "s".repeat(16),
-            debug: false,
-            service: Service::Api,
-            method: "GET".to_string(),
-            path: "/".to_string(),
-            hop: "direct".to_string(),
-            origin: origin.to_string(),
-            tier: Tier::Relay,
-            role: Role::Hedge,
-            source: "audio",
-            status,
-            ms: 12,
-            error: None,
-            fail,
-            bytes: 0,
-        };
-        ring.record(make(origin, 0, Some(FailKind::Reset)));
-        ring.record(make(origin, 502, None));
-        ring.record(make("", 200, None));
-        let mine: Vec<_> = ring
-            .recent_paths(300)
-            .into_iter()
-            .filter(|event| event.origin == origin)
-            .collect();
-        assert_eq!(mine.len(), 2);
-        assert_eq!(mine[0].status, Some(502));
-        assert!(!mine[0].ok);
-        assert_eq!(mine[1].fail, Some(FailKind::Reset));
-        assert_eq!(mine[1].status, None);
-        assert_eq!(mine[1].ms, Some(12));
-        assert_eq!(mine[1].role, Role::Hedge);
-        assert!(
-            ring.recent_paths(300)
-                .iter()
-                .all(|event| !event.origin.is_empty())
-        );
-    }
-
-    #[test]
-    fn stale_and_shown_verdict_match_old_frontend_rules() {
-        let report = sample(10_000);
-        assert!(is_stale(None, 10_000));
-        assert!(!is_stale(Some(&report), 10_000 + STALE_MS));
-        assert!(is_stale(Some(&report), 10_000 + STALE_MS + 1));
-
-        assert_eq!(shown_verdict(Some(&report), true, false), Verdict::Checking);
-        assert_eq!(shown_verdict(Some(&report), false, false), Verdict::Ok);
-        let checking = NetReport {
-            verdict: Verdict::Checking,
-            ..report
-        };
-        assert_eq!(
-            shown_verdict(Some(&checking), false, true),
-            Verdict::Unknown
-        );
-        assert_eq!(shown_verdict(None, false, false), Verdict::Checking);
-        assert_eq!(shown_verdict(None, false, true), Verdict::Unknown);
-    }
-}
+#[path = "lib_tests.rs"]
+mod tests;

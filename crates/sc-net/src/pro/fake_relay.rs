@@ -1,18 +1,19 @@
 mod answers;
+mod http;
 mod stage;
+mod stages;
 
 use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use serde::Deserialize;
-use serde_json::Value;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 use answers::{Opening, opened, piece};
+use http::{empty, json_reply, read_body, read_head, split_target, write_reply};
 use stage::Stage;
+use stages::{Size, create, put, status};
 
 use super::ProClient;
 use crate::edge::{self, Edge};
@@ -31,11 +32,6 @@ pub enum Kind {
     Vanishes,
     #[allow(dead_code)]
     Forwards,
-}
-
-#[derive(Deserialize)]
-struct Size {
-    size: usize,
 }
 
 pub struct Reply {
@@ -238,176 +234,4 @@ async fn handle(mut socket: TcpStream, relay: Shared, kind: Kind) {
         _ => empty(404),
     };
     write_reply(&mut socket, reply).await;
-}
-
-async fn read_head(socket: &mut TcpStream) -> Option<(String, String, usize, Vec<u8>)> {
-    let mut raw = Vec::new();
-    let mut buf = [0u8; 4096];
-    let split = loop {
-        if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
-            break pos;
-        }
-        let read = socket.read(&mut buf).await.ok()?;
-        if read == 0 {
-            return None;
-        }
-        raw.extend_from_slice(&buf[..read]);
-    };
-    let head = String::from_utf8_lossy(&raw[..split]);
-    let mut lines = head.lines();
-    let mut first = lines.next()?.split_whitespace();
-    let method = first.next()?.to_string();
-    let target = first.next()?.to_string();
-    let content_len = lines
-        .find_map(|line| {
-            let (name, value) = line.split_once(':')?;
-            name.eq_ignore_ascii_case("content-length")
-                .then(|| value.trim().parse::<usize>().ok())
-                .flatten()
-        })
-        .unwrap_or(0);
-    let leftover = raw[split + 4..].to_vec();
-    Some((method, target, content_len, leftover))
-}
-
-async fn read_body(socket: &mut TcpStream, mut body: Vec<u8>, content_len: usize) -> Vec<u8> {
-    let mut buf = [0u8; 4096];
-    while body.len() < content_len {
-        let want = (content_len - body.len()).min(buf.len());
-        let Ok(read) = socket.read(&mut buf[..want]).await else {
-            break;
-        };
-        if read == 0 {
-            break;
-        }
-        body.extend_from_slice(&buf[..read]);
-    }
-    body.truncate(content_len);
-    body
-}
-
-fn split_target(target: &str) -> (&str, HashMap<String, String>) {
-    let (path, raw_query) = target.split_once('?').unwrap_or((target, ""));
-    let query = raw_query
-        .split('&')
-        .filter_map(|pair| pair.split_once('='))
-        .map(|(k, v)| (k.to_string(), v.to_string()))
-        .collect();
-    (path, query)
-}
-
-async fn write_reply(socket: &mut TcpStream, reply: Reply) {
-    let mut head = format!(
-        "HTTP/1.1 {} OK\r\ncontent-length: {}\r\nconnection: close\r\n",
-        reply.status,
-        reply.body.len()
-    );
-    for (name, value) in &reply.headers {
-        head.push_str(&format!("{name}: {value}\r\n"));
-    }
-    head.push_str("\r\n");
-    let _ = socket.write_all(head.as_bytes()).await;
-    let _ = socket.write_all(&reply.body).await;
-    let _ = socket.shutdown().await;
-}
-
-fn create(relay: &Shared, kind: Kind, size: usize) -> Reply {
-    if kind == Kind::Old {
-        return empty(404);
-    }
-    let mut relay = relay.lock().unwrap();
-    if let Some(status) = relay.stage_refusal {
-        return empty(status);
-    }
-    relay.sweep();
-    relay.stages_opened += 1;
-    let id = format!("stage-{}", relay.stages_opened);
-    let stage = Stage::new(size);
-    let answer = stage.answer(&id);
-    relay.stages.insert(id, stage);
-    json_reply(answer)
-}
-
-async fn put(
-    socket: &mut TcpStream,
-    relay: Shared,
-    kind: Kind,
-    id: String,
-    query: HashMap<String, String>,
-    leftover: Vec<u8>,
-    content_len: usize,
-) -> Reply {
-    if kind == Kind::Old {
-        return empty(404);
-    }
-    if kind == Kind::Vanishes {
-        relay.lock().unwrap().stages.clear();
-    }
-    let hook = {
-        let mut relay = relay.lock().unwrap();
-        relay.parts += 1;
-        relay.on_part.take()
-    };
-    if let Some(hook) = hook {
-        hook();
-    }
-    let mut at: usize = query.get("at").and_then(|at| at.parse().ok()).unwrap_or(0);
-    let mut remaining = content_len;
-    if !leftover.is_empty() {
-        let take = leftover.len().min(remaining);
-        if let Some(reply) = write_chunk(&relay, &id, at, &leftover[..take]) {
-            return reply;
-        }
-        at += take;
-        remaining -= take;
-    }
-    let mut buf = [0u8; 4096];
-    while remaining > 0 {
-        let want = remaining.min(buf.len());
-        let read = match socket.read(&mut buf[..want]).await {
-            Ok(0) | Err(_) => return empty(400),
-            Ok(read) => read,
-        };
-        if let Some(reply) = write_chunk(&relay, &id, at, &buf[..read]) {
-            return reply;
-        }
-        at += read;
-        remaining -= read;
-    }
-    status(&relay, &id)
-}
-
-fn write_chunk(relay: &Shared, id: &str, at: usize, bytes: &[u8]) -> Option<Reply> {
-    let mut relay = relay.lock().unwrap();
-    let Some(stage) = relay.stage(id) else {
-        return Some(empty(404));
-    };
-    if at + bytes.len() > stage.bytes.len() {
-        return Some(empty(413));
-    }
-    stage.write(at, bytes);
-    None
-}
-
-fn status(relay: &Shared, id: &str) -> Reply {
-    match relay.lock().unwrap().stage(id) {
-        Some(stage) => json_reply(stage.answer(id)),
-        None => empty(404),
-    }
-}
-
-fn json_reply(value: Value) -> Reply {
-    Reply {
-        status: 200,
-        headers: vec![("content-type".to_string(), "application/json".to_string())],
-        body: value.to_string().into_bytes(),
-    }
-}
-
-fn empty(status: u16) -> Reply {
-    Reply {
-        status,
-        headers: Vec::new(),
-        body: Vec::new(),
-    }
 }
