@@ -304,8 +304,7 @@ async fn the_ab_loop_wraps_playback_back_to_a() {
     assert!(engine.position() < 1.0, "{}", engine.position());
 
     engine.set_ab_loop(Some(2.0), Some(1.0));
-    sleep(Duration::from_millis(1200)).await;
-    assert!(engine.position() > 1.0);
+    assert!(until(|| engine.position() > 1.0).await);
 }
 
 #[tokio::test]
@@ -464,8 +463,7 @@ async fn effects_and_eq_can_change_while_playing() {
         ..Default::default()
     });
     engine.set_normalization(false);
-    sleep(Duration::from_millis(300)).await;
-    assert!(engine.position() > 0.1);
+    assert!(until(|| engine.position() > 0.1).await);
 }
 
 #[tokio::test]
