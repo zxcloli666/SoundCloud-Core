@@ -9,7 +9,7 @@ use serde_json::json;
 
 use crate::rig::{
     HttpReply, RATE, build_rig, drain, join_wav, measure_rms, slice, start_server, track, until,
-    wav,
+    wait_rms, wav,
 };
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -66,7 +66,7 @@ async fn normalize_volume_setting_toggles_playback_gain_on_a_playing_deck() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn preview_set_volume_changes_level_and_pins_against_main_volume() {
-    let clip = Arc::new(wav(6.0, 440.0, 0.4));
+    let clip = Arc::new(wav(12.0, 440.0, 0.4));
     let clip_ref = clip.clone();
     let server = start_server(move |_, path, _, _| {
         if path.starts_with("/tracks/") && path.ends_with("/stream") {
@@ -95,11 +95,20 @@ async fn preview_set_volume_changes_level_and_pins_against_main_volume() {
         .await
         .unwrap();
     drain(&mut reference);
-    let initial = measure_rms(&mut reference, 6_000, 6_000).await;
+    wait_rms(&mut reference, 4_000, "audible preview", |v| v > 0.05).await;
+    let initial = measure_rms(&mut reference, 4_000, 6_000).await;
     assert!(initial > 0.05, "expected audible preview, got {initial}");
 
     rig.player.set_volume(20.0);
-    let tracked_low = measure_rms(&mut reference, 8_000, 6_000).await;
+    drain(&mut reference);
+    wait_rms(
+        &mut reference,
+        4_000,
+        "unpinned preview to track main volume",
+        |v| v < initial * 0.4,
+    )
+    .await;
+    let tracked_low = measure_rms(&mut reference, 4_000, 6_000).await;
     assert!(
         tracked_low < initial * 0.4,
         "expected unpinned preview to track main volume ({tracked_low} vs {initial})"
@@ -109,14 +118,23 @@ async fn preview_set_volume_changes_level_and_pins_against_main_volume() {
         .dispatch("preview.set_volume", json!({ "volume": 0.9 }))
         .await
         .unwrap();
-    let pinned_loud = measure_rms(&mut reference, 8_000, 6_000).await;
+    drain(&mut reference);
+    wait_rms(
+        &mut reference,
+        4_000,
+        "preview.set_volume to raise output",
+        |v| v > tracked_low * 3.0,
+    )
+    .await;
+    let pinned_loud = measure_rms(&mut reference, 4_000, 6_000).await;
     assert!(
         pinned_loud > tracked_low * 3.0,
         "expected preview.set_volume to raise output ({pinned_loud} vs {tracked_low})"
     );
 
     rig.player.set_volume(0.0);
-    let after_main_zero = measure_rms(&mut reference, 8_000, 6_000).await;
+    drain(&mut reference);
+    let after_main_zero = measure_rms(&mut reference, 16_000, 6_000).await;
     assert!(
         (after_main_zero - pinned_loud).abs() < pinned_loud * 0.25,
         "pinned preview volume was overwritten by main volume ({after_main_zero} vs {pinned_loud})"

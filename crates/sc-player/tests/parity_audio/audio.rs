@@ -74,3 +74,20 @@ pub async fn measure_rms(reference: &mut Reference, skip: usize, count: usize) -
     }
     (sum_sq / count as f64).sqrt() as f32
 }
+
+pub async fn wait_rms(
+    reference: &mut Reference,
+    count: usize,
+    label: &str,
+    pred: impl Fn(f32) -> bool,
+) -> f32 {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut last = 0.0;
+    while Instant::now() < deadline {
+        last = measure_rms(reference, 0, count).await;
+        if pred(last) {
+            return last;
+        }
+    }
+    panic!("timed out waiting for {label} (last rms {last})");
+}

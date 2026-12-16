@@ -16,7 +16,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
-pub use crate::audio::{RATE, STEP, drain, join_wav, measure_rms, wav};
+pub use crate::audio::{RATE, STEP, drain, join_wav, measure_rms, wait_rms, wav};
 
 pub fn track(id: i64, duration_ms: u32) -> Track {
     song(id, &format!("track {id}"), "artist", duration_ms)
