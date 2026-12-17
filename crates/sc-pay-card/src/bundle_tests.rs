@@ -25,6 +25,7 @@ pub fn sample(script: &str, hosts: &[&str]) -> Bundle {
         flow: Flow::CardForm,
         allowed_hosts: hosts.iter().map(|host| host.to_string()).collect(),
         page_hosts: vec![],
+        qr_hosts: vec![],
         script: script.into(),
         sig: String::new(),
     }
@@ -83,10 +84,46 @@ fn a_v1_serial_or_another_contract_is_refused_even_when_signed() {
         Err(Reject::Contract)
     );
     let mut other = sample("return 1", &["proxy.example"]);
-    other.contract = 3;
+    other.contract = 4;
     assert_eq!(
         check(&signed(other, &key(1)), &keys(1), 1_000, 0),
         Err(Reject::Contract)
+    );
+    let mut v2_order = sample("return 1", &["proxy.example"]);
+    v2_order.flow = Flow::Order;
+    assert_eq!(
+        check(&signed(v2_order, &key(1)), &keys(1), 1_000, 0),
+        Err(Reject::Contract)
+    );
+    let mut v2_qr = sample("return 1", &["proxy.example"]);
+    v2_qr.qr_hosts = vec!["sub.nspk.ru".into()];
+    assert_eq!(
+        check(&signed(v2_qr, &key(1)), &keys(1), 1_000, 0),
+        Err(Reject::Contract)
+    );
+}
+
+#[test]
+fn contract_v3_signs_qr_hosts_and_order_flow() {
+    let mut v3 = sample("return { state = 'pending' }", &["cispay.app"]);
+    v3.contract = CONTRACT_V3;
+    v3.entry = "cispay_sbp".into();
+    v3.flow = Flow::Order;
+    v3.page_hosts = vec!["cispay.app".into()];
+    v3.qr_hosts = vec!["sub.nspk.ru".into(), "qr.nspk.ru".into()];
+    let signed_v3 = signed(v3, &key(1));
+    assert_eq!(check(&signed_v3, &keys(1), 1_000, 0), Ok(()));
+    let mut tampered = signed_v3.clone();
+    tampered.qr_hosts.push("evil.example".into());
+    assert_eq!(
+        check(&tampered, &keys(1), 1_000, 0),
+        Err(Reject::BadSignature)
+    );
+    let mut bad_qr = signed_v3;
+    bad_qr.qr_hosts = vec!["127.0.0.1".into()];
+    assert_eq!(
+        check(&signed(bad_qr, &key(1)), &keys(1), 1_000, 0),
+        Err(Reject::BadHosts)
     );
 }
 

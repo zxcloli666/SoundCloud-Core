@@ -60,7 +60,7 @@ async fn plans_chooser_formatting_headers_and_boosty_opener() {
     assert_eq!(sub_hit.header("x-app-version"), Some("9.1.0"));
     assert_eq!(
         sub_hit.header("x-pay-caps"),
-        Some("runner=2; flows=open,qr,card_form,confirm")
+        Some("runner=3; flows=open,qr,card_form,confirm,script")
     );
 
     let chooser: PayChooserView = rig.slice(CHOOSER_KEY);

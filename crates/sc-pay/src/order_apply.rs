@@ -18,6 +18,7 @@ impl Pay {
     ) -> bool {
         let mut auto_open_url: Option<String> = None;
         let mut launch_confirm: Option<(String, sc_pay_card::Bundle)> = None;
+        let mut launch_script: Option<(String, sc_pay_card::Bundle, serde_json::Value)> = None;
         let can_pay_once = self.0.slices.chooser.read(|c| c.can_once);
         let summary = order_summary(&order);
         let terminal = order.status.is_terminal();
@@ -41,8 +42,22 @@ impl Pay {
                                 payload: qr,
                                 matrix,
                                 url: url.filter(|link| acceptable_page(link)),
+                                can_refresh: false,
+                                expires_at: None,
                             }),
                         )
+                    }
+                    Some(OrderActionPayload::Run { bundle, params }) => {
+                        if st.tasks.script_order_id.as_deref() == Some(summary.order_id.as_str()) {
+                            (st.order.phase, st.order.action.clone())
+                        } else {
+                            st.tasks.script_order_id = Some(summary.order_id.clone());
+                            launch_script = Some((summary.order_id.clone(), bundle, params));
+                            (
+                                PayOrderPhase::Waiting,
+                                Some(PayOrderActionView::Wait { charging: false }),
+                            )
+                        }
                     }
                     Some(OrderActionPayload::Open { url, alt }) if acceptable_page(&url) => {
                         let mut alt = if alt.is_empty() {
@@ -117,6 +132,9 @@ impl Pay {
         }
         if let Some((url, bundle)) = launch_confirm {
             self.launch_confirm_window(generation, url, bundle);
+        }
+        if let Some((order_id, bundle, params)) = launch_script {
+            self.launch_order_script(generation, order_id, bundle, params);
         }
         terminal
     }

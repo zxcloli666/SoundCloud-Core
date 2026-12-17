@@ -118,6 +118,17 @@ pub(crate) fn register(app: &mut Builder) {
         app.state::<Pay>().checkout_cancel().await;
         Ok(())
     })
+    .method(
+        "pay.trial_checkout",
+        |app: App, args: PayMethodArgs| async move {
+            app.state::<Pay>().trial_checkout(args.method_id).await;
+            Ok(())
+        },
+    )
+    .method("pay.order_refresh_qr", |app: App, _: ()| async move {
+        app.state::<Pay>().refresh_order_qr().await;
+        Ok(())
+    })
     .method("pay.confirm_renewal", |app: App, _: ()| async move {
         app.state::<Pay>().confirm_renewal().await;
         Ok(())

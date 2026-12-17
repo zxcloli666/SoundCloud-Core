@@ -136,5 +136,12 @@ async fn run_card_submit_weak(
         Outcome::Succeeded { .. } | Outcome::Pending { .. } => {
             Pay::follow_card_bind_weak(weak, generation, session_id, None, None).await;
         }
+        Outcome::Qr { .. } | Outcome::Open { .. } => {
+            runner.close();
+            if let Some(inner) = weak.upgrade() {
+                Pay(inner, None).fail_card_link(generation, card_failure_of_reason("bad_state"));
+            }
+            let _ = client.bind_cancel(session_id, Some("bad_state")).await;
+        }
     }
 }

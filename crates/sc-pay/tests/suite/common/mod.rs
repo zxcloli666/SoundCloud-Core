@@ -23,7 +23,8 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 pub use stubs::{
-    NoWindow, RecordingOpener, ScriptedFetch, bundle_keys_csv, sign_bundle, signing_key,
+    NoWindow, RecordingOpener, ScriptedFetch, bundle_keys_csv, sign_bundle, sign_bundle_v3,
+    signing_key,
 };
 
 pub const START_SECS: i64 = 1_800_000_000;

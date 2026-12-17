@@ -3,6 +3,25 @@ use ts_rs::TS;
 
 use crate::types::{PayBindFlow, PayCurrency, PayMethodId, PayPrice, PayTierId};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub enum PayTrialMode {
+    Bind,
+    Checkout,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PayTrialMethodTerms {
+    pub method: PayMethodId,
+    pub mode: PayTrialMode,
+    #[ts(type = "number")]
+    pub days: i64,
+    #[ts(type = "number")]
+    pub initial_amount_minor: i64,
+    pub currency: PayCurrency,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct PayTrialGrant {
     #[ts(type = "number")]

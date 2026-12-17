@@ -1,6 +1,6 @@
 use crate::chooser::{ChooserEnv, ChooserState};
 use crate::format::{charge_amount, per_month, per_person, plan_price, price_in};
-use crate::shared_types::PayOfferTerms;
+use crate::shared_types::{PayOfferTerms, PayTrialMethodTerms};
 use crate::status::PayTrialOffer;
 use crate::types::{PayCurrency, PayMethodId, PayPlan, PayStep, PayTierId};
 use crate::views::{PayPlanItem, PayTierOption};
@@ -163,7 +163,18 @@ pub(crate) fn resolve_trial_method(
     trial.methods.first().copied()
 }
 
+pub(crate) fn trial_terms_for<'a>(
+    method: Option<PayMethodId>,
+    trial: Option<&'a PayTrialOffer>,
+) -> Option<&'a PayTrialMethodTerms> {
+    let method = method?;
+    trial?.method_terms.iter().find(|t| t.method == method)
+}
+
 pub(crate) fn trial_currency(method: Option<PayMethodId>, env: &ChooserEnv<'_>) -> PayCurrency {
+    if let Some(terms) = trial_terms_for(method, env.trial) {
+        return terms.currency;
+    }
     let Some(method) = method else {
         return PayCurrency::RUB;
     };

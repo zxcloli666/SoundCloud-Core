@@ -33,6 +33,7 @@ mod offer_flow;
 mod order_apply;
 mod order_confirm;
 mod order_poll;
+mod order_script;
 mod peaks;
 mod profile;
 mod profiles_flow;
@@ -114,7 +115,7 @@ pub use sc_pay_card::{Bundle, Card, Fetch, acceptable_page};
 pub use shared_types::{
     PayBindState, PayBindView, PayGift, PayOfferTerms, PayQrMatrix, PayRefBonus, PayReferral,
     PaySharedMember, PaySharedMembership, PaySharedOwner, PaySharedPreview, PaySharedRole,
-    PayTrialActive, PayTrialGrant,
+    PayTrialActive, PayTrialGrant, PayTrialMethodTerms, PayTrialMode,
 };
 pub use state::Pay;
 pub use status::{

@@ -41,6 +41,7 @@ pub(crate) struct ConfirmTarget {
 pub(crate) struct ActiveTasks {
     pub order_poll: Option<AbortHandle>,
     pub order_confirm: Option<AbortHandle>,
+    pub order_script: Option<AbortHandle>,
     pub card_link: Option<AbortHandle>,
     pub card_page: Option<AbortHandle>,
     pub sbp_link: Option<AbortHandle>,
@@ -54,6 +55,8 @@ pub(crate) struct ActiveTasks {
     pub confirm_target: Option<ConfirmTarget>,
     pub confirm_opened_url: Option<String>,
     pub opened_checkout_url: Option<String>,
+    pub script_order_id: Option<String>,
+    pub script_fallback_url: Option<String>,
 }
 
 #[derive(Default)]
@@ -89,6 +92,7 @@ impl ActiveTasks {
     pub fn stop_all(&mut self) {
         stop(&mut self.order_poll);
         stop(&mut self.order_confirm);
+        stop(&mut self.order_script);
         stop(&mut self.card_link);
         stop(&mut self.card_page);
         stop(&mut self.sbp_link);
@@ -165,12 +169,14 @@ impl Pay {
         let seen = Doc::<Seen>::open(&data_dir_copy, SEEN_DOC, runtime.clone())
             .expect("the moments doc name is valid");
         let runner_supported = runner.supported();
+        let script_supported = runner.script_supported();
         let client = PayClient::new(
             net,
             auth.clone(),
             config.base,
             config.app_version,
             runner_supported,
+            script_supported,
             config.device_id,
         );
         let mut initial = PayState::default();

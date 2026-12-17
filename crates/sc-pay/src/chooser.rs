@@ -1,6 +1,6 @@
 use crate::chooser_items::{
     active_offer, back_of, build_plan_items, build_tiers, effective_plans, is_buying, next_renewal,
-    resolve_trial_method, resolved_plan_id, trial_amount, trial_currency,
+    resolve_trial_method, resolved_plan_id, trial_amount, trial_currency, trial_terms_for,
 };
 use crate::error::{PayOrderFailure, PayTrialRefusal};
 use crate::format::{charge_amount, plan_price, price_in};
@@ -25,6 +25,7 @@ pub struct PurchaseRequest {
     pub tier: PayTierId,
     pub ref_code: Option<String>,
     pub offer_id: Option<String>,
+    pub trial: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -120,7 +121,8 @@ pub fn derive_chooser(state: &ChooserState, env: &ChooserEnv<'_>) -> PayChooserV
             if let Some(o) = offer
                 && o.requires_bind
             {
-                m.bind.is_some() && m.renew_plans.iter().any(|p| p == &o.plan_id)
+                (m.bind.is_some() || m.renew_offers)
+                    && m.renew_plans.iter().any(|p| p == &o.plan_id)
             } else {
                 true
             }
@@ -190,12 +192,19 @@ pub fn derive_chooser(state: &ChooserState, env: &ChooserEnv<'_>) -> PayChooserV
         })
         .collect();
     let trial_method = resolve_trial_method(state.trial_method, env.trial);
+    let trial_terms = trial_terms_for(trial_method, env.trial);
+    let trial_mode = trial_terms.map(|t| t.mode);
+    let trial_days = trial_terms
+        .map(|t| t.days)
+        .or_else(|| env.trial.map(|t| t.days))
+        .unwrap_or(0);
+    let trial_initial_minor = trial_terms.map_or(0, |t| t.initial_amount_minor);
     let trial_amount_text = trial_amount(trial_method, env);
-    let trial_zero_text = charge_amount(0, trial_currency(trial_method, env));
+    let trial_zero_text = charge_amount(trial_initial_minor, trial_currency(trial_method, env));
     let trial_next_at = env
         .trial
-        .filter(|t| t.available && t.days > 0)
-        .map(|t| next_renewal(env.now_secs, t.days, env.tz_offset));
+        .filter(|t| t.available && trial_days > 0)
+        .map(|_| next_renewal(env.now_secs, trial_days, env.tz_offset));
     let trial_blocked = state
         .trial_blocked
         .or_else(|| env.trial.filter(|t| !t.available).and_then(|t| t.reason));
@@ -261,6 +270,9 @@ pub fn derive_chooser(state: &ChooserState, env: &ChooserEnv<'_>) -> PayChooserV
         paying: state.paying,
         pay_error: state.pay_error,
         trial_method,
+        trial_mode,
+        trial_days,
+        trial_initial_minor,
         trial_amount_text,
         trial_zero_text,
         trial_next_at,
@@ -293,5 +305,6 @@ pub fn purchase_now(state: &ChooserState, env: &ChooserEnv<'_>) -> Option<Purcha
         tier: state.tier,
         ref_code,
         offer_id: view.offer_id,
+        trial: false,
     })
 }

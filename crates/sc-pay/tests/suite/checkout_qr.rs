@@ -97,6 +97,7 @@ async fn sbp_qr_checkout_polls_to_granted_and_refreshes_premium() {
             payload,
             matrix,
             url,
+            ..
         }) => {
             assert_eq!(payload, "https://qr.nspk.ru/pay1");
             assert!(matrix.as_ref().is_some_and(|m| m.size >= 21));

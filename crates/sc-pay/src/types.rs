@@ -184,6 +184,8 @@ pub struct PayMethod {
     pub flow: PayOnceFlow,
     pub bind: Option<PayMethodBind>,
     pub renew_plans: Vec<String>,
+    #[serde(default)]
+    pub renew_offers: bool,
     #[ts(type = "number | null")]
     pub period_days: Option<i64>,
     pub gift: bool,

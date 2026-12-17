@@ -108,7 +108,10 @@ impl Pay {
                     return;
                 }
                 stop(&mut st.tasks.order_confirm);
+                stop(&mut st.tasks.order_script);
                 st.tasks.confirm_target = None;
+                st.tasks.script_order_id = None;
+                st.tasks.script_fallback_url = None;
             }
             pay.0.runner.close();
 
@@ -162,7 +165,10 @@ impl Pay {
                 return;
             }
             stop(&mut st.tasks.order_confirm);
+            stop(&mut st.tasks.order_script);
             st.tasks.confirm_target = None;
+            st.tasks.script_order_id = None;
+            st.tasks.script_fallback_url = None;
         }
         self.0.runner.close();
 
@@ -190,6 +196,22 @@ impl Pay {
     }
 
     async fn handle_client_expired(&self, generation: u64, first_is_qr: bool, qr_refreshes: u8) {
+        let script_can_refresh = {
+            let st = self.lock();
+            st.tasks.order_gen == generation
+                && st.tasks.script_order_id.is_some()
+                && matches!(
+                    st.order.action,
+                    Some(PayOrderActionView::Qr {
+                        can_refresh: true,
+                        ..
+                    })
+                )
+        };
+        if script_can_refresh {
+            self.refresh_order_qr().await;
+            return;
+        }
         if first_is_qr
             && qr_refreshes < QR_REFRESH_CAP
             && self.refresh_qr(generation, qr_refreshes).await
@@ -212,7 +234,7 @@ impl Pay {
         self.publish_order();
     }
 
-    async fn refresh_qr(&self, generation: u64, qr_refreshes: u8) -> bool {
+    pub(crate) async fn refresh_qr(&self, generation: u64, qr_refreshes: u8) -> bool {
         let last = {
             let mut st = self.lock();
             if st.tasks.order_gen != generation {

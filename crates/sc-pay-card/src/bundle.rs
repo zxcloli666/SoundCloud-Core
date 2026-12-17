@@ -5,8 +5,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::guard;
 
-const DOMAIN: &[u8] = b"scd-pay-bundle-v2";
+const DOMAIN_V2: &[u8] = b"scd-pay-bundle-v2";
+const DOMAIN_V3: &[u8] = b"scd-pay-bundle-v3";
 pub const CONTRACT: i64 = 2;
+pub const CONTRACT_V3: i64 = 3;
 pub const SERIAL_FLOOR: i64 = 10_000_000_000;
 const ENTRY_LEN: usize = 32;
 
@@ -15,6 +17,7 @@ const ENTRY_LEN: usize = 32;
 pub enum Flow {
     CardForm,
     Confirm,
+    Order,
 }
 
 impl Flow {
@@ -22,6 +25,7 @@ impl Flow {
         match self {
             Flow::CardForm => "card_form",
             Flow::Confirm => "confirm",
+            Flow::Order => "order",
         }
     }
 }
@@ -36,6 +40,8 @@ pub struct Bundle {
     pub flow: Flow,
     pub allowed_hosts: Vec<String>,
     pub page_hosts: Vec<String>,
+    #[serde(default)]
+    pub qr_hosts: Vec<String>,
     pub script: String,
     pub sig: String,
 }
@@ -108,20 +114,33 @@ impl Keys {
 
 impl Bundle {
     pub fn signing_input(&self) -> Vec<u8> {
-        let mut out = DOMAIN.to_vec();
+        let mut out = if self.contract == CONTRACT_V3 {
+            DOMAIN_V3.to_vec()
+        } else {
+            DOMAIN_V2.to_vec()
+        };
+        let contract = self.contract.to_string();
+        let serial = self.serial.to_string();
+        let not_after = self.not_after.to_string();
+        let allowed = self.allowed_hosts.join("\n");
+        let pages = self.page_hosts.join("\n");
+        let qrs = self.qr_hosts.join("\n");
         for part in [
-            self.contract.to_string().as_bytes(),
-            self.serial.to_string().as_bytes(),
-            self.not_after.to_string().as_bytes(),
+            contract.as_bytes(),
+            serial.as_bytes(),
+            not_after.as_bytes(),
             self.kid.as_bytes(),
             self.entry.as_bytes(),
             self.flow.as_str().as_bytes(),
-            self.allowed_hosts.join("\n").as_bytes(),
-            self.page_hosts.join("\n").as_bytes(),
-            self.script.as_bytes(),
+            allowed.as_bytes(),
+            pages.as_bytes(),
         ] {
             field(&mut out, part);
         }
+        if self.contract == CONTRACT_V3 {
+            field(&mut out, qrs.as_bytes());
+        }
+        field(&mut out, self.script.as_bytes());
         out
     }
 
@@ -150,7 +169,10 @@ pub fn valid_entry(entry: &str) -> bool {
 }
 
 pub fn check(bundle: &Bundle, keys: &Keys, now: i64, highest_serial: i64) -> Result<(), Reject> {
-    if bundle.contract != CONTRACT || bundle.serial <= SERIAL_FLOOR {
+    if !matches!(bundle.contract, CONTRACT | CONTRACT_V3) || bundle.serial <= SERIAL_FLOOR {
+        return Err(Reject::Contract);
+    }
+    if bundle.contract == CONTRACT && (!bundle.qr_hosts.is_empty() || bundle.flow == Flow::Order) {
         return Err(Reject::Contract);
     }
     let key = keys.find(&bundle.kid).ok_or(Reject::UnknownKey)?;
@@ -166,7 +188,9 @@ pub fn check(bundle: &Bundle, keys: &Keys, now: i64, highest_serial: i64) -> Res
     if !valid_entry(&bundle.entry) {
         return Err(Reject::Entry);
     }
-    if !guard::valid_host_list(&bundle.allowed_hosts) || !guard::valid_host_list(&bundle.page_hosts)
+    if !guard::valid_host_list(&bundle.allowed_hosts)
+        || !guard::valid_host_list(&bundle.page_hosts)
+        || !guard::valid_host_list(&bundle.qr_hosts)
     {
         return Err(Reject::BadHosts);
     }

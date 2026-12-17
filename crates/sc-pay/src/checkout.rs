@@ -1,10 +1,10 @@
 use uuid::Uuid;
 
 use crate::chooser::{PurchaseRequest, derive_chooser, purchase_now};
-use crate::error::{PayOrderFailure, order_failure_of_client};
+use crate::error::{PayOrderFailure, order_failure_of_client, trial_refusal_of_code};
 use crate::link_views::{PayCardLinkPhase, PayNotice, PaySbpLinkPhase};
 use crate::state::{Pay, stop};
-use crate::types::{PayBindFlow, PayRecipient, PayStep, PayTierId};
+use crate::types::{PayBindFlow, PayMethodId, PayRecipient, PayStep, PayTierId};
 use crate::views::{PayOrderPhase, PayOrderView};
 use crate::wire::{CheckoutBody, OrderActionPayload};
 
@@ -69,19 +69,51 @@ impl Pay {
         }
     }
 
+    pub async fn trial_checkout(&self, method: PayMethodId) {
+        let blocked = {
+            let st = self.lock();
+            st.chooser.paying
+                || st.shared.role == crate::shared_types::PaySharedRole::Member
+                || link_in_flight(&st)
+        };
+        if blocked {
+            return;
+        }
+        let purchase = PurchaseRequest {
+            plan_id: "m1".to_string(),
+            method,
+            recurring: true,
+            own: true,
+            gift: false,
+            tier: PayTierId::Solo,
+            ref_code: None,
+            offer_id: None,
+            trial: true,
+        };
+        self.place_order(purchase, 0).await;
+    }
+
     pub async fn checkout_cancel(&self) {
         let relink = {
             let mut st = self.lock();
             let relink = st.order.relink;
+            let was_trial = st.chooser.last_purchase.as_ref().is_some_and(|p| p.trial);
             stop(&mut st.tasks.order_poll);
             stop(&mut st.tasks.order_confirm);
+            stop(&mut st.tasks.order_script);
             st.tasks.order_gen += 1;
             st.tasks.confirm_target = None;
             st.tasks.confirm_opened_url = None;
             st.tasks.opened_checkout_url = None;
+            st.tasks.script_order_id = None;
+            st.tasks.script_fallback_url = None;
             st.chooser.paying = false;
             st.chooser.pay_error = None;
-            st.chooser.step = PayStep::Method;
+            st.chooser.step = if was_trial {
+                PayStep::Trial
+            } else {
+                PayStep::Method
+            };
             st.order = PayOrderView::default();
             relink
         };
@@ -141,6 +173,7 @@ impl Pay {
                 tier,
                 ref_code: None,
                 offer_id: None,
+                trial: false,
             }
         };
         self.publish_chooser();
@@ -170,10 +203,13 @@ impl Pay {
             }
             stop(&mut st.tasks.order_poll);
             stop(&mut st.tasks.order_confirm);
+            stop(&mut st.tasks.order_script);
             st.tasks.order_gen += 1;
             st.tasks.confirm_target = None;
             st.tasks.confirm_opened_url = None;
             st.tasks.opened_checkout_url = None;
+            st.tasks.script_order_id = None;
+            st.tasks.script_fallback_url = None;
             st.chooser.paying = true;
             st.chooser.pay_error = None;
             st.chooser.last_purchase = Some(purchase.clone());
@@ -201,6 +237,11 @@ impl Pay {
             tier: (purchase.own && purchase.tier.is_shared()).then_some(purchase.tier),
             ref_code: purchase.own.then_some(purchase.ref_code).flatten(),
             offer_id: purchase.own.then_some(purchase.offer_id).flatten(),
+            trial: purchase.trial.then_some(true),
+            device_id: purchase
+                .trial
+                .then(|| self.0.client.device_id().map(String::from))
+                .flatten(),
         };
         match self.0.client.checkout(&body).await {
             Ok(order) => {
@@ -230,6 +271,24 @@ impl Pay {
                 );
             }
             Err(error) => {
+                if purchase.trial
+                    && let Some(refusal) = trial_refusal_of_code(error.code())
+                {
+                    {
+                        let mut st = self.lock();
+                        if st.tasks.order_gen != generation {
+                            return;
+                        }
+                        st.chooser.paying = false;
+                        st.chooser.trial_blocked = Some(refusal);
+                        st.chooser.step = PayStep::Trial;
+                        st.order = PayOrderView::default();
+                    }
+                    self.publish_chooser();
+                    self.publish_order();
+                    self.sync_after_entitlement_change(false).await;
+                    return;
+                }
                 let failure = order_failure_of_client(&error);
                 let needs_binds = matches!(
                     failure,
@@ -243,7 +302,11 @@ impl Pay {
                     st.chooser.paying = false;
                     st.chooser.pay_error = Some(failure);
                     if st.chooser.step == PayStep::Pay {
-                        st.chooser.step = PayStep::Method;
+                        st.chooser.step = if purchase.trial {
+                            PayStep::Trial
+                        } else {
+                            PayStep::Method
+                        };
                     }
                     if !purchase.own {
                         st.chooser.step = PayStep::Manage;

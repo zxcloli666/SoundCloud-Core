@@ -10,7 +10,8 @@ use tokio::sync::watch;
 use crate::error::ClientError;
 
 const API_VERSION: u64 = 2;
-const RUNNER_CAPS: &str = "runner=2; flows=open,qr,card_form,confirm";
+const RUNNER_CAPS: &str = "runner=3; flows=open,qr,card_form,confirm,script";
+const SCRIPT_CAPS: &str = "runner=3; flows=open,qr,script";
 const PLAIN_CAPS: &str = "runner=0; flows=open,qr";
 const FIRST_ID: u32 = 0x9000_0000;
 pub(crate) const DEFAULT_TIMEOUT_MS: u64 = 30_000;
@@ -23,6 +24,7 @@ pub struct PayClient {
     base: String,
     app_version: String,
     runner_supported: bool,
+    script_supported: bool,
     pub(crate) device_id: Option<String>,
     next_id: Arc<AtomicU32>,
 }
@@ -34,6 +36,7 @@ impl PayClient {
         base: String,
         app_version: String,
         runner_supported: bool,
+        script_supported: bool,
         device_id: Option<String>,
     ) -> Self {
         let base = base.trim_end_matches('/').to_string();
@@ -46,6 +49,7 @@ impl PayClient {
             base,
             app_version,
             runner_supported,
+            script_supported,
             device_id,
             next_id: Arc::new(AtomicU32::new(FIRST_ID)),
         }
@@ -90,6 +94,8 @@ impl PayClient {
                 "x-pay-caps".to_string(),
                 if self.runner_supported {
                     RUNNER_CAPS.to_string()
+                } else if self.script_supported {
+                    SCRIPT_CAPS.to_string()
                 } else {
                     PLAIN_CAPS.to_string()
                 },

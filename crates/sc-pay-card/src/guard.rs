@@ -154,6 +154,10 @@ pub fn page_on(raw: &str, page_hosts: &[String]) -> bool {
             }))
 }
 
+pub fn qr_on(raw: &str, qr_hosts: &[String]) -> bool {
+    !qr_hosts.is_empty() && page_on(raw, qr_hosts)
+}
+
 #[cfg(test)]
 #[path = "guard_tests.rs"]
 mod tests;

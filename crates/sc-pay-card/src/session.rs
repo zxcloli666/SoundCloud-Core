@@ -32,6 +32,7 @@ struct Inner {
     script: String,
     hosts: Vec<String>,
     page_hosts: Vec<String>,
+    qr_hosts: Vec<String>,
     params: Value,
     env: Env,
     fetch: Arc<dyn Fetch>,
@@ -60,6 +61,7 @@ pub fn open(
             script: bundle.script,
             hosts: bundle.allowed_hosts,
             page_hosts: bundle.page_hosts,
+            qr_hosts: bundle.qr_hosts,
             params,
             env: Env {
                 language: language(&env.language).to_string(),
@@ -87,12 +89,28 @@ impl Session {
         guard::page_on(url, &self.inner.page_hosts)
     }
 
+    pub async fn call(&self, action: &'static str) -> Result<Outcome, RunError> {
+        if self.flow() != Flow::Order || !matches!(action, "start" | "poll" | "refresh") {
+            return Err(RunError::Sandbox("flow".into()));
+        }
+        let reply = self.run(action, None, None).await?;
+        Ok(Outcome::read(
+            reply,
+            &self.inner.page_hosts,
+            &self.inner.qr_hosts,
+        ))
+    }
+
     pub async fn submit(&self, card: Card) -> Result<Outcome, RunError> {
         if self.flow() != Flow::CardForm {
             return Err(RunError::Sandbox("flow".into()));
         }
         let reply = self.run("submit", Some(card), None).await?;
-        Ok(Outcome::read(reply, &self.inner.page_hosts))
+        Ok(Outcome::read(
+            reply,
+            &self.inner.page_hosts,
+            &self.inner.qr_hosts,
+        ))
     }
 
     pub async fn navigate(&self, url: String) -> Result<Option<Outcome>, RunError> {

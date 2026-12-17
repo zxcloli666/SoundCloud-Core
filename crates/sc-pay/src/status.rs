@@ -3,7 +3,7 @@ use ts_rs::TS;
 
 use crate::error::{PayTrialRefusal, trial_refusal_of_code};
 use crate::format::{charge_amount, days_until};
-use crate::shared_types::{PayTrialActive, PayTrialGrant};
+use crate::shared_types::{PayTrialActive, PayTrialGrant, PayTrialMethodTerms};
 use crate::types::{PayMethodId, PayRenewal, PaySource, PaySourceCategory};
 use crate::wire::TrialPayload;
 
@@ -65,6 +65,8 @@ pub struct PayTrialOffer {
     #[ts(type = "number")]
     pub days: i64,
     pub methods: Vec<PayMethodId>,
+    #[serde(default)]
+    pub method_terms: Vec<PayTrialMethodTerms>,
     pub reason: Option<PayTrialRefusal>,
     pub active: Option<PayTrialActive>,
 }
@@ -88,6 +90,7 @@ pub fn normalize_trial(raw: TrialPayload) -> PayTrialOffer {
         available,
         days: raw.days,
         methods: raw.methods,
+        method_terms: raw.method_terms,
         reason,
         active: raw.active,
     }

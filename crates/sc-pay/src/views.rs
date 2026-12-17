@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::error::{PayOrderFailure, PayTrialRefusal};
-use crate::shared_types::{PayBindState, PayQrMatrix, PayRefBonus, PaySharedPreview};
+use crate::shared_types::{PayBindState, PayQrMatrix, PayRefBonus, PaySharedPreview, PayTrialMode};
 use crate::status::{PayStarStatus, PayTrialOffer};
 use crate::tenure::PayTenure;
 use crate::text::PayText;
@@ -100,6 +100,11 @@ pub struct PayChooserView {
     pub paying: bool,
     pub pay_error: Option<PayOrderFailure>,
     pub trial_method: Option<PayMethodId>,
+    pub trial_mode: Option<PayTrialMode>,
+    #[ts(type = "number")]
+    pub trial_days: i64,
+    #[ts(type = "number")]
+    pub trial_initial_minor: i64,
     pub trial_amount_text: String,
     pub trial_zero_text: String,
     #[ts(type = "number | null")]
@@ -146,6 +151,11 @@ pub enum PayOrderActionView {
         payload: String,
         matrix: Option<PayQrMatrix>,
         url: Option<String>,
+        #[serde(default)]
+        can_refresh: bool,
+        #[serde(default)]
+        #[ts(type = "number | null")]
+        expires_at: Option<i64>,
     },
     Open {
         url: String,

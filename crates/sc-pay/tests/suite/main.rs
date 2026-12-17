@@ -11,6 +11,7 @@ mod hardening;
 mod lifecycle;
 mod manage_redeem;
 mod order_flows;
+mod order_script;
 mod plans_chooser;
 mod sbp_link;
 mod server_shapes;

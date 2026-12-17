@@ -5,7 +5,7 @@ use serde_json::Value;
 use crate::lossy;
 use crate::shared_types::{
     PayBindView, PayGift, PaySharedMembership, PaySharedOwner, PaySharedRole, PayTrialActive,
-    PayTrialGrant,
+    PayTrialGrant, PayTrialMethodTerms,
 };
 use crate::types::{
     PayAltLink, PayBindFlow, PayCurrency, PayDiscordLink, PayMethod, PayMethodId, PayOrderStatus,
@@ -38,6 +38,10 @@ pub enum OrderActionPayload {
         url: String,
         bundle: Bundle,
     },
+    Run {
+        bundle: Bundle,
+        params: Value,
+    },
     #[serde(other)]
     Unknown,
 }
@@ -69,6 +73,8 @@ pub struct TrialPayload {
     pub days: i64,
     #[serde(deserialize_with = "lossy::list")]
     pub methods: Vec<PayMethodId>,
+    #[serde(default, deserialize_with = "lossy::list")]
+    pub method_terms: Vec<PayTrialMethodTerms>,
     pub reason: Option<String>,
     #[serde(default, deserialize_with = "lossy::single")]
     pub active: Option<PayTrialActive>,
@@ -195,4 +201,8 @@ pub struct CheckoutBody {
     pub ref_code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub offer_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trial: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
 }

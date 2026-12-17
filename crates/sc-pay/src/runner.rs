@@ -75,6 +75,10 @@ impl CardRunner {
         !self.keys.is_empty() && self.fetch.is_some() && self.window.is_some()
     }
 
+    pub(crate) fn script_supported(&self) -> bool {
+        !self.keys.is_empty() && self.fetch.is_some()
+    }
+
     pub(crate) async fn open(
         &self,
         bundle: Bundle,
@@ -82,7 +86,8 @@ impl CardRunner {
         env: Env,
     ) -> Result<Flow, &'static str> {
         let fetch = self.fetch.clone().ok_or("unsupported")?;
-        if self.keys.is_empty() || self.window.is_none() {
+        let needs_window = bundle.flow != Flow::Order;
+        if self.keys.is_empty() || (needs_window && self.window.is_none()) {
             return Err("unsupported");
         }
         if !sc_pay_card::valid_entry(&bundle.entry) {
@@ -117,6 +122,17 @@ impl CardRunner {
                 Err(reject_code(&rejected))
             }
         }
+    }
+
+    pub(crate) async fn call(&self, action: &'static str) -> Result<Outcome, &'static str> {
+        let session = self.current()?;
+        let aborted = self.abort.notified();
+        let outcome = tokio::select! {
+            ran = session.call(action) => ran.unwrap_or_else(|error| Outcome::failed(error.code())),
+            _ = aborted => Outcome::failed("aborted"),
+        };
+        tracing::info!(action, summary = %outcome_summary(&outcome), "[PayCard] order action ended");
+        Ok(outcome)
     }
 
     pub(crate) async fn submit(
@@ -225,6 +241,8 @@ fn outcome_summary(outcome: &Outcome) -> &'static str {
         Outcome::Failed { .. } => "failed",
         Outcome::Invalid { .. } => "invalid",
         Outcome::Page { .. } => "page",
+        Outcome::Qr { .. } => "qr",
+        Outcome::Open { .. } => "open",
         Outcome::Token { .. } => "token",
         Outcome::Succeeded { .. } => "succeeded",
         Outcome::Pending { .. } => "pending",
