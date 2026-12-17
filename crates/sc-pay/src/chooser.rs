@@ -10,8 +10,8 @@ use crate::shared_types::{
 };
 use crate::status::PayTrialOffer;
 use crate::types::{
-    PayCurrency, PayIntent, PayMethod, PayMethodId, PayPlan, PayRecipient, PaySharedTier, PayStep,
-    PayTierId,
+    PayCurrency, PayIntent, PayMethod, PayMethodId, PayPlan, PayPrice, PayRecipient, PaySharedTier,
+    PayStep, PayTierId,
 };
 use crate::views::{PayChooserView, PayMethodOption, PayReceiptView};
 
@@ -235,10 +235,16 @@ pub fn derive_chooser(state: &ChooserState, env: &ChooserEnv<'_>) -> PayChooserV
         currency,
     };
 
-    let offer_renews_text = offer.and_then(|o| o.renews_at_price.as_ref()).map(|price| {
+    let format_offer_price = |price: &PayPrice| {
         let (amount, shown) = price_in(price, currency);
         charge_amount(amount, shown)
-    });
+    };
+    let offer_second_text = offer
+        .and_then(|o| o.second_price.as_ref())
+        .map(format_offer_price);
+    let offer_renews_text = offer
+        .and_then(|o| o.renews_at_price.as_ref())
+        .map(format_offer_price);
 
     PayChooserView {
         step: state.step,
@@ -280,6 +286,7 @@ pub fn derive_chooser(state: &ChooserState, env: &ChooserEnv<'_>) -> PayChooserV
         ask_trial: state.ask_trial,
         buying,
         back_step,
+        offer_second_text,
         offer_renews_text,
         offer_grant_days: offer.map_or(0, |o| o.grant_days),
         receipt,

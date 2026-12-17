@@ -113,6 +113,7 @@ pub struct PayChooserView {
     pub ask_trial: bool,
     pub buying: bool,
     pub back_step: Option<PayStep>,
+    pub offer_second_text: Option<String>,
     pub offer_renews_text: Option<String>,
     #[ts(type = "number")]
     pub offer_grant_days: i64,

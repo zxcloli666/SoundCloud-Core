@@ -159,6 +159,8 @@ pub struct PayOfferTerms {
     pub id: String,
     pub plan_id: String,
     pub price: PayPrice,
+    #[serde(default)]
+    pub second_price: Option<PayPrice>,
     pub list_price: Option<PayPrice>,
     pub currency: PayCurrency,
     pub requires_bind: bool,

@@ -22,6 +22,8 @@ pub struct PayOffer {
     pub id: String,
     pub plan_id: String,
     pub price: PayPrice,
+    #[serde(default)]
+    pub second_price: Option<PayPrice>,
     pub list_price: Option<PayPrice>,
     pub currency: PayCurrency,
     pub requires_bind: bool,
@@ -41,6 +43,7 @@ pub struct PayOfferView {
     pub id: String,
     pub plan_id: String,
     pub price: String,
+    pub second_price: Option<String>,
     pub list_price: Option<String>,
     pub requires_bind: bool,
     #[ts(type = "number")]
@@ -76,6 +79,7 @@ impl PayOffer {
             id: self.id.clone(),
             plan_id: self.plan_id.clone(),
             price: self.price.clone(),
+            second_price: self.second_price.clone(),
             list_price: self.list_price.clone(),
             currency: self.currency,
             requires_bind: self.requires_bind,
@@ -96,12 +100,33 @@ impl PayOffer {
         } else {
             "m1"
         };
-        let renews = self.renews_at_price.as_ref().map(|renews| {
-            let at = now_secs + self.grant_days * DAY_SEC;
-            PayText::plain("pay.offer_renews")
-                .arg("price", self.money(renews))
-                .arg("date", pass_date(Some(at), tz_offset))
-        });
+        let at = now_secs + self.grant_days * DAY_SEC;
+        let (renews, readout) = match (&self.second_price, &self.renews_at_price) {
+            (Some(second), Some(renews)) => (
+                Some(
+                    PayText::plain("pay.offer_renews_ladder")
+                        .arg("second", self.money(second))
+                        .arg("price", self.money(renews))
+                        .arg("date", pass_date(Some(at), tz_offset)),
+                ),
+                PayText::plain("pay.offer_readout_ladder")
+                    .arg("second", self.money(second))
+                    .arg("price", self.money(renews)),
+            ),
+            (_, Some(renews)) => (
+                Some(
+                    PayText::plain("pay.offer_renews")
+                        .arg("price", self.money(renews))
+                        .arg("date", pass_date(Some(at), tz_offset)),
+                ),
+                PayText::plain(&format!("pay.offer_readout_{months}"))
+                    .arg("price", self.money(renews)),
+            ),
+            (_, None) => (
+                None,
+                PayText::plain(&format!("pay.offer_readout_plain_{months}")),
+            ),
+        };
         let deadline = self.ends_at.map(|ends| {
             PayText::plain("pay.offer_until").arg("date", pass_date(Some(ends), tz_offset))
         });
@@ -109,6 +134,7 @@ impl PayOffer {
             id: self.id.clone(),
             plan_id: self.plan_id.clone(),
             price: price.clone(),
+            second_price: self.second_price.as_ref().map(|p| self.money(p)),
             list_price: self.list_price.as_ref().map(|p| self.money(p)),
             requires_bind: self.requires_bind,
             grant_days: self.grant_days,
@@ -122,11 +148,7 @@ impl PayOffer {
             deadline,
             left: PayText::plain("pay.offer_left"),
             short: PayText::plain(&format!("pay.offer_short_{months}")).arg("price", &price),
-            readout: match &self.renews_at_price {
-                Some(renews) => PayText::plain(&format!("pay.offer_readout_{months}"))
-                    .arg("price", self.money(renews)),
-                None => PayText::plain(&format!("pay.offer_readout_plain_{months}")),
-            },
+            readout,
             take: PayText::plain("pay.offer_take").arg("price", price),
         }
     }
