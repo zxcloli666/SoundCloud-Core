@@ -7,7 +7,7 @@ use sc_api::testing::{Reply, Server};
 use sc_auth::AuthChange;
 use serde_json::Value;
 
-use common::{Script, USER, drain, ok, quiet_for, rig, settle, status};
+use common::{Script, USER, drain, ok, quiet_for, recv_until, rig, settle, status};
 
 const SUBSCRIPTION: &str = "/me/subscription";
 
@@ -59,6 +59,10 @@ async fn a_lost_subscription_turns_premium_off() {
     let mut changes = rig.auth.subscribe();
     rig.auth.set_session("t").await.unwrap();
     settle(&rig.auth, |session| session.premium).await;
+    assert_eq!(
+        recv_until(&mut changes, AuthChange::Premium(true)).await,
+        [AuthChange::SignedIn, AuthChange::Premium(true)]
+    );
 
     assert!(!rig.auth.refresh_premium().await);
 
@@ -68,12 +72,8 @@ async fn a_lost_subscription_turns_premium_off() {
         Some(false)
     );
     assert_eq!(
-        drain(&mut changes),
-        [
-            AuthChange::SignedIn,
-            AuthChange::Premium(true),
-            AuthChange::Premium(false)
-        ]
+        recv_until(&mut changes, AuthChange::Premium(false)).await,
+        [AuthChange::Premium(false)]
     );
 }
 

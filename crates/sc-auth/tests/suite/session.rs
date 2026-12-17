@@ -7,7 +7,7 @@ use sc_api::{Call, REFRESH_PATH, Session};
 use sc_auth::{AuthChange, RecoveryPhase};
 use serde_json::{Value, json};
 
-use common::{Script, USER, drain, ok, rig, settle, status};
+use common::{Script, USER, drain, ok, recv_until, rig, settle, status};
 
 async fn backend(premium: bool) -> Server {
     Script::default()
@@ -38,7 +38,7 @@ async fn signing_in_saves_the_token_loads_the_user_and_premium() {
     assert_eq!(session.user.unwrap().user.username, "loli");
     assert!(session.recovery.signed_in_at > 0);
     assert_eq!(
-        drain(&mut changes),
+        recv_until(&mut changes, AuthChange::Premium(true)).await,
         [AuthChange::SignedIn, AuthChange::Premium(true)]
     );
     assert_eq!(

@@ -94,3 +94,20 @@ pub async fn quiet_for(millis: u64) {
 pub fn drain(changes: &mut Receiver<AuthChange>) -> Vec<AuthChange> {
     std::iter::from_fn(|| changes.try_recv().ok()).collect()
 }
+
+pub async fn recv_until(changes: &mut Receiver<AuthChange>, wanted: AuthChange) -> Vec<AuthChange> {
+    let mut seen = drain(changes);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while !seen.contains(&wanted) {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        match tokio::time::timeout(remaining, changes.recv()).await {
+            Ok(Ok(change)) => seen.push(change),
+            Ok(Err(error)) => {
+                panic!("auth changes channel closed before {wanted:?}: {error} (saw {seen:?})")
+            }
+            Err(_) => panic!("timed out waiting for {wanted:?} (saw {seen:?})"),
+        }
+    }
+    seen.extend(drain(changes));
+    seen
+}

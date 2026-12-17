@@ -5,7 +5,7 @@ use sc_api::{Call, REFRESH_PATH};
 use sc_auth::{AuthChange, RecoveryPhase, RecoveryReason, RenewFailure};
 use serde_json::{Value, json};
 
-use common::{Script, USER, drain, ok, rig, settle, status};
+use common::{Script, USER, ok, recv_until, rig, settle, status};
 
 fn free() -> Script {
     Script::default().on("/me/subscription", [ok(r#"{"premium":false}"#)])
@@ -31,7 +31,7 @@ async fn a_401_renews_silently_and_recovers() {
     assert_eq!(main.count(REFRESH_PATH), 1);
     assert_eq!(main.count("/me"), 2);
     assert_eq!(
-        drain(&mut changes),
+        recv_until(&mut changes, AuthChange::Recovered).await,
         [AuthChange::SignedIn, AuthChange::Recovered]
     );
 }
@@ -54,12 +54,11 @@ async fn a_429_burst_renews_the_session() {
     for _ in 0..3 {
         let _ = rig.api.call::<Value>(Call::get("/tracks")).await;
     }
-    for _ in 0..500 {
-        if main.count("/me") == 2 {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
+    assert!(
+        recv_until(&mut changes, AuthChange::Recovered)
+            .await
+            .contains(&AuthChange::Recovered)
+    );
 
     assert_eq!(main.count(REFRESH_PATH), 1);
     assert_eq!(main.count("/me"), 2);
@@ -67,7 +66,6 @@ async fn a_429_burst_renews_the_session() {
         session.recovery.phase == RecoveryPhase::Idle
     })
     .await;
-    assert!(drain(&mut changes).contains(&AuthChange::Recovered));
 }
 
 #[tokio::test]
