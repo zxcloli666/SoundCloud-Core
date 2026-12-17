@@ -163,10 +163,10 @@ pub(crate) fn resolve_trial_method(
     trial.methods.first().copied()
 }
 
-pub(crate) fn trial_terms_for<'a>(
+pub(crate) fn trial_terms_for(
     method: Option<PayMethodId>,
-    trial: Option<&'a PayTrialOffer>,
-) -> Option<&'a PayTrialMethodTerms> {
+    trial: Option<&PayTrialOffer>,
+) -> Option<&PayTrialMethodTerms> {
     let method = method?;
     trial?.method_terms.iter().find(|t| t.method == method)
 }

@@ -134,7 +134,11 @@ async fn script_order_shows_qr_refreshes_in_place_and_grants_on_paid() {
                             .to_string(),
                     )
                 }
-                "/api/binds" => Reply::json(200, &binds_payload("none", "none").to_string()),
+                "/api/binds" => {
+                    let mut body = binds_payload("none", "none");
+                    body["trial"] = cispay_trial_payload();
+                    Reply::json(200, &body.to_string())
+                }
                 "/api/shared" => Reply::json(200, &shared_none_payload().to_string()),
                 "/api/checkout" => {
                     checkouts_h.fetch_add(1, Ordering::SeqCst);
