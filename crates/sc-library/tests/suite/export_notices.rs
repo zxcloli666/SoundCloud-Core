@@ -54,6 +54,38 @@ fn parse_export_notices(
         .collect()
 }
 
+fn export_notice(change: sc_app::Change) -> Option<LibraryNotice> {
+    let sc_app::Change::Event(event) = change else {
+        return None;
+    };
+    if &*event.name != "library.notice" {
+        return None;
+    }
+    let notice = serde_json::from_value::<LibraryNotice>(Value::clone(&event.payload)).ok()?;
+    matches!(notice, LibraryNotice::ExportFinished { .. }).then_some(notice)
+}
+
+async fn wait_export_notices(
+    bus: &mut tokio::sync::broadcast::Receiver<sc_app::Change>,
+) -> Vec<LibraryNotice> {
+    let mut found = parse_export_notices(bus);
+    if !found.is_empty() {
+        return found;
+    }
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let change = tokio::time::timeout_at(deadline, bus.recv())
+            .await
+            .expect("timed out waiting for ExportFinished notice")
+            .expect("event bus closed");
+        if let Some(notice) = export_notice(change) {
+            found.push(notice);
+            found.extend(parse_export_notices(bus));
+            return found;
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn export_done_emits_typed_notice_and_reveals_first_file_via_opener() {
     let rig = rig(Script::default().on(&tracks_path(), [page([1, 2], false)])).await;
@@ -75,7 +107,7 @@ async fn export_done_emits_typed_notice_and_reveals_first_file_via_opener() {
     assert_eq!(job["hasFile"], true);
     assert!(job.get("firstPath").is_none());
 
-    let emitted = parse_export_notices(&mut bus);
+    let emitted = wait_export_notices(&mut bus).await;
     assert_eq!(
         emitted,
         vec![LibraryNotice::ExportFinished {
@@ -114,7 +146,7 @@ async fn export_done_emits_typed_notice_and_reveals_first_file_via_opener() {
     })
     .await;
 
-    let second = parse_export_notices(&mut bus);
+    let second = wait_export_notices(&mut bus).await;
     assert_eq!(
         second,
         vec![LibraryNotice::ExportFinished {
@@ -151,7 +183,7 @@ async fn export_partial_reports_failed_count_and_reveals_written_file() {
     })
     .await;
 
-    let emitted = parse_export_notices(&mut bus);
+    let emitted = wait_export_notices(&mut bus).await;
     assert_eq!(
         emitted,
         vec![LibraryNotice::ExportFinished {
@@ -211,7 +243,7 @@ async fn export_cancelled_emits_cancelled_notice() {
     })
     .await;
 
-    let emitted = parse_export_notices(&mut bus);
+    let emitted = wait_export_notices(&mut bus).await;
     assert_eq!(
         emitted,
         vec![LibraryNotice::ExportFinished {
@@ -249,7 +281,7 @@ async fn export_failed_emits_failed_notice_with_no_reveal() {
     );
     settle("export failed", || export_job(&rig)["status"] == "failed").await;
 
-    let emitted = parse_export_notices(&mut bus);
+    let emitted = wait_export_notices(&mut bus).await;
     assert_eq!(
         emitted,
         vec![LibraryNotice::ExportFinished {

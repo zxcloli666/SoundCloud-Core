@@ -6,5 +6,5 @@ status-level = "pass"
 final-status-level = "flaky"
 
 [[profile.ci.overrides]]
-filter = '(package(sc-audio) & (test(/^engine::/) | test(/^clock_tests::/))) | (package(sc-player) & binary(clock_smoothness))'
+filter = '(package(sc-audio) & (test(/^engine::/) | test(/^clock_tests::/) | binary(parity_audio))) | (package(sc-player) & binary(clock_smoothness))'
 threads-required = "num-test-threads"

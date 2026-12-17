@@ -154,12 +154,16 @@ async fn preview_set_volume_scales_rendered_output_level() {
     preview.stop(0, 1);
 }
 
-async fn capture_fade_ramp(engine: &Engine, reference: &mut Reference) -> Vec<f32> {
-    let mut out = Vec::new();
+async fn capture_fade_ramp(
+    engine: &Engine,
+    reference: &mut Reference,
+    target_samples: usize,
+) -> Vec<f32> {
+    let mut out = Vec::with_capacity(target_samples);
     let mut started = false;
     let mut buf = [0.0f32; 2048];
     let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
+    while out.len() < target_samples {
         let n = reference.read(&mut buf);
         if n > 0 {
             for &sample in &buf[..n] {
@@ -168,6 +172,9 @@ async fn capture_fade_ramp(engine: &Engine, reference: &mut Reference) -> Vec<f3
                 }
                 if started {
                     out.push(sample);
+                    if out.len() == target_samples {
+                        break;
+                    }
                 }
             }
         } else if !engine.is_crossfading() && started {
@@ -182,6 +189,8 @@ async fn capture_fade_ramp(engine: &Engine, reference: &mut Reference) -> Vec<f3
 
 #[tokio::test]
 async fn crossfade_curve_changes_rendered_ramp_energy() {
+    const CROSSFADE_MS: u64 = 600;
+    const RAMP_SAMPLES: usize = (RATE as usize * 2 * CROSSFADE_MS as usize) / 1000;
     let silent = wav(3.0, 0.0, 0.0);
     let tone = wav(3.0, 440.0, 0.5);
 
@@ -205,25 +214,26 @@ async fn crossfade_curve_changes_rendered_ramp_energy() {
                 .load(
                     Input::Bytes(tone.into()),
                     LoadOptions {
-                        crossfade: Some(Crossfade { ms: 600, curve }),
+                        crossfade: Some(Crossfade {
+                            ms: CROSSFADE_MS,
+                            curve,
+                        }),
                         ..LoadOptions::default()
                     },
                 )
                 .await
                 .unwrap();
 
-            let ramp = capture_fade_ramp(&engine, &mut reference).await;
+            let ramp = capture_fade_ramp(&engine, &mut reference, RAMP_SAMPLES).await;
             let q = ramp.len() / 4;
             assert!(q > 2_000, "captured fade ramp too short: {}", ramp.len());
             rms(&ramp[..q]) / rms(&ramp[3 * q..])
         }
     };
 
-    let (equal_power, linear, smooth) = tokio::join!(
-        measure(Curve::EqualPower),
-        measure(Curve::Linear),
-        measure(Curve::Smooth),
-    );
+    let equal_power = measure(Curve::EqualPower).await;
+    let linear = measure(Curve::Linear).await;
+    let smooth = measure(Curve::Smooth).await;
 
     assert!(
         equal_power > linear * 1.15,
