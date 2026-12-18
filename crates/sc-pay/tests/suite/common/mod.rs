@@ -130,12 +130,21 @@ impl Rig {
     }
 
     pub async fn sign_in(&self) {
+        let mut resets = self.pay.subscribe_account_resets();
+        let before = *resets.borrow_and_update();
         self.app
             .dispatch("auth.set_session", json!({ "token": "sess-1" }))
             .await
             .unwrap();
         self.wait_slice::<Value>("auth.session", |v| v["loggedIn"] == true)
             .await;
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            resets.wait_for(|&count| count > before),
+        )
+        .await
+        .expect("timed out waiting for pay account reset after sign_in")
+        .unwrap();
     }
 
     pub async fn wait_auth_premium(&self, want: bool) {

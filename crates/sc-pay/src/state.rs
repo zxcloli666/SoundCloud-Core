@@ -116,6 +116,7 @@ pub(crate) struct Inner {
     pub aura_put: tokio::sync::Mutex<()>,
     pub slices: Slices,
     pub drawing: watch::Receiver<bool>,
+    pub account_resets: watch::Sender<u64>,
     pub state: Mutex<PayState>,
 }
 
@@ -205,6 +206,7 @@ impl Pay {
             aura_put: tokio::sync::Mutex::new(()),
             slices,
             drawing,
+            account_resets: watch::channel(0).0,
             state: Mutex::new(initial),
         });
         let pay = Self(inner.clone(), Some(Arc::new(Owner(inner))));
@@ -264,6 +266,11 @@ impl Pay {
 
     pub(crate) fn account(&self) -> u64 {
         self.lock().tasks.account_gen
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub fn subscribe_account_resets(&self) -> watch::Receiver<u64> {
+        self.0.account_resets.subscribe()
     }
 
     pub(crate) fn notify(&self, notice: PayNotice) {

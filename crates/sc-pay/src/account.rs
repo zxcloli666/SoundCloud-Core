@@ -38,5 +38,6 @@ impl Pay {
         if self.0.auth.logged_in() {
             self.start_driver();
         }
+        self.0.account_resets.send_modify(|count| *count += 1);
     }
 }
