@@ -134,8 +134,53 @@ jobs:
           mode: save
           name: lint-windows
 
-  lint-ios-macos:
-    name: Lint and iOS macos
+  lint-macos:
+    name: Lint macos
+    runs-on: macos-26-intel
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: System libraries
+        uses: ./.github/actions/brew-opus
+        with:
+          save: 'false'
+
+      - name: Toolchain
+        run: bash scripts/ci-toolchain.sh
+
+      - name: Cargo cache
+        uses: ./.github/actions/cargo-cache
+        with:
+          save: 'false'
+
+      - name: Restore targets
+        uses: ./.github/actions/target-cache
+        with:
+          mode: restore
+          name: lint-ios-macos-x64
+
+      - name: Clippy
+        id: clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked --message-format=json-render-diagnostics -- -D warnings > "$RUNNER_TEMP/build.json"
+
+      - name: Stamp
+        if: always()
+        env:
+          BUILD: ${{ steps.clippy.outcome }}
+        run: bash scripts/ci-mtime.sh stamp "$BUILD"
+
+      - name: Save targets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: ./.github/actions/target-cache
+        with:
+          mode: save
+          name: lint-ios-macos-x64
+
+  check-ios:
+    name: Check iOS
     runs-on: macos-26-intel
     permissions:
       contents: read
@@ -160,14 +205,10 @@ jobs:
         uses: ./.github/actions/target-cache
         with:
           mode: restore
-          name: lint-ios-macos-x64
+          name: check-ios-x64
 
       - name: Init build log
         run: true > "$RUNNER_TEMP/build.json"
-
-      - name: Clippy
-        id: clippy
-        run: cargo clippy --workspace --all-targets --all-features --locked --message-format=json-render-diagnostics -- -D warnings >> "$RUNNER_TEMP/build.json"
 
       - name: Check aarch64-apple-ios
         id: ios
@@ -185,7 +226,7 @@ jobs:
       - name: Stamp
         if: always()
         env:
-          BUILD: ${{ (steps.clippy.outcome == 'success' && steps.ios.outcome == 'success' && steps.ios_sim.outcome == 'success') && 'success' || 'failure' }}
+          BUILD: ${{ (steps.ios.outcome == 'success' && steps.ios_sim.outcome == 'success') && 'success' || 'failure' }}
         run: bash scripts/ci-mtime.sh stamp "$BUILD"
 
       - name: Save targets
@@ -193,7 +234,7 @@ jobs:
         uses: ./.github/actions/target-cache
         with:
           mode: save
-          name: lint-ios-macos-x64
+          name: check-ios-x64
 
   test:
     name: Tests ${{ matrix.os }}

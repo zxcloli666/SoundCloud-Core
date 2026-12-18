@@ -76,7 +76,7 @@ compute_keys() {
   } | hash12)
 
   KEY_WS=$({
-    printf 'base=%s\n' "$KEY_BASE"
+    printf 'v=2\nbase=%s\n' "$KEY_BASE"
     ws_paths | xargs git ls-tree HEAD --
   } | hash12)
 }
@@ -287,7 +287,7 @@ do_save() {
   fi
 
   compute_keys
-  find "$TARGET" -type f ! -path '*/build/*' \( -name '*.pdb' -o \( -size +20M \( -name '*.exe' -o \( -perm -u+x ! -name '*.*' \) \) \) \) -delete
+  find "$TARGET" -type f ! -path '*/build/*' -name '*.pdb' -delete
 
   local pack=$RUNNER_TEMP/target-cache
   rm -rf "$pack" && mkdir -p "$pack/meta" .ci/layers

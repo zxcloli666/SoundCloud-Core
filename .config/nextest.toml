@@ -1,10 +1,17 @@
+[test-groups]
+audio-engine = { max-threads = 1 }
+
 [profile.ci]
-test-threads = "num-cpus"
+test-threads = 8
 fail-fast = false
 slow-timeout = { period = "15s", terminate-after = 12 }
 status-level = "pass"
 final-status-level = "flaky"
 
 [[profile.ci.overrides]]
-filter = '(package(sc-audio) & (test(/^engine::/) | test(/^clock_tests::/) | binary(parity_audio))) | (package(sc-player) & binary(clock_smoothness))'
+filter = 'package(sc-audio) & test(/^engine::/)'
+test-group = "audio-engine"
+
+[[profile.ci.overrides]]
+filter = '(package(sc-audio) & (test(/^clock_tests::/) | binary(parity_audio))) | (package(sc-player) & binary(clock_smoothness))'
 threads-required = "num-test-threads"
