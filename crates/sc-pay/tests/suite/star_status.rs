@@ -270,4 +270,41 @@ async fn primary_source_picks_latest_end_and_days_left_updates_across_midnight()
         .wait_slice::<PaySubscriptionView>(SUBSCRIPTION_KEY, |v| v.days_left == 0)
         .await;
     assert_eq!(after.days_left, 0);
+    assert!(after.primary_source.is_none());
+}
+
+#[tokio::test]
+async fn expired_trial_source_is_not_picked_as_primary_source() {
+    let sub_json = json!({
+        "api": 2,
+        "premium": false,
+        "premium_until": 0,
+        "star_since": null,
+        "last_ended_at": START_SECS - 30 * DAY,
+        "sources": [
+            { "category": "trial", "ends_at": START_SECS - 30 * DAY, "renews": false }
+        ],
+        "renewal": null,
+        "trial": { "available": false, "days": 3, "methods": [], "reason": null, "active": null },
+        "discord": null
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let rig = StarRig::start(
+        dir.path(),
+        START_SECS,
+        move |hit| {
+            let path = common::route(hit);
+            common::star_data::base(path, &sub_json).unwrap_or_else(|| gone(hit))
+        },
+        gone,
+    )
+    .await;
+    rig.sign_in().await;
+    let sub = rig
+        .wait_slice::<PaySubscriptionView>(SUBSCRIPTION_KEY, |v| v.loaded && !v.loading)
+        .await;
+    assert!(!sub.premium);
+    assert!(sub.primary_source.is_none());
+    assert_eq!(sub.days_left, 0);
+    assert!(sub.status.is_none());
 }

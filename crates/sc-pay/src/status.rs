@@ -117,8 +117,11 @@ pub fn trial_outcome(
     trial_refusal_of_code(refused).map(|refusal| PayTrialOutcome::Refused { refusal })
 }
 
-pub fn primary_source(sources: &[PaySource]) -> Option<&PaySource> {
-    sources.iter().max_by_key(|source| source.ends_at)
+pub fn primary_source(sources: &[PaySource], now_secs: i64) -> Option<&PaySource> {
+    sources
+        .iter()
+        .filter(|source| source.ends_at > now_secs)
+        .max_by_key(|source| source.ends_at)
 }
 
 pub fn compute_star_status(

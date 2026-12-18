@@ -5,7 +5,7 @@ use crate::error::{
 use crate::link_views::{PayRedeemResult, PayRedeemView};
 use crate::shared_types::PayRefBonus;
 use crate::state::Pay;
-use crate::types::PayStep;
+use crate::types::{PaySource, PaySourceCategory, PayStep};
 
 impl Pay {
     pub fn redeem_input(&self, raw: &str) {
@@ -60,9 +60,29 @@ impl Pay {
                             }),
                             ..PayRedeemView::default()
                         };
+                        if done.premium_until > self.0.clock.now_secs() {
+                            st.subscription.premium = true;
+                            st.subscription.premium_until =
+                                st.subscription.premium_until.max(done.premium_until);
+                            if let Some(code_src) = st
+                                .subscription
+                                .sources
+                                .iter_mut()
+                                .find(|s| s.category == PaySourceCategory::Code)
+                            {
+                                code_src.ends_at = code_src.ends_at.max(done.premium_until);
+                            } else {
+                                st.subscription.sources.push(PaySource {
+                                    category: PaySourceCategory::Code,
+                                    ends_at: done.premium_until,
+                                    renews: false,
+                                });
+                            }
+                        }
                         st.chooser.step = PayStep::Manage;
                     }
                     self.publish_redeem();
+                    self.publish_subscription();
                     self.publish_chooser();
                     self.sync_after_entitlement_change(false).await;
                 }

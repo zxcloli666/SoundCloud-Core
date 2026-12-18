@@ -79,12 +79,13 @@ impl Pay {
 
     pub(crate) fn publish_subscription(&self) {
         let now_ms = self.0.clock.now_ms();
+        let now_secs = (now_ms / 1_000) as i64;
         let tz_offset = self.tz();
         {
             let mut st = self.lock();
             let is_member = st.shared.role == PaySharedRole::Member;
             let sub = &mut st.subscription;
-            sub.primary_source = crate::status::primary_source(&sub.sources).cloned();
+            sub.primary_source = crate::status::primary_source(&sub.sources, now_secs).cloned();
             let ends_at = sub
                 .primary_source
                 .as_ref()
@@ -104,7 +105,7 @@ impl Pay {
                 .status
                 .as_ref()
                 .map(|status| crate::star_line::star_line(status, tz_offset));
-            sub.tenure = crate::tenure::tenure_of(sub.star_since, (now_ms / 1_000) as i64);
+            sub.tenure = crate::tenure::tenure_of(sub.star_since, now_secs);
         }
         set_if_changed(
             &self.0.slices.subscription,
