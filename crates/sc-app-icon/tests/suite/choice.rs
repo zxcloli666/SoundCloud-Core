@@ -21,7 +21,7 @@ async fn a_fresh_start_shows_ember_and_applies_it() {
         .map(|preset| preset["id"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(ids, preset_ids().collect::<Vec<_>>());
-    assert_eq!(ids.len(), 21);
+    assert_eq!(ids.len(), 23);
     assert_eq!(state["presets"][0]["name"], "Ember");
     assert_eq!(state["texts"]["title"], "App icon");
     let applied = h.driver.applied();

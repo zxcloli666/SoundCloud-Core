@@ -1,7 +1,7 @@
 pub const DEFAULT: &str = "ember";
 pub const CUSTOM: &str = "custom";
 
-const PRESETS: [(&str, &[u8]); 21] = [
+const PRESETS: [(&str, &[u8]); 23] = [
     ("ember", include_bytes!("../art/ember.webp")),
     ("mono", include_bytes!("../art/mono.webp")),
     ("glass", include_bytes!("../art/glass.webp")),
@@ -23,6 +23,8 @@ const PRESETS: [(&str, &[u8]); 21] = [
     ("synthwave", include_bytes!("../art/synthwave.webp")),
     ("cassette", include_bytes!("../art/cassette.webp")),
     ("classic", include_bytes!("../art/classic.webp")),
+    ("frost", include_bytes!("../art/frost.webp")),
+    ("polar_night", include_bytes!("../art/polar_night.webp")),
 ];
 
 pub fn preset_ids() -> impl Iterator<Item = &'static str> {
