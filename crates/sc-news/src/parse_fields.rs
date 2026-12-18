@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use crate::catalog::{LocalizedText, NewsKind, NewsStyle, NewsTarget, NewsWindow};
 use crate::model::NewsTone;
 use crate::rules::{
-    BADGE_MAX_CHARS, BANNER_BODY_MAX_CHARS, BODY_MAX_CHARS, NEWS_LANGS, NEWS_OS, SUMMARY_MAX_CHARS,
+    BADGE_MAX_CHARS, BANNER_BODY_MAX_CHARS, BODY_MAX_CHARS, NEWS_OS, SUMMARY_MAX_CHARS,
     TITLE_MAX_CHARS, compare_versions, is_accent, is_clean_body, is_clean_text, is_semver,
     parse_lang_key, parse_rfc3339_ms,
 };
@@ -119,7 +119,7 @@ pub fn parse_style(value: Option<&Value>, kind: NewsKind) -> Option<NewsStyle> {
 
 pub fn parse_text(value: &Value, kind: NewsKind) -> Option<HashMap<Lang, LocalizedText>> {
     let obj = value.as_object()?;
-    if obj.is_empty() || obj.len() > NEWS_LANGS.len() {
+    if obj.is_empty() {
         return None;
     }
     let body_max = if kind == NewsKind::Banner {
@@ -130,7 +130,9 @@ pub fn parse_text(value: &Value, kind: NewsKind) -> Option<HashMap<Lang, Localiz
     let need_body = matches!(kind, NewsKind::Chat | NewsKind::Announce);
     let mut out = HashMap::with_capacity(obj.len());
     for (k, v) in obj {
-        let lang = parse_lang_key(k)?;
+        let Some(lang) = parse_lang_key(k) else {
+            continue;
+        };
         let entry = v.as_object()?;
         let title = entry.get("title")?.as_str()?;
         if !is_clean_text(title, TITLE_MAX_CHARS) {
@@ -163,7 +165,7 @@ pub fn parse_text(value: &Value, kind: NewsKind) -> Option<HashMap<Lang, Localiz
             },
         );
     }
-    Some(out)
+    (!out.is_empty()).then_some(out)
 }
 
 fn parse_opt_semver(value: Option<&Value>) -> Option<Option<String>> {

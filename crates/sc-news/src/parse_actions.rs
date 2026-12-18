@@ -10,9 +10,8 @@ use crate::catalog::{
 use crate::model::NewsActionStyle;
 use crate::parse_action_targets::{parse_page, parse_play, parse_setting, validate_page_param};
 use crate::rules::{
-    ACTIONS_COUNT_BANNER, ACTIONS_COUNT_DEFAULT, LABEL_MAX_CHARS, NEWS_LANGS, is_action_id,
-    is_clean_text, is_entity_id, is_host_id, is_http_url, is_room_code, is_theme_id, is_uuid,
-    parse_lang_key,
+    ACTIONS_COUNT_BANNER, ACTIONS_COUNT_DEFAULT, LABEL_MAX_CHARS, is_action_id, is_clean_text,
+    is_entity_id, is_host_id, is_http_url, is_room_code, is_theme_id, is_uuid, parse_lang_key,
 };
 
 pub fn parse_actions(value: Option<&Value>, kind: NewsKind) -> Option<Vec<NewsActionDef>> {
@@ -180,19 +179,21 @@ fn parse_route(obj: &Map<String, Value>) -> Option<NewsRouteTarget> {
 
 pub fn parse_lang_map(value: &Value, max_chars: usize) -> Option<HashMap<Lang, String>> {
     let map = value.as_object()?;
-    if map.is_empty() || map.len() > NEWS_LANGS.len() {
+    if map.is_empty() {
         return None;
     }
     let mut out = HashMap::with_capacity(map.len());
     for (k, v) in map {
-        let lang = parse_lang_key(k)?;
+        let Some(lang) = parse_lang_key(k) else {
+            continue;
+        };
         let text = v.as_str()?;
         if !is_clean_text(text, max_chars) {
             return None;
         }
         out.insert(lang, text.to_owned());
     }
-    Some(out)
+    (!out.is_empty()).then_some(out)
 }
 
 fn optional_entity_id(value: Option<&Value>) -> Option<Option<String>> {
