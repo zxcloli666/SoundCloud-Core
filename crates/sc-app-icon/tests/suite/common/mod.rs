@@ -26,6 +26,8 @@ pub struct Applied {
 #[derive(Clone)]
 pub struct FakeDriver {
     custom: bool,
+    persistence: Arc<Mutex<sc_app_icon::AppIconPersistence>>,
+    fail_next: Arc<Mutex<Option<String>>>,
     applied: Arc<Mutex<Vec<Applied>>>,
     count: watch::Sender<usize>,
 }
@@ -34,9 +36,19 @@ impl FakeDriver {
     pub fn new(custom: bool) -> Self {
         Self {
             custom,
+            persistence: Arc::new(Mutex::new(sc_app_icon::AppIconPersistence::Persistent)),
+            fail_next: Arc::default(),
             applied: Arc::default(),
             count: watch::Sender::new(0),
         }
+    }
+
+    pub fn set_persistence(&self, persistence: sc_app_icon::AppIconPersistence) {
+        *self.persistence.lock().unwrap() = persistence;
+    }
+
+    pub fn fail_next(&self, msg: &str) {
+        *self.fail_next.lock().unwrap() = Some(msg.to_owned());
     }
 
     pub fn applied(&self) -> Vec<Applied> {
@@ -57,12 +69,20 @@ impl AppIconDriver for FakeDriver {
         self.custom
     }
 
+    fn persistence(&self) -> sc_app_icon::AppIconPersistence {
+        *self.persistence.lock().unwrap()
+    }
+
     fn apply(&self, icon: &Icon) -> Result<(), String> {
+        if let Some(err) = self.fail_next.lock().unwrap().take() {
+            return Err(err);
+        }
         let image = icon.image();
+        let (cx, cy) = (image.width() / 2, image.height() / 2);
         let mut applied = self.applied.lock().unwrap();
         applied.push(Applied {
             preset: icon.preset(),
-            pixel: image.get_pixel(0, 0).0,
+            pixel: image.get_pixel(cx, cy).0,
             size: image.width(),
         });
         self.count.send_replace(applied.len());

@@ -60,10 +60,12 @@ async fn typescript_has_the_slice_methods_and_unique_types() {
         "app_icon.pick",
         "app_icon.reset",
         "AppIconState",
+        "AppIconPersistence",
         "AppIconPreset",
         "AppIconTexts",
         "AppIconSet",
         "customAllowed",
+        "persistence",
     ] {
         assert!(ts.contains(name), "{name} is missing");
     }

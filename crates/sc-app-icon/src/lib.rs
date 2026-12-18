@@ -3,6 +3,7 @@ mod custom;
 mod driver;
 mod error;
 mod icon;
+mod mask;
 mod picture;
 #[cfg(test)]
 mod picture_tests;
@@ -26,7 +27,9 @@ pub use driver::{AppIconDriver, Icon, NoopDriver};
 pub use error::AppIconError;
 pub use icon::AppIcon;
 pub use picture::{APP_ICON_EXTENSIONS, MAX_BYTES, MAX_SIDE, STORED_SIZE, decode, encode, fit};
-pub use types::{AppIconPreset, AppIconState, AppIconTexts, IconRgba, ROUTE, STATE_KEY};
+pub use types::{
+    AppIconPersistence, AppIconPreset, AppIconState, AppIconTexts, IconRgba, ROUTE, STATE_KEY,
+};
 
 pub struct Deps {
     pub settings: SettingsHandle,
@@ -63,7 +66,13 @@ pub fn register(app: &mut Builder, deps: Deps) -> AppIcon {
     let lang = settings.read(|settings| Lang::parse(settings.language.code()));
     let slice = app.slice(
         STATE_KEY,
-        build_state(choice, 0, driver.allows_custom(), lang),
+        build_state(
+            choice,
+            0,
+            driver.allows_custom(),
+            driver.persistence(),
+            lang,
+        ),
     );
     let changes = app.store().bus().subscribe();
     let inner = Arc::new(Inner {

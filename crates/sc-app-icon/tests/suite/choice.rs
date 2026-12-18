@@ -134,3 +134,29 @@ async fn names_follow_the_language_and_only_visible_changes_reach_the_slice() {
         .unwrap_err();
     assert_eq!(error.message, "Такой иконки нет");
 }
+
+#[tokio::test]
+async fn driver_apply_failure_preserves_state_and_reports_persistence() {
+    let dir = tempdir().unwrap();
+    let h = Harness::start(dir.path(), true);
+    h.driver.wait(1).await;
+    assert_eq!(h.state()["persistence"], "persistent");
+
+    h.driver.fail_next("shortcut locked");
+    let error = h
+        .call("app_icon.set", json!({ "id": "vinyl" }))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, "apply_failed");
+    assert_eq!(h.state()["choice"], "ember");
+    assert_eq!(h.settings.get().app_icon, "ember");
+
+    h.driver
+        .set_persistence(sc_app_icon::AppIconPersistence::RuntimeOnly);
+    let state = h
+        .call("app_icon.set", json!({ "id": "vinyl" }))
+        .await
+        .unwrap();
+    assert_eq!(state["choice"], "vinyl");
+    assert_eq!(state["persistence"], "runtimeOnly");
+}

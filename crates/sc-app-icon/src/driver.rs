@@ -2,6 +2,8 @@ use std::sync::Arc;
 
 use image::RgbaImage;
 
+use crate::types::AppIconPersistence;
+
 #[derive(Debug, Clone)]
 pub enum Icon {
     Preset {
@@ -30,6 +32,10 @@ impl Icon {
 
 pub trait AppIconDriver: Send + Sync {
     fn allows_custom(&self) -> bool;
+
+    fn persistence(&self) -> AppIconPersistence {
+        AppIconPersistence::Persistent
+    }
 
     fn apply(&self, icon: &Icon) -> Result<(), String>;
 }

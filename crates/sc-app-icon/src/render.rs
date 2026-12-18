@@ -10,18 +10,20 @@ use crate::driver::{AppIconDriver, Icon};
 use crate::error::AppIconError;
 use crate::icon::Choice;
 use crate::picture;
-use crate::types::{AppIconPreset, AppIconState, AppIconTexts};
+use crate::types::{AppIconPersistence, AppIconPreset, AppIconState, AppIconTexts};
 
 pub(crate) fn build_state(
     choice: Choice,
     version: u32,
     custom_allowed: bool,
+    persistence: AppIconPersistence,
     lang: Lang,
 ) -> AppIconState {
     AppIconState {
         choice: choice.id().to_owned(),
         version,
         custom_allowed,
+        persistence,
         presets: catalog::preset_ids()
             .map(|id| AppIconPreset {
                 id: id.to_owned(),
@@ -32,6 +34,7 @@ pub(crate) fn build_state(
             title: text(lang, "app_icon.title"),
             desc: text(lang, "app_icon.desc"),
             dock: text(lang, "app_icon.dock"),
+            sandbox: text(lang, "app_icon.sandbox"),
             custom: text(lang, "app_icon.custom"),
             pick: text(lang, "app_icon.pick"),
             reset: text(lang, "app_icon.reset"),
@@ -55,14 +58,23 @@ pub(crate) fn render(
     }
 }
 
-pub(crate) fn apply(choice: Choice, image: Arc<RgbaImage>, driver: &dyn AppIconDriver) {
+pub(crate) fn apply_icon(
+    choice: Choice,
+    image: Arc<RgbaImage>,
+    driver: &dyn AppIconDriver,
+) -> Result<(), AppIconError> {
     let icon = match choice {
         Choice::Preset(id) => Icon::Preset { id, image },
         Choice::Custom => Icon::Custom { image },
     };
-    if let Err(error) = driver.apply(&icon) {
-        tracing::warn!(%error, choice = choice.id(), "the app icon was not applied everywhere");
-    }
+    driver.apply(&icon).map_err(|error| {
+        tracing::warn!(%error, choice = choice.id(), "the app icon was not applied");
+        AppIconError::Apply(error)
+    })
+}
+
+pub(crate) fn apply_best_effort(choice: Choice, image: Arc<RgbaImage>, driver: &dyn AppIconDriver) {
+    let _ = apply_icon(choice, image, driver);
 }
 
 pub(crate) fn render_and_apply(
@@ -71,6 +83,6 @@ pub(crate) fn render_and_apply(
     driver: &dyn AppIconDriver,
 ) -> Result<(Arc<RgbaImage>, Bytes), AppIconError> {
     let (image, png) = render(choice, custom)?;
-    apply(choice, image.clone(), driver);
+    apply_icon(choice, image.clone(), driver)?;
     Ok((image, png))
 }

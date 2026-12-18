@@ -59,11 +59,12 @@ pub fn decode(bytes: &[u8]) -> Result<RgbaImage, AppIconError> {
 pub fn prepare(bytes: &[u8]) -> Result<(RgbaImage, Vec<u8>), AppIconError> {
     let decoded = decode(bytes)?;
     let squared = square(&decoded);
-    let normalized = if squared.width() > STORED_SIZE {
+    let mut normalized = if squared.width() > STORED_SIZE {
         fit(&squared, STORED_SIZE)
     } else {
         squared
     };
+    crate::mask::apply_squircle_if_opaque(&mut normalized);
     let png = encode(&normalized)?;
     Ok((normalized, png))
 }

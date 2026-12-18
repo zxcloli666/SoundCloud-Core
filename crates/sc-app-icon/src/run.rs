@@ -6,7 +6,7 @@ use tokio::sync::broadcast::error::RecvError;
 
 use crate::error::AppIconError;
 use crate::icon::{AppIcon, Inner};
-use crate::render::{apply, render_and_apply};
+use crate::render::{apply_best_effort, render_and_apply};
 
 pub(crate) async fn run(weak: Weak<Inner>, mut changes: Receiver<Change>) {
     loop {
@@ -38,10 +38,13 @@ pub(crate) async fn restore_weak(weak: Weak<Inner>) {
         (choice, image, icon.0.driver.clone(), icon.0.runtime.clone())
     };
     let applied = runtime
-        .spawn_blocking(move || apply(choice, image, &*driver))
+        .spawn_blocking(move || apply_best_effort(choice, image, &*driver))
         .await;
     if let Err(error) = applied {
         tracing::warn!(%error, "the app icon was not restored");
+    }
+    if let Some(inner) = weak.upgrade() {
+        AppIcon(inner).publish();
     }
 }
 

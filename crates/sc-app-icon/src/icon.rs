@@ -93,9 +93,27 @@ impl AppIcon {
     pub async fn set(&self, id: &str) -> Result<AppIconState, AppIconError> {
         let id = catalog::preset_id(id).ok_or(AppIconError::UnknownPreset)?;
         let _gate = self.0.gate.lock().await;
-        self.drop_custom().await?;
-        self.write_choice(id);
-        self.reconcile(false).await?;
+        let wanted = Choice::Preset(id);
+        if wanted != self.now(|now| now.choice) {
+            let driver = self.0.driver.clone();
+            let (image, png) = self
+                .blocking(move || render_and_apply(wanted, None, &*driver))
+                .await?;
+            self.drop_custom().await?;
+            self.write_choice(id);
+            let mut now = self.0.now.lock().unwrap_or_else(PoisonError::into_inner);
+            now.choice = wanted;
+            now.version = now.version.wrapping_add(1);
+            now.image = image;
+            now.png = png;
+        } else {
+            self.drop_custom().await?;
+            let raw = self.0.settings.read(|settings| settings.app_icon.clone());
+            if raw != id {
+                self.write_choice(id);
+            }
+        }
+        self.publish();
         Ok(self.state())
     }
 
@@ -145,16 +163,24 @@ impl AppIcon {
         if unchanged {
             return Ok(self.state());
         }
+        let driver = self.0.driver.clone();
+        let to_apply = stored.clone();
+        let (image, png) = self
+            .blocking(move || render_and_apply(Choice::Custom, Some(&to_apply), &*driver))
+            .await?;
         let dir = self.0.dir.clone();
-        let png = stored.png.clone();
-        self.blocking(move || custom::save(&dir, &png)).await?;
-        self.0
-            .now
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .custom = Some(stored);
+        let save_png = stored.png.clone();
+        self.blocking(move || custom::save(&dir, &save_png)).await?;
+        {
+            let mut now = self.0.now.lock().unwrap_or_else(PoisonError::into_inner);
+            now.custom = Some(stored);
+            now.choice = Choice::Custom;
+            now.version = now.version.wrapping_add(1);
+            now.image = image;
+            now.png = png;
+        }
         self.write_choice(CUSTOM);
-        self.reconcile(true).await?;
+        self.publish();
         Ok(self.state())
     }
 
@@ -182,28 +208,6 @@ impl AppIcon {
         }
     }
 
-    async fn reconcile(&self, replaced: bool) -> Result<(), AppIconError> {
-        let raw = self.0.settings.read(|settings| settings.app_icon.clone());
-        let wanted = self.wanted(&raw);
-        if wanted.id() != raw {
-            self.write_choice(wanted.id());
-        }
-        if replaced || wanted != self.now(|now| now.choice) {
-            let custom = self.now(|now| now.custom.clone());
-            let driver = self.0.driver.clone();
-            let (image, png) = self
-                .blocking(move || render_and_apply(wanted, custom.as_ref(), &*driver))
-                .await?;
-            let mut now = self.0.now.lock().unwrap_or_else(PoisonError::into_inner);
-            now.choice = wanted;
-            now.version = now.version.wrapping_add(1);
-            now.image = image;
-            now.png = png;
-        }
-        self.publish();
-        Ok(())
-    }
-
     pub(crate) fn wanted(&self, raw: &str) -> Choice {
         if let Some(id) = catalog::preset_id(raw) {
             return Choice::Preset(id);
@@ -219,7 +223,13 @@ impl AppIcon {
     pub(crate) fn publish(&self) {
         let lang = self.lang();
         let (choice, version) = self.now(|now| (now.choice, now.version));
-        let next = build_state(choice, version, self.0.driver.allows_custom(), lang);
+        let next = build_state(
+            choice,
+            version,
+            self.0.driver.allows_custom(),
+            self.0.driver.persistence(),
+            lang,
+        );
         if self.0.slice.read(|current| *current != next) {
             self.0.slice.set(next);
         }

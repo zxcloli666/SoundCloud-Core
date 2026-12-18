@@ -70,13 +70,30 @@ fn crops_non_square_from_center_and_caps_stored_size() {
     }
     let (prepared, _) = prepare(&encode(&wide).unwrap()).unwrap();
     assert_eq!(prepared.dimensions(), (10, 10));
-    assert_eq!(prepared.get_pixel(0, 0).0, [0, 255, 0, 255]);
-    assert_eq!(prepared.get_pixel(9, 9).0, [0, 255, 0, 255]);
+    assert_eq!(prepared.get_pixel(5, 5).0, [0, 255, 0, 255]);
+    assert!(prepared.get_pixel(0, 0).0[3] < 255);
+    assert!(prepared.get_pixel(9, 9).0[3] < 255);
 
     let oversized = RgbaImage::from_pixel(600, 600, Rgba([12, 34, 56, 255]));
     let (capped, _) = prepare(&encode(&oversized).unwrap()).unwrap();
     assert_eq!(capped.dimensions(), (STORED_SIZE, STORED_SIZE));
+    assert_eq!(capped.get_pixel(256, 256).0, [12, 34, 56, 255]);
+    assert_eq!(capped.get_pixel(0, 0).0[3], 0);
+    assert_eq!(capped.get_pixel(256, 0).0[3], 255);
 
     let small = fit(&capped, 64);
     assert_eq!(small.dimensions(), (64, 64));
+}
+
+#[test]
+fn keeps_existing_transparency_untouched_when_corners_are_transparent() {
+    let mut shaped = RgbaImage::from_pixel(64, 64, Rgba([0, 0, 0, 0]));
+    for y in 4..60 {
+        for x in 4..60 {
+            shaped.put_pixel(x, y, Rgba([20, 180, 90, 255]));
+        }
+    }
+    let (prepared, _) = prepare(&encode(&shaped).unwrap()).unwrap();
+    assert_eq!(prepared.get_pixel(4, 4).0, [20, 180, 90, 255]);
+    assert_eq!(prepared.get_pixel(0, 0).0[3], 0);
 }
