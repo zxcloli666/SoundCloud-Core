@@ -15,6 +15,7 @@ mod client_offer;
 mod clock;
 mod code;
 mod config;
+mod continue_sub;
 mod direct_fetch;
 mod discord_view;
 mod driver;
@@ -103,11 +104,11 @@ pub use offer::{PayOffer, PayOfferProof, PayOfferSlice, PayOfferView};
 pub use order_poll::{ORDER_POLL_MS, QR_REFRESH_CAP};
 pub use profile::{PayArtistView, PayLoadState, PayProfileView};
 pub use rpc_args::{
-    PayAskTrialArgs, PayAuraArgs, PayCardRetryArgs, PayCardSubmitArgs, PayCodeArgs, PayHexArgs,
-    PayIdArgs, PayKeyArgs, PayLinkStartArgs, PayMethodArgs, PayMinutesArgs, PayOpenArgs,
-    PayPlanArgs, PayRawInputArgs, PayRecipientArgs, PayRedeemSubmitArgs, PayRefBonusArgs,
-    PayRenewArgs, PaySharedMemberArgs, PaySharedPreviewArgs, PayStepArgs, PayTierArgs, PayUrlArgs,
-    PayUrnArgs,
+    PayAskTrialArgs, PayAuraArgs, PayCardRetryArgs, PayCardSubmitArgs, PayCodeArgs,
+    PayContinueArgs, PayHexArgs, PayIdArgs, PayKeyArgs, PayLinkStartArgs, PayMethodArgs,
+    PayMinutesArgs, PayOpenArgs, PayPlanArgs, PayRawInputArgs, PayRecipientArgs,
+    PayRedeemSubmitArgs, PayRefBonusArgs, PayRenewArgs, PaySharedMemberArgs, PaySharedPreviewArgs,
+    PayStepArgs, PayTierArgs, PayUrlArgs, PayUrnArgs,
 };
 pub use runner::PAGE_BUDGET_MS;
 pub use sbp_poll::SBP_POLL_MS;
@@ -119,15 +120,16 @@ pub use shared_types::{
 };
 pub use state::Pay;
 pub use status::{
-    PayEndLevel, PayStarStatus, PayTrialOffer, PayTrialOutcome, SOON_DAYS, URGENT_DAYS,
-    primary_source,
+    PayContinueView, PayEndLevel, PayStarStatus, PayTrialOffer, PayTrialOutcome, SOON_DAYS,
+    URGENT_DAYS, primary_source,
 };
 pub use tenure::{MONTH_SEC, PayTenure, tenure_of, tier_of, tier_of_since};
 pub use text::PayText;
 pub use types::{
-    PayAltKind, PayAltLink, PayBindFlow, PayCurrency, PayDiscordLink, PayIntent, PayMethod,
-    PayMethodBind, PayMethodId, PayOnceFlow, PayOrderStatus, PayPlan, PayPrice, PayRecipient,
-    PayRegionTag, PayRenewal, PaySharedTier, PaySource, PaySourceCategory, PayStep, PayTierId,
+    PayAltKind, PayAltLink, PayBindFlow, PayContinueMode, PayContinuePlan, PayCurrency,
+    PayDiscordLink, PayIntent, PayMethod, PayMethodBind, PayMethodId, PayOnceFlow, PayOrderStatus,
+    PayPlan, PayPrice, PayRecipient, PayRegionTag, PayRenewal, PaySharedTier, PaySource,
+    PaySourceCategory, PayStep, PayTierId,
 };
 pub use views::{
     PayChooserView, PayConfirmState, PayMethodOption, PayOrderActionView, PayOrderPhase,

@@ -51,6 +51,13 @@ pub struct PayMethodArgs {
     pub method_id: PayMethodId,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct PayContinueArgs {
+    #[serde(default)]
+    pub method_id: Option<PayMethodId>,
+}
+
 #[derive(Clone, Debug, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct PayRenewArgs {

@@ -1,8 +1,8 @@
 use sc_app::{App, Builder};
 
 use crate::rpc_args::{
-    PayAskTrialArgs, PayCardRetryArgs, PayCardSubmitArgs, PayCodeArgs, PayLinkStartArgs,
-    PayMethodArgs, PayOpenArgs, PayPlanArgs, PayRawInputArgs, PayRecipientArgs,
+    PayAskTrialArgs, PayCardRetryArgs, PayCardSubmitArgs, PayCodeArgs, PayContinueArgs,
+    PayLinkStartArgs, PayMethodArgs, PayOpenArgs, PayPlanArgs, PayRawInputArgs, PayRecipientArgs,
     PayRedeemSubmitArgs, PayRefBonusArgs, PayRenewArgs, PaySharedMemberArgs, PaySharedPreviewArgs,
     PayStepArgs, PayTierArgs, PayUrlArgs,
 };
@@ -199,6 +199,15 @@ pub(crate) fn register(app: &mut Builder) {
         "pay.cancel_subscription",
         |app: App, args: PayMethodArgs| async move {
             app.state::<Pay>().cancel_subscription(args.method_id).await;
+            Ok(())
+        },
+    )
+    .method(
+        "pay.continue_subscription",
+        |app: App, args: PayContinueArgs| async move {
+            app.state::<Pay>()
+                .continue_subscription(args.method_id)
+                .await;
             Ok(())
         },
     )

@@ -5,8 +5,8 @@ use crate::error::ClientError;
 use crate::shared_types::{PayReferral, PaySharedMembership, PaySharedPreview};
 use crate::types::{PayMethodId, PayTierId};
 use crate::wire::{
-    BindStartPayload, BindStepPayload, BindsPayload, CancelPayload, CheckoutBody, GiftsPayload,
-    InvitePayload, OrderPayload, PlansPayload, RedeemPayload, RefCheckPayload,
+    BindStartPayload, BindStepPayload, BindsPayload, CancelPayload, CheckoutBody, ContinueRequest,
+    GiftsPayload, InvitePayload, OrderPayload, PlansPayload, RedeemPayload, RefCheckPayload,
     SharedOverviewPayload, SubscriptionPayload,
 };
 
@@ -20,6 +20,21 @@ impl PayClient {
         self.request(
             "POST",
             "/api/checkout",
+            Some(bytes),
+            true,
+            DEFAULT_TIMEOUT_MS,
+        )
+        .await
+    }
+
+    pub async fn continue_subscription(
+        &self,
+        req: &ContinueRequest,
+    ) -> Result<OrderPayload, ClientError> {
+        let bytes = serde_json::to_vec(req).map_err(|_| ClientError::Decode)?;
+        self.request(
+            "POST",
+            "/api/subscription/continue",
             Some(bytes),
             true,
             DEFAULT_TIMEOUT_MS,

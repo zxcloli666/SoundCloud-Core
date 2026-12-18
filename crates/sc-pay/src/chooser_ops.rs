@@ -75,6 +75,9 @@ impl Pay {
             if step == PayStep::Trial {
                 st.chooser.trial_blocked = None;
             }
+            if step == PayStep::Manage {
+                st.chooser.continue_until = None;
+            }
             st.chooser.step = step;
             let logged = self.0.auth.logged_in();
             (

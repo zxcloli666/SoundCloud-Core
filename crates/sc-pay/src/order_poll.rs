@@ -122,6 +122,7 @@ impl Pay {
                         return;
                     }
                     st.chooser.step = PayStep::Success;
+                    st.chooser.continue_until = None;
                 }
                 pay.publish_chooser();
                 true
@@ -179,6 +180,7 @@ impl Pay {
                     return;
                 }
                 st.chooser.step = PayStep::Success;
+                st.chooser.continue_until = None;
             }
             self.publish_chooser();
             if order.gift {

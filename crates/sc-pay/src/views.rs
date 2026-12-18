@@ -117,6 +117,8 @@ pub struct PayChooserView {
     pub offer_renews_text: Option<String>,
     #[ts(type = "number")]
     pub offer_grant_days: i64,
+    #[ts(type = "number | null")]
+    pub continue_until: Option<i64>,
     pub receipt: PayReceiptView,
 }
 

@@ -4,7 +4,7 @@ use ts_rs::TS;
 use crate::error::{PayTrialRefusal, trial_refusal_of_code};
 use crate::format::{charge_amount, days_until};
 use crate::shared_types::{PayTrialActive, PayTrialGrant, PayTrialMethodTerms};
-use crate::types::{PayMethodId, PayRenewal, PaySource, PaySourceCategory};
+use crate::types::{PayContinueMode, PayMethodId, PayRenewal, PaySource, PaySourceCategory};
 use crate::wire::TrialPayload;
 
 pub const SOON_DAYS: u32 = 7;
@@ -18,6 +18,15 @@ pub enum PayEndLevel {
     Calm,
     Soon,
     Urgent,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PayContinueView {
+    pub mode: PayContinueMode,
+    pub method: Option<PayMethodId>,
+    #[ts(type = "number")]
+    pub preserve_until: i64,
+    pub amount_text: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -38,6 +47,8 @@ pub enum PayStarStatus {
         #[ts(type = "number")]
         at: i64,
         method: PayMethodId,
+        #[serde(default)]
+        continue_plan: Option<PayContinueView>,
     },
     Confirm {
         #[ts(type = "number")]
@@ -125,9 +136,17 @@ pub fn compute_star_status(
     if let Some(renewal) = renewal {
         let charge = charge_amount(renewal.amount_minor, renewal.currency);
         if renewal.relink {
+            let continue_plan = renewal.continue_plan.as_ref().map(|plan| PayContinueView {
+                mode: plan.mode,
+                method: plan.method,
+                preserve_until: plan.preserve_until,
+                amount_text: (plan.amount_minor > 0)
+                    .then(|| charge_amount(plan.amount_minor, plan.currency)),
+            });
             return Some(PayStarStatus::Relink {
                 at: renewal.at,
                 method: renewal.method,
+                continue_plan,
             });
         }
         if renewal.needs_confirm {

@@ -45,6 +45,7 @@ pub struct ChooserState {
     pub trial_blocked: Option<PayTrialRefusal>,
     pub ask_trial: bool,
     pub shared_preview: Option<PaySharedPreview>,
+    pub continue_until: Option<i64>,
 }
 
 impl ChooserState {
@@ -289,6 +290,7 @@ pub fn derive_chooser(state: &ChooserState, env: &ChooserEnv<'_>) -> PayChooserV
         offer_second_text,
         offer_renews_text,
         offer_grant_days: offer.map_or(0, |o| o.grant_days),
+        continue_until: state.continue_until,
         receipt,
     }
 }

@@ -250,6 +250,28 @@ pub struct PaySource {
     pub renews: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub enum PayContinueMode {
+    Rebind,
+    BindZero,
+    PrepayExtend,
+    ChooseMethod,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PayContinuePlan {
+    pub mode: PayContinueMode,
+    #[serde(default)]
+    pub method: Option<PayMethodId>,
+    #[ts(type = "number")]
+    pub preserve_until: i64,
+    #[ts(type = "number")]
+    pub amount_minor: i64,
+    pub currency: PayCurrency,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct PayRenewal {
     #[ts(type = "number")]
@@ -263,6 +285,8 @@ pub struct PayRenewal {
     pub trial: bool,
     pub relink: bool,
     pub needs_confirm: bool,
+    #[serde(default, rename = "continue")]
+    pub continue_plan: Option<PayContinuePlan>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

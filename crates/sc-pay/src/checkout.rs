@@ -1,12 +1,12 @@
 use uuid::Uuid;
 
 use crate::chooser::{PurchaseRequest, derive_chooser, purchase_now};
-use crate::error::{PayOrderFailure, order_failure_of_client, trial_refusal_of_code};
+use crate::error::{ClientError, PayOrderFailure, order_failure_of_client, trial_refusal_of_code};
 use crate::link_views::{PayCardLinkPhase, PayNotice, PaySbpLinkPhase};
-use crate::state::{Pay, stop};
+use crate::state::{Pay, PayState, stop};
 use crate::types::{PayBindFlow, PayMethodId, PayRecipient, PayStep, PayTierId};
 use crate::views::{PayOrderPhase, PayOrderView};
-use crate::wire::{CheckoutBody, OrderActionPayload};
+use crate::wire::{CheckoutBody, OrderActionPayload, OrderPayload};
 
 impl Pay {
     pub async fn checkout(&self) {
@@ -109,6 +109,7 @@ impl Pay {
             st.tasks.script_fallback_url = None;
             st.chooser.paying = false;
             st.chooser.pay_error = None;
+            st.chooser.continue_until = None;
             st.chooser.step = if was_trial {
                 PayStep::Trial
             } else {
@@ -196,37 +197,9 @@ impl Pay {
     }
 
     pub(crate) async fn place_order(&self, purchase: PurchaseRequest, qr_refreshes: u8) {
-        let generation = {
-            let mut st = self.lock();
-            if st.chooser.paying {
-                return;
-            }
-            stop(&mut st.tasks.order_poll);
-            stop(&mut st.tasks.order_confirm);
-            stop(&mut st.tasks.order_script);
-            st.tasks.order_gen += 1;
-            st.tasks.confirm_target = None;
-            st.tasks.confirm_opened_url = None;
-            st.tasks.opened_checkout_url = None;
-            st.tasks.script_order_id = None;
-            st.tasks.script_fallback_url = None;
-            st.chooser.paying = true;
-            st.chooser.pay_error = None;
-            st.chooser.last_purchase = Some(purchase.clone());
-            st.order = PayOrderView {
-                phase: if qr_refreshes > 0 {
-                    PayOrderPhase::Refreshing
-                } else {
-                    PayOrderPhase::Creating
-                },
-                qr_refreshes,
-                ..PayOrderView::default()
-            };
-            st.tasks.order_gen
+        let Some(generation) = self.begin_order(qr_refreshes, Some(purchase.clone())) else {
+            return;
         };
-        self.0.runner.close();
-        self.publish_chooser();
-        self.publish_order();
 
         let body = CheckoutBody {
             plan_id: purchase.plan_id.clone(),
@@ -243,7 +216,67 @@ impl Pay {
                 .then(|| self.0.client.device_id().map(String::from))
                 .flatten(),
         };
-        match self.0.client.checkout(&body).await {
+        let result = self.0.client.checkout(&body).await;
+        self.finish_order_request(
+            generation,
+            result,
+            qr_refreshes,
+            purchase.trial,
+            purchase.own,
+        )
+        .await;
+    }
+
+    pub(crate) fn begin_order(
+        &self,
+        qr_refreshes: u8,
+        last_purchase: Option<PurchaseRequest>,
+    ) -> Option<u64> {
+        let generation = {
+            let mut st = self.lock();
+            if st.chooser.paying {
+                return None;
+            }
+            stop(&mut st.tasks.order_poll);
+            stop(&mut st.tasks.order_confirm);
+            stop(&mut st.tasks.order_script);
+            st.tasks.order_gen += 1;
+            st.tasks.confirm_target = None;
+            st.tasks.confirm_opened_url = None;
+            st.tasks.opened_checkout_url = None;
+            st.tasks.script_order_id = None;
+            st.tasks.script_fallback_url = None;
+            st.chooser.paying = true;
+            st.chooser.pay_error = None;
+            if let Some(purchase) = last_purchase {
+                st.chooser.last_purchase = Some(purchase);
+            }
+            st.order = PayOrderView {
+                phase: if qr_refreshes > 0 {
+                    PayOrderPhase::Refreshing
+                } else {
+                    PayOrderPhase::Creating
+                },
+                qr_refreshes,
+                ..PayOrderView::default()
+            };
+            st.tasks.order_gen
+        };
+        self.0.runner.close();
+        self.publish_chooser();
+        self.publish_order();
+        Some(generation)
+    }
+
+    pub(crate) async fn finish_order_request(
+        &self,
+        generation: u64,
+        result: Result<OrderPayload, ClientError>,
+        qr_refreshes: u8,
+        trial: bool,
+        own: bool,
+    ) {
+        match result {
             Ok(order) => {
                 if self.lock().tasks.order_gen != generation {
                     return;
@@ -271,9 +304,7 @@ impl Pay {
                 );
             }
             Err(error) => {
-                if purchase.trial
-                    && let Some(refusal) = trial_refusal_of_code(error.code())
-                {
+                if trial && let Some(refusal) = trial_refusal_of_code(error.code()) {
                     {
                         let mut st = self.lock();
                         if st.tasks.order_gen != generation {
@@ -302,13 +333,13 @@ impl Pay {
                     st.chooser.paying = false;
                     st.chooser.pay_error = Some(failure);
                     if st.chooser.step == PayStep::Pay {
-                        st.chooser.step = if purchase.trial {
+                        st.chooser.step = if trial {
                             PayStep::Trial
                         } else {
                             PayStep::Method
                         };
                     }
-                    if !purchase.own {
+                    if !own {
                         st.chooser.step = PayStep::Manage;
                     }
                     st.order = PayOrderView {
@@ -324,7 +355,7 @@ impl Pay {
                 if needs_binds {
                     self.refresh_binds().await;
                 }
-                if !purchase.own {
+                if !own {
                     self.notify(PayNotice::CheckoutFailed { error: failure });
                 }
             }
@@ -332,7 +363,7 @@ impl Pay {
     }
 }
 
-fn link_in_flight(st: &crate::state::PayState) -> bool {
+pub(crate) fn link_in_flight(st: &PayState) -> bool {
     matches!(
         st.card_link.phase,
         PayCardLinkPhase::Starting | PayCardLinkPhase::Form | PayCardLinkPhase::Working
