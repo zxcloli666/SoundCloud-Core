@@ -47,7 +47,7 @@ ws_paths() {
       fi
     done
     [ "$is_base" = true ] || printf '%s\n' "$p"
-  done < <(git ls-tree --name-only HEAD crates)
+  done < <(git ls-tree --name-only HEAD crates/)
 }
 
 compute_keys() {

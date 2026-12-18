@@ -48,7 +48,7 @@ restore_layered() {
       fi
     done
     [ "$is_base" = true ] || ws_list+=("$p")
-  done < <(git ls-tree --name-only HEAD crates)
+  done < <(git ls-tree --name-only HEAD crates/)
 
   local l kind sha changed
   for l in base ws; do
