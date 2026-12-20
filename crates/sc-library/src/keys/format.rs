@@ -104,6 +104,10 @@ impl ListKey {
             Self::DiscoverSpotlight { limit } => {
                 vec![limit.map(|limit| limit.to_string()).unwrap_or_default()]
             }
+            Self::DiscoverCharts { window, limit } => vec![
+                word(window),
+                limit.map(|limit| limit.to_string()).unwrap_or_default(),
+            ],
             Self::Related { urn, limit } => vec![urn.clone(), limit.to_string()],
             Self::SimilarWave { urn } => vec![urn.clone()],
             Self::ArtistWave { id } => vec![id.clone()],
@@ -159,6 +163,7 @@ impl ListKey {
             Self::DiscoverYears { .. } => "discover_years",
             Self::DiscoverTags { .. } => "discover_tags",
             Self::DiscoverSpotlight { .. } => "discover_spotlight",
+            Self::DiscoverCharts { .. } => "discover_charts",
             Self::DiscoverSummary => "discover_summary",
             Self::DiscoverFeed => "discover_feed",
             Self::Related { .. } => "related",

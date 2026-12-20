@@ -1,4 +1,4 @@
-use crate::kinds::{AlbumKind, AlbumSort, ArtistSort, SearchMode};
+use crate::kinds::{AlbumKind, AlbumSort, ArtistSort, DiscoverChartWindow, SearchMode};
 
 use super::*;
 
@@ -82,4 +82,54 @@ fn a_normal_key_trims_search_and_drops_short_discover_queries() {
             q: Some("ab".into()),
         }
     );
+}
+
+#[test]
+fn discover_charts_key_and_plan_match_contract() {
+    let key = ListKey::DiscoverCharts {
+        window: DiscoverChartWindow::D7,
+        limit: Some(25),
+    };
+    assert_eq!(key.id(), "discover_charts:7d:25");
+    let plan = key.plan();
+    assert_eq!(plan.path, "/discover/charts");
+    assert_eq!(plan.kind, ItemKind::Page);
+    assert_eq!(plan.stale, Some(std::time::Duration::from_secs(60)));
+    assert_eq!(
+        plan.query,
+        vec![("window", "7d".into()), ("limit", "25".into())]
+    );
+}
+
+#[test]
+fn discover_charts_page_parses_response() {
+    let key = ListKey::DiscoverCharts {
+        window: DiscoverChartWindow::H24,
+        limit: None,
+    };
+    let raw = serde_json::json!({
+        "window": "24h",
+        "computed_at": "2026-12-21T00:00:00Z",
+        "items": [{
+            "rank": 1,
+            "prev_rank": 3,
+            "unique_listeners": 420,
+            "capped_plays": 690,
+            "track": { "urn": "soundcloud:tracks:1", "title": "Track" }
+        }]
+    });
+    let (items, page) = crate::pages::single(&key, raw).expect("charts page parses");
+    assert!(items.is_empty());
+    match page {
+        crate::PageData::Charts { charts } => {
+            assert_eq!(charts.window, "24h");
+            assert_eq!(charts.computed_at.as_deref(), Some("2026-12-21T00:00:00Z"));
+            assert_eq!(charts.items.len(), 1);
+            assert_eq!(charts.items[0].rank, 1);
+            assert_eq!(charts.items[0].prev_rank, Some(3));
+            assert_eq!(charts.items[0].unique_listeners, 420);
+            assert_eq!(charts.items[0].capped_plays, 690);
+        }
+        other => panic!("unexpected page: {other:?}"),
+    }
 }

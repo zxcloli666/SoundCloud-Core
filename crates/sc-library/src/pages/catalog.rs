@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use ts_rs::TS;
 
 use crate::kinds::AlbumKind;
@@ -138,6 +139,32 @@ pub struct DiscoverSummary {
     pub fresh_count: u64,
     #[serde(default)]
     pub fresh_window_days: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
+#[ts(rename_all = "camelCase", optional_fields = nullable)]
+pub struct DiscoverChartItem {
+    pub rank: u16,
+    #[serde(default)]
+    pub prev_rank: Option<u16>,
+    #[serde(default)]
+    pub unique_listeners: u32,
+    #[serde(default)]
+    pub capped_plays: u32,
+    #[ts(type = "unknown")]
+    pub track: Value,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
+#[ts(rename_all = "camelCase", optional_fields = nullable)]
+pub struct DiscoverChartResponse {
+    pub window: String,
+    #[serde(default)]
+    pub computed_at: Option<String>,
+    #[serde(default)]
+    pub items: Vec<DiscoverChartItem>,
 }
 
 #[derive(Deserialize)]

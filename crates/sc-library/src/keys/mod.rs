@@ -6,7 +6,9 @@ mod tests;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::kinds::{AlbumKind, AlbumSort, ArtistSort, SearchMode, SearchSource, StripKind};
+use crate::kinds::{
+    AlbumKind, AlbumSort, ArtistSort, DiscoverChartWindow, SearchMode, SearchSource, StripKind,
+};
 
 pub(crate) use format::{segment, word};
 
@@ -166,6 +168,12 @@ pub enum ListKey {
         #[serde(default)]
         #[ts(optional)]
         limit: Option<u32>,
+    },
+    DiscoverCharts {
+        window: DiscoverChartWindow,
+        #[serde(default)]
+        #[ts(optional)]
+        limit: Option<u16>,
     },
     DiscoverSummary,
     DiscoverFeed,

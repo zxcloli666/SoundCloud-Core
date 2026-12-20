@@ -12,6 +12,7 @@ mod chooser_ops;
 mod client;
 mod client_api;
 mod client_offer;
+mod client_shop;
 mod clock;
 mod code;
 mod config;
@@ -51,6 +52,7 @@ mod sbp_poll;
 mod seen;
 mod shared;
 mod shared_types;
+mod shop;
 mod slices;
 mod star_line;
 mod state;
@@ -117,6 +119,13 @@ pub use shared_types::{
     PayBindState, PayBindView, PayGift, PayOfferTerms, PayQrMatrix, PayRefBonus, PayReferral,
     PaySharedMember, PaySharedMembership, PaySharedOwner, PaySharedPreview, PaySharedRole,
     PayTrialActive, PayTrialGrant, PayTrialMethodTerms, PayTrialMode,
+};
+pub use shop::{
+    CustomTagStatus, ShopCaseOpeningView, ShopCheckoutBody, ShopCustomTagConfig,
+    ShopCustomTagSubmission, ShopMethodOption, ShopOrderPayload, ShopOrderResult, ShopProductKind,
+    ShopTagCase, ShopTagCaseItem, ShopTagGrant, ShopTagSku, SubmitCustomTagBody, TagCaseKind,
+    TagCaseOddsMode, TagCaseOverflowPolicy, TagCaseRewardKind, TagRarity, TagSaleMode,
+    TagShopPayload, TierOdds,
 };
 pub use state::Pay;
 pub use status::{

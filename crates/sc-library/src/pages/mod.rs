@@ -20,7 +20,7 @@ pub use artist_groups::{YearAlbums, YearTracks, group_albums_by_year, group_trac
 pub use aura::{Aura, AuraPalette, aura_presets, resolve_aura};
 pub use catalog::{
     AlbumFeedPage, AlbumFeedShelf, CatalogAlbum, CatalogAlbumArtist, CatalogArtist, CatalogTag,
-    DiscoverSummary, SpotlightItem, YearBucket,
+    DiscoverChartItem, DiscoverChartResponse, DiscoverSummary, SpotlightItem, YearBucket,
 };
 pub use stats::{
     ListenerKind, RECAP_MIN_PLAYS, RecapRhythm, RecapSlideKind, RecapSummary, Rhythm, Stats,
@@ -72,6 +72,9 @@ pub enum PageData {
     },
     Summary {
         summary: DiscoverSummary,
+    },
+    Charts {
+        charts: DiscoverChartResponse,
     },
     #[ts(optional_fields = nullable)]
     Clusters {
@@ -146,6 +149,9 @@ pub(crate) fn single(key: &ListKey, mut value: Value) -> Option<(Vec<Item>, Page
         },
         ListKey::DiscoverSummary => PageData::Summary {
             summary: decode(value)?,
+        },
+        ListKey::DiscoverCharts { .. } => PageData::Charts {
+            charts: decode(value)?,
         },
         _ => return None,
     };

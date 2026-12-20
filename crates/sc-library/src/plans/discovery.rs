@@ -134,6 +134,12 @@ impl ListKey {
                 optional(&mut plan, "limit", limit.map(|limit| limit.to_string()));
                 plan
             }
+            Self::DiscoverCharts { window, limit } => {
+                let mut plan = of("/discover/charts".into(), Single, Page, Some(CATALOG_STALE));
+                plan.query.push(("window", word(window)));
+                optional(&mut plan, "limit", limit.map(|limit| limit.to_string()));
+                plan
+            }
             Self::DiscoverSummary => of(
                 "/discover/summary".into(),
                 Single,

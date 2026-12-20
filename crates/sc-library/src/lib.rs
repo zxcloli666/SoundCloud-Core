@@ -69,17 +69,20 @@ pub use export::{CollectionExport, EXPORT_KEY, ExportStatus, SaveNames};
 pub use filters::blocked::{BLOCKED_KEY, BlockKind, BlockedArtist};
 pub use items::{HistoryEntry, UserExtra};
 pub use keys::{ArtistRole, ItemKind, LIST_FAMILY, ListKey, MIN_QUERY, StatsPeriod, TracksSort};
-pub use kinds::{AlbumKind, AlbumSort, ArtistSort, SearchMode, SearchSource, StripKind};
+pub use kinds::{
+    AlbumKind, AlbumSort, ArtistSort, DiscoverChartWindow, SearchMode, SearchSource, StripKind,
+};
 pub use library::{Library, Timing};
 pub use notice::{LibraryNotice, NOTICE_EVENT};
 pub use pages::{
     Album, AlbumArtist, AlbumFeedPage, AlbumFeedShelf, Artist, ArtistAlbum, ArtistScAccount,
     ArtistSocial, ArtistStar, Aura, AuraPalette, CatalogAlbum, CatalogAlbumArtist, CatalogArtist,
-    CatalogTag, Cluster, ClusterId, ClusterNeighbor, DiscoverSummary, GenreShelf, ListenerKind,
-    PageData, RECAP_MIN_PLAYS, RecapRhythm, RecapSlideKind, RecapSummary, RelatedArtist, Rhythm,
-    SpotlightItem, Stats, StatsDelta, StatsTotals, StatsUnit, TimelineBar, TopArtist, TopTrack,
-    WaveTrouble, YearAlbums, YearBucket, YearTracks, aura_presets, build_recap,
-    group_albums_by_year, group_tracks_by_year, recap_window_year, resolve_aura,
+    CatalogTag, Cluster, ClusterId, ClusterNeighbor, DiscoverChartItem, DiscoverChartResponse,
+    DiscoverSummary, GenreShelf, ListenerKind, PageData, RECAP_MIN_PLAYS, RecapRhythm,
+    RecapSlideKind, RecapSummary, RelatedArtist, Rhythm, SpotlightItem, Stats, StatsDelta,
+    StatsTotals, StatsUnit, TimelineBar, TopArtist, TopTrack, WaveTrouble, YearAlbums, YearBucket,
+    YearTracks, aura_presets, build_recap, group_albums_by_year, group_tracks_by_year,
+    recap_window_year, resolve_aura,
 };
 pub use reactions::comments::{COMMENT_LIKE_FAMILY, CommentLike};
 pub use reactions::moments::{

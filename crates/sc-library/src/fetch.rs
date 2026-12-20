@@ -237,6 +237,7 @@ async fn single(api: &Api, key: &ListKey, plan: &Plan) -> Result<Page, ApiError>
         | ListKey::DiscoverYears { .. }
         | ListKey::DiscoverTags { .. }
         | ListKey::DiscoverSpotlight { .. }
+        | ListKey::DiscoverCharts { .. }
         | ListKey::DiscoverSummary => {
             let value: Value = api.call(asked(Call::get(&plan.path), plan)).await?;
             let (items, page) = pages::single(key, value)
