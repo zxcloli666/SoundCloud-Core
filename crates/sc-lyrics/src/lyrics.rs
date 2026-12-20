@@ -38,6 +38,8 @@ pub(crate) struct Slot {
     pub polling: bool,
     pub started: Option<Instant>,
     pub task: Option<AbortHandle>,
+    pub align_requesting: bool,
+    pub align_task: Option<AbortHandle>,
     pub round: u64,
     pub used: u64,
 }
@@ -92,6 +94,9 @@ impl Drop for Inner {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         for slot in state.slots.values_mut() {
             if let Some(task) = slot.task.take() {
+                task.abort();
+            }
+            if let Some(task) = slot.align_task.take() {
                 task.abort();
             }
         }
@@ -171,7 +176,12 @@ impl Lyrics {
             let oldest = state
                 .slots
                 .iter()
-                .filter(|(urn, slot)| !pinned.contains(urn.as_str()) && slot.task.is_none())
+                .filter(|(urn, slot)| {
+                    !pinned.contains(urn.as_str())
+                        && slot.task.is_none()
+                        && !slot.align_requesting
+                        && slot.align_task.is_none()
+                })
                 .min_by_key(|(_, slot)| slot.used)
                 .map(|(urn, _)| urn.clone());
             let Some(urn) = oldest else {
@@ -243,6 +253,8 @@ impl Slot {
             } else {
                 EditTab::Find
             },
+            align_status: content.and_then(|content| content.align_status),
+            align_requesting: self.align_requesting,
         }
     }
 }

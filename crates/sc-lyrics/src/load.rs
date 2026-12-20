@@ -33,12 +33,20 @@ impl Lyrics {
     }
 
     pub fn close(&self, urn: &str) {
+        let playing = self.0.player.now().track;
         let mut state = self.state();
         if let Some(count) = state.watch.get_mut(urn) {
             *count -= 1;
             if *count == 0 {
                 state.watch.remove(urn);
             }
+        }
+        if self.demand(&state, urn, playing.as_deref()) == Demand::No
+            && let Some(slot) = state.slots.get_mut(urn)
+            && !slot.align_requesting
+            && let Some(task) = slot.align_task.take()
+        {
+            task.abort();
         }
         drop(state);
         self.wake();
@@ -90,6 +98,8 @@ impl Lyrics {
             if slot.task.is_none() {
                 self.spawn_load(slot, urn);
             }
+        } else {
+            self.maybe_poll_align(state, urn, playing);
         }
         self.publish(state, urn);
         self.trim(state, playing);
@@ -97,6 +107,11 @@ impl Lyrics {
 
     pub(crate) fn spawn_load(&self, slot: &mut Slot, urn: &str) {
         if let Some(task) = slot.task.take() {
+            task.abort();
+        }
+        if !slot.align_requesting
+            && let Some(task) = slot.align_task.take()
+        {
             task.abort();
         }
         slot.round += 1;
@@ -120,6 +135,10 @@ impl Lyrics {
         if let Some(task) = slot.task.take() {
             task.abort();
         }
+        if let Some(task) = slot.align_task.take() {
+            task.abort();
+        }
+        slot.align_requesting = false;
         slot.round += 1;
         slot.used = used;
         slot.content = Some(content);
@@ -166,6 +185,7 @@ impl Lyrics {
             return None;
         }
         slot.fetching = false;
+        let failed_now = result.is_err();
         match result {
             Ok(content) => {
                 slot.failed = false;
@@ -187,12 +207,15 @@ impl Lyrics {
             slot.task = None;
         }
         self.publish(&mut state, urn);
+        if !failed_now {
+            self.maybe_poll_align(&mut state, urn, playing.as_deref());
+        }
         drop(state);
         self.wake();
         delay
     }
 
-    async fn once_api(api: &sc_api::Api, urn: &str) -> Result<Content, ApiError> {
+    pub(crate) async fn once_api(api: &sc_api::Api, urn: &str) -> Result<Content, ApiError> {
         let call = Call::get(format!("/lyrics/{}", segment(urn))).silent(&[404]);
         match api.call::<Option<Wire>>(call).await {
             Ok(Some(wire)) => Ok(Content::from_wire(wire, false)),

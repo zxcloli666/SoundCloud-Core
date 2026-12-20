@@ -1,4 +1,5 @@
 mod active;
+mod align;
 mod args;
 mod comments;
 mod content;
@@ -62,7 +63,7 @@ pub use view::{
     LyricLine, LyricsActive, LyricsEntry, LyricsNotice, LyricsStatus, Mark, NOTICE_EVENT, OwnCheck,
     OwnKind, Span,
 };
-pub use wire::Source;
+pub use wire::{AlignStatus, Source};
 
 const OFFSET_DOC: &str = "lyrics_offset";
 const OWN_DOC: &str = "own_lyrics";

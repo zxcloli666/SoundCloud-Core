@@ -52,6 +52,8 @@ pub fn timing() -> Timing {
         own_retry: Duration::from_millis(10),
         find_debounce: Duration::from_millis(10),
         find_fresh: Duration::from_secs(300),
+        align_poll: Duration::from_millis(10),
+        align_poll_limit: 25,
     }
 }
 

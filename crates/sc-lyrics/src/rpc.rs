@@ -32,6 +32,10 @@ fn register_load(app: &mut Builder) {
         app.state::<Lyrics>().retry(&args.urn);
         Done::Ok(())
     })
+    .method("lyrics.align", |app: App, args: LyricsUrn| async move {
+        app.state::<Lyrics>().request_align(&args.urn);
+        Done::Ok(())
+    })
     .method("lyrics.follow", |app: App, args: LyricsSwitch| async move {
         app.state::<Lyrics>().follow(args.on);
         Done::Ok(())

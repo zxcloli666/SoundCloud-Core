@@ -1,6 +1,7 @@
 mod common;
 
 mod active;
+mod align;
 mod comments;
 mod discord;
 mod drawing;

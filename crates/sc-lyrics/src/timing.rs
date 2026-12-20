@@ -11,6 +11,8 @@ pub struct Timing {
     pub own_retry: Duration,
     pub find_debounce: Duration,
     pub find_fresh: Duration,
+    pub align_poll: Duration,
+    pub align_poll_limit: usize,
 }
 
 impl Default for Timing {
@@ -25,6 +27,8 @@ impl Default for Timing {
             own_retry: Duration::from_secs(30),
             find_debounce: Duration::from_millis(450),
             find_fresh: Duration::from_secs(300),
+            align_poll: Duration::from_secs(12),
+            align_poll_limit: 25,
         }
     }
 }

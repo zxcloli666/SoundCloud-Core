@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::wire::Source;
+use crate::wire::{AlignStatus, Source};
 
 pub const FAMILY: &str = "lyrics:";
 pub const ACTIVE_KEY: &str = "lyrics.active";
@@ -62,6 +62,8 @@ pub struct LyricsEntry {
     pub lines: Vec<LyricLine>,
     pub offset: f64,
     pub edit: EditTab,
+    pub align_status: Option<AlignStatus>,
+    pub align_requesting: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
@@ -142,8 +144,15 @@ pub struct OwnCheck {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum LyricsNotice {
     SaveRefused { urn: String },
     ResetFailed { urn: String },
+    AlignStarRequired { urn: String },
+    AlignRateLimited { urn: String, retry_after: Option<u32> },
+    AlignFailed { urn: String },
 }

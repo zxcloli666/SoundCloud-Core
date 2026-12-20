@@ -1,6 +1,6 @@
 use crate::own::OwnInput;
 use crate::parse::{Parsed, has_text, parse_lrc};
-use crate::wire::{Source, Wire, WireStatus};
+use crate::wire::{AlignStatus, Source, Wire, WireStatus};
 
 #[derive(Debug, Clone)]
 pub(crate) struct Content {
@@ -13,6 +13,7 @@ pub(crate) struct Content {
     pub own: bool,
     pub lrclib_id: Option<i64>,
     pub unsynced: bool,
+    pub align_status: Option<AlignStatus>,
 }
 
 impl Content {
@@ -27,6 +28,7 @@ impl Content {
             own: false,
             lrclib_id: None,
             unsynced: false,
+            align_status: None,
         }
     }
 
@@ -56,6 +58,7 @@ impl Content {
             own: wire.own == Some(true),
             lrclib_id: wire.lrclib_id,
             unsynced,
+            align_status: wire.align_status,
         }
     }
 
@@ -73,6 +76,7 @@ impl Content {
             status: WireStatus::Found,
             own: Some(true),
             lrclib_id: input.lrclib_id,
+            align_status: None,
         };
         Self::from_wire(wire, unsynced)
     }

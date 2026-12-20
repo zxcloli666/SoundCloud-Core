@@ -45,13 +45,19 @@ impl Lyrics {
         let mut state = self.state();
         let mut stale = Vec::new();
         for (urn, slot) in &state.slots {
-            if slot.task.is_some() && self.demand(&state, urn, playing.as_deref()) == Demand::No {
+            let active = slot.task.is_some() || (!slot.align_requesting && slot.align_task.is_some());
+            if active && self.demand(&state, urn, playing.as_deref()) == Demand::No {
                 stale.push(urn.clone());
             }
         }
         for urn in stale {
             if let Some(slot) = state.slots.get_mut(&urn) {
                 if let Some(task) = slot.task.take() {
+                    task.abort();
+                }
+                if !slot.align_requesting
+                    && let Some(task) = slot.align_task.take()
+                {
                     task.abort();
                 }
                 slot.fetching = false;
