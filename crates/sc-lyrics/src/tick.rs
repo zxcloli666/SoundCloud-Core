@@ -45,7 +45,8 @@ impl Lyrics {
         let mut state = self.state();
         let mut stale = Vec::new();
         for (urn, slot) in &state.slots {
-            let active = slot.task.is_some() || (!slot.align_requesting && slot.align_task.is_some());
+            let active =
+                slot.task.is_some() || (!slot.align_requesting && slot.align_task.is_some());
             if active && self.demand(&state, urn, playing.as_deref()) == Demand::No {
                 stale.push(urn.clone());
             }

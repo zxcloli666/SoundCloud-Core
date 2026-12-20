@@ -150,9 +150,20 @@ pub struct OwnCheck {
     rename_all_fields = "camelCase"
 )]
 pub enum LyricsNotice {
-    SaveRefused { urn: String },
-    ResetFailed { urn: String },
-    AlignStarRequired { urn: String },
-    AlignRateLimited { urn: String, retry_after: Option<u32> },
-    AlignFailed { urn: String },
+    SaveRefused {
+        urn: String,
+    },
+    ResetFailed {
+        urn: String,
+    },
+    AlignStarRequired {
+        urn: String,
+    },
+    AlignRateLimited {
+        urn: String,
+        retry_after: Option<u32>,
+    },
+    AlignFailed {
+        urn: String,
+    },
 }

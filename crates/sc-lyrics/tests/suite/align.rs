@@ -30,8 +30,14 @@ fn align_reply(status: &str) -> Reply {
 async fn align_queued_polls_until_synced() {
     let gate = Gate::closed();
     let script = Script::default()
-        .on(&format!("GET {}", lyrics_path(1)), [plain_align("available"), plain_align("queued"), found(SONG)])
-        .on(&format!("POST {}", align_path(1)), [align_reply("queued").until(&gate)]);
+        .on(
+            &format!("GET {}", lyrics_path(1)),
+            [plain_align("available"), plain_align("queued"), found(SONG)],
+        )
+        .on(
+            &format!("POST {}", align_path(1)),
+            [align_reply("queued").until(&gate)],
+        );
     let (_dir, rig) = rig(script).await;
     rig.call("lyrics.open", json!({ "urn": urn(1) })).await;
     rig.status_is(1, "plain").await;
@@ -39,8 +45,10 @@ async fn align_queued_polls_until_synced() {
     assert_eq!(rig.entry(1)["alignRequesting"], false);
 
     rig.call("lyrics.align", json!({ "urn": urn(1) })).await;
-    rig.until("alignRequesting is true", || rig.entry(1)["alignRequesting"] == true)
-        .await;
+    rig.until("alignRequesting is true", || {
+        rig.entry(1)["alignRequesting"] == true
+    })
+    .await;
     gate.open();
 
     rig.status_is(1, "synced").await;
@@ -52,7 +60,10 @@ async fn align_queued_polls_until_synced() {
 #[tokio::test]
 async fn align_synced_reloads_immediately() {
     let script = Script::default()
-        .on(&format!("GET {}", lyrics_path(1)), [plain_align("available"), found(SONG)])
+        .on(
+            &format!("GET {}", lyrics_path(1)),
+            [plain_align("available"), found(SONG)],
+        )
         .on(&format!("POST {}", align_path(1)), [align_reply("synced")]);
     let (_dir, rig) = rig(script).await;
     rig.call("lyrics.open", json!({ "urn": urn(1) })).await;
@@ -68,8 +79,14 @@ async fn align_synced_reloads_immediately() {
 #[tokio::test]
 async fn align_unavailable_updates_status() {
     let script = Script::default()
-        .on(&format!("GET {}", lyrics_path(1)), [plain_align("available")])
-        .on(&format!("POST {}", align_path(1)), [align_reply("unavailable")]);
+        .on(
+            &format!("GET {}", lyrics_path(1)),
+            [plain_align("available")],
+        )
+        .on(
+            &format!("POST {}", align_path(1)),
+            [align_reply("unavailable")],
+        );
     let (_dir, rig) = rig(script).await;
     rig.call("lyrics.open", json!({ "urn": urn(1) })).await;
     rig.status_is(1, "plain").await;
@@ -84,7 +101,10 @@ async fn align_unavailable_updates_status() {
 #[tokio::test]
 async fn align_errors_emit_notices() {
     let script = Script::default()
-        .on(&format!("GET {}", lyrics_path(1)), [plain_align("available")])
+        .on(
+            &format!("GET {}", lyrics_path(1)),
+            [plain_align("available")],
+        )
         .on(
             &format!("POST {}", align_path(1)),
             [
@@ -138,7 +158,10 @@ async fn align_ignores_local_and_already_queued() {
 #[tokio::test]
 async fn align_poll_stops_on_close_and_resumes_on_open() {
     let script = Script::default()
-        .on(&format!("GET {}", lyrics_path(1)), [plain_align("queued"), found(SONG)])
+        .on(
+            &format!("GET {}", lyrics_path(1)),
+            [plain_align("queued"), found(SONG)],
+        )
         .on(&format!("POST {}", align_path(1)), [align_reply("queued")]);
     let dir = tempfile::tempdir().unwrap();
     let slow = Timing {

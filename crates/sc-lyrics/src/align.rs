@@ -21,7 +21,10 @@ impl Lyrics {
         slot.used = used;
         let align_status = slot.content.as_ref().and_then(|c| c.align_status);
         if slot.align_requesting
-            || matches!(align_status, Some(AlignStatus::Queued | AlignStatus::Synced))
+            || matches!(
+                align_status,
+                Some(AlignStatus::Queued | AlignStatus::Synced)
+            )
         {
             return;
         }
