@@ -180,7 +180,7 @@ do_restore() {
         pids=("${pids[@]:1}")
       fi
     done < <(jq -r '.layers[].digest' "$work/crates.manifest.json" | tr -d '\r')
-    for p in "${pids[@]}"; do
+    for p in ${pids[@]+"${pids[@]}"}; do
       wait "$p" || failed=1
     done
   else
@@ -447,7 +447,7 @@ save_crates() {
     fi
   done < <(awk -F'\t' '$1 == "crates"' "$build_tsv")
 
-  for p in "${pids[@]}"; do wait "$p"; done
+  for p in ${pids[@]+"${pids[@]}"}; do wait "$p"; done
 
   if [ "$rebuilt_cnt" -eq 0 ] && oras manifest fetch "$REPO:$exact" >/dev/null 2>&1; then
     echo "layer crates ($exact): $reused_cnt fresh, 0 rebuilt, up to date"
@@ -465,7 +465,7 @@ save_crates() {
   fi
 
   local layers_json
-  layers_json=$(cat "$pack"/descs/*.json 2>/dev/null | jq -s 'sort_by(.annotations["sc.crate"])')
+  layers_json=$(find "$pack/descs" -maxdepth 1 -name '*.json' -exec cat {} + | jq -s 'sort_by(.annotations["sc.crate"])')
   [ -n "$layers_json" ] && [ "$layers_json" != "[]" ] || { echo "layer crates empty, skipped"; return 0; }
 
   jq -n \
@@ -502,8 +502,8 @@ save_crates() {
         pids=("${pids[@]:1}")
       fi
     done < <(awk -F'\t' '$1 == "crates"' "$build_tsv")
-    for p in "${pids[@]}"; do wait "$p"; done
-    layers_json=$(cat "$pack"/descs/*.json | jq -s 'sort_by(.annotations["sc.crate"])')
+    for p in ${pids[@]+"${pids[@]}"}; do wait "$p"; done
+    layers_json=$(find "$pack/descs" -maxdepth 1 -name '*.json' -exec cat {} + | jq -s 'sort_by(.annotations["sc.crate"])')
     jq -n \
       --arg mt "$OCI_MANIFEST_MT" \
       --arg cfg_digest "$EMPTY_CFG_DIGEST" \
