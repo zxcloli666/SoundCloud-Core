@@ -2,13 +2,12 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
-#[ts(rename_all = "camelCase", optional_fields = nullable)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case", optional_fields = nullable)]
 pub struct Album {
     pub id: String,
     pub title: String,
-    #[serde(rename(serialize = "kind", deserialize = "type"), default)]
-    #[ts(rename = "kind")]
+    #[serde(alias = "type", default)]
     pub kind: String,
     #[serde(default)]
     pub release_year: Option<u32>,
@@ -25,8 +24,8 @@ pub struct Album {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
-#[ts(rename_all = "camelCase", optional_fields = nullable)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case", optional_fields = nullable)]
 pub struct AlbumArtist {
     pub id: String,
     pub name: String,

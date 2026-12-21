@@ -206,7 +206,7 @@ async fn the_discover_catalog_pages_by_cursor_up_to_the_cap() {
         "/discover/artists?sort=popular&cursor=c1&limit=80"
     );
     let entity = get(&rig.app, "catalog_artist:a1").unwrap();
-    assert_eq!(entity["monthlyListeners"], 10);
+    assert_eq!(entity["monthly_listeners"], 10);
 }
 
 #[tokio::test]

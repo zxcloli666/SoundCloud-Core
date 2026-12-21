@@ -58,17 +58,17 @@ async fn the_artist_page_splits_into_its_tracks_and_its_document() {
     loaded(&rig, "artist:a1", 2).await;
     let page = view(&rig, "artist:a1")["page"].clone();
     assert_eq!(page["page"], "artist");
-    assert_eq!(page["artist"]["avatarUrl"], "https://img/mira.jpg");
-    assert_eq!(page["artist"]["trackCountPrimary"], 12);
+    assert_eq!(page["artist"]["avatar_url"], "https://img/mira.jpg");
+    assert_eq!(page["artist"]["track_count_primary"], 12);
     assert_eq!(
-        page["artist"]["scAccounts"],
-        json!([{ "scUserId": "5", "role": "main", "source": "mb", "verified": true }])
+        page["artist"]["sc_accounts"],
+        json!([{ "sc_user_id": "5", "role": "main", "source": "mb", "verified": true }])
     );
     assert_eq!(
-        page["artist"]["relatedArtists"][0]["avatarUrl"],
+        page["artist"]["related_artists"][0]["avatar_url"],
         Value::Null
     );
-    assert!(page["artist"].get("sc_accounts").is_none());
+    assert!(page["artist"].get("scAccounts").is_none());
     assert!(page["artist"].get("popular_tracks").is_none());
     assert_eq!(rig.items("artist:a1"), [urn(1), urn(2)]);
     assert_eq!(rig.track(&urn(1))["title"], "track 1");
@@ -89,14 +89,14 @@ async fn the_artist_page_splits_into_its_tracks_and_its_document() {
     assert_eq!(
         albums,
         json!({ "page": "artistAlbums", "albums": [
-            { "id": "al1", "title": "First", "kind": "album", "releaseYear": 2020, "coverUrl": "https://img/al1.jpg", "role": "primary" },
-            { "id": "al2", "title": "Guest", "kind": "single", "releaseYear": null, "coverUrl": null, "role": "featured" },
+            { "id": "al1", "title": "First", "kind": "album", "release_year": 2020, "cover_url": "https://img/al1.jpg", "role": "primary" },
+            { "id": "al2", "title": "Guest", "kind": "single", "release_year": null, "cover_url": null, "role": "featured" },
         ] })
     );
     open(&rig, json!({ "list": "artistStar", "id": "a1" })).await;
     assert_eq!(
         page_of(&rig, "artist_star:a1").await,
-        json!({ "page": "star", "star": { "premium": true, "auraId": "sunset", "customHex": null, "sourceScUserId": "5" } })
+        json!({ "page": "star", "star": { "premium": true, "aura_id": "sunset", "custom_hex": null, "source_sc_user_id": "5" } })
     );
 }
 
@@ -119,10 +119,10 @@ async fn the_album_page_keeps_its_tracks_as_entities() {
     let page = view(&rig, "album:al1")["page"].clone();
     assert_eq!(page["page"], "album");
     assert_eq!(page["album"]["kind"], "ep");
-    assert_eq!(page["album"]["scPlaylistUrn"], playlist_urn(3));
-    assert_eq!(page["album"]["primaryArtist"]["name"], "Mira");
+    assert_eq!(page["album"]["sc_playlist_urn"], playlist_urn(3));
+    assert_eq!(page["album"]["primary_artist"]["name"], "Mira");
     assert_eq!(
-        page["album"]["artists"][0]["avatarUrl"],
+        page["album"]["artists"][0]["avatar_url"],
         "https://img/mira.jpg"
     );
     assert!(page["album"].get("tracks").is_none());
@@ -149,7 +149,7 @@ async fn the_aura_shows_at_once_keeps_the_last_pick_and_comes_back_on_error() {
     open(&rig, json!({ "list": "userAura", "urn": ME })).await;
     assert_eq!(
         page_of(&rig, &list).await,
-        json!({ "page": "aura", "aura": { "auraId": "sunset", "customHex": null } })
+        json!({ "page": "aura", "aura": { "aura_id": "sunset", "custom_hex": null } })
     );
     let app = rig.app.clone();
     let failing_pick = tokio::spawn(async move {
@@ -160,13 +160,13 @@ async fn the_aura_shows_at_once_keeps_the_last_pick_and_comes_back_on_error() {
         .await
     });
     settle("shown at once", || {
-        view(&rig, &list)["page"]["aura"]["auraId"] == "ocean"
+        view(&rig, &list)["page"]["aura"]["aura_id"] == "ocean"
     })
     .await;
-    assert_eq!(view(&rig, &list)["page"]["aura"]["customHex"], Value::Null);
+    assert_eq!(view(&rig, &list)["page"]["aura"]["custom_hex"], Value::Null);
     refusal.open();
     assert_eq!(failing_pick.await.unwrap().unwrap_err().code, "failed");
-    assert_eq!(view(&rig, &list)["page"]["aura"]["auraId"], "sunset");
+    assert_eq!(view(&rig, &list)["page"]["aura"]["aura_id"], "sunset");
     let (first, last) = tokio::join!(
         rig.app
             .dispatch("library.aura_set", json!({ "auraId": "ocean" })),
@@ -179,7 +179,7 @@ async fn the_aura_shows_at_once_keeps_the_last_pick_and_comes_back_on_error() {
     assert_eq!(last.unwrap(), json!(true));
     assert_eq!(
         view(&rig, &list)["page"]["aura"],
-        json!({ "auraId": "custom", "customHex": "#112233" })
+        json!({ "aura_id": "custom", "custom_hex": "#112233" })
     );
     assert_eq!(
         hit_body(&rig, "PUT", "/me/aura"),
@@ -192,4 +192,37 @@ async fn the_aura_shows_at_once_keeps_the_last_pick_and_comes_back_on_error() {
         failing(&rig, "library.aura_set", json!({ "aura_id": "x" })).await,
         "bad_args"
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn discover_charts_page_preserves_snake_case_fields_for_roundtrip() {
+    let charts = json!({
+        "window": "7d",
+        "computed_at": "2026-12-21T00:00:00Z",
+        "items": [
+            {
+                "rank": 1,
+                "prev_rank": 3,
+                "unique_listeners": 142,
+                "capped_plays": 510,
+                "track": track_json(1)
+            }
+        ]
+    });
+    let rig = rig(Script::default().on("/discover/charts", [ok(&charts.to_string())])).await;
+    rig.sign_in().await;
+    open(
+        &rig,
+        json!({ "list": "discoverCharts", "window": "7d", "limit": 50 }),
+    )
+    .await;
+    let page = page_of(&rig, "discover_charts:7d:50").await;
+    assert_eq!(page["page"], "charts");
+    let decoded: sc_library::DiscoverChartResponse =
+        serde_json::from_value(page["charts"].clone()).unwrap();
+    assert_eq!(decoded.computed_at.as_deref(), Some("2026-12-21T00:00:00Z"));
+    assert_eq!(decoded.items.len(), 1);
+    assert_eq!(decoded.items[0].prev_rank, Some(3));
+    assert_eq!(decoded.items[0].unique_listeners, 142);
+    assert_eq!(decoded.items[0].capped_plays, 510);
 }

@@ -14,8 +14,8 @@ use crate::library::Library;
 use crate::pages::PageData;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
-#[ts(rename_all = "camelCase", optional_fields = nullable)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case", optional_fields = nullable)]
 pub struct Aura {
     #[serde(default)]
     pub aura_id: Option<String>,

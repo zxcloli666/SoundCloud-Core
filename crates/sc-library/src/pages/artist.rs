@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
-#[ts(rename_all = "camelCase", optional_fields = nullable)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case", optional_fields = nullable)]
 pub struct Artist {
     pub id: String,
     pub name: String,
@@ -45,8 +45,8 @@ pub struct ArtistSocial {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct ArtistScAccount {
     pub sc_user_id: String,
     #[serde(default)]
@@ -58,8 +58,8 @@ pub struct ArtistScAccount {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
-#[ts(rename_all = "camelCase", optional_fields = nullable)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case", optional_fields = nullable)]
 pub struct RelatedArtist {
     pub id: String,
     pub name: String,
@@ -72,13 +72,12 @@ pub struct RelatedArtist {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
-#[ts(rename_all = "camelCase", optional_fields = nullable)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case", optional_fields = nullable)]
 pub struct ArtistAlbum {
     pub id: String,
     pub title: String,
-    #[serde(rename(serialize = "kind", deserialize = "type"))]
-    #[ts(rename = "kind")]
+    #[serde(alias = "type", default)]
     pub kind: String,
     #[serde(default)]
     pub release_year: Option<u32>,
@@ -89,8 +88,8 @@ pub struct ArtistAlbum {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all(serialize = "camelCase", deserialize = "snake_case"))]
-#[ts(rename_all = "camelCase", optional_fields = nullable)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case", optional_fields = nullable)]
 pub struct ArtistStar {
     #[serde(default)]
     pub premium: bool,
@@ -107,17 +106,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn artist_parses_snippet_count_and_defaults_to_zero() {
+    fn artist_parses_snippet_count_and_roundtrips_snake_case() {
         let with_snippets: Artist = serde_json::from_str(
             r#"{"id":"11","name":"Kavinsky","track_count":10,"snippet_count":4}"#,
         )
         .unwrap();
         assert_eq!(with_snippets.snippet_count, 4);
         let serialized = serde_json::to_value(&with_snippets).unwrap();
-        assert_eq!(serialized["snippetCount"], 4);
+        assert_eq!(serialized["snippet_count"], 4);
+        assert!(serialized.get("snippetCount").is_none());
+        let roundtrip: Artist = serde_json::from_value(serialized).unwrap();
+        assert_eq!(roundtrip, with_snippets);
 
         let without_snippets: Artist =
             serde_json::from_str(r#"{"id":"11","name":"Kavinsky"}"#).unwrap();
         assert_eq!(without_snippets.snippet_count, 0);
+    }
+
+    #[test]
+    fn artist_album_roundtrips_kind_after_deserializing_type() {
+        let parsed: ArtistAlbum = serde_json::from_str(
+            r#"{"id":"al1","title":"OutRun","type":"album","release_year":2013,"cover_url":"https://img/a.jpg","role":"primary"}"#,
+        )
+        .unwrap();
+        let serialized = serde_json::to_value(&parsed).unwrap();
+        assert_eq!(serialized["kind"], "album");
+        assert_eq!(serialized["release_year"], 2013);
+        let roundtrip: ArtistAlbum = serde_json::from_value(serialized).unwrap();
+        assert_eq!(roundtrip, parsed);
     }
 }
