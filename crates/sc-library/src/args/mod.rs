@@ -134,3 +134,11 @@ pub struct LibrarySyncRetry {
     #[ts(optional)]
     pub target: Option<String>,
 }
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryActionHistoryPage {
+    #[serde(default)]
+    #[ts(optional)]
+    pub limit: Option<u32>,
+}

@@ -138,6 +138,7 @@ pub(crate) struct Inner {
     pub export_first_path: Mutex<Option<(usize, PathBuf)>>,
     pub counts: Slice<ReactionCounts>,
     pub blocked: Slice<Vec<BlockedArtist>>,
+    pub action_history: Slice<crate::action_history::ActionHistoryState>,
     pub sync: Slice<SyncView>,
     pub notice: Event<crate::LibraryNotice>,
     pub blocklist: Doc<Blocklist>,

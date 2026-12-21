@@ -113,6 +113,7 @@ impl Library {
         self.forget_reactions();
         self.forget_talk();
         self.forget_sync();
+        self.forget_action_history();
         self.drop_all_likes();
         self.forget_owned();
         *self.orders() = Orders::default();

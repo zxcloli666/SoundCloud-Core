@@ -166,6 +166,7 @@ impl Library {
                 library.0.wake_sync.notify_one()
             });
         }
+        self.bump_action_history();
     }
 
     pub(crate) fn forget_sync(&self) {

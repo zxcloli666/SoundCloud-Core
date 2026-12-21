@@ -94,6 +94,10 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Library, StoreError> {
         export_first_path: Mutex::default(),
         counts: app.slice(COUNTS_KEY, ReactionCounts::default()),
         blocked: app.slice(BLOCKED_KEY, entries),
+        action_history: app.slice(
+            crate::action_history::ACTION_HISTORY_KEY,
+            crate::action_history::ActionHistoryState::default(),
+        ),
         sync: app.slice(SYNC_KEY, SyncView::default()),
         notice: app.event(NOTICE_EVENT),
         blocklist,

@@ -6,9 +6,9 @@ use sc_app::{App, Builder};
 use sc_rpc::RpcError;
 
 use crate::args::{
-    LibraryBlock, LibraryCommentLikes, LibraryLikeComment, LibraryList, LibraryMoments,
-    LibraryMoveSuperlike, LibraryOrder, LibraryOrderReset, LibraryPlay, LibraryReact,
-    LibrarySyncRetry, LibraryToggle, LibraryUnblock, LibraryUndoDislike, LibraryUrn,
+    LibraryActionHistoryPage, LibraryBlock, LibraryCommentLikes, LibraryLikeComment, LibraryList,
+    LibraryMoments, LibraryMoveSuperlike, LibraryOrder, LibraryOrderReset, LibraryPlay,
+    LibraryReact, LibrarySyncRetry, LibraryToggle, LibraryUnblock, LibraryUndoDislike, LibraryUrn,
 };
 use crate::library::Library;
 use crate::reactions::DislikeUndo;
@@ -61,6 +61,32 @@ fn register_lists(app: &mut Builder) {
     .method("library.clear_history", |app: App, _: ()| async move {
         Answer::Ok(app.state::<Library>().clear_history().await)
     })
+    .method(
+        "library.action_history_refresh",
+        |app: App, args: LibraryActionHistoryPage| async move {
+            Answer::Ok(
+                app.state::<Library>()
+                    .refresh_action_history(args.limit)
+                    .await,
+            )
+        },
+    )
+    .method(
+        "library.action_history_more",
+        |app: App, args: LibraryActionHistoryPage| async move {
+            Answer::Ok(
+                app.state::<Library>()
+                    .more_action_history(args.limit)
+                    .await,
+            )
+        },
+    )
+    .method(
+        "library.action_history_clear",
+        |app: App, _: ()| async move {
+            Answer::Ok(app.state::<Library>().clear_action_history().await)
+        },
+    )
     .method("library.block", |app: App, args: LibraryBlock| async move {
         Answer::Ok(app.state::<Library>().block(args.entry).await)
     })

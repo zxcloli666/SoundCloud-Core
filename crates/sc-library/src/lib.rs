@@ -1,3 +1,4 @@
+mod action_history;
 mod aged;
 mod args;
 mod collection;
@@ -31,14 +32,16 @@ mod upload;
 mod view;
 mod wait;
 
+pub use action_history::{ACTION_HISTORY_KEY, ActionHistoryItem, ActionHistoryState};
 pub use args::{
-    LibraryBlock, LibraryCommentDelete, LibraryCommentLikes, LibraryCommentUndo, LibraryFilter,
-    LibraryGenreAura, LibraryLikeComment, LibraryList, LibraryMomentLeave, LibraryMomentListenFull,
-    LibraryMoments, LibraryMoveSuperlike, LibraryOrder, LibraryOrderReset, LibraryPlay,
-    LibraryPlayAlbum, LibraryPlayCluster, LibraryPlayGenreShelf, LibraryPlaylistArrange,
-    LibraryPlaylistMove, LibraryPlaylistTrack, LibraryRandom, LibraryReact, LibraryResolve,
-    LibrarySearchFrom, LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibrarySyncRetry,
-    LibraryToggle, LibraryType, LibraryUnblock, LibraryUndoDislike, LibraryUrn,
+    LibraryActionHistoryPage, LibraryBlock, LibraryCommentDelete, LibraryCommentLikes,
+    LibraryCommentUndo, LibraryFilter, LibraryGenreAura, LibraryLikeComment, LibraryList,
+    LibraryMomentLeave, LibraryMomentListenFull, LibraryMoments, LibraryMoveSuperlike,
+    LibraryOrder, LibraryOrderReset, LibraryPlay, LibraryPlayAlbum, LibraryPlayCluster,
+    LibraryPlayGenreShelf, LibraryPlaylistArrange, LibraryPlaylistMove, LibraryPlaylistTrack,
+    LibraryRandom, LibraryReact, LibraryResolve, LibrarySearchFrom, LibrarySearchPrefs,
+    LibrarySearchQuery, LibraryStation, LibrarySyncRetry, LibraryToggle, LibraryType,
+    LibraryUnblock, LibraryUndoDislike, LibraryUrn,
 };
 pub use discovery::feed::TERRITORY_CAP;
 pub use discovery::filter::*;
