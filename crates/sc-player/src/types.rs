@@ -36,6 +36,7 @@ pub enum QueueContextKind {
     Likes,
     Superlikes,
     Playlist,
+    Album,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

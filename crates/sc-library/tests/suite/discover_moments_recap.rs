@@ -147,7 +147,23 @@ async fn play_album_skips_wanted_tracks_and_ignores_soundcloud_flags() {
     );
     let queue = get(&rig.app, "player.queue").unwrap();
     assert_eq!(queue["tracks"], json!([urn(61), urn(62), urn(64)]));
+    assert_eq!(queue["context"], json!({ "kind": "album", "id": "al1" }));
     assert_eq!(get(&rig.app, "player.now").unwrap()["track"], urn(61));
+    assert_eq!(get(&rig.app, "player.now").unwrap()["playing"], true);
+
+    assert_eq!(
+        rig.call("library.play_album", json!({ "id": "al1" })).await,
+        true
+    );
+    assert_eq!(get(&rig.app, "player.now").unwrap()["track"], urn(61));
+    assert_eq!(get(&rig.app, "player.now").unwrap()["playing"], false);
+
+    assert_eq!(
+        rig.call("library.play_album", json!({ "id": "al1" })).await,
+        true
+    );
+    assert_eq!(get(&rig.app, "player.now").unwrap()["track"], urn(61));
+    assert_eq!(get(&rig.app, "player.now").unwrap()["playing"], true);
 }
 
 #[tokio::test]

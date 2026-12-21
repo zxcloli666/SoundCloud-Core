@@ -1,4 +1,5 @@
 use sc_model::Track;
+use sc_player::{QueueContext, QueueContextKind};
 
 use crate::keys::ListKey;
 use crate::library::Library;
@@ -10,6 +11,20 @@ impl Library {
         if id.is_empty() {
             return false;
         }
+        let player = &self.0.player;
+        let now = player.now();
+        let on_album = now.track.is_some()
+            && player.queue().context.is_some_and(|ctx| {
+                ctx.kind == QueueContextKind::Album && ctx.id.as_deref() == Some(id)
+            });
+        if on_album {
+            if now.playing {
+                player.pause();
+            } else {
+                player.resume();
+            }
+            return true;
+        }
         let key = ListKey::Album { id: id.to_owned() };
         let tracks: Vec<Track> = self
             .rows_of(&key)
@@ -20,7 +35,11 @@ impl Library {
         let Some(first) = tracks.first().cloned() else {
             return false;
         };
-        self.0.player.play(first, Some(tracks), None);
+        let context = Some(QueueContext {
+            kind: QueueContextKind::Album,
+            id: Some(id.to_owned()),
+        });
+        player.play(first, Some(tracks), context);
         true
     }
 

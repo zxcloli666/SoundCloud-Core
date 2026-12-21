@@ -211,6 +211,7 @@ impl Library {
             ListKey::PlaylistTracks { urn } if !sorted => {
                 (QueueContextKind::Playlist, Some(urn.clone()))
             }
+            ListKey::Album { id } => (QueueContextKind::Album, Some(id.clone())),
             _ => return crate::discovery::play::wave_context(key),
         };
         Some(QueueContext { kind, id })
