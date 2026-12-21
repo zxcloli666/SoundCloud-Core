@@ -10,9 +10,7 @@ use crate::bounds::LOG_MAX;
 impl Runtime {
     pub async fn open_public(&self) -> ChatResult<PublicOpened> {
         let core = self.ready()?;
-        let opened = core.sync.open_public().await?;
-        core.sync.kick();
-        Ok(opened)
+        core.sync.open_public().await
     }
 
     pub async fn public_moderator(&self, user_id: &str, on: bool) -> ChatResult<()> {

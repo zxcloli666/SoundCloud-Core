@@ -9,7 +9,7 @@ use crate::crypto::Ck;
 use crate::store::StoredMessage;
 
 pub const CATCH_UP_LIMIT: u32 = 50;
-pub const CATCH_UP_PAGES: usize = 4;
+pub const CATCH_UP_PAGES: usize = 20;
 
 impl<L: Local> SyncEngine<L> {
     pub(super) async fn store_rows(

@@ -24,14 +24,39 @@ impl Runtime {
             .status
             .read(|status| status.typing.get(&conversation_id).cloned())
             .unwrap_or_default();
-        let (snap, has_sealed) = self
+        let typing_retry = typing.clone();
+        let first = self
             .inner
             .blocking(move |core| {
                 let snap = snapshot(core, conversation_id, typing)?;
                 let has_sealed = core.store.sealed_min_epoch(conversation_id)?.is_some();
                 Ok((snap, has_sealed))
             })
-            .await?;
+            .await;
+        let (snap, has_sealed) = match first {
+            Ok(found) => found,
+            Err(sc_chat::ChatError::NotFound) => {
+                if let Ok(core) = self.ready()
+                    && core
+                        .sync
+                        .refresh_conversation(conversation_id)
+                        .await
+                        .is_ok()
+                {
+                    self.inner
+                        .blocking(move |core| {
+                            let snap = snapshot(core, conversation_id, typing_retry)?;
+                            let has_sealed =
+                                core.store.sealed_min_epoch(conversation_id)?.is_some();
+                            Ok((snap, has_sealed))
+                        })
+                        .await?
+                } else {
+                    return Err(sc_chat::ChatError::NotFound);
+                }
+            }
+            Err(error) => return Err(error),
+        };
         if has_sealed
             && let Some(core) = self.core()
             && !core.sync.status().history.locked
