@@ -46,11 +46,11 @@ async fn missed_slice_and_text_track_unmatched_rows_and_first_match() {
         .unwrap();
 
     let review = wait_slice(&rig.app, STATE_KEY, |v| v["phase"] == "review").await;
-    assert_eq!(review["firstMatchedUrn"], "soundcloud:tracks:20");
+    assert_eq!(review["first_matched_urn"], "soundcloud:tracks:20");
     assert_eq!(slice(&rig.app, MISSED_KEY), json!([0, 2]));
     let chunk0 = slice(&rig.app, "import_chunk:0");
-    assert_eq!(chunk0["rows"][0]["finderQuery"], "Artist A First");
-    assert_eq!(chunk0["rows"][2]["finderQuery"], "Solo Song");
+    assert_eq!(chunk0["rows"][0]["finder_query"], "Artist A First");
+    assert_eq!(chunk0["rows"][2]["finder_query"], "Solo Song");
     assert_eq!(rig.import.state().phase, ImportPhase::Review);
     assert!(
         rig.import
@@ -80,12 +80,12 @@ async fn missed_slice_and_text_track_unmatched_rows_and_first_match() {
     rig.app
         .dispatch(
             "import.set_match",
-            json!({ "position": 0, "trackUrn": "soundcloud:tracks:10" }),
+            json!({ "position": 0, "track_urn": "soundcloud:tracks:10" }),
         )
         .await
         .unwrap();
     assert_eq!(
-        slice(&rig.app, STATE_KEY)["firstMatchedUrn"],
+        slice(&rig.app, STATE_KEY)["first_matched_urn"],
         "soundcloud:tracks:10"
     );
     assert_eq!(slice(&rig.app, MISSED_KEY), json!([2]));
@@ -102,7 +102,7 @@ async fn missed_slice_and_text_track_unmatched_rows_and_first_match() {
         .await
         .unwrap();
     assert_eq!(slice(&rig.app, MISSED_KEY), json!([]));
-    assert_eq!(slice(&rig.app, STATE_KEY)["firstMatchedUrn"], Value::Null);
+    assert_eq!(slice(&rig.app, STATE_KEY)["first_matched_urn"], Value::Null);
 }
 
 #[tokio::test]

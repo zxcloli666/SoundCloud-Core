@@ -20,8 +20,9 @@ const READ_FRESH: Duration = Duration::from_secs(120);
 const VALUES_FRESH: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ValueCount {
+    #[serde(alias = "valueUrn")]
     pub value_urn: String,
     pub count: u32,
     #[serde(default)]
@@ -29,7 +30,7 @@ pub struct ValueCount {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct Moment {
     pub second: u32,
@@ -39,14 +40,15 @@ pub struct Moment {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct Moments {
     pub moments: Vec<Moment>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ReactionValue {
+    #[serde(alias = "valueUrn")]
     pub value_urn: String,
     pub emoji: String,
 }

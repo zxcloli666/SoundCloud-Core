@@ -33,7 +33,7 @@ pub enum QrErrorKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct QrError {
     pub kind: QrErrorKind,
     pub message: Option<String>,
@@ -41,7 +41,7 @@ pub struct QrError {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct QrView {
     pub status: QrStatus,
     pub mode: Option<QrMode>,
@@ -76,14 +76,14 @@ pub enum ApproveErrorKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ApproveError {
     pub kind: ApproveErrorKind,
     pub retry_after_s: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ApproveView {
     pub status: ApproveStatus,
     pub mode: Option<QrMode>,

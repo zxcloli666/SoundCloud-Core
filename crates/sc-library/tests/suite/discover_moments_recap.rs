@@ -53,7 +53,7 @@ async fn genre_shelves_compute_shares_and_play_only_the_clicked_shelf() {
         .on(&related_path(3), [ok(&rel_body)]);
     let rig = rig(script).await;
     rig.sign_in().await;
-    open(&rig, json!({ "list": "discoverFeed" })).await;
+    open(&rig, json!({ "list": "discover_feed" })).await;
     loaded(&rig, "discover_feed", 11).await;
 
     let view = get(&rig.app, "list:discover_feed").unwrap();
@@ -187,7 +187,7 @@ async fn play_vibe_territory_plays_only_its_loaded_tracks_in_order() {
     };
     open(
         &rig,
-        json!({ "list": "searchTracks", "mode": "vibe", "q": "techno" }),
+        json!({ "list": "search_tracks", "mode": "vibe", "q": "techno" }),
     )
     .await;
     loaded(&rig, &key.id(), 3).await;
@@ -236,7 +236,7 @@ async fn moments_leave_and_listen_full_steer_wave_and_play_from_moment_start() {
     let flagged = rig
         .call(
             "library.moment_listen_full",
-            json!({ "urn": urn(33), "startMs": 15_000 }),
+            json!({ "urn": urn(33), "start_ms": 15_000 }),
         )
         .await;
     assert_eq!(flagged, true);
@@ -244,7 +244,7 @@ async fn moments_leave_and_listen_full_steer_wave_and_play_from_moment_start() {
     let ok_full = rig
         .call(
             "library.moment_listen_full",
-            json!({ "urn": urn(32), "startMs": 42_000 }),
+            json!({ "urn": urn(32), "start_ms": 42_000 }),
         )
         .await;
     assert_eq!(ok_full, true);

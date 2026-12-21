@@ -61,7 +61,7 @@ async fn a_driver_without_custom_pictures_refuses_them() {
     let error = h.call("app_icon.pick", json!(null)).await.unwrap_err();
     assert_eq!(error.code, "custom_unavailable");
     assert!(h.picker.asked().is_empty());
-    assert_eq!(h.state()["customAllowed"], false);
+    assert_eq!(h.state()["custom_allowed"], false);
     assert_eq!(h.state()["choice"], "ember");
     assert!(!h.data.join("app-icon.png").exists());
 }

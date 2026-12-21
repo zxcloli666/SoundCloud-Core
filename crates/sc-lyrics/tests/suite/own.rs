@@ -73,7 +73,7 @@ async fn bad_input_and_a_signed_out_user_are_refused() {
         "unsavable"
     );
     let verdict = rig.call("lyrics.check", json!({ "text": LRC })).await;
-    assert_eq!(verdict["canSave"], true);
+    assert_eq!(verdict["can_save"], true);
     assert_eq!(rig.server.count(&own_path(1)), 0);
 }
 
@@ -90,7 +90,7 @@ async fn a_refused_save_is_dropped_with_a_notice_and_not_retried() {
     rig.call("lyrics.paste", json!({ "urn": urn(1), "text": LRC }))
         .await;
     let notice = rig.notice(&mut changes).await;
-    assert_eq!(notice, json!({ "kind": "saveRefused", "urn": urn(1) }));
+    assert_eq!(notice, json!({ "kind": "save_refused", "urn": urn(1) }));
     rig.status_is(1, "none").await;
     assert_eq!(rig.server.count(&own_path(1)), 1);
 }
@@ -110,7 +110,7 @@ async fn a_reset_deletes_the_own_text_and_a_failed_reset_says_so() {
         "failed"
     );
     let notice = rig.notice(&mut changes).await;
-    assert_eq!(notice, json!({ "kind": "resetFailed", "urn": urn(1) }));
+    assert_eq!(notice, json!({ "kind": "reset_failed", "urn": urn(1) }));
     rig.call("lyrics.reset", json!({ "urn": urn(1) })).await;
     rig.until("the source text is back", || {
         let entry = rig.entry(1);

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::types::{ImportDestination, ImportKind, ImportRow};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub struct StoredSessionDoc {
     pub sessions: Vec<StoredSession>,
 }
@@ -37,7 +37,7 @@ impl StoredSessionDoc {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct StoredSession {
     #[serde(default)]
     pub owner: String,

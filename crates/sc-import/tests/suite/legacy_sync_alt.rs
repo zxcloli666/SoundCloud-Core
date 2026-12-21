@@ -61,7 +61,7 @@ async fn hyphenated_import_sync_json_migrates_scrubs_token_and_reloads_across_re
         spec.vault = vault.clone();
         let rig = build_rig_in(dir, spec).await;
         wait_slice(&rig.app, SYNC_KEY, |v| {
-            v["ymConnected"] == true
+            v["ym_connected"] == true
                 && v["entries"]
                     .as_array()
                     .is_some_and(|list| list.len() == 1 && list[0]["id"] == "sync-legacy-1")
@@ -90,7 +90,7 @@ async fn hyphenated_import_sync_json_migrates_scrubs_token_and_reloads_across_re
     spec.vault = vault;
     let restarted = build_rig_in(dir, spec).await;
     wait_slice(&restarted.app, SYNC_KEY, |v| {
-        v["ymConnected"] == true
+        v["ym_connected"] == true
             && v["entries"]
                 .as_array()
                 .is_some_and(|list| list.len() == 1 && list[0]["id"] == "sync-legacy-1")

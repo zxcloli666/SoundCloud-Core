@@ -51,7 +51,7 @@ pub const BASS_DB_RANGE: Range = Range {
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum ReverbSpace {
     Room,
     Hall,
@@ -59,7 +59,7 @@ pub enum ReverbSpace {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ReverbPreset {
     pub id: ReverbSpace,
     pub reverb: f64,
@@ -89,12 +89,15 @@ pub const REVERB_PRESETS: [ReverbPreset; 3] = [
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum EffectPreset {
     #[default]
     Off,
+    #[serde(alias = "slowedReverb")]
     SlowedReverb,
+    #[serde(alias = "spedUp")]
     SpedUp,
+    #[serde(alias = "eightD")]
     EightD,
     Bass,
     Custom,
@@ -110,19 +113,22 @@ pub const EFFECT_PRESETS: [EffectPreset; 6] = [
 ];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 #[ts(optional_fields)]
 pub struct FxPatch {
     pub reverb: Option<f64>,
     pub room: Option<f64>,
     pub warmth: Option<f64>,
+    #[serde(alias = "eightD")]
     pub eight_d: Option<bool>,
+    #[serde(alias = "eightDHz")]
     pub eight_d_hz: Option<f64>,
+    #[serde(alias = "bassDb")]
     pub bass_db: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct Fx {
     pub enabled: bool,
     pub preset: EffectPreset,
@@ -131,8 +137,11 @@ pub struct Fx {
     pub room: f64,
     #[serde(default = "default_warmth")]
     pub warmth: f64,
+    #[serde(alias = "eightD")]
     pub eight_d: bool,
+    #[serde(alias = "eightDHz")]
     pub eight_d_hz: f64,
+    #[serde(alias = "bassDb")]
     pub bass_db: f64,
 }
 

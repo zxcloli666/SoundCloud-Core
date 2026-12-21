@@ -34,7 +34,7 @@ pub struct Mark {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct LyricLine {
     pub time: f64,
@@ -46,7 +46,7 @@ pub struct LyricLine {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct LyricsEntry {
     pub status: LyricsStatus,
@@ -67,7 +67,7 @@ pub struct LyricsEntry {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct LyricsActive {
     pub track: Option<String>,
@@ -84,7 +84,7 @@ pub struct Span {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct CommentsTimeline {
     pub track: Option<String>,
@@ -95,7 +95,7 @@ pub struct CommentsTimeline {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct FindPick {
     #[ts(type = "number")]
@@ -111,7 +111,7 @@ pub struct FindPick {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct FindView {
     pub urn: Option<String>,
@@ -132,7 +132,7 @@ pub enum OwnKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct OwnCheck {
     pub kind: OwnKind,
@@ -146,8 +146,8 @@ pub struct OwnCheck {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(
     tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
+    rename_all = "snake_case",
+    rename_all_fields = "snake_case"
 )]
 pub enum LyricsNotice {
     SaveRefused {

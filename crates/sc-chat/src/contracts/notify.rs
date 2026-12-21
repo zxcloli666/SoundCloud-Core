@@ -11,13 +11,15 @@ pub enum PreviewMode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct NotifyPrefs {
     pub enabled: bool,
     pub preview: PreviewMode,
     pub sound: bool,
     #[serde(default)]
+    #[serde(alias = "inAppSound")]
     pub in_app_sound: bool,
+    #[serde(alias = "streamMode")]
     pub stream_mode: bool,
 }
 

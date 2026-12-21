@@ -50,7 +50,7 @@ async fn a_chat_login_opens_the_browser_and_signs_the_app_in() {
     })
     .await;
     assert_eq!(waiting["url"], PAGE);
-    assert_eq!(waiting["browserFailed"], false);
+    assert_eq!(waiting["browser_failed"], false);
     assert_eq!(waiting["sealed"], true);
     assert_eq!(rig.opened.urls(), vec![PAGE.to_owned()]);
 

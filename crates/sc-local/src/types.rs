@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct LocalTrackItem {
     pub id: String,
@@ -29,7 +29,7 @@ pub struct LocalTrackItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct LocalPlaylistItem {
     pub id: String,
     pub title: String,
@@ -42,7 +42,7 @@ pub struct LocalPlaylistItem {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct LocalFolder {
     pub id: String,
     pub label: String,
@@ -50,7 +50,7 @@ pub struct LocalFolder {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct LocalLibraryView {
     pub count: usize,
     pub playable_count: usize,
@@ -63,7 +63,7 @@ pub struct LocalLibraryView {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum LocalSort {
     #[default]
     Custom,
@@ -75,7 +75,7 @@ pub enum LocalSort {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum LocalFilter {
     #[default]
     All,
@@ -84,7 +84,7 @@ pub enum LocalFilter {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct LocalViewState {
     pub query: String,
@@ -99,7 +99,7 @@ pub struct LocalViewState {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum LocalSkipReason {
     Unsupported,
     Hidden,
@@ -109,58 +109,63 @@ pub enum LocalSkipReason {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct LocalImportSkip {
     pub name: String,
     pub reason: LocalSkipReason,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum LocalFailReason {
     Unreadable,
     Corrupt,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct LocalImportFailure {
     pub name: String,
     pub reason: LocalFailReason,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct LocalScanProgress {
     pub done: usize,
     pub total: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum LocalImportOutcome {
     Added,
+    #[serde(alias = "nothingNew")]
     NothingNew,
     Failed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct LocalImportResult {
     #[ts(type = "number")]
     pub seq: u64,
     pub outcome: LocalImportOutcome,
+    #[serde(alias = "addedIds")]
     pub added_ids: Vec<String>,
+    #[serde(alias = "addedUrns")]
     pub added_urns: Vec<String>,
     pub skipped: Vec<LocalImportSkip>,
+    #[serde(alias = "skippedTotal")]
     pub skipped_total: usize,
     pub failed: Vec<LocalImportFailure>,
+    #[serde(alias = "failedTotal")]
     pub failed_total: usize,
     pub message: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct LocalImportState {
     pub scanning: Option<LocalScanProgress>,
@@ -169,7 +174,7 @@ pub struct LocalImportState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct LocalPlaylistAddResult {
     pub added: usize,
     pub already: usize,

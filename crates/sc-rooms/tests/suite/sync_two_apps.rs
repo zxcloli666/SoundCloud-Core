@@ -37,7 +37,7 @@ async fn host_barrier_waits_for_ready_then_plays_seeks_and_switches_track() {
         .await
         .unwrap();
     until("host sees guest online", || {
-        host.slice(STATE_KEY)["onlineCount"] == 2
+        host.slice(STATE_KEY)["online_count"] == 2
     })
     .await;
 
@@ -46,7 +46,7 @@ async fn host_barrier_waits_for_ready_then_plays_seeks_and_switches_track() {
     host.player.play(t1.clone(), Some(vec![t1, t2]), None);
     ready_gate.wait_entered().await;
     until("host waits at barrier for guest", || {
-        host.slice(SYNC_KEY)["status"] == "waiting" && host.slice(SYNC_KEY)["waitingFor"] == 1
+        host.slice(SYNC_KEY)["status"] == "waiting" && host.slice(SYNC_KEY)["waiting_for"] == 1
     })
     .await;
     assert!(!host.engine.is_playing());
@@ -71,7 +71,7 @@ async fn host_barrier_waits_for_ready_then_plays_seeks_and_switches_track() {
         loop {
             if let Ok(Change::Event(event)) = guest_bus.recv().await
                 && &*event.name == NOTICE_EVENT
-                && event.payload["kind"]["kind"] == "hostLeads"
+                && event.payload["kind"]["kind"] == "host_leads"
             {
                 return event.payload;
             }
@@ -122,7 +122,7 @@ async fn host_barrier_timeout_and_pause_while_gated() {
         .await
         .unwrap();
     until("host sees guest", || {
-        host.slice(STATE_KEY)["onlineCount"] == 2
+        host.slice(STATE_KEY)["online_count"] == 2
     })
     .await;
 
@@ -151,7 +151,7 @@ async fn host_barrier_timeout_and_pause_while_gated() {
         .await
         .unwrap();
     until("host2 sees guest", || {
-        host2.slice(STATE_KEY)["onlineCount"] == 2
+        host2.slice(STATE_KEY)["online_count"] == 2
     })
     .await;
     let t2 = track(2, 8.0);

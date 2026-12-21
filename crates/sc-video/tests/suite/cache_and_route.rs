@@ -252,7 +252,7 @@ async fn gated_headers_stay_loading_until_released_and_enforce_limit_rpc_evicts(
 
     let freed: u64 = serde_json::from_value(
         h.app
-            .dispatch("video.cache_enforce_limit", json!({ "limitMb": 1 }))
+            .dispatch("video.cache_enforce_limit", json!({ "limit_mb": 1 }))
             .await
             .unwrap(),
     )

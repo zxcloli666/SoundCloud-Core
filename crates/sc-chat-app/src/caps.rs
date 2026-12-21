@@ -6,7 +6,7 @@ use crate::attach::album_cap;
 use crate::storage::undo_window;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatCaps {
     pub enabled: bool,
     pub access: Access,
@@ -20,7 +20,7 @@ pub struct ChatCaps {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatMediaCaps {
     pub enabled: bool,
     pub star: bool,

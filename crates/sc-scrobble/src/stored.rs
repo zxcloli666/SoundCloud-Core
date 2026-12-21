@@ -6,13 +6,14 @@ use crate::status::Service;
 const QUEUE_LIMIT: usize = 3000;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct Scrobble {
     pub artist: String,
     pub title: String,
     #[ts(type = "number")]
     pub timestamp: i64,
+    #[serde(alias = "durationSecs")]
     pub duration_secs: Option<u32>,
     pub url: Option<String>,
 }

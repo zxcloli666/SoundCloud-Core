@@ -60,20 +60,20 @@ async fn playlists_crud_reorder_dedup_and_mosaic_covers() {
         .app
         .dispatch(
             "local.playlist_create",
-            json!({ "title": "Roadtrip", "trackIds": [urn_a, id_a, "nonexistent"] }),
+            json!({ "title": "Roadtrip", "track_ids": [urn_a, id_a, "nonexistent"] }),
         )
         .await
         .unwrap();
     let pl_id = created["id"].as_str().unwrap().to_string();
     assert_eq!(created["title"], "Roadtrip");
-    assert_eq!(created["trackIds"], json!([id_a]));
+    assert_eq!(created["track_ids"], json!([id_a]));
     assert_eq!(created["covers"], json!([cover_url(&id_a)]));
 
     let added = rig
         .app
         .dispatch(
             "local.playlist_add",
-            json!({ "id": pl_id, "trackIds": [id_b, id_b, id_c, id_a] }),
+            json!({ "id": pl_id, "track_ids": [id_b, id_b, id_c, id_a] }),
         )
         .await
         .unwrap();
@@ -85,7 +85,7 @@ async fn playlists_crud_reorder_dedup_and_mosaic_covers() {
         .app
         .dispatch(
             "local.playlist_add",
-            json!({ "id": pl_id, "trackIds": [id_a] }),
+            json!({ "id": pl_id, "track_ids": [id_a] }),
         )
         .await
         .unwrap();
@@ -96,13 +96,13 @@ async fn playlists_crud_reorder_dedup_and_mosaic_covers() {
     rig.app
         .dispatch(
             "local.playlist_reorder",
-            json!({ "id": pl_id, "trackIds": [id_c] }),
+            json!({ "id": pl_id, "track_ids": [id_c] }),
         )
         .await
         .unwrap();
     let pl = common::slice(&rig.app, &format!("{PLAYLIST_FAMILY}{pl_id}"));
-    assert_eq!(pl["trackIds"], json!([id_c, id_a, id_b]));
-    assert_eq!(pl["trackUrns"], json!([urn_c, urn_a, urn_b]));
+    assert_eq!(pl["track_ids"], json!([id_c, id_a, id_b]));
+    assert_eq!(pl["track_urns"], json!([urn_c, urn_a, urn_b]));
     assert_eq!(pl["covers"], json!([cover_url(&id_a), cover_url(&id_b)]));
 
     let pl_v = common::slice_version(&rig.app, &format!("{PLAYLIST_FAMILY}{pl_id}"));
@@ -134,7 +134,7 @@ async fn playlists_crud_reorder_dedup_and_mosaic_covers() {
         .dispatch("local.open_playlist", json!({ "id": pl_id }))
         .await
         .unwrap();
-    assert_eq!(common::slice(&rig.app, VIEW_KEY)["playlistId"], pl_id);
+    assert_eq!(common::slice(&rig.app, VIEW_KEY)["playlist_id"], pl_id);
     assert_eq!(
         common::slice(&rig.app, VIEW_KEY)["items"],
         json!([urn_c, urn_a, urn_b])
@@ -143,7 +143,7 @@ async fn playlists_crud_reorder_dedup_and_mosaic_covers() {
     rig.app
         .dispatch(
             "local.playlist_remove",
-            json!({ "id": pl_id, "trackIds": [id_a] }),
+            json!({ "id": pl_id, "track_ids": [id_a] }),
         )
         .await
         .unwrap();
@@ -156,10 +156,13 @@ async fn playlists_crud_reorder_dedup_and_mosaic_covers() {
         .dispatch("local.playlist_delete", json!({ "id": pl_id }))
         .await
         .unwrap();
-    assert_eq!(common::slice(&rig.app, VIEW_KEY)["playlistId"], Value::Null);
+    assert_eq!(
+        common::slice(&rig.app, VIEW_KEY)["playlist_id"],
+        Value::Null
+    );
     assert!(common::slice(&rig.app, &format!("{PLAYLIST_FAMILY}{pl_id}")).is_null());
     assert_eq!(
-        common::slice(&rig.app, LIBRARY_KEY)["playlistIds"],
+        common::slice(&rig.app, LIBRARY_KEY)["playlist_ids"],
         json!([])
     );
 }
@@ -261,7 +264,7 @@ async fn view_search_sort_filter_selection_and_noop_slice_stability() {
         .await
         .unwrap();
     assert_eq!(
-        common::slice(&rig.app, VIEW_KEY)["selectedUrns"],
+        common::slice(&rig.app, VIEW_KEY)["selected_urns"],
         json!([urn_a, urn_b])
     );
 
@@ -271,7 +274,7 @@ async fn view_search_sort_filter_selection_and_noop_slice_stability() {
         .unwrap();
     assert_eq!(common::slice(&rig.app, VIEW_KEY)["items"], json!([urn_b]));
     assert_eq!(
-        common::slice(&rig.app, VIEW_KEY)["selectedUrns"],
+        common::slice(&rig.app, VIEW_KEY)["selected_urns"],
         json!([urn_b])
     );
 
@@ -279,7 +282,10 @@ async fn view_search_sort_filter_selection_and_noop_slice_stability() {
         .dispatch("local.toggle_selection", json!({ "id": urn_b }))
         .await
         .unwrap();
-    assert_eq!(common::slice(&rig.app, VIEW_KEY)["selectedUrns"], json!([]));
+    assert_eq!(
+        common::slice(&rig.app, VIEW_KEY)["selected_urns"],
+        json!([])
+    );
 
     let v_clear = common::slice_version(&rig.app, VIEW_KEY);
     rig.app

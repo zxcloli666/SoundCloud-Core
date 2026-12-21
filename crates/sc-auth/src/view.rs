@@ -5,7 +5,7 @@ use ts_rs::TS;
 use crate::recovery::{RecoveryPhase, RecoveryReason, RenewFailure};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct AuthSession {
     pub logged_in: bool,
     pub validated: bool,
@@ -15,7 +15,7 @@ pub struct AuthSession {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct RecoveryView {
     pub phase: RecoveryPhase,
     pub reason: RecoveryReason,

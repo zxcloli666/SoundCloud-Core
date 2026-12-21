@@ -14,7 +14,7 @@ async fn clock_and_spectrum_sleep_while_not_drawing_while_playback_keeps_going()
     let rig = rig(shelf(&[(1, 6.0), (2, 10.0)])).await;
     rig.sign_in().await;
     rig.app
-        .dispatch("settings.patch", json!({ "crossfadeSec": 1 }))
+        .dispatch("settings.patch", json!({ "crossfade_sec": 1 }))
         .await
         .unwrap();
 

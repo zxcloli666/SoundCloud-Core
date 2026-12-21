@@ -6,14 +6,14 @@ pub const PREVIEW_KEY: &str = "player.preview";
 pub const PREVIEW_ENDED_EVENT: &str = "player.preview_ended";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum PlayerPreviewKind {
     Hover,
     Moment,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum PlayerPreviewPhase {
     #[default]
     Idle,
@@ -22,7 +22,7 @@ pub enum PlayerPreviewPhase {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PlayerPreview {
     pub urn: Option<String>,
     pub kind: Option<PlayerPreviewKind>,
@@ -36,14 +36,14 @@ pub struct PlayerPreview {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PlayerPreviewEnded {
     pub urn: String,
     pub kind: PlayerPreviewKind,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PlayerPreviewPlay {
     pub urn: String,
     pub kind: PlayerPreviewKind,
@@ -65,14 +65,14 @@ pub struct PlayerPreviewPlay {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PlayerPreviewStarted {
     #[ts(type = "number")]
     pub start_ms: u64,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+#[serde(rename_all = "snake_case", default, deny_unknown_fields)]
 pub struct PlayerPreviewStop {
     #[ts(type = "number | undefined")]
     pub fade_ms: u64,
@@ -80,13 +80,13 @@ pub struct PlayerPreviewStop {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct PlayerPreviewPause {
     pub paused: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct PlayerPreviewVolume {
     pub volume: f64,
 }

@@ -50,7 +50,7 @@ async fn a_track_edit_shows_in_every_list_through_the_shared_entity() {
     open(&rig, json!({ "list": "track", "urn": urn(1) })).await;
     open(
         &rig,
-        json!({ "list": "userTracks", "urn": "soundcloud:users:1" }),
+        json!({ "list": "user_tracks", "urn": "soundcloud:users:1" }),
     )
     .await;
     loaded(&rig, "likes", 2).await;
@@ -230,7 +230,7 @@ async fn timed_comments_keep_only_timed_text_in_clock_order() {
         ))
     .await;
     rig.sign_in().await;
-    open(&rig, json!({ "list": "timedComments", "urn": urn(1) })).await;
+    open(&rig, json!({ "list": "timed_comments", "urn": urn(1) })).await;
     let list = format!("timed_comments:{}", urn(1));
     loaded(&rig, &list, 3).await;
     assert_eq!(
@@ -245,7 +245,7 @@ async fn timed_comments_keep_only_timed_text_in_clock_order() {
         get(&rig.app, &format!("list:{list}")).unwrap()["more"],
         false
     );
-    open(&rig, json!({ "list": "timedComments", "urn": urn(2) })).await;
+    open(&rig, json!({ "list": "timed_comments", "urn": urn(2) })).await;
     loaded(&rig, &format!("timed_comments:{}", urn(2)), 1).await;
     assert_eq!(rig.hits(&all), 6);
 }

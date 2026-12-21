@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 pub const BODY_MAX_CHARS: usize = 180;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum SoundKind {
     #[default]
     Silent,
@@ -12,7 +12,7 @@ pub enum SoundKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct Alert {
     pub id: String,
     pub title: Option<String>,

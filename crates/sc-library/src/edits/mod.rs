@@ -38,7 +38,7 @@ const KNOWN_CODES: [&str; 2] = [
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum Visibility {
     #[default]
     Public,

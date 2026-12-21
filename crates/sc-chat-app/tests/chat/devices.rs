@@ -63,7 +63,7 @@ async fn a_new_device_alerts_reminds_and_is_confirmed_or_removed() {
     rig.call("chat.device_confirm", json!({"id": OTHER})).await;
     let devices: Value = rig
         .until("chat.devices", "the confirmed device", |devices: &Value| {
-            devices["list"][1]["historyUnlocked"] == true
+            devices["list"][1]["history_unlocked"] == true
         })
         .await;
     assert_eq!(alerts(&devices), 0);

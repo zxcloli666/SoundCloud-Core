@@ -175,7 +175,7 @@ async fn play_alt_uploads_setting_controls_fallback_for_blocked_track() {
     let mut bus = rig.app.store().bus().subscribe();
 
     rig.app
-        .dispatch("settings.patch", json!({ "playAltUploads": false }))
+        .dispatch("settings.patch", json!({ "play_alt_uploads": false }))
         .await
         .unwrap();
     rig.player.play(
@@ -195,11 +195,11 @@ async fn play_alt_uploads_setting_controls_fallback_for_blocked_track() {
     })
     .await
     .expect("expected noStream notice with playAltUploads off");
-    assert_eq!(notice["kind"], "noStream");
+    assert_eq!(notice["kind"], "no_stream");
     assert_eq!(search_hits.load(Ordering::SeqCst), 0);
 
     rig.app
-        .dispatch("settings.patch", json!({ "playAltUploads": true }))
+        .dispatch("settings.patch", json!({ "play_alt_uploads": true }))
         .await
         .unwrap();
     rig.player.play(

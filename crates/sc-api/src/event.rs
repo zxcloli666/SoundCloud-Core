@@ -22,7 +22,7 @@ pub enum ApiEvent {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct Refusal {
     pub method: String,
     pub path: String,

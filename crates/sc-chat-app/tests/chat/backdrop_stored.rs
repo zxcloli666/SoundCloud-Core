@@ -132,7 +132,7 @@ async fn stored_backdrop_applies_stops_and_reports_with_known_thumbs() {
     let upload_id = rig
         .call(
             "chat.backdrop_stored",
-            json!({"conv": conv, "source": conv, "mediaId": STORED_SRC}),
+            json!({"conv": conv, "source": conv, "media_id": STORED_SRC}),
         )
         .await;
     assert!(!upload_id.is_null());
@@ -142,23 +142,23 @@ async fn stored_backdrop_applies_stops_and_reports_with_known_thumbs() {
             look["preparing"] == false && look["upload"].is_null()
         })
         .await;
-    assert!(settled["storedError"].is_null());
+    assert!(settled["stored_error"].is_null());
     let sent = &rig.server.calls_to("PUT", &backdrop_path)[0].body;
     assert_eq!(sent["kind"], "image");
-    assert_eq!(sent["mediaId"], STORED_BACKDROP.to_string());
+    assert_eq!(sent["media_id"], STORED_BACKDROP.to_string());
 
     let missing = rig
         .app
         .dispatch(
             "chat.backdrop_stored",
-            json!({"conv": conv, "source": conv, "mediaId": UNKNOWN_MEDIA}),
+            json!({"conv": conv, "source": conv, "media_id": UNKNOWN_MEDIA}),
         )
         .await
         .unwrap_err();
     assert_eq!(missing.code, "media_missing");
     let with_err: Value = rig
         .until(&key, "stored error shown", |look: &Value| {
-            look["storedError"]["code"] == "media_missing"
+            look["stored_error"]["code"] == "media_missing"
         })
         .await;
     assert_eq!(with_err["preparing"], false);
@@ -181,7 +181,7 @@ async fn stored_backdrop_applies_stops_and_reports_with_known_thumbs() {
     bucket.release();
     let stopped: Value = rig
         .until(&key, "backdrop stopped", |look: &Value| {
-            look["upload"].is_null() && look["preparing"] == false && look["storedError"].is_null()
+            look["upload"].is_null() && look["preparing"] == false && look["stored_error"].is_null()
         })
         .await;
     assert!(stopped["upload"].is_null());
@@ -208,7 +208,7 @@ async fn stored_backdrop_applies_stops_and_reports_with_known_thumbs() {
     );
     rig.call(
         "chat.backdrop_report",
-        json!({"conv": conv, "mediaId": STORED_BACKDROP, "reason": "spam", "comment": "  nsfw  "}),
+        json!({"conv": conv, "media_id": STORED_BACKDROP, "reason": "spam", "comment": "  nsfw  "}),
     )
     .await;
     rig.taken(report_step).await;
@@ -229,7 +229,7 @@ async fn stored_backdrop_applies_stops_and_reports_with_known_thumbs() {
         .app
         .dispatch(
             "chat.backdrop_report",
-            json!({"conv": conv, "mediaId": STORED_BACKDROP, "reason": "other", "comment": too_long}),
+            json!({"conv": conv, "media_id": STORED_BACKDROP, "reason": "other", "comment": too_long}),
         )
         .await
         .unwrap_err();
@@ -248,7 +248,7 @@ async fn stored_backdrop_applies_stops_and_reports_with_known_thumbs() {
         .app
         .dispatch(
             "chat.backdrop_report",
-            json!({"conv": conv, "mediaId": STORED_BACKDROP, "reason": "spam"}),
+            json!({"conv": conv, "media_id": STORED_BACKDROP, "reason": "spam"}),
         )
         .await
         .unwrap_err();

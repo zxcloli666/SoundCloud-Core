@@ -31,11 +31,11 @@ async fn compose_counter_flags_follow_rust_threshold() {
     )
     .await;
     let short = rig
-        .compose_until(conv, "short", |c| c["richLen"] == 5)
+        .compose_until(conv, "short", |c| c["rich_len"] == 5)
         .await;
-    assert_eq!(short["showCounter"], false);
-    assert_eq!(short["overMax"], false);
-    let max = short["textMax"].as_u64().unwrap() as usize;
+    assert_eq!(short["show_counter"], false);
+    assert_eq!(short["over_max"], false);
+    let max = short["text_max"].as_u64().unwrap() as usize;
     let threshold = (max * 85) / 100;
 
     let below = "a".repeat(threshold - 1);
@@ -46,11 +46,11 @@ async fn compose_counter_flags_follow_rust_threshold() {
     .await;
     let at_below = rig
         .compose_until(conv, "below threshold", |c| {
-            c["richLen"] == json!(threshold - 1)
+            c["rich_len"] == json!(threshold - 1)
         })
         .await;
-    assert_eq!(at_below["showCounter"], false);
-    assert_eq!(at_below["overMax"], false);
+    assert_eq!(at_below["show_counter"], false);
+    assert_eq!(at_below["over_max"], false);
 
     let at = "a".repeat(threshold);
     rig.call(
@@ -59,10 +59,10 @@ async fn compose_counter_flags_follow_rust_threshold() {
     )
     .await;
     let at_show = rig
-        .compose_until(conv, "at threshold", |c| c["richLen"] == json!(threshold))
+        .compose_until(conv, "at threshold", |c| c["rich_len"] == json!(threshold))
         .await;
-    assert_eq!(at_show["showCounter"], true);
-    assert_eq!(at_show["overMax"], false);
+    assert_eq!(at_show["show_counter"], true);
+    assert_eq!(at_show["over_max"], false);
 
     let over = "a".repeat(max + 1);
     rig.call(
@@ -71,11 +71,11 @@ async fn compose_counter_flags_follow_rust_threshold() {
     )
     .await;
     let at_over = rig
-        .compose_until(conv, "over max", |c| c["richLen"] == json!(max + 1))
+        .compose_until(conv, "over max", |c| c["rich_len"] == json!(max + 1))
         .await;
-    assert_eq!(at_over["showCounter"], true);
-    assert_eq!(at_over["overMax"], true);
-    assert_eq!(at_over["canSend"], false);
+    assert_eq!(at_over["show_counter"], true);
+    assert_eq!(at_over["over_max"], true);
+    assert_eq!(at_over["can_send"], false);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -89,7 +89,7 @@ async fn incoming_message_at_tail_marks_read_in_one_publish() {
         c["unread"] == 0 && c["last"]["snippet"] == "message 3"
     })
     .await;
-    rig.call("chat.tail", json!({"conv": conv, "atBottom": true}))
+    rig.call("chat.tail", json!({"conv": conv, "at_bottom": true}))
         .await;
     tokio::time::sleep(Duration::from_millis(40)).await;
 
@@ -118,7 +118,7 @@ async fn incoming_message_at_tail_marks_read_in_one_publish() {
     assert_eq!(count_key(&mut conv_bus, &conv_key), 1);
     assert_eq!(count_key(&mut badge_bus, "chat.badge"), 0);
 
-    rig.call("chat.tail", json!({"conv": conv, "atBottom": false}))
+    rig.call("chat.tail", json!({"conv": conv, "at_bottom": false}))
         .await;
     rig.deliver(
         4,

@@ -41,7 +41,7 @@ const SC_SKIP_FIRST: [&str; 17] = [
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatSegment {
     pub text: String,
     pub bold: bool,

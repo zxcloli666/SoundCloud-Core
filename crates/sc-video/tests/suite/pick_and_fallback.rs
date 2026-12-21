@@ -32,7 +32,7 @@ async fn pick_order_toggles_disabled_and_failure_fallback() {
     h.app
         .dispatch(
             "settings.patch",
-            json!({ "videoOrder": ["generated", "loop", "clip"] }),
+            json!({ "video_order": ["generated", "loop", "clip"] }),
         )
         .await
         .unwrap();
@@ -43,7 +43,7 @@ async fn pick_order_toggles_disabled_and_failure_fallback() {
     assert!(now.r#loop);
 
     h.app
-        .dispatch("settings.patch", json!({ "videoOff": ["generated"] }))
+        .dispatch("settings.patch", json!({ "video_off": ["generated"] }))
         .await
         .unwrap();
     let now = wait_now(&h.app, |n| {
@@ -66,7 +66,7 @@ async fn pick_order_toggles_disabled_and_failure_fallback() {
     assert_eq!(now.kind, Some(VideoKind::Clip));
 
     h.app
-        .dispatch("settings.patch", json!({ "videoEnabled": false }))
+        .dispatch("settings.patch", json!({ "video_enabled": false }))
         .await
         .unwrap();
     let now = wait_now(&h.app, |n| n.status == VideoStatus::Off).await;
@@ -74,7 +74,7 @@ async fn pick_order_toggles_disabled_and_failure_fallback() {
     assert!(now.kind.is_none());
 
     h.app
-        .dispatch("settings.patch", json!({ "videoEnabled": true }))
+        .dispatch("settings.patch", json!({ "video_enabled": true }))
         .await
         .unwrap();
     let now = wait_now(&h.app, |n| {

@@ -85,7 +85,7 @@ fn sent(rig: &Rig, conv: ConvId) -> Vec<Value> {
     rig.server
         .calls_to("PUT", &path(conv))
         .into_iter()
-        .map(|call| call.body["mediaId"].clone())
+        .map(|call| call.body["media_id"].clone())
         .collect()
 }
 

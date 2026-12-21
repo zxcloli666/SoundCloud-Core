@@ -13,7 +13,7 @@ async fn a_fresh_start_shows_ember_and_applies_it() {
     let state = h.state();
     assert_eq!(state["choice"], DEFAULT);
     assert_eq!(state["version"], 0);
-    assert_eq!(state["customAllowed"], true);
+    assert_eq!(state["custom_allowed"], true);
     let ids: Vec<_> = state["presets"]
         .as_array()
         .unwrap()
@@ -75,11 +75,11 @@ async fn an_unknown_id_falls_back_to_ember() {
     assert_eq!(h.settings.get().app_icon, "ember");
 
     let mut changes = h.app.store().bus().subscribe();
-    h.call("settings.patch", json!({ "appIcon": "other" }))
+    h.call("settings.patch", json!({ "app_icon": "other" }))
         .await
         .unwrap();
     wait_change(&mut changes, "settings.core", |value| {
-        value["appIcon"] == "ember"
+        value["app_icon"] == "ember"
     })
     .await;
     assert_eq!(h.state()["choice"], "ember");
@@ -114,7 +114,7 @@ async fn names_follow_the_language_and_only_visible_changes_reach_the_slice() {
     h.driver.wait(1).await;
     let mut changes = h.app.store().bus().subscribe();
 
-    h.call("settings.patch", json!({ "hoverPreload": false }))
+    h.call("settings.patch", json!({ "hover_preload": false }))
         .await
         .unwrap();
     h.call("settings.patch", json!({ "language": "ru" }))
@@ -158,5 +158,5 @@ async fn driver_apply_failure_preserves_state_and_reports_persistence() {
         .await
         .unwrap();
     assert_eq!(state["choice"], "vinyl");
-    assert_eq!(state["persistence"], "runtimeOnly");
+    assert_eq!(state["persistence"], "runtime_only");
 }

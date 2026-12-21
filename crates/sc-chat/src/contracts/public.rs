@@ -9,7 +9,7 @@ pub const PUBLIC_REASON_CHARS_MAX: usize = 200;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PublicOpened {
     pub conversation: ConversationSummary,
     pub online: u32,
@@ -19,7 +19,7 @@ pub struct PublicOpened {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ModeratorMute {
     pub until: Millis,
     pub reason: Option<String>,
@@ -27,9 +27,10 @@ pub struct ModeratorMute {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct Newcomer {
     pub until: Option<Millis>,
+    #[serde(alias = "bodyMax")]
     pub body_max: u32,
 }
 

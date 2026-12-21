@@ -11,7 +11,7 @@ use crate::library::Library;
 const ANSWERED: [u16; 2] = [404, 409];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum PlaylistPlace {
     Start,
     #[default]

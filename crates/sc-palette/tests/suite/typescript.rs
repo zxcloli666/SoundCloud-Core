@@ -30,10 +30,10 @@ async fn typescript_exports_palette_slice_methods_and_types() {
         "CoverPalette",
         "ScenePalette",
         "PaletteUrl",
-        "coverUrl",
-        "sceneUrl",
-        "tintPrimary",
-        "tintSecondary",
+        "cover_url",
+        "scene_url",
+        "tint_primary",
+        "tint_secondary",
     ] {
         assert!(ts.contains(name), "{name} is missing from:\n{ts}");
     }

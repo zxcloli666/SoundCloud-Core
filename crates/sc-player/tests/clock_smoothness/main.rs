@@ -121,7 +121,7 @@ async fn discontinuities_snap_slider_on_first_frame() {
     rig.player.ab_clear();
 
     rig.app
-        .dispatch("settings.patch", json!({ "crossfadeSec": 1 }))
+        .dispatch("settings.patch", json!({ "crossfade_sec": 1 }))
         .await
         .unwrap();
     for _ in 0..80 {
@@ -137,7 +137,7 @@ async fn discontinuities_snap_slider_on_first_frame() {
     rig.app
         .dispatch(
             "settings.patch",
-            json!({ "crossfadeSec": 0, "skipSilence": true }),
+            json!({ "crossfade_sec": 0, "skip_silence": true }),
         )
         .await
         .unwrap();
@@ -155,7 +155,7 @@ async fn discontinuities_snap_slider_on_first_frame() {
     assert!(skipped, "silence skip did not advance clock");
 
     rig.app
-        .dispatch("settings.patch", json!({ "skipSilence": false }))
+        .dispatch("settings.patch", json!({ "skip_silence": false }))
         .await
         .unwrap();
     rig.player.next();

@@ -126,7 +126,7 @@ fn track_round_trips_through_json() {
     assert_eq!(track, again);
     let text = serde_json::to_value(&track).unwrap();
     assert_eq!(text["_scd_meta"]["storage_state"], "too_long");
-    assert_eq!(text["videos"][0]["offsetMs"], 1);
+    assert_eq!(text["videos"][0]["offset_ms"], 1);
 }
 
 #[test]
@@ -245,7 +245,7 @@ fn ts_declarations_are_generated() {
     assert!(track.contains("type Track"), "{track}");
     assert!(track.contains("_scd_meta"), "{track}");
     assert!(crate::Urn::decl(&cfg).contains("string"));
-    assert!(crate::display::TrackDisplay::decl(&cfg).contains("artistNames"));
+    assert!(crate::display::TrackDisplay::decl(&cfg).contains("artist_names"));
 }
 
 #[test]

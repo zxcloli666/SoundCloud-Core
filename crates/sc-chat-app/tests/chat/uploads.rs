@@ -182,9 +182,9 @@ async fn picker_and_bytes_keep_kinds_and_caps_and_cancel() {
     rig.seed(peer_seed());
     rig.go().await;
     let caps: Value = rig.slice("chat.config").unwrap();
-    assert_eq!(caps["media"]["albumMax"], 2);
-    assert_eq!(caps["media"]["roomAlbumMax"], 4);
-    assert_eq!(caps["media"]["restoreWindowS"], 15);
+    assert_eq!(caps["media"]["album_max"], 2);
+    assert_eq!(caps["media"]["room_album_max"], 4);
+    assert_eq!(caps["media"]["restore_window_s"], 15);
     let conv = id(1);
     rig.deliver(2, vec![entry_of(conv, 3, posts(conv, 2..=3))])
         .await;

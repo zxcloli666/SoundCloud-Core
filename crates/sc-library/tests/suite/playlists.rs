@@ -20,7 +20,7 @@ fn tracks_list(id: i64) -> String {
 }
 
 fn tracks_key(id: i64) -> Value {
-    json!({ "list": "playlistTracks", "urn": playlist_urn(id) })
+    json!({ "list": "playlist_tracks", "urn": playlist_urn(id) })
 }
 
 fn urns(ids: &[i64]) -> Vec<String> {
@@ -43,7 +43,7 @@ async fn a_queued_create_refreshes_my_playlists_three_times() {
         .on(mine, [paged(vec![playlist_json(1)], false, Value::Null)]))
     .await;
     rig.sign_in().await;
-    open(&rig, json!({ "list": "myPlaylists" })).await;
+    open(&rig, json!({ "list": "my_playlists" })).await;
     loaded(&rig, "my_playlists", 1).await;
     let polls = rig.hits("/me/sync");
     let created = rig
@@ -85,7 +85,7 @@ async fn adding_is_shown_at_once_and_rolled_back_on_a_conflict() {
         &[1, 2],
     )
     .await;
-    open(&rig, json!({ "list": "playlistsWith", "urn": urn(3) })).await;
+    open(&rig, json!({ "list": "playlists_with", "urn": urn(3) })).await;
     settle("holders", || {
         get(&rig.app, &format!("list:playlists_with:{}", urn(3)))
             .is_some_and(|view| view["fetching"] == false)
@@ -231,8 +231,8 @@ async fn copies_are_found_and_dropped_with_one_order_write() {
     assert_eq!(
         groups,
         json!([
-            { "keep": urn(1), "copies": [{ "index": 2, "urn": urn(1), "sameTrack": true }] },
-            { "keep": urn(2), "copies": [{ "index": 3, "urn": urn(5), "sameTrack": false }] },
+            { "keep": urn(1), "copies": [{ "index": 2, "urn": urn(1), "same_track": true }] },
+            { "keep": urn(2), "copies": [{ "index": 3, "urn": urn(5), "same_track": false }] },
         ])
     );
     let previous = rig
@@ -261,7 +261,7 @@ async fn details_sharing_and_delete_reach_the_entity_the_lists_and_the_pins() {
     ))
     .await;
     rig.sign_in().await;
-    open(&rig, json!({ "list": "likedPlaylists" })).await;
+    open(&rig, json!({ "list": "liked_playlists" })).await;
     loaded(&rig, "liked_playlists", 2).await;
     let mut bus = rig.app.store().bus().subscribe();
     rig.call(
@@ -294,8 +294,8 @@ async fn details_sharing_and_delete_reach_the_entity_the_lists_and_the_pins() {
     assert_eq!(
         notices(&mut bus),
         [
-            json!({ "kind": "playlistRenamed", "urn": playlist_urn(1), "title": "Renamed" }),
-            json!({ "kind": "playlistDeleted", "urn": playlist_urn(1) }),
+            json!({ "kind": "playlist_renamed", "urn": playlist_urn(1), "title": "Renamed" }),
+            json!({ "kind": "playlist_deleted", "urn": playlist_urn(1) }),
         ]
     );
 }
@@ -330,7 +330,7 @@ async fn a_new_cover_is_sent_then_watched_until_it_shows_up() {
     let change = format!("cover_change:{}", playlist_urn(1));
     assert_eq!(
         get(&rig.app, &change).unwrap(),
-        json!({ "phase": "failed", "problem": "tooSmall" })
+        json!({ "phase": "failed", "problem": "too_small" })
     );
     rig.call("library.cover_retry", json!({ "urn": playlist_urn(1) }))
         .await;
@@ -368,10 +368,10 @@ async fn pending_playlist_edits_show_as_sending_until_the_count_moves() {
     let list = format!("list:{}", tracks_list(1));
     let sync = get(&rig.app, &list).unwrap()["sync"].clone();
     assert_eq!(sync["delivery"], "sending");
-    assert_eq!(sync["trackCount"], 5);
+    assert_eq!(sync["track_count"], 5);
     settle("delivered", || {
         get(&rig.app, &list).is_some_and(|view| view["sync"]["delivery"].is_null())
     })
     .await;
-    assert_eq!(get(&rig.app, &list).unwrap()["sync"]["trackCount"], 2);
+    assert_eq!(get(&rig.app, &list).unwrap()["sync"]["track_count"], 2);
 }

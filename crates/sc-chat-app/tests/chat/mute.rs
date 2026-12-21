@@ -38,7 +38,7 @@ async fn a_mute_silences_the_badge_until_it_lapses() {
     let muted: Value = rig
         .until(&key, "muted", |conv: &Value| conv["muted"] == true)
         .await;
-    assert_eq!(muted["mutedUntil"], until);
+    assert_eq!(muted["muted_until"], until);
     assert_eq!(muted["unread"], 2);
     rig.badge
         .until("the badge goes quiet", BadgeState::EMPTY)

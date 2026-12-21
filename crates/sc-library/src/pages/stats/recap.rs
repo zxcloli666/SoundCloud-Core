@@ -9,7 +9,7 @@ const TOP_TRACKS_CAP: usize = 5;
 const TRACKS_SLIDE_MIN: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum RecapSlideKind {
     Intro,
     Time,
@@ -21,7 +21,7 @@ pub enum RecapSlideKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct RecapRhythm {
     pub kind: ListenerKind,
     pub kind_share_pct: u32,
@@ -30,7 +30,7 @@ pub struct RecapRhythm {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct RecapSummary {
     pub year: i32,

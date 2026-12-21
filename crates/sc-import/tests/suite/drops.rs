@@ -47,10 +47,10 @@ async fn a_bad_dropped_file_emits_the_notice_and_keeps_the_dialog_closed() {
         .unwrap();
         assert_eq!(
             notice,
-            json!({ "kind": "listFileError", "code": "bad_file" })
+            json!({ "kind": "list_file_error", "code": "bad_file" })
         );
         let state = slice(&rig.app, STATE_KEY);
-        assert_eq!(state["dialogOpen"], false);
+        assert_eq!(state["dialog_open"], false);
         assert_eq!(state["prefill"], Value::Null);
     }
 
@@ -65,7 +65,7 @@ async fn a_good_dropped_file_opens_the_dialog_with_its_text() {
 
     assert!(rig.import.drop_list(&[list]).await);
 
-    let state = wait_slice(&rig.app, STATE_KEY, |v| v["dialogOpen"] == true).await;
+    let state = wait_slice(&rig.app, STATE_KEY, |v| v["dialog_open"] == true).await;
     assert_eq!(state["prefill"]["tab"], "text");
     assert!(
         state["prefill"]["value"]

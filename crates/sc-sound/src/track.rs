@@ -10,23 +10,24 @@ use crate::speed::Speed;
 pub const TRACK_SOUND_CAP: usize = 500;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct TrackSound {
     pub speed: Speed,
     pub eq: Equalizer,
     pub fx: Fx,
+    #[serde(alias = "usedAt")]
     pub used_at: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct Active {
     pub urn: String,
     pub baseline: Speed,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub struct Tracks {
     pub overrides: BTreeMap<String, TrackSound>,
     pub active: Option<Active>,

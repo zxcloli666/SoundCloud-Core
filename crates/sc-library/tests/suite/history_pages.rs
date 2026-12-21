@@ -54,18 +54,18 @@ async fn listening_stats_fill_the_charts_play_the_top_and_follow_a_history_clear
     assert_eq!(stats["bars"].as_array().unwrap().len(), 7);
     assert_eq!(
         stats["bars"][1],
-        json!({ "key": "2026-11-24", "plays": 5, "listenedMs": 1000 })
+        json!({ "key": "2026-11-24", "plays": 5, "listened_ms": 1000 })
     );
     assert_eq!(
         stats["delta"],
-        json!({ "plays": 50, "listenedMs": 0, "tracks": -50, "artists": null })
+        json!({ "plays": 50, "listened_ms": 0, "tracks": -50, "artists": null })
     );
     assert_eq!(stats["rhythm"]["total"], 7);
     assert_eq!(stats["rhythm"]["max"], 5);
-    assert_eq!(stats["rhythm"]["peakHour"], 2);
-    assert_eq!(stats["rhythm"]["peakWeekday"], 0);
+    assert_eq!(stats["rhythm"]["peak_hour"], 2);
+    assert_eq!(stats["rhythm"]["peak_weekday"], 0);
     assert_eq!(stats["rhythm"]["kind"], "night");
-    assert_eq!(stats["topTracks"][1]["trackUrn"], urn(9));
+    assert_eq!(stats["top_tracks"][1]["track_urn"], urn(9));
     let played = rig
         .call("library.play", json!({ "key": key, "start": urn(9) }))
         .await;
@@ -123,7 +123,7 @@ async fn a_playlist_head_loads_only_the_first_track() {
     rig.sign_in().await;
     open(
         &rig,
-        json!({ "list": "playlistHead", "urn": playlist_urn(1) }),
+        json!({ "list": "playlist_head", "urn": playlist_urn(1) }),
     )
     .await;
     let list = format!("playlist_head:{}", playlist_urn(1));

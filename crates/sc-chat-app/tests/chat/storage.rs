@@ -91,9 +91,9 @@ async fn storage_pages_deletes_undoes_and_commits_on_the_held_clock() {
     .await;
     rig.server.json("POST", "/chat/media/delete", answer(6_000));
     rig.call("chat.storage_delete", json!({})).await;
-    let held = storage(&rig, "the undo bar", |s| s["undoCount"] == 2).await;
+    let held = storage(&rig, "the undo bar", |s| s["undo_count"] == 2).await;
     assert_eq!(ids(&held), [file(2), file(4)]);
-    assert_eq!(held["undoUntil"], START_MS + WINDOW_MS as i64);
+    assert_eq!(held["undo_until"], START_MS + WINDOW_MS as i64);
     rig.clock.napping("the undo timer", WINDOW_MS).await;
     assert_eq!(held["selected"], json!([]));
     assert_eq!(held["used"], 6_000);
@@ -102,19 +102,19 @@ async fn storage_pages_deletes_undoes_and_commits_on_the_held_clock() {
     rig.server
         .json("POST", "/chat/media/restore", answer(10_000));
     rig.call("chat.media_restore", Value::Null).await;
-    let back = storage(&rig, "the undo", |s| s["undoCount"] == 0).await;
+    let back = storage(&rig, "the undo", |s| s["undo_count"] == 0).await;
     assert_eq!(ids(&back), [file(1), file(2), file(3), file(4)]);
     assert_eq!(back["used"], 10_000);
-    assert_eq!(back["undoUntil"], Value::Null);
+    assert_eq!(back["undo_until"], Value::Null);
     let restored = &rig.server.calls_to("POST", "/chat/media/restore")[0].body;
     assert_eq!(restored["ids"], json!([file(1), file(3)]));
 
     rig.server.json("POST", "/chat/media/delete", answer(8_000));
     rig.call("chat.media_delete", json!({"ids": [file(2)]}))
         .await;
-    storage(&rig, "the second undo bar", |s| s["undoCount"] == 1).await;
+    storage(&rig, "the second undo bar", |s| s["undo_count"] == 1).await;
     rig.clock.pass_all("the undo window", WINDOW_MS, 2).await;
-    let gone = storage(&rig, "the delete is final", |s| s["undoCount"] == 0).await;
+    let gone = storage(&rig, "the delete is final", |s| s["undo_count"] == 0).await;
     assert_eq!(ids(&gone), [file(1), file(3), file(4)]);
     let late = rig.app.dispatch("chat.media_restore", Value::Null).await;
     assert_eq!(late.unwrap_err().code, "expired");
@@ -153,7 +153,7 @@ async fn cache_size_and_clear_work_before_login_without_opening_storage_or_netwo
 
     let view: Value = rig.slice("chat.storage").unwrap();
     assert_eq!(view["open"], false);
-    assert_eq!(view["cacheBytes"], 1_801);
+    assert_eq!(view["cache_bytes"], 1_801);
     assert!(rig.server.calls_to("GET", "/chat/media/usage").is_empty());
     assert!(rig.server.calls_to("GET", "/chat/media/mine").is_empty());
 
@@ -168,7 +168,7 @@ async fn cache_size_and_clear_work_before_login_without_opening_storage_or_netwo
     assert_eq!(after, json!(0));
     let view: Value = rig.slice("chat.storage").unwrap();
     assert_eq!(view["open"], false);
-    assert_eq!(view["cacheBytes"], 0);
+    assert_eq!(view["cache_bytes"], 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -192,10 +192,10 @@ async fn storage_open_populates_local_cache_bytes_while_usage_stalls() {
     let app = rig.app.clone();
     let pending = tokio::spawn(async move { app.dispatch("chat.storage_open", json!({})).await });
     let shelf = storage(&rig, "cache bytes populated while usage stalls", |s| {
-        s["open"] == true && s["cacheBytes"] == 2_048
+        s["open"] == true && s["cache_bytes"] == 2_048
     })
     .await;
-    assert_eq!(shelf["cacheBytes"], 2_048);
+    assert_eq!(shelf["cache_bytes"], 2_048);
     assert!(!pending.is_finished());
 
     pending.abort();

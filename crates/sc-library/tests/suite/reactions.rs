@@ -154,12 +154,12 @@ async fn blocked_artists_and_keywords_hide_tracks_in_the_player() {
         true
     );
     let blocked = get(&rig.app, "library.blocked").unwrap();
-    assert_eq!(blocked[0]["createdAt"], "2026-11-30T00:00:00Z");
-    assert_eq!(blocked[0]["scUserIds"], json!([]));
+    assert_eq!(blocked[0]["created_at"], "2026-11-30T00:00:00Z");
+    assert_eq!(blocked[0]["sc_user_ids"], json!([]));
     rig.player.next();
     assert_eq!(current(&rig.player), Some(3));
     rig.app
-        .dispatch("settings.patch", json!({ "blockedKeywords": ["Track 4"] }))
+        .dispatch("settings.patch", json!({ "blocked_keywords": ["Track 4"] }))
         .await
         .unwrap();
     let library = rig.library.clone();
@@ -213,7 +213,7 @@ async fn a_full_quota_or_a_limit_answer_shows_the_limit_notice() {
     assert_eq!(rig.writes("POST", &superlike(2)), 0);
     assert_eq!(
         notices(&mut bus),
-        vec![json!({ "kind": "superlikeLimit", "urn": urn(2) })]
+        vec![json!({ "kind": "superlike_limit", "urn": urn(2) })]
     );
     assert!(rig.library.superlike(&urn(1), false).await);
     assert_eq!(rig.reaction(&urn(1))["superliked"], false);
@@ -221,7 +221,7 @@ async fn a_full_quota_or_a_limit_answer_shows_the_limit_notice() {
     assert_eq!(rig.reaction(&urn(3)), Value::Null);
     assert_eq!(
         notices(&mut bus),
-        vec![json!({ "kind": "superlikeLimit", "urn": urn(3) })]
+        vec![json!({ "kind": "superlike_limit", "urn": urn(3) })]
     );
 }
 
@@ -288,7 +288,7 @@ async fn a_move_places_the_track_and_a_refused_one_restores_it() {
     assert_eq!(rig.items("likes"), vec![urn(3), urn(1), urn(2)]);
     assert_eq!(
         notices(&mut bus),
-        vec![json!({ "kind": "orderFailed", "list": "likes", "changed": true })]
+        vec![json!({ "kind": "order_failed", "list": "likes", "changed": true })]
     );
     let bodies: Vec<Value> = rig
         .server
@@ -353,11 +353,11 @@ async fn comment_likes_and_moments_read_write_and_roll_back() {
     );
     assert_eq!(
         notices(&mut bus),
-        vec![json!({ "kind": "linkNeeded", "relink": false })]
+        vec![json!({ "kind": "link_needed", "relink": false })]
     );
     rig.call(
         "library.moments_read",
-        json!({ "track": urn(2), "durationMs": 100_000 }),
+        json!({ "track": urn(2), "duration_ms": 100_000 }),
     )
     .await;
     assert_eq!(
@@ -372,7 +372,7 @@ async fn comment_likes_and_moments_read_write_and_roll_back() {
     rig.sign_in().await;
     rig.call(
         "library.moments_read",
-        json!({ "track": urn(1), "durationMs": 100_000 }),
+        json!({ "track": urn(1), "duration_ms": 100_000 }),
     )
     .await;
     assert_eq!(

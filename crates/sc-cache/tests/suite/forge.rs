@@ -167,11 +167,11 @@ async fn forge_slice_follows_transcoder_state_clear_and_skips_duplicates() {
     std::fs::write(&file, vec![0x11u8; 8192]).unwrap();
     rig.cache.refresh_saved();
     assert_eq!(forge_slice(&rig.app)["clean"], 1);
-    assert_eq!(forge_slice(&rig.app)["cleanBytes"], 8192);
+    assert_eq!(forge_slice(&rig.app)["clean_bytes"], 8192);
 
     rig.cache.clear_cache();
     assert_eq!(forge_slice(&rig.app)["clean"], 0);
-    assert_eq!(forge_slice(&rig.app)["cleanBytes"], 0);
+    assert_eq!(forge_slice(&rig.app)["clean_bytes"], 0);
 
     let mut updates = 0usize;
     while let Ok(change) = bus.try_recv() {

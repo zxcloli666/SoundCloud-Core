@@ -67,13 +67,16 @@ async fn a_message_is_sent_acked_edited_and_deleted() {
     assert_eq!(rows(&thread), [client(2), client(3), mine]);
 
     let allowed = rig
-        .call("chat.actions", json!({"conv": conv, "clientId": mine}))
+        .call("chat.actions", json!({"conv": conv, "client_id": mine}))
         .await;
     assert_eq!(allowed["edit"], true);
-    assert_eq!(allowed["deleteForAll"], true);
+    assert_eq!(allowed["delete_for_all"], true);
 
-    rig.call("chat.compose_edit", json!({"conv": conv, "clientId": mine}))
-        .await;
+    rig.call(
+        "chat.compose_edit",
+        json!({"conv": conv, "client_id": mine}),
+    )
+    .await;
     let compose = rig
         .compose_until(conv, "edit mode", |c| c["mode"] == "edit")
         .await;
@@ -101,13 +104,13 @@ async fn a_message_is_sent_acked_edited_and_deleted() {
             text(msg) == "hello again"
         })
         .await;
-    assert!(edited["editedAt"].is_number());
+    assert!(edited["edited_at"].is_number());
 
     rig.server
         .on("DELETE", &format!("{path}/4"), Step::Empty(204, Vec::new()));
     rig.call(
         "chat.delete",
-        json!({"conv": conv, "clientIds": [mine], "forAll": true}),
+        json!({"conv": conv, "client_ids": [mine], "for_all": true}),
     )
     .await;
     let deleted = rig
@@ -119,7 +122,7 @@ async fn a_message_is_sent_acked_edited_and_deleted() {
 
     rig.call(
         "chat.delete",
-        json!({"conv": conv, "clientIds": [client(2)], "forAll": false}),
+        json!({"conv": conv, "client_ids": [client(2)], "for_all": false}),
     )
     .await;
     let thread = rig

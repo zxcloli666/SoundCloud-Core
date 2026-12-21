@@ -8,7 +8,7 @@ use ts_rs::TS;
 use crate::chat::Chat;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatMember {
     pub user_id: UserId,
     pub role: MemberRole,
@@ -16,7 +16,7 @@ pub struct ChatMember {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatMembers {
     pub list: Vec<ChatMember>,
     pub can_invite: bool,

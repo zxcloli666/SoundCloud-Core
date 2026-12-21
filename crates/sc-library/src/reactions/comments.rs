@@ -17,15 +17,16 @@ const FRESH_MS: u64 = 30_000;
 const READ_FRESH: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct CommentLike {
     pub liked: bool,
     pub count: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub(crate) struct CommentReading {
+    #[serde(alias = "commentUrn")]
     pub comment_urn: String,
     pub liked: bool,
     pub count: u32,

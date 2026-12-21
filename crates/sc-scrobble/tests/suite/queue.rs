@@ -290,10 +290,13 @@ async fn the_methods_are_registered_and_typed() {
         "lb user"
     );
     let state = &snapshot.slices[0].value;
-    assert!(state.get("lastfmAuth").is_some() && state.get("lastError").is_some());
-    assert!(state.get("lastfm_auth").is_none());
-    assert_eq!(serde_json::to_value(track(1)).unwrap()["durationSecs"], 200);
-    assert!(ts.contains("durationSecs"), "{ts}");
+    assert!(state.get("lastfm_auth").is_some() && state.get("last_error").is_some());
+    assert!(state.get("lastfmAuth").is_none());
+    assert_eq!(
+        serde_json::to_value(track(1)).unwrap()["duration_secs"],
+        200
+    );
+    assert!(ts.contains("duration_secs"), "{ts}");
     rig.app
         .dispatch("scrobble.submit", json!({ "track": track(5) }))
         .await

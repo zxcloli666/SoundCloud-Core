@@ -18,7 +18,7 @@ const DOC_NAME: &str = "blocked";
 const DOC_VERSION: u32 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum BlockKind {
     User,
     Artist,
@@ -34,20 +34,23 @@ impl BlockKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct BlockedArtist {
     pub kind: BlockKind,
     pub id: String,
     pub name: String,
+    #[serde(alias = "avatarUrl")]
     pub avatar_url: Option<String>,
     #[serde(default)]
+    #[serde(alias = "scUserIds")]
     pub sc_user_ids: Vec<String>,
+    #[serde(alias = "createdAt")]
     pub created_at: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub(crate) struct Blocklist {
     pub owner: Option<String>,
     pub entries: Vec<BlockedArtist>,

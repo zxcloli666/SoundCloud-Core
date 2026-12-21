@@ -17,7 +17,7 @@ pub const OWNED_KEY: &str = "library.owned";
 const ALL_PAGE: usize = 200;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct Owned {
     pub epoch: u64,
 }

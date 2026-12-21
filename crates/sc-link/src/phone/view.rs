@@ -32,14 +32,15 @@ impl PhonePhase {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PhoneAccount {
     pub username: String,
+    #[serde(alias = "avatarUrl")]
     pub avatar_url: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PhoneView {
     pub active: bool,
     pub dialog_open: bool,
@@ -53,7 +54,7 @@ pub struct PhoneView {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PhoneDone {
     pub phase: PhonePhase,
     pub dialog_open: bool,

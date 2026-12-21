@@ -8,9 +8,11 @@ use tokio::sync::broadcast::error::RecvError;
 use crate::scrobbler::{Inner, Scrobbler};
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 struct Flags {
+    #[serde(alias = "scrobbleEnabled")]
     scrobble_enabled: bool,
+    #[serde(alias = "scrobbleNowPlaying")]
     scrobble_now_playing: bool,
 }
 

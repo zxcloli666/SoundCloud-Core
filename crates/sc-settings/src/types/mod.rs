@@ -18,69 +18,110 @@ pub use enums::{
 pub const CROSSFADE_MAX_SEC: u8 = 12;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub struct Settings {
     #[serde(
-        rename = "audioCacheLimitMB",
+        alias = "audioCacheLimitMB",
         deserialize_with = "codec::de_audio_cache_limit"
     )]
     pub audio_cache_limit_mb: i32,
     #[serde(
-        rename = "imageCacheLimitMB",
+        alias = "imageCacheLimitMB",
         deserialize_with = "codec::de_image_cache_limit"
     )]
     pub image_cache_limit_mb: i32,
     #[serde(
-        rename = "videoCacheLimitMB",
+        alias = "videoCacheLimitMB",
         deserialize_with = "codec::de_image_cache_limit"
     )]
     pub video_cache_limit_mb: i32,
+    #[serde(alias = "hoverPreload")]
     pub hover_preload: bool,
+    #[serde(alias = "hoverPreviewDuringPlayback")]
     pub hover_preview_during_playback: bool,
     pub language: Language,
+    #[serde(alias = "appIcon")]
     pub app_icon: String,
+    #[serde(alias = "eqEnabled")]
     pub eq_enabled: bool,
     #[serde(deserialize_with = "codec::de_eq_gains")]
+    #[serde(alias = "eqGains")]
     pub eq_gains: [f64; 10],
+    #[serde(alias = "eqPreset")]
     pub eq_preset: String,
     #[serde(deserialize_with = "codec::de_opt_finite_f64")]
+    #[serde(alias = "eqPreamp")]
     pub eq_preamp: Option<f64>,
+    #[serde(alias = "eqCustomPresets")]
     pub eq_custom_presets: Vec<EqCustomPreset>,
+    #[serde(alias = "normalizeVolume")]
     pub normalize_volume: bool,
+    #[serde(alias = "skipSilence")]
     pub skip_silence: bool,
+    #[serde(alias = "streamQuality")]
     pub stream_quality: StreamQuality,
+    #[serde(alias = "skipStuckAfterSec")]
     pub skip_stuck_after_sec: SkipStuckAfterSec,
     #[serde(deserialize_with = "codec::de_crossfade")]
+    #[serde(alias = "crossfadeSec")]
     pub crossfade_sec: u8,
+    #[serde(alias = "crossfadeCurve")]
     pub crossfade_curve: CrossfadeCurve,
+    #[serde(alias = "roomCrossfade")]
     pub room_crossfade: RoomCrossfade,
+    #[serde(alias = "roomAccess")]
     pub room_access: RoomAccess,
     pub autoplay: bool,
+    #[serde(alias = "playAltUploads")]
     pub play_alt_uploads: bool,
+    #[serde(alias = "searchPlayback")]
     pub search_playback: SearchPlayback,
+    #[serde(alias = "floatingComments")]
     pub floating_comments: bool,
+    #[serde(alias = "scrobbleEnabled")]
     pub scrobble_enabled: bool,
+    #[serde(alias = "scrobbleNowPlaying")]
     pub scrobble_now_playing: bool,
+    #[serde(alias = "sendErrorReports")]
     pub send_error_reports: bool,
+    #[serde(alias = "soundwaveLanguages")]
     pub soundwave_languages: Vec<String>,
+    #[serde(alias = "soundwaveGenres")]
     pub soundwave_genres: Vec<String>,
+    #[serde(alias = "soundwaveHideLiked")]
     pub soundwave_hide_liked: bool,
+    #[serde(alias = "soundwaveHideListened")]
     pub soundwave_hide_listened: bool,
+    #[serde(alias = "blockedKeywords")]
     pub blocked_keywords: Vec<String>,
+    #[serde(alias = "lyricsVisualizer")]
     pub lyrics_visualizer: bool,
+    #[serde(alias = "lyricsHighlight")]
     pub lyrics_highlight: LyricsHighlight,
+    #[serde(alias = "videoEnabled")]
     pub video_enabled: bool,
+    #[serde(alias = "videoUserSet")]
     pub video_user_set: bool,
+    #[serde(alias = "videoOrder")]
     pub video_order: Vec<VideoKind>,
+    #[serde(alias = "videoPlace")]
     pub video_place: VideoPlace,
     #[serde(deserialize_with = "codec::de_finite_f64")]
+    #[serde(alias = "videoCoverOpacity")]
     pub video_cover_opacity: f64,
+    #[serde(alias = "videoOff")]
     pub video_off: Vec<VideoKind>,
+    #[serde(alias = "ymImportOrder")]
     pub ym_import_order: YmImportOrder,
+    #[serde(alias = "likesSort")]
     pub likes_sort: TrackSort,
+    #[serde(alias = "playlistSorts")]
     pub playlist_sorts: BTreeMap<String, TrackSort>,
+    #[serde(alias = "playlistPlace")]
     pub playlist_place: PlaylistPlace,
+    #[serde(alias = "showErrorToasts")]
     pub show_error_toasts: bool,
+    #[serde(alias = "releaseNotifications")]
     pub release_notifications: bool,
 }
 

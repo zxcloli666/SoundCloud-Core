@@ -157,7 +157,7 @@ async fn image_cache_rpcs_and_typescript_schema_are_registered() {
     }
     let ts = app.typescript();
     assert!(ts.contains("ImageCacheLimitArgs"), "{ts}");
-    assert!(ts.contains("limitMb: number"), "{ts}");
+    assert!(ts.contains("limit_mb: number"), "{ts}");
     assert!(ts.contains("\"image_cache.size\""), "{ts}");
     assert!(ts.contains("\"image_cache.clear\""), "{ts}");
     assert!(ts.contains("\"image_cache.enforce_limit\""), "{ts}");
@@ -241,7 +241,7 @@ async fn enforce_limit_evicts_oldest_keeps_recently_used_and_prunes_empty_shards
     std::fs::write(&ext_tmp, vec![0u8; 800 * 1024]).unwrap();
 
     let noop = app
-        .dispatch("image_cache.enforce_limit", json!({"limitMb": 0}))
+        .dispatch("image_cache.enforce_limit", json!({"limit_mb": 0}))
         .await
         .unwrap();
     assert_eq!(noop, json!(0));
@@ -251,7 +251,7 @@ async fn enforce_limit_evicts_oldest_keeps_recently_used_and_prunes_empty_shards
     assert_eq!(before, json!((chunk * 3) as u64));
 
     let freed = app
-        .dispatch("image_cache.enforce_limit", json!({"limitMb": 1}))
+        .dispatch("image_cache.enforce_limit", json!({"limit_mb": 1}))
         .await
         .unwrap();
     assert_eq!(freed, json!(chunk as u64));
@@ -290,7 +290,7 @@ async fn clear_serializes_with_enforce_preserves_roots_and_allows_subsequent_fet
 
     let (clear_res, trim_res) = tokio::join!(
         app.dispatch("image_cache.clear", Value::Null),
-        app.dispatch("image_cache.enforce_limit", json!({"limitMb": 1})),
+        app.dispatch("image_cache.enforce_limit", json!({"limit_mb": 1})),
     );
     clear_res.unwrap();
     trim_res.unwrap();

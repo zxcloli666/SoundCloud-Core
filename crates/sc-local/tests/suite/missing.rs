@@ -47,10 +47,10 @@ async fn missing_detection_forget_covers_and_local_files_port() {
         .await
         .unwrap();
     assert_eq!(missing, json!([flac_urn]));
-    assert_eq!(common::slice(&rig.app, LIBRARY_KEY)["missingCount"], 1);
-    assert_eq!(common::slice(&rig.app, LIBRARY_KEY)["playableCount"], 1);
+    assert_eq!(common::slice(&rig.app, LIBRARY_KEY)["missing_count"], 1);
+    assert_eq!(common::slice(&rig.app, LIBRARY_KEY)["playable_count"], 1);
     assert_eq!(
-        common::slice(&rig.app, LIBRARY_KEY)["railUrns"],
+        common::slice(&rig.app, LIBRARY_KEY)["rail_urns"],
         json!([keep_urn])
     );
     assert_eq!(
@@ -66,7 +66,10 @@ async fn missing_detection_forget_covers_and_local_files_port() {
         common::slice(&rig.app, VIEW_KEY)["items"],
         json!([flac_urn])
     );
-    assert_eq!(common::slice(&rig.app, VIEW_KEY)["playableUrns"], json!([]));
+    assert_eq!(
+        common::slice(&rig.app, VIEW_KEY)["playable_urns"],
+        json!([])
+    );
 
     let v_before = common::slice_version(&rig.app, LIBRARY_KEY);
     rig.app
@@ -80,7 +83,7 @@ async fn missing_detection_forget_covers_and_local_files_port() {
         .await
         .unwrap();
     assert_eq!(common::slice(&rig.app, LIBRARY_KEY)["count"], 1);
-    assert_eq!(common::slice(&rig.app, LIBRARY_KEY)["missingCount"], 0);
+    assert_eq!(common::slice(&rig.app, LIBRARY_KEY)["missing_count"], 0);
 
     tokio::task::yield_now().await;
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
@@ -96,7 +99,7 @@ async fn missing_detection_forget_covers_and_local_files_port() {
     );
     rig.local.duration(&keep_urn, 4.25);
     assert_eq!(
-        common::slice(&rig.app, &format!("{TRACK_FAMILY}{keep_urn}"))["durationMs"],
+        common::slice(&rig.app, &format!("{TRACK_FAMILY}{keep_urn}"))["duration_ms"],
         4250
     );
     let dur_v = common::slice_version(&rig.app, &format!("{TRACK_FAMILY}{keep_urn}"));
@@ -109,7 +112,7 @@ async fn missing_detection_forget_covers_and_local_files_port() {
         common::slice(&rig.app, &format!("{TRACK_FAMILY}{keep_urn}"))["missing"],
         false
     );
-    assert_eq!(common::slice(&rig.app, LIBRARY_KEY)["missingCount"], 0);
+    assert_eq!(common::slice(&rig.app, LIBRARY_KEY)["missing_count"], 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -128,17 +131,20 @@ async fn missing_track_that_loads_again_clears_missing_even_without_duration_del
         common::slice(&rig.app, &format!("{TRACK_FAMILY}{urn}"))["missing"],
         true
     );
-    assert_eq!(common::slice(&rig.app, LIBRARY_KEY)["missingCount"], 1);
-    assert_eq!(common::slice(&rig.app, VIEW_KEY)["playableUrns"], json!([]));
+    assert_eq!(common::slice(&rig.app, LIBRARY_KEY)["missing_count"], 1);
+    assert_eq!(
+        common::slice(&rig.app, VIEW_KEY)["playable_urns"],
+        json!([])
+    );
 
     rig.local.duration(&urn, 2.0);
     assert_eq!(
         common::slice(&rig.app, &format!("{TRACK_FAMILY}{urn}"))["missing"],
         false
     );
-    assert_eq!(common::slice(&rig.app, LIBRARY_KEY)["missingCount"], 0);
+    assert_eq!(common::slice(&rig.app, LIBRARY_KEY)["missing_count"], 0);
     assert_eq!(
-        common::slice(&rig.app, VIEW_KEY)["playableUrns"],
+        common::slice(&rig.app, VIEW_KEY)["playable_urns"],
         json!([urn])
     );
 }
@@ -163,8 +169,9 @@ async fn startup_automatically_detects_missing_files() {
         drop(rig.local);
 
         let restarted = common::build_rig_in(dir, true, false);
-        let lib = common::wait_slice(&restarted.app, LIBRARY_KEY, |v| v["missingCount"] == 1).await;
-        assert_eq!(lib["playableCount"], 0);
+        let lib =
+            common::wait_slice(&restarted.app, LIBRARY_KEY, |v| v["missing_count"] == 1).await;
+        assert_eq!(lib["playable_count"], 0);
         assert_eq!(
             common::slice(&restarted.app, &format!("{TRACK_FAMILY}{urn}"))["missing"],
             true

@@ -28,7 +28,7 @@ pub enum ChatSkipReason {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatSkip {
     pub name: String,
     pub reason: ChatSkipReason,
@@ -37,7 +37,7 @@ pub struct ChatSkip {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatAttached {
     pub added: Vec<Uuid>,
     pub skipped: Vec<ChatSkip>,

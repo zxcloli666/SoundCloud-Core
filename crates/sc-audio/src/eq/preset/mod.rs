@@ -16,7 +16,7 @@ pub enum EqFormat {
 }
 
 #[derive(serde::Serialize, Debug)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct EqImport {
     pub gains: [f64; EQ_BANDS],
     pub preamp: Option<f64>,

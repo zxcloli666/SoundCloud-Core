@@ -14,7 +14,7 @@ use crate::upload::{
 pub const UPLOAD_DRAFT_KEY: &str = "library.upload_draft";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct UploadDraft {
     pub audio: Option<String>,

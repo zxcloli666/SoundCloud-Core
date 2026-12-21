@@ -135,7 +135,7 @@ async fn saves_to_new_existing_and_likes_refreshes_library_notifies_once_and_rer
     rig.app
         .dispatch(
             "import.set_destination",
-            json!({ "mode": "existing", "playlistUrn": null }),
+            json!({ "mode": "existing", "playlist_urn": null }),
         )
         .await
         .unwrap();
@@ -181,7 +181,7 @@ async fn saves_to_new_existing_and_likes_refreshes_library_notifies_once_and_rer
     rig.app
         .dispatch(
             "import.set_destination",
-            json!({ "mode": "existing", "playlistUrn": "soundcloud:playlists:101" }),
+            json!({ "mode": "existing", "playlist_urn": "soundcloud:playlists:101" }),
         )
         .await
         .unwrap();
@@ -238,9 +238,9 @@ async fn saves_to_new_existing_and_likes_refreshes_library_notifies_once_and_rer
         .unwrap();
     rig.app.dispatch("import.save", Value::Null).await.unwrap();
     let pending_done = wait_slice(&rig.app, STATE_KEY, |v| v["phase"] == "done").await;
-    assert_eq!(pending_done["result"]["pendingState"], "queued");
+    assert_eq!(pending_done["result"]["pending_state"], "queued");
     assert_eq!(
-        pending_done["result"]["pendingCreates"][0]["targetUrn"],
+        pending_done["result"]["pending_creates"][0]["target_urn"],
         "soundcloud:playlists:pending-9"
     );
 }

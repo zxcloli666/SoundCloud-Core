@@ -9,7 +9,7 @@ use crate::chat::Chat;
 pub(crate) const NEWCOMER_WINDOW_MS: Millis = 10 * 60_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", tag = "kind")]
+#[serde(rename_all = "snake_case", tag = "kind")]
 pub enum PublicAction {
     Ban {
         reason: Option<String>,
@@ -37,14 +37,14 @@ pub enum ChatPublicGate {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PublicSanction {
     pub muted_until: Option<Millis>,
     pub banned: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatPublic {
     pub id: Option<ConvId>,
     pub online: u32,

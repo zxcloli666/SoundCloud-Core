@@ -1,14 +1,11 @@
+use crate::export::ExportStatus;
+use crate::reactions::order::OrderList;
 use sc_cache::ExportFormat;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
-
-use crate::export::ExportStatus;
-use crate::reactions::order::OrderList;
-
 pub const NOTICE_EVENT: &str = "library.notice";
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LibraryNotice {
     SuperlikeLimit {
         urn: String,
@@ -32,32 +29,22 @@ pub enum LibraryNotice {
     PlaylistArranged {
         urn: String,
         message: String,
-        #[serde(rename = "undoLabel")]
-        #[ts(rename = "undoLabel")]
         undo_label: String,
     },
     PlaylistDupesRemoved {
         urn: String,
         message: String,
-        #[serde(rename = "undoLabel")]
-        #[ts(rename = "undoLabel")]
         undo_label: String,
     },
     CommentDeleted {
         track: String,
         comment: String,
         message: String,
-        #[serde(rename = "undoLabel")]
-        #[ts(rename = "undoLabel")]
         undo_label: String,
-        #[serde(rename = "durationMs")]
-        #[ts(rename = "durationMs")]
         duration_ms: u32,
     },
     ReleasesReady {
         body: String,
-        #[serde(rename = "openLabel")]
-        #[ts(rename = "openLabel")]
         open_label: String,
     },
     ExportFinished {
@@ -73,8 +60,6 @@ pub enum LibraryNotice {
         failed: usize,
         #[ts(type = "number")]
         skipped: usize,
-        #[serde(rename = "hasFile")]
-        #[ts(rename = "hasFile")]
         has_file: bool,
     },
 }

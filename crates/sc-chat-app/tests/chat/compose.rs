@@ -45,7 +45,7 @@ async fn the_composer_mentions_replies_and_keeps_a_draft() {
     assert_eq!(compose["mention"]["candidates"][0]["id"], PEER);
     rig.call(
         "chat.compose_pick_mention",
-        json!({"conv": conv, "userId": PEER}),
+        json!({"conv": conv, "user_id": PEER}),
     )
     .await;
     let compose = rig
@@ -53,7 +53,7 @@ async fn the_composer_mentions_replies_and_keeps_a_draft() {
         .await;
     assert_eq!(compose["caret"], 10);
     assert!(compose["mention"].is_null());
-    assert_eq!(compose["canSend"], true);
+    assert_eq!(compose["can_send"], true);
 
     rig.clock.pass_all("the draft timers", 800, 2).await;
     rig.until(&row, "the draft mark", |conv: &Value| conv["draft"] == true)
@@ -61,7 +61,7 @@ async fn the_composer_mentions_replies_and_keeps_a_draft() {
 
     rig.call(
         "chat.compose_reply",
-        json!({"conv": conv, "clientId": client(3)}),
+        json!({"conv": conv, "client_id": client(3)}),
     )
     .await;
     let compose = rig
@@ -81,7 +81,7 @@ async fn the_composer_mentions_replies_and_keeps_a_draft() {
         })
         .await;
     assert_eq!(reply["reply"]["seq"], 3);
-    assert_eq!(reply["reply"]["clientId"], json!(client(3)));
+    assert_eq!(reply["reply"]["client_id"], json!(client(3)));
     assert_eq!(reply["reply"]["snippet"], "message 3");
     let compose = rig
         .compose_until(conv, "a fresh composer", |c| c["mode"] == "new")

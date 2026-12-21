@@ -54,8 +54,8 @@ async fn sync_anchors_follow_play_pause_seek_track_change_and_drift() {
             "video.report",
             json!({
                 "track": "soundcloud:tracks:1",
-                "positionS": 5.7,
-                "durationS": 60.0,
+                "position_s": 5.7,
+                "duration_s": 60.0,
                 "ready": true,
                 "buffering": false
             }),
@@ -80,8 +80,8 @@ async fn sync_anchors_follow_play_pause_seek_track_change_and_drift() {
             "video.report",
             json!({
                 "track": "soundcloud:tracks:1",
-                "positionS": 1.0,
-                "durationS": 60.0,
+                "position_s": 1.0,
+                "duration_s": 60.0,
                 "ready": true,
                 "buffering": false
             }),
@@ -137,8 +137,8 @@ async fn loop_wrap_bumps_epoch_once_and_ended_clip_ignores_paused_drift() {
             "video.report",
             json!({
                 "track": "soundcloud:tracks:3",
-                "positionS": 5.0,
-                "durationS": 10.0,
+                "position_s": 5.0,
+                "duration_s": 10.0,
                 "ready": true,
                 "buffering": false
             }),
@@ -155,8 +155,8 @@ async fn loop_wrap_bumps_epoch_once_and_ended_clip_ignores_paused_drift() {
             "video.report",
             json!({
                 "track": "soundcloud:tracks:3",
-                "positionS": 9.96,
-                "durationS": 10.0,
+                "position_s": 9.96,
+                "duration_s": 10.0,
                 "ready": true,
                 "buffering": false
             }),
@@ -178,8 +178,8 @@ async fn loop_wrap_bumps_epoch_once_and_ended_clip_ignores_paused_drift() {
             "video.report",
             json!({
                 "track": "soundcloud:tracks:4",
-                "positionS": 4.7,
-                "durationS": 5.0,
+                "position_s": 4.7,
+                "duration_s": 5.0,
                 "ready": true,
                 "buffering": false
             }),
@@ -195,8 +195,8 @@ async fn loop_wrap_bumps_epoch_once_and_ended_clip_ignores_paused_drift() {
             "video.report",
             json!({
                 "track": "soundcloud:tracks:4",
-                "positionS": 4.6,
-                "durationS": 5.0,
+                "position_s": 4.6,
+                "duration_s": 5.0,
                 "ready": true,
                 "buffering": false
             }),
@@ -235,8 +235,8 @@ async fn wall_clock_jump_between_anchors_does_not_shift_position() {
             "video.report",
             json!({
                 "track": "soundcloud:tracks:5",
-                "positionS": 0.0,
-                "durationS": 60.0,
+                "position_s": 0.0,
+                "duration_s": 60.0,
                 "ready": true,
                 "buffering": false
             }),
@@ -281,7 +281,7 @@ async fn delayed_open_and_still_toggle_bump_seek_epoch() {
     let paused_pos = paused.position_s;
 
     h.app
-        .dispatch("video.set_env", json!({ "reducedMotion": true }))
+        .dispatch("video.set_env", json!({ "reduced_motion": true }))
         .await
         .unwrap();
     let still_on = h.video.sync();
@@ -289,7 +289,7 @@ async fn delayed_open_and_still_toggle_bump_seek_epoch() {
     assert_eq!(still_on.position_s, 0.0);
 
     h.app
-        .dispatch("video.set_env", json!({ "reducedMotion": false }))
+        .dispatch("video.set_env", json!({ "reduced_motion": false }))
         .await
         .unwrap();
     let still_off = h.video.sync();

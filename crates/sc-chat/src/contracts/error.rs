@@ -14,7 +14,7 @@ pub type ChatResult<T> = Result<T, ChatError>;
 #[serde(
     tag = "code",
     rename_all = "snake_case",
-    rename_all_fields = "camelCase"
+    rename_all_fields = "snake_case"
 )]
 pub enum ChatError {
     #[error("not a member of the conversation")]

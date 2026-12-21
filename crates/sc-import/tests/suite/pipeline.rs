@@ -65,14 +65,14 @@ async fn streams_chunks_with_progress_stops_mid_run_and_resumes_after_restart() 
         .unwrap();
 
     let mid = wait_slice(&rig.app, STATE_KEY, |v| {
-        v["phase"] == "running" && v["rowCount"] == 100
+        v["phase"] == "running" && v["row_count"] == 100
     })
     .await;
-    assert_eq!(mid["chunkCount"], 1);
+    assert_eq!(mid["chunk_count"], 1);
     assert_eq!(mid["progress"]["current"], 100);
     assert_eq!(mid["progress"]["total"], 120);
     assert_eq!(mid["progress"]["found"], 99);
-    assert_eq!(mid["progress"]["notFound"], 1);
+    assert_eq!(mid["progress"]["not_found"], 1);
     assert_eq!(
         slice(&rig.app, &format!("{CHUNK_FAMILY}0"))["rows"]
             .as_array()
@@ -86,7 +86,7 @@ async fn streams_chunks_with_progress_stops_mid_run_and_resumes_after_restart() 
     gate.open();
 
     let stopped = wait_slice(&rig.app, STATE_KEY, |v| v["phase"] == "review").await;
-    assert_eq!(stopped["rowCount"], 100);
+    assert_eq!(stopped["row_count"], 100);
 
     let search = rig
         .app
@@ -102,14 +102,14 @@ async fn streams_chunks_with_progress_stops_mid_run_and_resumes_after_restart() 
         )
         .await
         .unwrap();
-    assert_eq!(slice(&rig.app, STATE_KEY)["foundCount"], 100);
-    assert_eq!(slice(&rig.app, STATE_KEY)["missedCount"], 0);
+    assert_eq!(slice(&rig.app, STATE_KEY)["found_count"], 100);
+    assert_eq!(slice(&rig.app, STATE_KEY)["missed_count"], 0);
 
     let ver_before = rig.app.store().get(STATE_KEY).unwrap().version;
     rig.app
         .dispatch(
             "import.set_match",
-            json!({ "position": 0, "trackUrn": "soundcloud:tracks:777" }),
+            json!({ "position": 0, "track_urn": "soundcloud:tracks:777" }),
         )
         .await
         .unwrap();
@@ -145,8 +145,8 @@ async fn streams_chunks_with_progress_stops_mid_run_and_resumes_after_restart() 
     .await;
     let resumed = wait_slice(&restarted.app, STATE_KEY, |v| v["phase"] == "review").await;
     assert_eq!(resumed["phase"], "review");
-    assert_eq!(resumed["rowCount"], 100);
-    assert_eq!(resumed["foundCount"], 100);
+    assert_eq!(resumed["row_count"], 100);
+    assert_eq!(resumed["found_count"], 100);
     assert_eq!(resumed["destination"]["name"], "Resumed Mix");
     assert_eq!(
         slice(&restarted.app, &format!("{CHUNK_FAMILY}0"))["rows"][0]["urn"],

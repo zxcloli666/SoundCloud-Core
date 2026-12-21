@@ -18,7 +18,7 @@ const UPLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 const QUIET: [u16; 6] = [400, 404, 413, 415, 422, 503];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum CoverPhase {
     Sending,
     Syncing,
@@ -26,7 +26,7 @@ pub enum CoverPhase {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum CoverProblem {
     TooSmall,
     TooLarge,
@@ -36,7 +36,7 @@ pub enum CoverProblem {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct CoverChange {
     pub phase: CoverPhase,

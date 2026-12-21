@@ -74,7 +74,7 @@ async fn the_artist_page_splits_into_its_tracks_and_its_document() {
     assert_eq!(rig.track(&urn(1))["title"], "track 1");
     open(
         &rig,
-        json!({ "list": "artistTracks", "id": "a1", "role": "featured", "sort": "recent" }),
+        json!({ "list": "artist_tracks", "id": "a1", "role": "featured", "sort": "recent" }),
     )
     .await;
     loaded(&rig, "artist_tracks:a1:featured:recent", 2).await;
@@ -82,18 +82,18 @@ async fn the_artist_page_splits_into_its_tracks_and_its_document() {
         view(&rig, "artist_tracks:a1:featured:recent")["more"],
         false
     );
-    open(&rig, json!({ "list": "artistCovers", "id": "a1" })).await;
+    open(&rig, json!({ "list": "artist_covers", "id": "a1" })).await;
     loaded(&rig, "artist_covers:a1", 1).await;
-    open(&rig, json!({ "list": "artistAlbums", "id": "a1" })).await;
+    open(&rig, json!({ "list": "artist_albums", "id": "a1" })).await;
     let albums = page_of(&rig, "artist_albums:a1").await;
     assert_eq!(
         albums,
-        json!({ "page": "artistAlbums", "albums": [
+        json!({ "page": "artist_albums", "albums": [
             { "id": "al1", "title": "First", "kind": "album", "release_year": 2020, "cover_url": "https://img/al1.jpg", "role": "primary" },
             { "id": "al2", "title": "Guest", "kind": "single", "release_year": null, "cover_url": null, "role": "featured" },
         ] })
     );
-    open(&rig, json!({ "list": "artistStar", "id": "a1" })).await;
+    open(&rig, json!({ "list": "artist_star", "id": "a1" })).await;
     assert_eq!(
         page_of(&rig, "artist_star:a1").await,
         json!({ "page": "star", "star": { "premium": true, "aura_id": "sunset", "custom_hex": null, "source_sc_user_id": "5" } })
@@ -146,7 +146,7 @@ async fn the_aura_shows_at_once_keeps_the_last_pick_and_comes_back_on_error() {
     .await;
     rig.sign_in().await;
     let list = format!("user_aura:{ME}");
-    open(&rig, json!({ "list": "userAura", "urn": ME })).await;
+    open(&rig, json!({ "list": "user_aura", "urn": ME })).await;
     assert_eq!(
         page_of(&rig, &list).await,
         json!({ "page": "aura", "aura": { "aura_id": "sunset", "custom_hex": null } })
@@ -155,7 +155,7 @@ async fn the_aura_shows_at_once_keeps_the_last_pick_and_comes_back_on_error() {
     let failing_pick = tokio::spawn(async move {
         app.dispatch(
             "library.aura_set",
-            json!({ "auraId": "ocean", "customHex": "#000000" }),
+            json!({ "aura_id": "ocean", "custom_hex": "#000000" }),
         )
         .await
     });
@@ -169,10 +169,10 @@ async fn the_aura_shows_at_once_keeps_the_last_pick_and_comes_back_on_error() {
     assert_eq!(view(&rig, &list)["page"]["aura"]["aura_id"], "sunset");
     let (first, last) = tokio::join!(
         rig.app
-            .dispatch("library.aura_set", json!({ "auraId": "ocean" })),
+            .dispatch("library.aura_set", json!({ "aura_id": "ocean" })),
         rig.app.dispatch(
             "library.aura_set",
-            json!({ "auraId": "custom", "customHex": "#112233" })
+            json!({ "aura_id": "custom", "custom_hex": "#112233" })
         ),
     );
     assert_eq!(first.unwrap(), json!(false));
@@ -189,7 +189,7 @@ async fn the_aura_shows_at_once_keeps_the_last_pick_and_comes_back_on_error() {
         ]
     );
     assert_eq!(
-        failing(&rig, "library.aura_set", json!({ "aura_id": "x" })).await,
+        failing(&rig, "library.aura_set", json!({ "auraId": "x" })).await,
         "bad_args"
     );
 }
@@ -213,7 +213,7 @@ async fn discover_charts_page_preserves_snake_case_fields_for_roundtrip() {
     rig.sign_in().await;
     open(
         &rig,
-        json!({ "list": "discoverCharts", "window": "7d", "limit": 50 }),
+        json!({ "list": "discover_charts", "window": "7d", "limit": 50 }),
     )
     .await;
     let page = page_of(&rig, "discover_charts:7d:50").await;

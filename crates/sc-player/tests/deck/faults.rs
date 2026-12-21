@@ -11,13 +11,13 @@ async fn a_stuck_load_is_skipped_after_the_set_time() {
     stock.stalled.insert(1);
     stock.stuck_after = Some(Duration::from_millis(400));
     let rig = rig(stock).await;
-    rig.settings(json!({ "skipStuckAfterSec": 10 })).await;
+    rig.settings(json!({ "skip_stuck_after_sec": 10 })).await;
     let mut notices = rig.notices();
     rig.play(&[track(1, 2.0), track(2, 2.0)]);
 
     until("track 1 downloads", || rig.deck()["loading"] == true).await;
     let notice = notices.next().await;
-    assert_eq!(notice["kind"], "skippedStuck");
+    assert_eq!(notice["kind"], "skipped_stuck");
     assert_eq!(notice["urn"], urn(1));
     assert_eq!(notice["title"], "track 1");
     until("track 2 plays", || rig.playing_file(2)).await;
@@ -36,7 +36,7 @@ async fn a_slow_load_that_keeps_receiving_bytes_is_not_skipped() {
     stock.trickled.insert(1, FLOWING);
     stock.stuck_after = Some(Duration::from_secs(5));
     let rig = rig(stock).await;
-    rig.settings(json!({ "skipStuckAfterSec": 10 })).await;
+    rig.settings(json!({ "skip_stuck_after_sec": 10 })).await;
     let mut notices = rig.notices();
     rig.play(&[track(1, 12.0), track(2, 2.0)]);
 
@@ -44,7 +44,7 @@ async fn a_slow_load_that_keeps_receiving_bytes_is_not_skipped() {
     until("track 1 plays", || rig.playing_file(1)).await;
     assert_eq!(rig.current(), Some(1));
     let skipped = tokio::time::timeout(Duration::from_millis(300), notices.next()).await;
-    assert!(skipped.is_err() || skipped.unwrap()["kind"] != "skippedStuck");
+    assert!(skipped.is_err() || skipped.unwrap()["kind"] != "skipped_stuck");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -59,12 +59,12 @@ async fn a_load_whose_bytes_stop_coming_is_still_skipped() {
     );
     stock.stuck_after = Some(Duration::from_millis(2500));
     let rig = rig(stock).await;
-    rig.settings(json!({ "skipStuckAfterSec": 10 })).await;
+    rig.settings(json!({ "skip_stuck_after_sec": 10 })).await;
     let mut notices = rig.notices();
     rig.play(&[track(1, 6.0), track(2, 2.0)]);
 
     let notice = notices.next().await;
-    assert_eq!(notice["kind"], "skippedStuck");
+    assert_eq!(notice["kind"], "skipped_stuck");
     assert_eq!(notice["urn"], urn(1));
     until("track 2 plays", || rig.playing_file(2)).await;
 }
@@ -93,7 +93,7 @@ async fn a_file_that_ends_early_is_fetched_again_once_then_called_damaged() {
 
     until("track 1 plays", || rig.playing_file(1)).await;
     let notice = notices.next().await;
-    assert_eq!(notice["kind"], "fileDamaged");
+    assert_eq!(notice["kind"], "file_damaged");
     assert_eq!(rig.server.hits("GET", "/audio/1").len(), 2);
     until("track 2 plays", || rig.playing_file(2)).await;
 }
@@ -107,7 +107,7 @@ async fn an_unplayable_track_is_reported_and_the_player_pauses() {
     rig.play(&[track(1, 2.0)]);
 
     let notice = notices.next().await;
-    assert_eq!(notice["kind"], "loadError");
+    assert_eq!(notice["kind"], "load_error");
     assert_eq!(notice["urn"], urn(1));
     assert!(notice["detail"].as_str().unwrap().contains("decode"));
     until("the player pauses", || !rig.player.now().playing).await;
@@ -122,14 +122,14 @@ async fn a_halted_skip_streak_says_the_servers_are_down_when_the_status_page_doe
     stock.broken.extend(ids);
     stock.playback = Some("down");
     let rig = rig(stock).await;
-    rig.settings(json!({ "skipStuckAfterSec": 10 })).await;
+    rig.settings(json!({ "skip_stuck_after_sec": 10 })).await;
     let mut notices = rig.notices();
     rig.play(&ids.map(|id| track(id, 2.0)));
 
     let mut seen = Vec::new();
     while !seen
         .last()
-        .is_some_and(|seen: &String| seen.starts_with("serversDown"))
+        .is_some_and(|seen: &String| seen.starts_with("servers_down"))
     {
         let notice = notices.next().await;
         let id = notice["urn"]
@@ -141,12 +141,12 @@ async fn a_halted_skip_streak_says_the_servers_are_down_when_the_status_page_doe
     assert_eq!(
         seen,
         [
-            "loadError 1",
-            "loadError 2",
-            "loadError 3",
-            "loadError 4",
-            "skipHalted 4",
-            "serversDown 4"
+            "load_error 1",
+            "load_error 2",
+            "load_error 3",
+            "load_error 4",
+            "skip_halted 4",
+            "servers_down 4"
         ]
     );
     assert!(!rig.player.now().playing);

@@ -329,7 +329,7 @@ impl Rig {
 
     pub fn offline_liked(&self) -> Vec<String> {
         get(&self.app, sc_cache::OFFLINE_KEY)
-            .map(|view| serde_json::from_value(view["likedUrns"].clone()).unwrap())
+            .map(|view| serde_json::from_value(view["liked_urns"].clone()).unwrap())
             .unwrap_or_default()
     }
 

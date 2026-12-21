@@ -10,7 +10,7 @@ use crate::conv::{ChatConv, avatar_media, webhook_media};
 use crate::mute::next_lapse;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatList {
     pub filter: ListFilter,
     pub ids: Vec<ConvId>,

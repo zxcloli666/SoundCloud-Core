@@ -11,7 +11,7 @@ pub(crate) const TOASTS_MAX: usize = 3;
 pub(crate) const TOAST_MS: u64 = 6_500;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatToast {
     pub id: u64,
     pub conv: ConvId,

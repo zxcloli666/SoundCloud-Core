@@ -138,19 +138,19 @@ async fn saved_round_trip(app: &App, conv: Uuid) {
     send(app, conv, &body).await;
     let sent = shown_until(app, conv, "the ack", &body, |msg| msg["seq"].is_number()).await;
     assert_eq!(sent["mine"], true);
-    let id = sent["clientId"].clone();
+    let id = sent["client_id"].clone();
     let seq = sent["seq"].clone();
 
-    app.dispatch("chat.compose_edit", json!({"conv": conv, "clientId": id}))
+    app.dispatch("chat.compose_edit", json!({"conv": conv, "client_id": id}))
         .await
         .unwrap();
     let edited = format!("{body} edited");
     send(app, conv, &edited).await;
     let changed = shown_until(app, conv, "the edit", &edited, |msg| {
-        msg["editedAt"].is_number()
+        msg["edited_at"].is_number()
     })
     .await;
-    assert_eq!(changed["clientId"], id);
+    assert_eq!(changed["client_id"], id);
 
     app.dispatch("chat.seen", json!({"conv": conv, "seq": seq}))
         .await
@@ -162,7 +162,7 @@ async fn saved_round_trip(app: &App, conv: Uuid) {
     .await;
     assert!(search(app, &word, None).await.contains(&seq));
 
-    let gone = json!({"conv": conv, "clientIds": [id], "forAll": false});
+    let gone = json!({"conv": conv, "client_ids": [id], "for_all": false});
     app.dispatch("chat.delete", gone).await.unwrap();
     until(app, &key, "the delete", LIMIT, |_: &Value| {
         shown(app, conv, &edited).is_none()
@@ -232,7 +232,7 @@ async fn the_module_comes_up_on_the_dev_stack() {
         |config: &Value| config["enabled"] == true,
     )
     .await;
-    assert!(config["textMax"].as_u64().unwrap() > 0);
+    assert!(config["text_max"].as_u64().unwrap() > 0);
     let created = app
         .dispatch(
             "chat.create",

@@ -17,24 +17,28 @@ pub enum CollectionKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct CollectionMeta {
     pub kind: CollectionKind,
     pub title: String,
     pub author: String,
+    #[serde(alias = "artworkUrl")]
     pub artwork_url: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct OfflineCollection {
     pub kind: CollectionKind,
     pub title: String,
     pub author: String,
+    #[serde(alias = "artworkUrl")]
     pub artwork_url: Option<String>,
     pub scope: String,
+    #[serde(alias = "trackUrns")]
     pub track_urns: Vec<String>,
     #[ts(type = "number")]
+    #[serde(alias = "savedAt")]
     pub saved_at: u64,
 }
 
@@ -47,13 +51,18 @@ pub enum Place {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(default, rename_all = "snake_case")]
 pub(crate) struct OfflineIndex {
+    #[serde(alias = "likedUrns")]
     pub liked_urns: Vec<String>,
+    #[serde(alias = "tracksByUrn")]
     pub tracks_by_urn: BTreeMap<String, Track>,
+    #[serde(alias = "updatedAt")]
     pub updated_at: Option<u64>,
+    #[serde(alias = "cacheOrder")]
     pub cache_order: Vec<String>,
     pub collections: BTreeMap<String, OfflineCollection>,
+    #[serde(alias = "pinnedUrns")]
     pub pinned_urns: Vec<String>,
 }
 

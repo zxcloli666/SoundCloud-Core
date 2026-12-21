@@ -13,7 +13,7 @@ const CHAT: &str = "chat:";
 const DEVICE: &str = "device:";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatOpened {
     pub conv: Option<ConvId>,
 }

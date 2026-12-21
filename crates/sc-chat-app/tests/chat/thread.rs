@@ -19,8 +19,8 @@ async fn a_thread_opens_on_the_latest_page_and_pages_both_ways() {
 
     let thread = rig.open(conv).await;
     assert_eq!(seqs(&thread), (352..=401).collect::<Vec<_>>());
-    assert_eq!(thread["moreBefore"], true);
-    assert_eq!(thread["moreAfter"], false);
+    assert_eq!(thread["more_before"], true);
+    assert_eq!(thread["more_after"], false);
     assert!(
         thread["rows"]
             .as_array()
@@ -39,7 +39,7 @@ async fn a_thread_opens_on_the_latest_page_and_pages_both_ways() {
         .thread_until(conv, "an older page", |thread| seqs(thread).len() == 100)
         .await;
     assert_eq!(seqs(&thread)[0], 302);
-    assert_eq!(thread["loadingBefore"], false);
+    assert_eq!(thread["loading_before"], false);
 
     rig.call("chat.jump", json!({"conv": conv, "seq": 10}))
         .await;
@@ -49,8 +49,8 @@ async fn a_thread_opens_on_the_latest_page_and_pages_both_ways() {
         })
         .await;
     assert_eq!(seqs(&thread), (2..=301).collect::<Vec<_>>());
-    assert_eq!(thread["moreBefore"], true);
-    assert_eq!(thread["moreAfter"], true);
+    assert_eq!(thread["more_before"], true);
+    assert_eq!(thread["more_after"], true);
     assert!(rig.msg(conv, client(401)).is_none());
 
     rig.server.json(
@@ -61,7 +61,7 @@ async fn a_thread_opens_on_the_latest_page_and_pages_both_ways() {
     rig.call("chat.load_before", json!({"conv": conv})).await;
     let thread = rig
         .thread_until(conv, "the server has nothing older", |thread| {
-            thread["moreBefore"] == false
+            thread["more_before"] == false
         })
         .await;
     assert_eq!(seqs(&thread), (2..=301).collect::<Vec<_>>());
@@ -72,13 +72,13 @@ async fn a_thread_opens_on_the_latest_page_and_pages_both_ways() {
             seqs(thread).last() == Some(&351)
         })
         .await;
-    assert_eq!(thread["moreAfter"], true);
+    assert_eq!(thread["more_after"], true);
     assert_eq!(seqs(&thread).len(), 300);
-    assert_eq!(thread["moreBefore"], true);
+    assert_eq!(thread["more_before"], true);
 
     rig.call("chat.load_after", json!({"conv": conv})).await;
     let thread = rig
-        .thread_until(conv, "the live end", |thread| thread["moreAfter"] == false)
+        .thread_until(conv, "the live end", |thread| thread["more_after"] == false)
         .await;
     assert_eq!(seqs(&thread), (102..=401).collect::<Vec<_>>());
     assert!(unique(&thread));
@@ -113,18 +113,18 @@ async fn paging_up_past_the_local_store_reads_the_server_to_the_start() {
 
     let thread = rig.open(conv).await;
     assert_eq!(seqs(&thread), (371..=400).collect::<Vec<_>>());
-    assert_eq!(thread["moreBefore"], true);
+    assert_eq!(thread["more_before"], true);
 
     for &(from, _) in &pages {
         rig.call("chat.load_before", json!({"conv": conv})).await;
         rig.thread_until(conv, "an older server page", |thread| {
-            seqs(thread).first() == Some(&from) && thread["loadingBefore"] == false
+            seqs(thread).first() == Some(&from) && thread["loading_before"] == false
         })
         .await;
     }
     let thread = rig.thread(conv).unwrap();
     assert_eq!(seqs(&thread), (1..=300).collect::<Vec<_>>());
-    assert_eq!(thread["moreBefore"], false);
+    assert_eq!(thread["more_before"], false);
     let asked: Vec<String> = rig
         .server
         .calls_to("GET", &path)
@@ -157,11 +157,11 @@ async fn the_server_start_is_remembered_and_never_asked_again() {
     for &(from, _) in &pages {
         rig.call("chat.load_before", json!({"conv": conv})).await;
         rig.thread_until(conv, "an older server page", |thread| {
-            seqs(thread).first() == Some(&from) && thread["loadingBefore"] == false
+            seqs(thread).first() == Some(&from) && thread["loading_before"] == false
         })
         .await;
     }
-    assert_eq!(rig.thread(conv).unwrap()["moreBefore"], false);
+    assert_eq!(rig.thread(conv).unwrap()["more_before"], false);
     assert_eq!(rig.server.calls_to("GET", &path).len(), 7);
 
     rig.call("chat.close", json!({"conv": conv})).await;
@@ -170,11 +170,11 @@ async fn the_server_start_is_remembered_and_never_asked_again() {
     for first in [301, 251, 201, 151, 101, 51, 50] {
         rig.call("chat.load_before", json!({"conv": conv})).await;
         rig.thread_until(conv, "an older local page", |thread| {
-            seqs(thread).first() == Some(&first) && thread["loadingBefore"] == false
+            seqs(thread).first() == Some(&first) && thread["loading_before"] == false
         })
         .await;
     }
-    assert_eq!(rig.thread(conv).unwrap()["moreBefore"], false);
+    assert_eq!(rig.thread(conv).unwrap()["more_before"], false);
     assert_eq!(rig.server.calls_to("GET", &path).len(), 7);
 }
 
@@ -210,7 +210,7 @@ async fn out_of_order_sync_keeps_the_order_and_no_duplicates() {
     let edited = rig
         .msg_until(conv, client(3), "the edit", |msg| text(msg) == "changed")
         .await;
-    assert!(edited["editedAt"].is_number());
+    assert!(edited["edited_at"].is_number());
     let thread = rig.thread(conv).unwrap();
     assert_eq!(seqs(&thread), [2, 3, 4, 5, 6, 7]);
     assert!(unique(&thread));
@@ -265,7 +265,7 @@ async fn thread_slices_stay_put_when_nothing_they_show_changed() {
     rig.open(conv).await;
     rig.call("chat.seen", json!({"conv": conv, "seq": 3})).await;
     rig.thread_until(conv, "unread cleared", |thread| {
-        thread["unreadCount"] == 0
+        thread["unread_count"] == 0
             && !thread["rows"]
                 .as_array()
                 .unwrap()
@@ -312,7 +312,7 @@ async fn seen_clears_unread_separator_once_caught_up_to_bottom() {
             .unwrap()
             .contains(&json!("unread"))
     );
-    assert!(thread["unreadCount"].as_u64().unwrap() > 0);
+    assert!(thread["unread_count"].as_u64().unwrap() > 0);
 
     rig.call("chat.seen", json!({"conv": conv, "seq": 4})).await;
     rig.deliver(10, Vec::new()).await;
@@ -327,14 +327,14 @@ async fn seen_clears_unread_separator_once_caught_up_to_bottom() {
     rig.call("chat.seen", json!({"conv": conv, "seq": 6})).await;
     let cleared = rig
         .thread_until(conv, "unread cleared at bottom", |thread| {
-            thread["unreadCount"] == 0
+            thread["unread_count"] == 0
                 && !thread["rows"]
                     .as_array()
                     .unwrap()
                     .contains(&json!("unread"))
         })
         .await;
-    assert_eq!(cleared["firstUnread"], Value::Null);
+    assert_eq!(cleared["first_unread"], Value::Null);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -366,14 +366,14 @@ async fn seen_before_focus_flushes_once_thread_is_shown() {
     .await;
     let cleared = rig
         .thread_until(conv, "pending seen flushed on focus", |thread| {
-            thread["unreadCount"] == 0
+            thread["unread_count"] == 0
                 && !thread["rows"]
                     .as_array()
                     .unwrap()
                     .contains(&json!("unread"))
         })
         .await;
-    assert_eq!(cleared["firstUnread"], Value::Null);
+    assert_eq!(cleared["first_unread"], Value::Null);
 
     rig.deliver(11, Vec::new()).await;
     let sent: Vec<i64> = rig.origin.feed.asked().iter().flat_map(reads_in).collect();

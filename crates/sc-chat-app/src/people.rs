@@ -11,7 +11,7 @@ use crate::chat::Chat;
 const TYPING_NAMES: usize = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatUser {
     pub id: UserId,
     pub name: String,
@@ -22,7 +22,7 @@ pub struct ChatUser {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatTyping {
     pub names: Vec<String>,
     pub more: u32,

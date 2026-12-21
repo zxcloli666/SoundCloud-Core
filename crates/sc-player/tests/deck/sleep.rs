@@ -62,7 +62,7 @@ async fn a_timer_fades_pauses_and_gives_the_volume_back() {
     assert_eq!(rig.player.now().volume, 55);
     assert_eq!(
         rig.slice("player.sleep"),
-        json!({ "kind": null, "endsAt": null })
+        json!({ "kind": null, "ends_at": null })
     );
     assert_eq!(rig.current(), Some(1));
 }
@@ -97,7 +97,7 @@ async fn cancel_in_the_fade_gives_the_volume_back() {
     assert!(rig.player.now().playing);
     assert_eq!(
         rig.slice("player.sleep"),
-        json!({ "kind": null, "endsAt": null })
+        json!({ "kind": null, "ends_at": null })
     );
 }
 
@@ -120,7 +120,7 @@ async fn seeking_back_out_of_the_window_gives_the_volume_back() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_track_end_pauses_and_does_not_start_the_next_track() {
     let rig = rig(shelf(&[(1, 3.0), (2, 3.0)])).await;
-    rig.settings(json!({ "crossfadeSec": 1 })).await;
+    rig.settings(json!({ "crossfade_sec": 1 })).await;
     let mut events = start(&rig, 3.0).await;
     call(&rig, "sleep.at_track_end", json!(null)).await;
 
@@ -132,7 +132,7 @@ async fn the_track_end_pauses_and_does_not_start_the_next_track() {
     assert_eq!(fades(&mut events).last(), Some(&1.0));
     assert_eq!(
         rig.slice("player.sleep"),
-        json!({ "kind": null, "endsAt": null })
+        json!({ "kind": null, "ends_at": null })
     );
 }
 
@@ -146,7 +146,7 @@ async fn a_new_start_replaces_the_old_timer() {
     assert!(rig.player.now().playing);
     let sleep = rig.slice("player.sleep");
     assert_eq!(sleep["kind"], "time");
-    let ends_at = sleep["endsAt"].as_u64().unwrap();
+    let ends_at = sleep["ends_at"].as_u64().unwrap();
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -156,7 +156,7 @@ async fn a_new_start_replaces_the_old_timer() {
     call(&rig, "sleep.at_track_end", json!(null)).await;
     assert_eq!(
         rig.slice("player.sleep"),
-        json!({ "kind": "track", "endsAt": null })
+        json!({ "kind": "track", "ends_at": null })
     );
     call(&rig, "sleep.start", json!({ "minutes": 1 })).await;
     assert_eq!(rig.slice("player.sleep")["kind"], "time");
@@ -175,7 +175,7 @@ async fn minutes_outside_the_range_are_refused() {
     }
     assert_eq!(
         rig.slice("player.sleep"),
-        json!({ "kind": null, "endsAt": null })
+        json!({ "kind": null, "ends_at": null })
     );
     call(&rig, "sleep.start", json!({ "minutes": 600 })).await;
     assert_eq!(rig.slice("player.sleep")["kind"], "time");

@@ -10,7 +10,7 @@ pub(crate) const EMBEDS_PAGE: u32 = 30;
 const TAB_KINDS: [EmbedKind; 2] = [EmbedKind::Track, EmbedKind::Playlist];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatEmbeds {
     pub items: Vec<EmbedHit>,
     pub more: bool,

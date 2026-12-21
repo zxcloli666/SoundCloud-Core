@@ -10,7 +10,7 @@ const ROW_MIN: f64 = 72.0;
 const ROW_MAX: f64 = 280.0;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatAlbumTile {
     pub left: u32,
     pub top: u32,
@@ -19,7 +19,7 @@ pub struct ChatAlbumTile {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatAlbumBox {
     pub width: u32,
     pub height: u32,

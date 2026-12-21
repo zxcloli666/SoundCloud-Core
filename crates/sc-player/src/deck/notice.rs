@@ -8,7 +8,7 @@ pub const DECK_KEY: &str = "player.deck";
 pub const NOTICE_EVENT: &str = "player.notice";
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PlayerDeck {
     pub file: Option<String>,
     pub copy: bool,
@@ -17,7 +17,7 @@ pub struct PlayerDeck {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum NoticeKind {
     LoadError,
     NoStream,
@@ -30,7 +30,7 @@ pub enum NoticeKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PlayerNotice {
     pub kind: NoticeKind,
     pub urn: String,

@@ -102,7 +102,7 @@ async fn the_old_blocklist_is_imported_and_hides_tracks_at_start() {
     .await;
     let blocked = get(&rig.app, "library.blocked").unwrap();
     assert_eq!(blocked[0]["id"], "2");
-    assert_eq!(blocked[0]["scUserIds"], json!([]));
+    assert_eq!(blocked[0]["sc_user_ids"], json!([]));
     assert!(rig.library.hides(&track(2)));
     rig.player.play(track(1), Some(tracks(1..=3)), None);
     rig.player.next();

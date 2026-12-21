@@ -85,8 +85,8 @@ async fn lost_from_urls_drops_the_cache_and_tells_the_ui() {
     assert_eq!(rig.notices()[0].phase, MediaPhase::Lost);
     let wire = serde_json::to_value(&rig.notices()[0]).unwrap();
     assert_eq!(wire["phase"], "lost");
-    assert_eq!(wire["mediaId"], media.image_id.to_string());
-    assert_eq!(wire["conversationId"], rig.conversation.to_string());
+    assert_eq!(wire["media_id"], media.image_id.to_string());
+    assert_eq!(wire["conversation_id"], rig.conversation.to_string());
 }
 
 #[tokio::test]

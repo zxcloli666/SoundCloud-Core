@@ -5,7 +5,7 @@ use crate::keys::ItemKind;
 use crate::pages::PageData;
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct ListView {
     pub kind: ItemKind,
@@ -23,7 +23,7 @@ pub struct ListView {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct ListError {
     pub status: Option<u16>,
@@ -33,7 +33,7 @@ pub struct ListError {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum Trouble {
     Timeout,
     Busy,
@@ -45,7 +45,7 @@ pub enum Trouble {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum CollectionState {
     Complete,
     Syncing,
@@ -54,14 +54,14 @@ pub enum CollectionState {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum WaitKind {
     Syncing,
     Stalled,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum WaitLane {
     Read,
     Queue,
@@ -70,7 +70,7 @@ pub enum WaitLane {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct SyncWait {
     pub lane: WaitLane,
     #[serde(default)]
@@ -80,7 +80,7 @@ pub struct SyncWait {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct CollectionInfo {
     pub state: CollectionState,
@@ -99,7 +99,7 @@ pub struct CollectionInfo {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum Delivery {
     Sending,
     Blocked,

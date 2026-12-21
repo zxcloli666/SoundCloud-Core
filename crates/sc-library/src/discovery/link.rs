@@ -22,14 +22,14 @@ const NON_ENTITY_PATHS: [&str; 10] = [
 const TRAILING: &[char] = &[')', '.', ',', '!', '?', '»', ';', ':', ']', '}', '…', '*'];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SoundCloudLink {
     Urn { urn: String },
     Url { url: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum LinkFailure {
     NotFound,
     Unsupported,
@@ -37,7 +37,7 @@ pub enum LinkFailure {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "outcome", rename_all = "camelCase")]
+#[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum LinkOutcome {
     Resolved { urn: String, route: String },
     Failed { failure: LinkFailure },

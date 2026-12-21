@@ -67,8 +67,8 @@ pub enum VideoStatus {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct VideoCurtain {
     pub shown: bool,
     pub opaque: bool,
@@ -90,8 +90,8 @@ impl Default for VideoCurtain {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct VideoNow {
     pub track: Option<String>,
     pub status: VideoStatus,
@@ -142,8 +142,8 @@ pub enum VideoSyncPhase {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct VideoSync {
     pub track: Option<String>,
     pub position_s: f64,
@@ -169,22 +169,22 @@ impl Default for VideoSync {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct VideoUrlArgs {
     pub url: String,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct VideoLimitArgs {
     pub limit_mb: u64,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct VideoReportArgs {
     pub track: String,
     pub position_s: f64,
@@ -195,38 +195,38 @@ pub struct VideoReportArgs {
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct VideoErrorArgs {
     pub track: String,
     pub reason: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, TS)]
-#[serde(rename_all = "camelCase", default)]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case", default)]
+#[ts(rename_all = "snake_case")]
 pub struct VideoRetryArgs {
     pub track: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct VideoClaimArgs {
     pub id: String,
     pub host: VideoHost,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct VideoReleaseArgs {
     pub id: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, TS)]
-#[serde(rename_all = "camelCase", default)]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case", default)]
+#[ts(rename_all = "snake_case")]
 pub struct VideoEnvArgs {
     pub h264: Option<bool>,
     pub reduced_motion: Option<bool>,

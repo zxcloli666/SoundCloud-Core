@@ -80,48 +80,48 @@ async fn patch_validates_clamps_and_normalizes_all_field_kinds() {
 
     let patch_body: Value = serde_json::from_str(
         r#"{
-            "audioCacheLimitMB": 1500,
-            "imageCacheLimitMB": 600,
-            "videoCacheLimitMB": -5,
-            "hoverPreload": false,
-            "hoverPreviewDuringPlayback": true,
+            "audio_cache_limit_mb": 1500,
+            "image_cache_limit_mb": 600,
+            "video_cache_limit_mb": -5,
+            "hover_preload": false,
+            "hover_preview_during_playback": true,
             "language": "ko",
-            "normalizeVolume": false,
-            "skipSilence": true,
-            "streamQuality": "hq",
-            "skipStuckAfterSec": 20,
-            "crossfadeSec": 15.7,
-            "crossfadeCurve": "linear",
-            "roomCrossfade": "mine",
-            "roomAccess": "public",
+            "normalize_volume": false,
+            "skip_silence": true,
+            "stream_quality": "hq",
+            "skip_stuck_after_sec": 20,
+            "crossfade_sec": 15.7,
+            "crossfade_curve": "linear",
+            "room_crossfade": "mine",
+            "room_access": "public",
             "autoplay": false,
-            "playAltUploads": false,
-            "searchPlayback": "similar",
-            "floatingComments": false,
-            "scrobbleEnabled": false,
-            "scrobbleNowPlaying": false,
-            "sendErrorReports": false,
-            "soundwaveLanguages": [" ru ", "en", "ru", ""],
-            "soundwaveGenres": ["rock", " rock ", ""],
-            "soundwaveHideLiked": true,
-            "soundwaveHideListened": false,
-            "blockedKeywords": ["  Sped   Up ", "sped up", ""],
-            "lyricsVisualizer": true,
-            "lyricsHighlight": "line",
-            "videoEnabled": false,
-            "videoOrder": ["generated", "generated"],
-            "videoPlace": "cover",
-            "videoCoverOpacity": -0.5,
-            "videoOff": ["clip", "clip"],
-            "ymImportOrder": "oldest",
-            "likesSort": "likes",
-            "playlistSorts": {
+            "play_alt_uploads": false,
+            "search_playback": "similar",
+            "floating_comments": false,
+            "scrobble_enabled": false,
+            "scrobble_now_playing": false,
+            "send_error_reports": false,
+            "soundwave_languages": [" ru ", "en", "ru", ""],
+            "soundwave_genres": ["rock", " rock ", ""],
+            "soundwave_hide_liked": true,
+            "soundwave_hide_listened": false,
+            "blocked_keywords": ["  Sped   Up ", "sped up", ""],
+            "lyrics_visualizer": true,
+            "lyrics_highlight": "line",
+            "video_enabled": false,
+            "video_order": ["generated", "generated"],
+            "video_place": "cover",
+            "video_cover_opacity": -0.5,
+            "video_off": ["clip", "clip"],
+            "ym_import_order": "oldest",
+            "likes_sort": "likes",
+            "playlist_sorts": {
                 "soundcloud:playlists:10": "duration",
                 "soundcloud:playlists:11": "default"
             },
-            "playlistPlace": "start",
-            "showErrorToasts": false,
-            "releaseNotifications": false
+            "playlist_place": "start",
+            "show_error_toasts": false,
+            "release_notifications": false
         }"#,
     )
     .unwrap();
@@ -166,9 +166,9 @@ async fn patch_validates_clamps_and_normalizes_all_field_kinds() {
         .dispatch(
             "settings.patch",
             json!({
-                "audioCacheLimitMB": -100,
-                "crossfadeSec": -4,
-                "videoCoverOpacity": 1.8
+                "audio_cache_limit_mb": -100,
+                "crossfade_sec": -4,
+                "video_cover_opacity": 1.8
             }),
         )
         .await
@@ -185,17 +185,17 @@ async fn patch_rejects_invalid_values_and_unknown_fields_atomically() {
     let before = handle.get();
 
     let cases = [
-        json!({ "unknownField": true }),
+        json!({ "unknown_field": true }),
         json!({ "language": "ja" }),
         json!({ "language": "ru-RU" }),
         json!({ "language": null }),
-        json!({ "streamQuality": "lossless" }),
-        json!({ "skipStuckAfterSec": 15 }),
-        json!({ "crossfadeCurve": "exponential" }),
-        json!({ "crossfadeSec": null }),
-        json!({ "videoOrder": ["invalid"] }),
-        json!({ "playlistSorts": { "   ": "plays" } }),
-        json!({ "autoplay": false, "skipStuckAfterSec": 45 }),
+        json!({ "stream_quality": "lossless" }),
+        json!({ "skip_stuck_after_sec": 15 }),
+        json!({ "crossfade_curve": "exponential" }),
+        json!({ "crossfade_sec": null }),
+        json!({ "video_order": ["invalid"] }),
+        json!({ "playlist_sorts": { "   ": "plays" } }),
+        json!({ "autoplay": false, "skip_stuck_after_sec": 45 }),
     ];
 
     for bad in cases {
@@ -213,9 +213,9 @@ async fn reset_all_and_reset_keys() {
         "settings.patch",
         json!({
             "language": "fr",
-            "crossfadeSec": 6,
+            "crossfade_sec": 6,
             "autoplay": false,
-            "likesSort": "artist"
+            "likes_sort": "artist"
         }),
     )
     .await
@@ -223,7 +223,7 @@ async fn reset_all_and_reset_keys() {
 
     app.dispatch(
         "settings.reset",
-        json!({ "keys": ["language", "crossfadeSec"] }),
+        json!({ "keys": ["language", "crossfade_sec"] }),
     )
     .await
     .unwrap();
@@ -254,7 +254,7 @@ async fn video_user_set_stays_as_sent_with_video_enabled() {
     let (_dir, app, handle) = test_app();
     app.dispatch(
         "settings.patch",
-        json!({ "videoEnabled": false, "videoUserSet": false }),
+        json!({ "video_enabled": false, "video_user_set": false }),
     )
     .await
     .unwrap();
@@ -267,12 +267,12 @@ async fn sound_fields_are_refused_with_a_hint_to_sound_methods() {
     let (_dir, app, handle) = test_app();
     let before = handle.get();
     let cases = [
-        json!({ "eqEnabled": true }),
-        json!({ "eqGains": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0] }),
-        json!({ "eqPreset": "rock" }),
-        json!({ "eqPreamp": -3 }),
-        json!({ "eqCustomPresets": [] }),
-        json!({ "autoplay": false, "eqPreset": "rock" }),
+        json!({ "eq_enabled": true }),
+        json!({ "eq_gains": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0] }),
+        json!({ "eq_preset": "rock" }),
+        json!({ "eq_preamp": -3 }),
+        json!({ "eq_custom_presets": [] }),
+        json!({ "autoplay": false, "eq_preset": "rock" }),
     ];
     for patch in cases {
         let err = app.dispatch("settings.patch", patch).await.unwrap_err();
@@ -283,12 +283,12 @@ async fn sound_fields_are_refused_with_a_hint_to_sound_methods() {
     let err = app
         .dispatch(
             "settings.reset",
-            json!({ "keys": ["autoplay", "eqCustomPresets"] }),
+            json!({ "keys": ["autoplay", "eq_custom_presets"] }),
         )
         .await
         .unwrap_err();
     assert_eq!(err.code, RpcError::BAD_ARGS);
-    assert!(err.message.contains("eqCustomPresets"), "{}", err.message);
+    assert!(err.message.contains("eq_custom_presets"), "{}", err.message);
     assert_eq!(handle.get(), before);
 }
 
@@ -399,8 +399,8 @@ async fn register_imports_legacy_file_from_data_dir_into_slice() {
 
     let snap = app.snapshot(&[SLICE_KEY.into()]).slices[0].clone();
     assert_eq!(snap.value["language"], "es");
-    assert_eq!(snap.value["streamQuality"], "hq");
-    assert_eq!(snap.value["crossfadeSec"], 4);
+    assert_eq!(snap.value["stream_quality"], "hq");
+    assert_eq!(snap.value["crossfade_sec"], 4);
     assert_eq!(handle.get().language, Language::Es);
     assert_eq!(handle.get().stream_quality, StreamQuality::Hq);
 }
@@ -466,14 +466,14 @@ async fn slice_updates_after_patch_and_doc_persists_after_flush() {
 
     let before = app.snapshot(&[SLICE_KEY.into()]).slices[0].clone();
     assert_eq!(before.value["language"], "en");
-    assert_eq!(before.value["crossfadeSec"], 0);
+    assert_eq!(before.value["crossfade_sec"], 0);
 
     app.dispatch(
         "settings.patch",
         json!({
             "language": "tr",
-            "crossfadeSec": 5,
-            "streamQuality": "uq"
+            "crossfade_sec": 5,
+            "stream_quality": "uq"
         }),
     )
     .await
@@ -482,8 +482,8 @@ async fn slice_updates_after_patch_and_doc_persists_after_flush() {
     let after = app.store().get(SLICE_KEY).unwrap();
     assert!(after.version > before.version);
     assert_eq!(after.value["language"], "tr");
-    assert_eq!(after.value["crossfadeSec"], 5);
-    assert_eq!(after.value["streamQuality"], "uq");
+    assert_eq!(after.value["crossfade_sec"], 5);
+    assert_eq!(after.value["stream_quality"], "uq");
 
     handle.flush().await.unwrap();
 
@@ -496,7 +496,7 @@ async fn slice_updates_after_patch_and_doc_persists_after_flush() {
     let ts = app.typescript();
     assert!(ts.contains("\"settings.core\": Settings;"), "{ts}");
     assert!(
-        ts.contains("export type SettingsPatch = Partial<Omit<Settings, \"eqEnabled\" | \"eqGains\" | \"eqPreset\" | \"eqPreamp\" | \"eqCustomPresets\">>;"),
+        ts.contains("export type SettingsPatch = Partial<Omit<Settings, \"eq_enabled\" | \"eq_gains\" | \"eq_preset\" | \"eq_preamp\" | \"eq_custom_presets\">>;"),
         "{ts}"
     );
     assert!(
@@ -504,13 +504,13 @@ async fn slice_updates_after_patch_and_doc_persists_after_flush() {
         "{ts}"
     );
     assert!(
-        ts.contains("export type ResetArgs = { keys?: Array<Exclude<keyof Settings, \"eqEnabled\" | \"eqGains\" | \"eqPreset\" | \"eqPreamp\" | \"eqCustomPresets\">>, };"),
+        ts.contains("export type ResetArgs = { keys?: Array<Exclude<keyof Settings, \"eq_enabled\" | \"eq_gains\" | \"eq_preset\" | \"eq_preamp\" | \"eq_custom_presets\">>, };"),
         "{ts}"
     );
     assert!(ts.contains("\"settings.reset\":"), "{ts}");
     assert!(!ts.contains("settings.set_eq_band"), "{ts}");
     assert!(!ts.contains("settings.save_eq_custom_preset"), "{ts}");
-    assert!(ts.contains("audioCacheLimitMB: number"), "{ts}");
+    assert!(ts.contains("audio_cache_limit_mb: number"), "{ts}");
     assert!(ts.contains("0 | 10 | 20 | 30 | 60"), "{ts}");
     assert!(!ts.contains("type SettingKey"), "{ts}");
     assert!(!ts.contains("homeStation"), "{ts}");

@@ -64,13 +64,13 @@ async fn playlist_add_uses_settings_place_and_arrange_and_dedupe_support_undo() 
     rig.sign_in().await;
     rig.call(
         "settings.patch",
-        json!({ "language": "ru", "playlistPlace": "start" }),
+        json!({ "language": "ru", "playlist_place": "start" }),
     )
     .await;
     for id in [1, 2] {
         open(
             &rig,
-            json!({ "list": "playlistTracks", "urn": playlist_urn(id) }),
+            json!({ "list": "playlist_tracks", "urn": playlist_urn(id) }),
         )
         .await;
         loaded(&rig, &tracks_list(id), 4).await;
@@ -104,9 +104,9 @@ async fn playlist_add_uses_settings_place_and_arrange_and_dedupe_support_undo() 
     assert_eq!(prev, json!([urn(1), urn(2), urn(3), urn(4)]));
     assert_eq!(rig.items(&tracks_list(1)), [urn(1), urn(2), urn(3)]);
     let emitted = notices(&mut bus);
-    assert_eq!(emitted[0]["kind"], "playlistDupesRemoved");
+    assert_eq!(emitted[0]["kind"], "playlist_dupes_removed");
     assert_eq!(emitted[0]["message"], "Дубли удалены");
-    assert_eq!(emitted[0]["undoLabel"], "Отменить");
+    assert_eq!(emitted[0]["undo_label"], "Отменить");
     settle("refetched after drop copies", || {
         rig.writes("GET", &tracks_path(1)) >= 2
     })
@@ -140,11 +140,11 @@ async fn playlist_add_uses_settings_place_and_arrange_and_dedupe_support_undo() 
     .await;
     assert_eq!(rig.items(&tracks_list(1)), [urn(2), urn(4), urn(3), urn(1)]);
     assert_eq!(
-        get(&rig.app, sc_settings::SLICE_KEY).unwrap()["playlistSorts"],
+        get(&rig.app, sc_settings::SLICE_KEY).unwrap()["playlist_sorts"],
         json!({})
     );
     let arranged_notices = notices(&mut bus);
-    assert_eq!(arranged_notices[0]["kind"], "playlistArranged");
+    assert_eq!(arranged_notices[0]["kind"], "playlist_arranged");
     assert_eq!(arranged_notices[0]["message"], "Порядок треков изменён");
 
     let undone = rig
@@ -177,7 +177,7 @@ async fn playlist_add_uses_settings_place_and_arrange_and_dedupe_support_undo() 
     .await;
     assert_eq!(rig.items(&tracks_list(1)), [urn(3), urn(2), urn(1), urn(4)]);
     assert_eq!(
-        get(&rig.app, sc_settings::SLICE_KEY).unwrap()["playlistSorts"],
+        get(&rig.app, sc_settings::SLICE_KEY).unwrap()["playlist_sorts"],
         json!({})
     );
 }
@@ -230,7 +230,7 @@ async fn comment_delete_hides_at_once_undoes_commits_and_restores_on_error() {
     let timed = format!("timed_comments:{}", urn(1));
     open(&rig, json!({ "list": "track", "urn": urn(1) })).await;
     open(&rig, json!({ "list": "comments", "urn": urn(1) })).await;
-    open(&rig, json!({ "list": "timedComments", "urn": urn(1) })).await;
+    open(&rig, json!({ "list": "timed_comments", "urn": urn(1) })).await;
     loaded(&rig, &comments, 2).await;
     loaded(&rig, &timed, 2).await;
 
@@ -245,9 +245,9 @@ async fn comment_delete_hides_at_once_undoes_commits_and_restores_on_error() {
     assert_eq!(rig.items(&comments), ["soundcloud:comments:2"]);
     assert_eq!(rig.items(&timed), ["soundcloud:comments:2"]);
     let emitted = notices(&mut bus);
-    assert_eq!(emitted[0]["kind"], "commentDeleted");
+    assert_eq!(emitted[0]["kind"], "comment_deleted");
     assert_eq!(emitted[0]["message"], "Deleted");
-    assert_eq!(emitted[0]["undoLabel"], "Undo");
+    assert_eq!(emitted[0]["undo_label"], "Undo");
 
     let undone = rig
         .call(
@@ -295,6 +295,6 @@ async fn comment_delete_hides_at_once_undoes_commits_and_restores_on_error() {
     assert!(
         notices(&mut fail_bus)
             .iter()
-            .any(|notice| notice["kind"] == "linkNeeded" && notice["relink"] == false)
+            .any(|notice| notice["kind"] == "link_needed" && notice["relink"] == false)
     );
 }

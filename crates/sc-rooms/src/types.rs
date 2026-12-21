@@ -55,7 +55,7 @@ pub enum RoomSyncTone {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum RoomSyncBadgeKind {
     #[default]
     Synced,
@@ -68,7 +68,7 @@ pub enum RoomSyncBadgeKind {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct RoomSyncBadge {
     pub tone: RoomSyncTone,
     pub kind: RoomSyncBadgeKind,
@@ -86,7 +86,7 @@ pub enum RoomPlaybackStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct RoomPlaybackView {
     pub status: RoomPlaybackStatus,
     pub track: Option<Track>,
@@ -116,7 +116,7 @@ pub enum RoomModAction {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct RoomMemberActions {
     pub kick: bool,
     pub mute: bool,
@@ -126,7 +126,7 @@ pub struct RoomMemberActions {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct RoomMemberView {
     pub user_id: String,
     pub name: String,
@@ -143,10 +143,12 @@ pub struct RoomMemberView {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct RoomPerks {
+    #[serde(alias = "starHost")]
     pub star_host: bool,
     pub capacity: usize,
+    #[serde(alias = "modsMax")]
     pub mods_max: usize,
 }
 
@@ -177,7 +179,7 @@ pub enum RoomLinkBlock {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct RoomSuggestion {
     pub id: String,
     pub urn: String,
@@ -225,7 +227,7 @@ pub enum RoomError {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct RoomState {
     pub phase: RoomPhase,
     pub role: Option<RoomRole>,

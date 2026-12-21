@@ -54,7 +54,7 @@ impl FileFilter {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct PickText {
     #[serde(default)]
     #[ts(optional)]

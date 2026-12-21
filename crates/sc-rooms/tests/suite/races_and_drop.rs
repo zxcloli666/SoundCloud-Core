@@ -271,7 +271,7 @@ async fn leave_and_end_restore_guest_personal_queue() {
         loop {
             if let Ok(Change::Event(event)) = guest_bus.recv().await
                 && &*event.name == NOTICE_EVENT
-                && event.payload["kind"]["kind"] == "roomEnded"
+                && event.payload["kind"]["kind"] == "room_ended"
             {
                 return event.payload;
             }
@@ -279,7 +279,7 @@ async fn leave_and_end_restore_guest_personal_queue() {
     })
     .await
     .unwrap();
-    assert_eq!(ended["kind"]["hadChat"], false);
+    assert_eq!(ended["kind"]["had_chat"], false);
     assert_eq!(
         guest.slice(QUEUE_KEY)["tracks"],
         json!(["soundcloud:tracks:1", "soundcloud:tracks:2"])

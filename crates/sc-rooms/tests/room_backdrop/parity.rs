@@ -118,28 +118,28 @@ async fn room_moderation_rpcs_hit_expected_routes_and_bodies() {
         .on("PUT", &mod_path, Step::Empty(204, Vec::new()));
 
     rig.app
-        .dispatch("rooms.kick", json!({ "userId": "202" }))
+        .dispatch("rooms.kick", json!({ "user_id": "202" }))
         .await
         .unwrap();
     rig.app
-        .dispatch("rooms.ban", json!({ "userId": "203" }))
+        .dispatch("rooms.ban", json!({ "user_id": "203" }))
         .await
         .unwrap();
     rig.app
-        .dispatch("rooms.mute", json!({ "userId": "204", "seconds": 300 }))
+        .dispatch("rooms.mute", json!({ "user_id": "204", "seconds": 300 }))
         .await
         .unwrap();
     rig.app
         .dispatch(
             "rooms.set_moderator",
-            json!({ "userId": "205", "on": true }),
+            json!({ "user_id": "205", "on": true }),
         )
         .await
         .unwrap();
     rig.app
         .dispatch(
             "rooms.set_moderator",
-            json!({ "userId": "205", "on": false }),
+            json!({ "user_id": "205", "on": false }),
         )
         .await
         .unwrap();
@@ -201,10 +201,10 @@ async fn room_settings_rpcs_patch_chat_rules_images_cover_and_title() {
     let calls = rig.chat_server.calls_to("PUT", &settings_path);
     assert_eq!(calls.len(), 6);
     assert_eq!(calls[0].body["title"], "Synth Lounge");
-    assert_eq!(calls[1].body["chatEnabled"], false);
+    assert_eq!(calls[1].body["chat_enabled"], false);
     assert_eq!(calls[2].body["links"], false);
-    assert_eq!(calls[3].body["slowModeS"], 15);
-    assert_eq!(calls[4].body["roomImages"], "mods");
+    assert_eq!(calls[3].body["slow_mode_s"], 15);
+    assert_eq!(calls[4].body["room_images"], "mods");
     assert_eq!(
         calls[5].body["cover"],
         json!({ "url": "https://i1.sndcdn.com/cover.jpg", "accent": 2 })

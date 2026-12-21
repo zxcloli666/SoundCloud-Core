@@ -12,7 +12,7 @@ pub const HISTORY_LIMIT: usize = 20;
 pub const RERUN_TEXT_LIMIT: usize = 200_000;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub struct StoredImport {
     pub history: Vec<StoredHistory>,
     pub sync: Vec<StoredSyncEntry>,
@@ -22,7 +22,7 @@ pub struct StoredImport {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct StoredHistory {
     #[serde(default)]
     pub owner: String,
@@ -31,7 +31,7 @@ pub struct StoredHistory {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct StoredSyncEntry {
     #[serde(default)]
     pub owner: String,
@@ -40,6 +40,7 @@ pub struct StoredSyncEntry {
     pub kind: ImportKind,
     pub request: ImportRequest,
     pub target: ImportSyncTarget,
+    #[serde(alias = "baseTitle")]
     pub base_title: String,
     pub enabled: bool,
     #[serde(default)]
@@ -51,8 +52,10 @@ pub struct StoredSyncEntry {
     #[serde(default)]
     pub removed: Vec<String>,
     #[serde(default)]
+    #[serde(alias = "lastAt")]
     pub last_at: u64,
     #[serde(default)]
+    #[serde(alias = "nextAt")]
     pub next_at: u64,
     #[serde(default)]
     pub fresh: usize,
@@ -81,19 +84,22 @@ impl StoredSyncEntry {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PendingCreate {
     pub owner: String,
     pub title: String,
+    #[serde(alias = "queuedAt")]
     pub queued_at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(alias = "targetUrn")]
     pub target_urn: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(alias = "goneAt")]
     pub gone_at: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct OwnedPlaylist {
     pub owner: String,
     pub urn: String,

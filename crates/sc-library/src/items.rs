@@ -8,25 +8,28 @@ use crate::keys::ItemKind;
 use crate::pages::{CatalogAlbum, CatalogArtist};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct HistoryEntry {
     pub id: String,
+    #[serde(alias = "trackUrn")]
     pub track_urn: String,
     #[serde(default)]
     pub title: String,
-    #[serde(default)]
+    #[serde(default, alias = "artistName")]
     pub artist_name: String,
+    #[serde(alias = "artistUrn")]
     pub artist_urn: Option<String>,
+    #[serde(alias = "artworkUrl")]
     pub artwork_url: Option<String>,
     #[serde(default)]
     pub duration: u64,
-    #[serde(default)]
+    #[serde(default, alias = "playedAt")]
     pub played_at: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct UserExtra {
     pub web_profiles: Option<Vec<WebProfile>>,

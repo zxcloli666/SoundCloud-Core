@@ -41,18 +41,18 @@ async fn align_queued_polls_until_synced() {
     let (_dir, rig) = rig(script).await;
     rig.call("lyrics.open", json!({ "urn": urn(1) })).await;
     rig.status_is(1, "plain").await;
-    assert_eq!(rig.entry(1)["alignStatus"], "available");
-    assert_eq!(rig.entry(1)["alignRequesting"], false);
+    assert_eq!(rig.entry(1)["align_status"], "available");
+    assert_eq!(rig.entry(1)["align_requesting"], false);
 
     rig.call("lyrics.align", json!({ "urn": urn(1) })).await;
     rig.until("alignRequesting is true", || {
-        rig.entry(1)["alignRequesting"] == true
+        rig.entry(1)["align_requesting"] == true
     })
     .await;
     gate.open();
 
     rig.status_is(1, "synced").await;
-    assert_eq!(rig.entry(1)["alignRequesting"], false);
+    assert_eq!(rig.entry(1)["align_requesting"], false);
     assert_eq!(rig.server.count(&align_path(1)), 1);
     assert!(rig.server.count(&lyrics_path(1)) >= 3);
 }
@@ -71,7 +71,7 @@ async fn align_synced_reloads_immediately() {
 
     rig.call("lyrics.align", json!({ "urn": urn(1) })).await;
     rig.status_is(1, "synced").await;
-    assert_eq!(rig.entry(1)["alignRequesting"], false);
+    assert_eq!(rig.entry(1)["align_requesting"], false);
     assert_eq!(rig.server.count(&align_path(1)), 1);
     assert_eq!(rig.server.count(&lyrics_path(1)), 2);
 }
@@ -93,7 +93,7 @@ async fn align_unavailable_updates_status() {
 
     rig.call("lyrics.align", json!({ "urn": urn(1) })).await;
     rig.until("alignStatus is unavailable", || {
-        rig.entry(1)["alignStatus"] == "unavailable" && rig.entry(1)["alignRequesting"] == false
+        rig.entry(1)["align_status"] == "unavailable" && rig.entry(1)["align_requesting"] == false
     })
     .await;
 }
@@ -120,20 +120,20 @@ async fn align_errors_emit_notices() {
 
     rig.call("lyrics.align", json!({ "urn": urn(1) })).await;
     let n1 = rig.notice(&mut changes).await;
-    assert_eq!(n1["kind"], "alignStarRequired");
+    assert_eq!(n1["kind"], "align_star_required");
     assert_eq!(n1["urn"], urn(1));
 
     rig.call("lyrics.align", json!({ "urn": urn(1) })).await;
     let n2 = rig.notice(&mut changes).await;
-    assert_eq!(n2["kind"], "alignRateLimited");
+    assert_eq!(n2["kind"], "align_rate_limited");
     assert_eq!(n2["urn"], urn(1));
-    assert_eq!(n2["retryAfter"], 42);
+    assert_eq!(n2["retry_after"], 42);
 
     rig.call("lyrics.align", json!({ "urn": urn(1) })).await;
     let n3 = rig.notice(&mut changes).await;
-    assert_eq!(n3["kind"], "alignFailed");
+    assert_eq!(n3["kind"], "align_failed");
     assert_eq!(n3["urn"], urn(1));
-    assert_eq!(rig.entry(1)["alignRequesting"], false);
+    assert_eq!(rig.entry(1)["align_requesting"], false);
 }
 
 #[tokio::test]

@@ -121,7 +121,7 @@ async fn similar_wave_plays_toggles_after_refill_and_isolates_by_seed() {
         ))
     .await;
     rig.sign_in().await;
-    open(&rig, json!({ "list": "similarWave", "urn": urn(60) })).await;
+    open(&rig, json!({ "list": "similar_wave", "urn": urn(60) })).await;
     settle("similar wave 60 loaded", || {
         get(&rig.app, &format!("list:similar_wave:{}", urn(60)))
             .and_then(|v| v.get("items").and_then(Value::as_array).cloned())
@@ -217,7 +217,7 @@ async fn clusters_wave_fallback_skips_neighbor_cards_when_wave_is_absent() {
 
     let rig = rig(Script::default().on(&similar_90, [ok(&body)])).await;
     rig.sign_in().await;
-    open(&rig, json!({ "list": "similarWave", "urn": urn(90) })).await;
+    open(&rig, json!({ "list": "similar_wave", "urn": urn(90) })).await;
     settle("similar wave 90 fallback loaded", || {
         get(&rig.app, &format!("list:similar_wave:{}", urn(90)))
             .and_then(|v| v.get("items").and_then(Value::as_array).cloned())

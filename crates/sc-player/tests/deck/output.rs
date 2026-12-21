@@ -19,7 +19,7 @@ fn default_of(rig: &Rig) -> String {
         .as_array()
         .unwrap()
         .iter()
-        .find(|device| device["isDefault"] == true)
+        .find(|device| device["is_default"] == true)
         .unwrap();
     sink["name"].as_str().unwrap().to_owned()
 }
@@ -35,7 +35,7 @@ async fn the_device_list_and_a_switch_go_through_rpc() {
     .await;
     assert_eq!(selected(&rig), json!(null));
     assert_eq!(output(&rig)["devices"][0]["name"], "speakers");
-    assert_eq!(output(&rig)["devices"][0]["isDefault"], true);
+    assert_eq!(output(&rig)["devices"][0]["is_default"], true);
 
     rig.app
         .dispatch("output.set", json!({ "device": "headset" }))

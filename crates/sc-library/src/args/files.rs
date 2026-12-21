@@ -6,7 +6,7 @@ use ts_rs::TS;
 use crate::keys::ListKey;
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibraryExportPick {
     pub key: ListKey,
     pub title: String,
@@ -17,7 +17,7 @@ pub struct LibraryExportPick {
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibrarySavePick {
     pub urn: String,
     #[serde(default)]
@@ -26,7 +26,7 @@ pub struct LibrarySavePick {
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibraryPick {
     #[serde(default)]
     #[ts(optional)]
@@ -34,7 +34,7 @@ pub struct LibraryPick {
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibraryId {
     pub id: String,
 }

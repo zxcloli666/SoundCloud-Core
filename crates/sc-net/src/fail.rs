@@ -8,8 +8,8 @@ use ts_rs::TS;
 use crate::dns::DnsError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub enum FailKind {
     Dns,
     DnsBogus,
@@ -26,8 +26,8 @@ pub enum FailKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub enum Phase {
     Dns,
     Tcp,
@@ -36,8 +36,8 @@ pub enum Phase {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct Fail {
     pub kind: FailKind,
     pub phase: Option<Phase>,
@@ -274,7 +274,7 @@ mod tests {
         assert_eq!(FailKind::DnsBogus.as_str(), "dns_bogus");
         assert_eq!(
             serde_json::to_string(&FailKind::TlsCert).unwrap(),
-            "\"tlsCert\""
+            "\"tls_cert\""
         );
     }
 

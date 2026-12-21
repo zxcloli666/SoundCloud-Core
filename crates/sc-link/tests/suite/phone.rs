@@ -53,11 +53,11 @@ async fn the_link_starts_in_the_browser_and_the_status_walks_to_completed() {
 
     let shown = open(&rig).await;
     assert_eq!(shown["active"], true);
-    assert_eq!(shown["dialogOpen"], true);
+    assert_eq!(shown["dialog_open"], true);
     assert_eq!(shown["account"]["username"], "loli");
-    assert_eq!(shown["account"]["avatarUrl"], "https://img.test/a.png");
+    assert_eq!(shown["account"]["avatar_url"], "https://img.test/a.png");
     assert_eq!(shown["minutes"], 15);
-    assert_eq!(shown["canReopen"], true);
+    assert_eq!(shown["can_reopen"], true);
     assert_eq!(rig.opened(), [URL]);
     assert_eq!(
         rig.hits("POST", "/auth/mobile/link")[0].header("x-session-id"),
@@ -86,7 +86,7 @@ async fn the_link_starts_in_the_browser_and_the_status_walks_to_completed() {
     assert_eq!(rig.slice("link.mobile")["uq"], "allowed");
     assert_eq!(
         drain(&mut events, "link.phone_done"),
-        [json!({ "phase": "completed", "dialogOpen": true })]
+        [json!({ "phase": "completed", "dialog_open": true })]
     );
 
     rig.call("link.phone_close", Value::Null).await;
@@ -158,9 +158,9 @@ async fn pasting_a_callback_submits_it_and_a_bad_paste_is_flagged() {
 
     rig.call("link.phone_paste", json!({ "text": "not a link" }))
         .await;
-    assert_eq!(rig.slice("link.phone")["pasteInvalid"], true);
+    assert_eq!(rig.slice("link.phone")["paste_invalid"], true);
     rig.call("link.phone_clear_paste_error", Value::Null).await;
-    assert_eq!(rig.slice("link.phone")["pasteInvalid"], false);
+    assert_eq!(rig.slice("link.phone")["paste_invalid"], false);
 
     rig.call(
         "link.phone_paste",
@@ -169,7 +169,7 @@ async fn pasting_a_callback_submits_it_and_a_bad_paste_is_flagged() {
     .await;
     let received = rig.slice("link.phone");
     assert_eq!(received["phase"], "received");
-    assert_eq!(received["pasteInvalid"], false);
+    assert_eq!(received["paste_invalid"], false);
     let body: Value =
         serde_json::from_str(&rig.hits("POST", "/auth/mobile/link/callback")[0].body).unwrap();
     assert_eq!(

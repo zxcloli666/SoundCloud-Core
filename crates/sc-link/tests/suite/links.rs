@@ -89,7 +89,7 @@ async fn approve_errors_are_told_apart() {
         let view = rig.slice("link.approve");
         assert_eq!(view["status"], "failed");
         assert_eq!(view["error"]["kind"], kind);
-        assert_eq!(view["error"]["retryAfterS"], retry);
+        assert_eq!(view["error"]["retry_after_s"], retry);
     }
 
     rig.call(

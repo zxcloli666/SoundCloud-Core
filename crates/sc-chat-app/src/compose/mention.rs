@@ -6,7 +6,7 @@ const QUERY_MAX: usize = 32;
 const LIMIT: usize = 6;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatMention {
     pub query: String,
     pub start: u32,

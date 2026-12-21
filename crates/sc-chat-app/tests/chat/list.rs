@@ -35,13 +35,13 @@ async fn signing_in_brings_the_chat_up_and_fills_the_list() {
     assert_eq!(status["device"], DEVICE.to_string());
     let config: Value = rig.slice("chat.config").unwrap();
     assert_eq!(config["enabled"], true);
-    assert_eq!(config["textMax"], 4096);
-    assert_eq!(config["media"]["albumMax"], 10);
+    assert_eq!(config["text_max"], 4096);
+    assert_eq!(config["media"]["album_max"], 10);
     let list = rig
         .listed("the list fills", |list| ids(list).len() == 2)
         .await;
     assert_eq!(ids(&list), vec![id(0x3), id(0x2)]);
-    assert_eq!(list["publicId"], id(0x9).to_string());
+    assert_eq!(list["public_id"], id(0x9).to_string());
     assert_eq!(list["loading"], false);
     assert_eq!(rig.conv(id(0x2)).unwrap()["title"], "peer");
     assert_eq!(rig.conv(id(0x2)).unwrap()["peer"], PEER);

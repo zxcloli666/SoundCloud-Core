@@ -28,7 +28,7 @@ pub(crate) struct Release {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct Announcement {
     pub count: usize,
     pub artists: Vec<String>,
@@ -37,7 +37,7 @@ pub struct Announcement {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub(crate) struct Seen {
     pub owner: Option<String>,
     pub urns: Vec<String>,
@@ -51,14 +51,15 @@ struct Uploads {
 }
 
 #[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(default, rename_all = "snake_case")]
 struct Heard {
     collection: Vec<HeardEntry>,
 }
 
 #[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(default, rename_all = "snake_case")]
 struct HeardEntry {
+    #[serde(alias = "trackUrn")]
     track_urn: Option<String>,
 }
 

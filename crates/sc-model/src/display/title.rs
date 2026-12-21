@@ -11,8 +11,8 @@ use crate::Track;
 const MAX_TITLE_ARTISTS: usize = 6;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct TrackDisplay {
     pub title: String,
     pub artist_names: Vec<String>,

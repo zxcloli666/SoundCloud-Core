@@ -11,7 +11,7 @@ use unicode_normalization::char::is_combining_mark;
 use crate::entities::Entities;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum LibraryArrangeMode {
     Reverse,
     Title,

@@ -146,7 +146,7 @@ fn a_frame_is_a_length_a_json_head_and_the_body() {
         json,
         json!({
             "status": 200,
-            "statusText": "OK",
+            "status_text": "OK",
             "headers": [["content-type", "text/plain"]],
             "url": "https://api.scnative.dev/health"
         })
@@ -276,13 +276,13 @@ fn the_long_poll_flag_comes_from_the_frontend_and_defaults_to_off() {
         "method": "GET",
         "headers": [],
         "body": null,
-        "timeoutMs": 35_000,
+        "timeout_ms": 35_000,
         "route": null,
     });
     let plain: FetchRequest = serde_json::from_value(asked.clone()).unwrap();
     assert!(!plain.long_poll);
     let mut flagged = asked;
-    flagged["longPoll"] = json!(true);
+    flagged["long_poll"] = json!(true);
     let held: FetchRequest = serde_json::from_value(flagged).unwrap();
     assert!(held.long_poll);
 }

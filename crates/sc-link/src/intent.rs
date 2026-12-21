@@ -14,7 +14,7 @@ const TOKEN_MIN: usize = 16;
 const TOKEN_MAX: usize = 128;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LinkIntent {
     Auth { code: String, state: String },
     Qr { token: String, mode: QrMode },

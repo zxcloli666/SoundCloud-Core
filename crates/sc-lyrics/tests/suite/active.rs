@@ -102,7 +102,7 @@ async fn the_active_word_follows_the_setting() {
         rig.active()["word"] == Value::Null
     })
     .await;
-    rig.call("settings.patch", json!({ "lyricsHighlight": "line" }))
+    rig.call("settings.patch", json!({ "lyrics_highlight": "line" }))
         .await;
     rig.at(11.5, false);
     rig.line_is(Some(one)).await;

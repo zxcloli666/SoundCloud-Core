@@ -2,7 +2,7 @@ use sc_app::Store;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub(crate) struct Prefs {
     pub autoplay: bool,
     pub soundwave_languages: Vec<String>,

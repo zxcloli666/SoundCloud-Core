@@ -385,7 +385,7 @@ async fn config_without_media_turns_uploads_off_and_with_media_carries_the_quota
         (614_400, 4)
     );
     assert_eq!(
-        serde_json::to_value(&media).unwrap()["limits"]["restoreWindowS"],
+        serde_json::to_value(&media).unwrap()["limits"]["restore_window_s"],
         json!(15)
     );
 }

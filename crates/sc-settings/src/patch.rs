@@ -7,17 +7,17 @@ use crate::normalize::normalize;
 use crate::types::Settings;
 
 const SOUND_KEYS: [&str; 5] = [
-    "eqEnabled",
-    "eqGains",
-    "eqPreset",
-    "eqPreamp",
-    "eqCustomPresets",
+    "eq_enabled",
+    "eq_gains",
+    "eq_preset",
+    "eq_preamp",
+    "eq_custom_presets",
 ];
 
 #[derive(Debug, Default, Clone, Deserialize, TS)]
 #[serde(transparent)]
 #[ts(
-    type = "Partial<Omit<Settings, \"eqEnabled\" | \"eqGains\" | \"eqPreset\" | \"eqPreamp\" | \"eqCustomPresets\">>"
+    type = "Partial<Omit<Settings, \"eq_enabled\" | \"eq_gains\" | \"eq_preset\" | \"eq_preamp\" | \"eq_custom_presets\">>"
 )]
 pub(crate) struct SettingsPatch(pub Map<String, Value>);
 
@@ -27,7 +27,7 @@ pub(crate) struct ResetArgs {
     #[serde(default)]
     #[ts(
         optional,
-        type = "Array<Exclude<keyof Settings, \"eqEnabled\" | \"eqGains\" | \"eqPreset\" | \"eqPreamp\" | \"eqCustomPresets\">>"
+        type = "Array<Exclude<keyof Settings, \"eq_enabled\" | \"eq_gains\" | \"eq_preset\" | \"eq_preamp\" | \"eq_custom_presets\">>"
     )]
     pub keys: Option<Vec<String>>,
 }
@@ -76,12 +76,12 @@ pub(crate) fn apply_patch(
 ) -> Result<(), String> {
     refuse_sound_keys(patch.keys())?;
     let mut next = merge_patch(settings, &patch)?;
-    if patch.contains_key("playlistSorts")
+    if patch.contains_key("playlist_sorts")
         && next.playlist_sorts.keys().any(|urn| urn.trim().is_empty())
     {
         return Err("playlist sort urn must not be empty".to_owned());
     }
-    if patch.contains_key("videoEnabled") && !patch.contains_key("videoUserSet") {
+    if patch.contains_key("video_enabled") && !patch.contains_key("video_user_set") {
         next.video_user_set = true;
     }
     normalize(&mut next);

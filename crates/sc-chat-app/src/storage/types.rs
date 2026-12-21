@@ -19,7 +19,7 @@ pub enum ChatStoredState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatStored {
     pub id: Uuid,
     pub kind: MediaKind,
@@ -34,7 +34,7 @@ pub struct ChatStored {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatStorageConv {
     pub id: ConvId,
     pub bytes: u64,
@@ -51,7 +51,7 @@ pub enum ChatStorageOutcome {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatStorage {
     pub open: bool,
     pub loading: bool,

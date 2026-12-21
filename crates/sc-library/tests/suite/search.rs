@@ -33,7 +33,7 @@ async fn search_pages_by_query_and_short_queries_stay_idle() {
         .on("/search/db/tracks?limit=20&page=1&q=lo", [page([3], false)]);
     let rig = rig(script).await;
     rig.sign_in().await;
-    let key = json!({ "list": "searchTracks", "mode": "catalog", "q": "  lo " });
+    let key = json!({ "list": "search_tracks", "mode": "catalog", "q": "  lo " });
     assert_eq!(
         open(&rig, key.clone()).await,
         "list:search_tracks:catalog:lo:"
@@ -41,10 +41,10 @@ async fn search_pages_by_query_and_short_queries_stay_idle() {
     loaded(&rig, "search_tracks:catalog:lo:", 2).await;
     rig.call("library.more", json!({ "key": key })).await;
     loaded(&rig, "search_tracks:catalog:lo:", 3).await;
-    let short = json!({ "list": "searchTracks", "mode": "catalog", "q": "a" });
+    let short = json!({ "list": "search_tracks", "mode": "catalog", "q": "a" });
     open(&rig, short).await;
     let strip =
-        json!({ "list": "searchStrip", "source": "soundcloud", "kind": "artists", "q": "lofi" });
+        json!({ "list": "search_strip", "source": "soundcloud", "kind": "artists", "q": "lofi" });
     open(&rig, strip).await;
     let app = rig.app.clone();
     settle("idle lists", move || {
@@ -55,7 +55,7 @@ async fn search_pages_by_query_and_short_queries_stay_idle() {
         .iter()
         .all(|list| {
             get(&app, &format!("list:{list}"))
-                .is_some_and(|view| view["updatedAt"] != 0 && view["fetching"] == false)
+                .is_some_and(|view| view["updated_at"] != 0 && view["fetching"] == false)
         })
     })
     .await;
@@ -73,7 +73,7 @@ async fn a_busy_search_retries_once_then_names_the_trouble() {
     let script = Script::default().on("/search/db/playlists", [status(503, "search_busy")]);
     let rig = rig(script).await;
     rig.sign_in().await;
-    open(&rig, json!({ "list": "searchPlaylists", "q": "rock" })).await;
+    open(&rig, json!({ "list": "search_playlists", "q": "rock" })).await;
     let app = rig.app.clone();
     settle("search error", move || {
         get(&app, "list:search_playlists:rock:").is_some_and(|view| !view["error"].is_null())
@@ -107,7 +107,7 @@ async fn vibe_search_polls_while_the_index_prepares() {
     rig.sign_in().await;
     open(
         &rig,
-        json!({ "list": "searchTracks", "mode": "vibe", "q": "night" }),
+        json!({ "list": "search_tracks", "mode": "vibe", "q": "night" }),
     )
     .await;
     loaded(&rig, "search_tracks:vibe:night:", 2).await;
@@ -117,7 +117,7 @@ async fn vibe_search_polls_while_the_index_prepares() {
     assert_eq!(hits(&rig, "/search/vibe?q=night").len(), 3);
     open(
         &rig,
-        json!({ "list": "searchTracks", "mode": "vibe", "q": "slow" }),
+        json!({ "list": "search_tracks", "mode": "vibe", "q": "slow" }),
     )
     .await;
     let app = rig.app.clone();
@@ -185,7 +185,7 @@ async fn the_discover_catalog_pages_by_cursor_up_to_the_cap() {
     let script = Script::default().on("/discover/artists", (1..=5).map(artist));
     let rig = rig(script).await;
     rig.sign_in().await;
-    let key = json!({ "list": "discoverArtists", "sort": "popular", "tag": "all", "q": "x" });
+    let key = json!({ "list": "discover_artists", "sort": "popular", "tag": "all", "q": "x" });
     let family = open(&rig, key.clone()).await;
     assert_eq!(family, "list:discover_artists:popular::");
     loaded(&rig, "discover_artists:popular::", 1).await;
@@ -198,7 +198,7 @@ async fn the_discover_catalog_pages_by_cursor_up_to_the_cap() {
         (shown["capped"].clone(), shown["more"].clone()),
         (json!(true), json!(false))
     );
-    assert_eq!(shown["kind"], "catalogArtist");
+    assert_eq!(shown["kind"], "catalog_artist");
     let paths = hits(&rig, "/discover/artists");
     assert_eq!(paths[0], "/discover/artists?sort=popular&limit=80");
     assert_eq!(
@@ -253,7 +253,7 @@ async fn fast_typing_settles_one_query_so_one_search_runs() {
     for q in &queries {
         open(
             &rig,
-            json!({ "list": "searchTracks", "mode": "catalog", "q": q }),
+            json!({ "list": "search_tracks", "mode": "catalog", "q": q }),
         )
         .await;
     }

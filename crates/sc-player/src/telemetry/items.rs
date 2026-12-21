@@ -10,13 +10,13 @@ pub(super) const BASE_BACKOFF_MS: u64 = 5_000;
 const MAX_BACKOFF_MS: u64 = 15 * 60 * 1000;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub(crate) struct TelemetryDoc {
     pub items: Vec<TelemetryItem>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum TelemetryItem {
     History {
         local_id: String,

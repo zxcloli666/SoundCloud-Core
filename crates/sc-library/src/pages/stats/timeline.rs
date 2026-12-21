@@ -9,17 +9,17 @@ use super::StatsUnit;
 const MAX_BARS: usize = 400;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct TimelinePoint {
     pub date: String,
     #[serde(default)]
     pub plays: u64,
-    #[serde(default)]
+    #[serde(default, alias = "listenedMs")]
     pub listened_ms: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct TimelineBar {
     pub key: String,
     pub plays: u64,

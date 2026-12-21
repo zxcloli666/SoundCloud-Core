@@ -136,7 +136,7 @@ impl Rig {
             .dispatch("auth.set_session", json!({ "token": "sess-1" }))
             .await
             .unwrap();
-        self.wait_slice::<Value>("auth.session", |v| v["loggedIn"] == true)
+        self.wait_slice::<Value>("auth.session", |v| v["logged_in"] == true)
             .await;
         tokio::time::timeout(
             Duration::from_secs(5),

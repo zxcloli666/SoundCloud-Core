@@ -38,7 +38,7 @@ fn tracks_path() -> String {
 
 fn export_args(title: &str, format: &str) -> Value {
     json!({
-        "key": { "list": "userTracks", "urn": USER },
+        "key": { "list": "user_tracks", "urn": USER },
         "title": title,
         "format": format,
     })
@@ -104,8 +104,8 @@ async fn export_done_emits_typed_notice_and_reveals_first_file_via_opener() {
     settle("export done", || export_job(&rig)["status"] == "done").await;
 
     let job = export_job(&rig);
-    assert_eq!(job["hasFile"], true);
-    assert!(job.get("firstPath").is_none());
+    assert_eq!(job["has_file"], true);
+    assert!(job.get("first_path").is_none());
 
     let emitted = wait_export_notices(&mut bus).await;
     assert_eq!(

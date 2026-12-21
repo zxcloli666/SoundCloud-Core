@@ -169,7 +169,7 @@ async fn hydrates_persisted_report_into_slice_and_localized_report_text() {
     assert_eq!(snapshot.slices.len(), 1);
     assert_eq!(snapshot.slices[0].value["running"], json!(false));
     assert_eq!(
-        snapshot.slices[0].value["report"]["probeMissing"],
+        snapshot.slices[0].value["report"]["probe_missing"],
         json!(true)
     );
 
@@ -214,7 +214,7 @@ async fn auto_check_requested_event_starts_a_check_without_os_probe() {
     let state = started.expect("AutoCheckRequested should trigger a check");
     assert_eq!(state["report"]["trigger"], json!("auto"));
     assert_eq!(state["report"]["reason"], json!("edge-pin"));
-    assert_eq!(state["report"]["probeMissing"], json!(true));
+    assert_eq!(state["report"]["probe_missing"], json!(true));
 
     std::fs::remove_dir_all(&dir).unwrap();
 }

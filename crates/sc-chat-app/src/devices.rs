@@ -18,7 +18,7 @@ pub enum ChatAlertKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatDeviceAlert {
     pub id: DeviceId,
     pub kind: ChatAlertKind,
@@ -26,7 +26,7 @@ pub struct ChatDeviceAlert {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatDevices {
     pub list: Vec<Device>,
     pub alerts: Vec<ChatDeviceAlert>,

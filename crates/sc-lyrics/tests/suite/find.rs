@@ -44,11 +44,11 @@ async fn a_search_lists_usable_picks_caches_and_uses_one_as_own_text() {
     let view = find(&rig);
     let query = view["query"].as_str().unwrap().to_owned();
     assert!(query.contains("track 1"));
-    assert_eq!(view["picks"][0]["lrclibId"], 11);
+    assert_eq!(view["picks"][0]["lrclib_id"], 11);
     assert_eq!(view["picks"][0]["synced"], true);
-    assert_eq!(view["picks"][0]["sameLength"], true);
+    assert_eq!(view["picks"][0]["same_length"], true);
     assert_eq!(view["picks"][1]["synced"], false);
-    assert_eq!(view["picks"][1]["sameLength"], false);
+    assert_eq!(view["picks"][1]["same_length"], false);
     assert_eq!(view["picks"][1]["length"], "4:00");
     rig.call("lyrics.find_type", json!({ "query": "nothing here" }))
         .await;
@@ -65,7 +65,8 @@ async fn a_search_lists_usable_picks_caches_and_uses_one_as_own_text() {
     .await;
     assert_eq!(rig.server.count("/lyrics/candidates"), 2);
     assert_eq!(
-        rig.call("lyrics.find_use", json!({ "lrclibId": 11 })).await,
+        rig.call("lyrics.find_use", json!({ "lrclib_id": 11 }))
+            .await,
         true
     );
     let sends = rig.hits_of("PUT", &own_path(1), 1).await;
@@ -75,11 +76,12 @@ async fn a_search_lists_usable_picks_caches_and_uses_one_as_own_text() {
     })
     .await;
     assert_eq!(
-        rig.call("lyrics.find_use", json!({ "lrclibId": 11 })).await,
+        rig.call("lyrics.find_use", json!({ "lrclib_id": 11 }))
+            .await,
         false
     );
     assert_eq!(
-        rig.call("lyrics.find_use", json!({ "lrclibId": 999 }))
+        rig.call("lyrics.find_use", json!({ "lrclib_id": 999 }))
             .await,
         false
     );

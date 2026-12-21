@@ -19,7 +19,7 @@ async fn guest_crossfade_survives_barrier_suggestions_and_handoff() {
     let guest = client(&server, "tok-guest", WallClock::System).await;
 
     host.app
-        .dispatch("settings.patch", json!({ "crossfadeSec": 3 }))
+        .dispatch("settings.patch", json!({ "crossfade_sec": 3 }))
         .await
         .unwrap();
     guest
@@ -27,7 +27,7 @@ async fn guest_crossfade_survives_barrier_suggestions_and_handoff() {
         .dispatch("rooms.set_crossfade", json!({ "mode": "room" }))
         .await
         .unwrap();
-    assert_eq!(guest.slice(SETTINGS_KEY)["roomCrossfade"], "room");
+    assert_eq!(guest.slice(SETTINGS_KEY)["room_crossfade"], "room");
 
     let t3 = track(3, 8.0);
     guest.player.play(t3.clone(), Some(vec![t3]), None);

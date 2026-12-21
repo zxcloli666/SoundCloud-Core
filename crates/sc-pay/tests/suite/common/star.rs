@@ -46,7 +46,7 @@ impl Notifier for Alerts {
 }
 
 #[derive(Clone, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct FakeNow {
     pub track: Option<String>,
     pub playing: bool,
@@ -58,7 +58,7 @@ pub struct FakeSettings {
 }
 
 #[derive(Clone, Serialize, TS)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FakeNotice {
     SuperlikeLimit { urn: String },
 }
@@ -173,7 +173,7 @@ impl StarRig {
             .dispatch("auth.set_session", json!({ "token": "sess-1" }))
             .await
             .unwrap();
-        self.wait_slice::<Value>("auth.session", |v| v["loggedIn"] == true)
+        self.wait_slice::<Value>("auth.session", |v| v["logged_in"] == true)
             .await;
         tokio::time::timeout(
             Duration::from_secs(5),

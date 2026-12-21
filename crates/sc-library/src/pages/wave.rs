@@ -6,55 +6,45 @@ use ts_rs::TS;
 use crate::keys::word;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum ClusterId {
     Wave,
     Essence,
     Vibe,
     Neighbors,
     Deep,
+    #[serde(alias = "forYou")]
     ForYou,
+    #[serde(alias = "topArtists")]
     TopArtists,
     Adjacent,
+    #[serde(alias = "freshDrops")]
     FreshDrops,
+    #[serde(alias = "sameVibe")]
     SameVibe,
+    #[serde(alias = "deepCuts")]
     DeepCuts,
+    #[serde(alias = "sameArtist")]
     SameArtist,
+    #[serde(alias = "featuredWith")]
     FeaturedWith,
+    #[serde(alias = "fansAlso")]
     FansAlso,
     Discover,
 }
 
 impl ClusterId {
     pub(crate) fn from_wire(id: &str) -> Option<Self> {
-        let mut camel = String::new();
-        let mut upper = false;
-        for letter in id.chars() {
-            match letter {
-                '_' => upper = true,
-                _ if upper => {
-                    camel.push(letter.to_ascii_uppercase());
-                    upper = false;
-                }
-                _ => camel.push(letter),
-            }
-        }
-        serde_json::from_value(serde_json::Value::String(camel)).ok()
+        serde_json::from_value(serde_json::Value::String(id.to_owned())).ok()
     }
 
     pub(crate) fn wire(self) -> String {
-        word(&self).chars().fold(String::new(), |mut wire, letter| {
-            if letter.is_ascii_uppercase() {
-                wire.push('_');
-            }
-            wire.push(letter.to_ascii_lowercase());
-            wire
-        })
+        word(&self)
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct Cluster {
     pub id: ClusterId,
@@ -64,7 +54,7 @@ pub struct Cluster {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct ClusterNeighbor {
     pub artist_id: String,
@@ -74,7 +64,7 @@ pub struct ClusterNeighbor {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum WaveTrouble {
     Error,
     AllLiked,
@@ -83,7 +73,7 @@ pub enum WaveTrouble {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct GenreShelf {
     pub genre: String,
     pub share: f64,

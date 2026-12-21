@@ -76,7 +76,7 @@ async fn double_start_makes_one_run() {
     gate.open();
 
     let state = wait_slice(&rig.app, STATE_KEY, |v| v["phase"] == "review").await;
-    assert_eq!(state["rowCount"], 2);
+    assert_eq!(state["row_count"], 2);
     assert_eq!(api.count("/tracks/match"), 1);
 }
 
@@ -148,7 +148,7 @@ async fn a_late_chunk_after_discard_is_dropped() {
     wait_hits(&api, "/tracks/match", 2).await;
     gate.open();
     let state = wait_slice(&rig.app, STATE_KEY, |v| v["phase"] == "review").await;
-    assert_eq!(state["rowCount"], 1);
+    assert_eq!(state["row_count"], 1);
     let chunk = slice(&rig.app, &format!("{CHUNK_FAMILY}0"));
     assert_eq!(chunk["rows"].as_array().unwrap().len(), 1);
     assert_eq!(chunk["rows"][0]["title"], "T9");
@@ -247,13 +247,13 @@ async fn double_sync_enable_makes_one_entry() {
     let app = rig.app.clone();
     let id = history_id.clone();
     let first = tokio::spawn(async move {
-        app.dispatch("import.sync_enable", json!({ "historyId": id }))
+        app.dispatch("import.sync_enable", json!({ "history_id": id }))
             .await
     });
     wait_slice(&rig.app, SYNC_KEY, |v| v["enabling"] == history_id.as_str()).await;
     let second = rig
         .app
-        .dispatch("import.sync_enable", json!({ "historyId": history_id }))
+        .dispatch("import.sync_enable", json!({ "history_id": history_id }))
         .await
         .unwrap();
     assert_eq!(second, Value::Null);

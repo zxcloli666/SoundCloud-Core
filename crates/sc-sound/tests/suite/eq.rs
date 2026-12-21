@@ -96,7 +96,7 @@ async fn the_preamp_turns_the_equalizer_on_and_shows_clipping() {
     let eq = rig.slice("sound.eq");
     assert_eq!(eq["preamp"], json!(null));
     assert_eq!(eq["clipping"], false);
-    let safe = eq["autoPreamp"].as_f64().unwrap();
+    let safe = eq["auto_preamp"].as_f64().unwrap();
     assert!(safe < 0.0);
 
     rig.call("sound.set_eq_enabled", json!({ "on": false }))
@@ -160,18 +160,25 @@ async fn the_catalog_lists_effects_ranges_and_bands() {
         .collect();
     assert_eq!(
         effects,
-        ["off", "slowedReverb", "spedUp", "eightD", "bass", "custom"]
+        [
+            "off",
+            "slowed_reverb",
+            "sped_up",
+            "eight_d",
+            "bass",
+            "custom"
+        ]
     );
     assert_eq!(catalog["effects"][1]["rate"], 0.85);
     assert_eq!(catalog["effects"][1]["reverb"], 0.45);
     assert_eq!(catalog["effects"][0]["room"], 0.5);
     assert_eq!(
-        catalog["fxRanges"]["bassDb"],
+        catalog["fx_ranges"]["bass_db"],
         json!({ "min": 0.0, "max": 12.0, "step": 0.5 })
     );
     assert_eq!(
         catalog["eq"]["bands"][5],
         json!({ "hz": 1000, "label": "1K" })
     );
-    assert_eq!(catalog["eq"]["customLimit"], 20);
+    assert_eq!(catalog["eq"]["custom_limit"], 20);
 }

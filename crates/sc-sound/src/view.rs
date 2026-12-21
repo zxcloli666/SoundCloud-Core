@@ -15,7 +15,7 @@ pub const TRACK_KEY: &str = "sound.track";
 pub const TOKENS_KEY: &str = "sound.tokens";
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct SoundEq {
     pub enabled: bool,
     pub gains: [f64; EQ_BAND_COUNT],
@@ -29,7 +29,7 @@ pub struct SoundEq {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct SoundEffects {
     pub enabled: bool,
     pub preset: EffectPreset,
@@ -44,7 +44,7 @@ pub struct SoundEffects {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct EqPresetItem {
     pub id: String,
     pub name: String,
@@ -52,20 +52,20 @@ pub struct EqPresetItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct SoundPresets {
     pub items: Vec<EqPresetItem>,
     pub full: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct SoundTrack {
     pub saved: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct SoundTokens {
     pub tokens: Vec<SoundToken>,
     pub speaks: bool,

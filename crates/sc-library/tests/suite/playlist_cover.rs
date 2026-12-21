@@ -33,7 +33,7 @@ fn track_asks(rig: &Rig, ids: &[i64]) -> usize {
 async fn mine(script: Script, count: usize) -> Rig {
     let rig = rig(script).await;
     rig.sign_in().await;
-    open(&rig, json!({ "list": "myPlaylists" })).await;
+    open(&rig, json!({ "list": "my_playlists" })).await;
     loaded(&rig, "my_playlists", count).await;
     rig
 }
@@ -42,7 +42,7 @@ async fn refresh_mine(rig: &Rig) {
     let before = rig.hits("/me/playlists");
     rig.call(
         "library.refresh",
-        json!({ "key": { "list": "myPlaylists" } }),
+        json!({ "key": { "list": "my_playlists" } }),
     )
     .await;
     settle("refreshed", || rig.hits("/me/playlists") > before).await;

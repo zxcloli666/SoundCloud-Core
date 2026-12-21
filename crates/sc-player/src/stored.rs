@@ -19,9 +19,10 @@ const DOC_NAME: &str = "player";
 const DOC_VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub(crate) struct Stored {
     pub volume: u32,
+    #[serde(alias = "volumeBeforeMute")]
     pub volume_before_mute: u32,
     pub current: Option<Arc<Track>>,
     pub queue: Vec<Arc<Track>>,
@@ -34,6 +35,7 @@ pub(crate) struct Stored {
     pub repeat: RepeatMode,
     pub rate: f64,
     pub pitch: f64,
+    #[serde(alias = "pitchMode")]
     pub pitch_mode: PitchMode,
 }
 

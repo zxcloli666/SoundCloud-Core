@@ -9,15 +9,15 @@ use crate::NetCheck;
 use crate::model::NetReport;
 
 #[derive(Clone, Debug, Default, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct ReportTextArgs {
     pub lang: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct AutoCheckArgs {
     pub reason: String,
 }

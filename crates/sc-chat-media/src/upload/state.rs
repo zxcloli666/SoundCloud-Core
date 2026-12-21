@@ -20,7 +20,7 @@ const CHANGES: usize = 256;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct UploadStatus {
     pub id: Uuid,
     pub conversation_id: ConvId,
@@ -39,7 +39,7 @@ pub struct UploadStatus {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(tag = "change", rename_all = "camelCase")]
+#[serde(tag = "change", rename_all = "snake_case")]
 pub enum UploadChange {
     Set { status: UploadStatus },
     Removed { id: Uuid },

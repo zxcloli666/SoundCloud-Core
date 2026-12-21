@@ -13,7 +13,7 @@ const DOC_NAME: &str = "local";
 const DOC_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub(crate) struct StoredTrack {
     pub id: String,
     pub path: String,
@@ -23,38 +23,45 @@ pub(crate) struct StoredTrack {
     #[serde(default)]
     pub album: Option<String>,
     #[serde(default)]
+    #[serde(alias = "albumArtist")]
     pub album_artist: Option<String>,
     #[serde(default)]
     pub genre: Option<String>,
     #[serde(default)]
     pub year: Option<u32>,
     #[serde(default)]
+    #[serde(alias = "trackNumber")]
     pub track_number: Option<u32>,
     #[serde(default)]
+    #[serde(alias = "durationMs")]
     pub duration_ms: Option<u64>,
     #[serde(default)]
     pub cover: Option<String>,
     #[serde(default)]
     pub bytes: u64,
     #[serde(default)]
+    #[serde(alias = "modifiedAt")]
     pub modified_at: u64,
     #[serde(default)]
+    #[serde(alias = "addedAt")]
     pub added_at: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub(crate) struct StoredPlaylist {
     pub id: String,
     pub title: String,
     #[serde(default)]
+    #[serde(alias = "trackIds")]
     pub track_ids: Vec<String>,
     #[serde(default)]
+    #[serde(alias = "createdAt")]
     pub created_at: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub(crate) struct Stored {
     pub tracks: BTreeMap<String, StoredTrack>,
     pub order: Vec<String>,

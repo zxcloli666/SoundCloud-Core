@@ -24,7 +24,7 @@ async fn play_station_loads_home_wave_from_cold_start_and_plays_chosen_cluster()
     let rig = rig(script).await;
 
     assert_eq!(
-        rig.call("library.play_station", json!({ "station": "freshDrops" }))
+        rig.call("library.play_station", json!({ "station": "fresh_drops" }))
             .await,
         false
     );
@@ -32,7 +32,7 @@ async fn play_station_loads_home_wave_from_cold_start_and_plays_chosen_cluster()
 
     rig.sign_in().await;
     assert_eq!(
-        rig.call("library.play_station", json!({ "station": "freshDrops" }))
+        rig.call("library.play_station", json!({ "station": "fresh_drops" }))
             .await,
         true
     );
@@ -40,7 +40,7 @@ async fn play_station_loads_home_wave_from_cold_start_and_plays_chosen_cluster()
     assert_eq!(queue["tracks"], json!([urn(6), urn(7)]));
     assert_eq!(
         get(&rig.app, "library.home").unwrap(),
-        json!({ "station": "freshDrops", "active": "freshDrops" })
+        json!({ "station": "fresh_drops", "active": "fresh_drops" })
     );
     let server = &rig.server;
     settle("station click feedback", || {
@@ -54,7 +54,7 @@ async fn play_station_loads_home_wave_from_cold_start_and_plays_chosen_cluster()
     );
 
     assert_eq!(
-        rig.call("library.play_station", json!({ "station": "deepCuts" }))
+        rig.call("library.play_station", json!({ "station": "deep_cuts" }))
             .await,
         false
     );

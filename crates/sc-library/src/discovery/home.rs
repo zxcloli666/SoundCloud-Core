@@ -9,7 +9,7 @@ pub(crate) const DOC_NAME: &str = "home";
 pub(crate) const DOC_VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub(crate) struct HomeDoc {
     pub station: ClusterId,
 }
@@ -23,7 +23,7 @@ impl Default for HomeDoc {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct HomeState {
     pub station: ClusterId,
     pub active: ClusterId,

@@ -14,7 +14,7 @@ pub struct ChatSeqArg {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatTailArg {
     pub conv: ConvId,
     pub at_bottom: bool,
@@ -34,7 +34,7 @@ pub struct ChatTextArg {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatTargetArg {
     pub conv: ConvId,
     #[serde(default)]
@@ -42,14 +42,14 @@ pub struct ChatTargetArg {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatPickArg {
     pub conv: ConvId,
     pub user_id: UserId,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatForwardArg {
     pub from: ConvId,
     pub client_ids: Vec<ClientId>,
@@ -57,14 +57,14 @@ pub struct ChatForwardArg {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatMessageArg {
     pub conv: ConvId,
     pub client_id: ClientId,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatReactArg {
     pub conv: ConvId,
     pub client_id: ClientId,
@@ -72,7 +72,7 @@ pub struct ChatReactArg {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatPinArg {
     pub conv: ConvId,
     pub client_id: ClientId,
@@ -80,7 +80,7 @@ pub struct ChatPinArg {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatDeleteArg {
     pub conv: ConvId,
     pub client_ids: Vec<ClientId>,
@@ -101,14 +101,14 @@ pub struct ChatMembersArg {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatMemberArg {
     pub conv: ConvId,
     pub user_id: UserId,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatRoleArg {
     pub conv: ConvId,
     pub user_id: UserId,
@@ -133,7 +133,7 @@ pub struct ChatJoinArg {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatUserArg {
     pub user_id: UserId,
 }
@@ -156,7 +156,7 @@ pub struct ChatAlertArg {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatModerateArg {
     pub user_id: UserId,
     pub action: PublicAction,

@@ -108,7 +108,7 @@ async fn a_sealed_failure_is_not_hidden_and_a_disabled_one_falls_back_to_plain()
         .until("login.state", "limited", |view| view["phase"] == "failed")
         .await;
     assert_eq!(busy["error"]["kind"], "limited");
-    assert_eq!(busy["error"]["retryAfterS"], 3);
+    assert_eq!(busy["error"]["retry_after_s"], 3);
 
     *sealed.begins.lock().unwrap() = [Err(ChatError::Disabled)].into();
     rig.call("login.start", json!({ "sealed_only": true }))

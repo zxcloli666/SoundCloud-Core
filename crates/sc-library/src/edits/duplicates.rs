@@ -12,7 +12,7 @@ use crate::library::Library;
 const DURATION_TOLERANCE_MS: i64 = 3000;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct DuplicateCopy {
     pub index: usize,
     pub urn: String,
@@ -20,7 +20,7 @@ pub struct DuplicateCopy {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct DuplicateGroup {
     pub keep: String,
     pub copies: Vec<DuplicateCopy>,

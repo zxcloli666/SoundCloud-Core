@@ -13,7 +13,7 @@ const ROWS_MAX: usize = 4096;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum MediaPhase {
     Loading,
     Ready,
@@ -24,7 +24,7 @@ pub enum MediaPhase {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct MediaStatus {
     pub conversation_id: ConvId,
     pub media_id: Uuid,

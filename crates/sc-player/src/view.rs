@@ -15,7 +15,7 @@ pub const CLOCK_KEY: &str = "player.clock";
 pub const SLEEP_KEY: &str = "player.sleep";
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PlayerNow {
     pub track: Option<String>,
     pub playing: bool,
@@ -32,7 +32,7 @@ pub struct PlayerNow {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PlayerQueue {
     pub tracks: Vec<String>,
     pub index: Option<usize>,
@@ -45,7 +45,7 @@ pub struct PlayerQueue {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PlayerClock {
     pub pos: f64,
     pub at: u64,
@@ -54,7 +54,7 @@ pub struct PlayerClock {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PlayerSleep {
     pub kind: Option<SleepKind>,
     pub ends_at: Option<u64>,

@@ -73,14 +73,14 @@ async fn a_list_nobody_opened_plays_from_its_first_page() {
     let rig = rig(script).await;
     rig.sign_in().await;
     let artist =
-        json!({ "list": "artistTracks", "id": "a1", "role": "primary", "sort": "popular" });
+        json!({ "list": "artist_tracks", "id": "a1", "role": "primary", "sort": "popular" });
     plays(&rig, artist.clone(), 11).await;
     plays(&rig, json!({ "list": "album", "id": "al1" }), 22).await;
-    let playlist = json!({ "list": "playlistTracks", "urn": playlist_urn(5) });
+    let playlist = json!({ "list": "playlist_tracks", "urn": playlist_urn(5) });
     plays(&rig, playlist, 41).await;
     plays(&rig, json!({ "list": "track", "urn": urn(51) }), 51).await;
-    plays(&rig, json!({ "list": "similarWave", "urn": urn(61) }), 62).await;
-    plays(&rig, json!({ "list": "homeWave" }), 71).await;
+    plays(&rig, json!({ "list": "similar_wave", "urn": urn(61) }), 62).await;
+    plays(&rig, json!({ "list": "home_wave" }), 71).await;
     plays(&rig, json!({ "list": "history" }), 31).await;
     assert_eq!(rig.player.queue().context, None);
     assert_eq!(rig.hits("/artists/a1/tracks"), 1);
@@ -93,7 +93,7 @@ async fn a_start_and_a_shuffle_work_on_a_list_that_was_never_opened() {
     let script = Script::default().on("/artists/a1/tracks", [page(11..=15, false)]);
     let rig = rig(script).await;
     rig.sign_in().await;
-    let key = json!({ "list": "artistTracks", "id": "a1", "role": "primary", "sort": "popular" });
+    let key = json!({ "list": "artist_tracks", "id": "a1", "role": "primary", "sort": "popular" });
     let start = json!({ "key": key, "start": urn(14) });
     assert_eq!(rig.call("library.play", start).await, true);
     assert_eq!(current(&rig.player), Some(14));
@@ -114,7 +114,7 @@ async fn a_first_page_that_never_comes_answers_false_within_the_bound() {
         .on("/albums/empty", [ok(&album(&[]))]);
     let rig = rig_with(script, slow, |_| {}).await;
     rig.sign_in().await;
-    let artist = |id: &str| json!({ "list": "artistTracks", "id": id, "role": "primary", "sort": "popular" });
+    let artist = |id: &str| json!({ "list": "artist_tracks", "id": id, "role": "primary", "sort": "popular" });
     let begun = Instant::now();
     let answer = rig
         .call("library.play", json!({ "key": artist("slow") }))

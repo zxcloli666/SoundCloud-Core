@@ -143,14 +143,14 @@ async fn auto_sync_pulls_added_tracks_skips_removed_backs_off_halts_and_reconnec
 
     let err = rig
         .app
-        .dispatch("import.sync_enable", json!({ "historyId": history_id }))
+        .dispatch("import.sync_enable", json!({ "history_id": history_id }))
         .await
         .unwrap();
     assert_eq!(err, Value::Null);
     let sync = slice(&rig.app, SYNC_KEY);
-    assert_eq!(sync["ymConnected"], true);
+    assert_eq!(sync["ym_connected"], true);
     assert_eq!(sync["entries"].as_array().unwrap().len(), 1);
-    let first_next = sync["entries"][0]["nextAt"].as_u64().unwrap();
+    let first_next = sync["entries"][0]["next_at"].as_u64().unwrap();
 
     ym_mode.store(1, Ordering::SeqCst);
     playlist_tracks.lock().unwrap().clear();
@@ -164,22 +164,22 @@ async fn auto_sync_pulls_added_tracks_skips_removed_backs_off_halts_and_reconnec
     );
 
     ym_mode.store(2, Ordering::SeqCst);
-    let due2 = after_pull["entries"][0]["nextAt"].as_u64().unwrap();
+    let due2 = after_pull["entries"][0]["next_at"].as_u64().unwrap();
     rig.clock.set(due2);
     rig.import.sync_tick().await;
     let after_fail = slice(&rig.app, SYNC_KEY);
     assert_eq!(after_fail["entries"][0]["error"], "ym_unavailable");
     assert_eq!(after_fail["entries"][0]["failures"], 1);
-    let backoff1 = after_fail["entries"][0]["nextAt"].as_u64().unwrap() - due2;
+    let backoff1 = after_fail["entries"][0]["next_at"].as_u64().unwrap() - due2;
     assert_eq!(backoff1, 15 * 60 * 1000);
 
     ym_mode.store(3, Ordering::SeqCst);
-    let due3 = after_fail["entries"][0]["nextAt"].as_u64().unwrap();
+    let due3 = after_fail["entries"][0]["next_at"].as_u64().unwrap();
     rig.clock.set(due3);
     rig.import.sync_tick().await;
     let expired = slice(&rig.app, SYNC_KEY);
     assert_eq!(expired["entries"][0]["error"], "ym_token_invalid");
-    assert_eq!(expired["entries"][0]["needsReconnect"], true);
+    assert_eq!(expired["entries"][0]["needs_reconnect"], true);
 
     let hits_before_halted_tick = ym.hits().len();
     rig.clock.advance(24 * 60 * 60 * 1000);
@@ -202,7 +202,7 @@ async fn auto_sync_pulls_added_tracks_skips_removed_backs_off_halts_and_reconnec
         .unwrap();
     let recovered = slice(&rig.app, SYNC_KEY);
     assert_eq!(recovered["entries"][0]["error"], Value::Null);
-    assert_eq!(recovered["entries"][0]["needsReconnect"], false);
+    assert_eq!(recovered["entries"][0]["needs_reconnect"], false);
     assert_eq!(recovered["entries"][0]["fresh"], 2);
     assert_eq!(
         *playlist_tracks.lock().unwrap(),
@@ -240,7 +240,7 @@ async fn auto_sync_pulls_added_tracks_skips_removed_backs_off_halts_and_reconnec
         .dispatch("import.sync_disable", json!({ "id": history_id }))
         .await
         .unwrap();
-    assert_eq!(slice(&rig.app, SYNC_KEY)["ymConnected"], false);
+    assert_eq!(slice(&rig.app, SYNC_KEY)["ym_connected"], false);
 
     rig.app
         .dispatch("import.sync_resume", json!({ "id": history_id }))
@@ -249,5 +249,5 @@ async fn auto_sync_pulls_added_tracks_skips_removed_backs_off_halts_and_reconnec
     let resumed = slice(&rig.app, SYNC_KEY);
     assert_eq!(resumed["entries"][0]["enabled"], true);
     assert_eq!(resumed["entries"][0]["error"], "ym_token_invalid");
-    assert_eq!(resumed["entries"][0]["needsReconnect"], true);
+    assert_eq!(resumed["entries"][0]["needs_reconnect"], true);
 }

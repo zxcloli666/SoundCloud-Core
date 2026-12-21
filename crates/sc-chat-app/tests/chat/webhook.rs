@@ -139,7 +139,7 @@ async fn webhook_messages_map_group_reply_serve_avatars_and_skip_user_cards() {
 
     assert_eq!(m5["reply"]["seq"], json!(1));
     assert_eq!(m5["reply"]["author"], json!(WEBHOOK_SENDER));
-    assert_eq!(m5["reply"]["webhookName"], json!("Alice"));
+    assert_eq!(m5["reply"]["webhook_name"], json!("Alice"));
 
     rig.server.json(
         "POST",
@@ -164,11 +164,11 @@ async fn webhook_messages_map_group_reply_serve_avatars_and_skip_user_cards() {
     let actions = rig
         .call(
             "chat.actions",
-            json!({"conv": conv.to_string(), "clientId": client(1).to_string()}),
+            json!({"conv": conv.to_string(), "client_id": client(1).to_string()}),
         )
         .await;
     assert_eq!(actions["report"], json!(false));
-    assert_eq!(actions["canSanction"], json!(false));
+    assert_eq!(actions["can_sanction"], json!(false));
     assert_eq!(actions["reply"], json!(true));
     assert_eq!(actions["react"], json!(true));
 

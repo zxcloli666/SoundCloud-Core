@@ -77,14 +77,14 @@ async fn room_backdrops_pick_stored_stop_report_hide_and_cooldown() {
     assert_eq!(filter.extensions, vec!["png", "jpg", "jpeg", "webp"]);
 
     let shown: Value = until_slice(&rig.app, &key, "room image backdrop synced", |b: &Value| {
-        b["mediaId"] == json!(PICKED_IMG) && b["upload"].is_null()
+        b["media_id"] == json!(PICKED_IMG) && b["upload"].is_null()
     })
     .await;
     assert_eq!(shown["src"], format!("/m/chatmedia/{PICKED_IMG}/image"));
     assert_eq!(shown["by"], "101");
     let put_body = &rig.chat_server.calls_to("PUT", &settings_path)[0].body;
     assert_eq!(put_body["backdrop"]["kind"], "image");
-    assert_eq!(put_body["backdrop"]["mediaId"], PICKED_IMG.to_string());
+    assert_eq!(put_body["backdrop"]["media_id"], PICKED_IMG.to_string());
 
     check_meta_and_image(&rig, ROOM_CONV, PICKED_IMG, &mut meta_rx, &msg_path).await;
 
@@ -122,7 +122,7 @@ async fn room_backdrops_pick_stored_stop_report_hide_and_cooldown() {
         .app
         .dispatch(
             "rooms.backdrop_stored",
-            json!({"source": SRC_CONV, "mediaId": SRC_MEDIA}),
+            json!({"source": SRC_CONV, "media_id": SRC_MEDIA}),
         )
         .await
         .unwrap();
@@ -131,7 +131,7 @@ async fn room_backdrops_pick_stored_stop_report_hide_and_cooldown() {
         &rig.app,
         &key,
         "stored room backdrop synced",
-        |b: &Value| b["mediaId"] == json!(STORED_IMG) && b["upload"].is_null(),
+        |b: &Value| b["media_id"] == json!(STORED_IMG) && b["upload"].is_null(),
     )
     .await;
 
@@ -168,7 +168,7 @@ async fn room_backdrops_pick_stored_stop_report_hide_and_cooldown() {
     rig.app
         .dispatch(
             "rooms.backdrop_report",
-            json!({"mediaId": STORED_IMG, "reason": "spam", "comment": "  bad  "}),
+            json!({"media_id": STORED_IMG, "reason": "spam", "comment": "  bad  "}),
         )
         .await
         .unwrap();
@@ -190,7 +190,7 @@ async fn room_backdrops_pick_stored_stop_report_hide_and_cooldown() {
         .app
         .dispatch(
             "rooms.backdrop_report",
-            json!({"mediaId": STORED_IMG, "reason": "spam"}),
+            json!({"media_id": STORED_IMG, "reason": "spam"}),
         )
         .await
         .unwrap_err();
@@ -212,7 +212,7 @@ async fn room_backdrops_pick_stored_stop_report_hide_and_cooldown() {
         .unwrap_err();
     assert_eq!(cooled.code, "backdrop_cooldown");
     until_slice(&rig.app, &key, "room cooldown shown", |b: &Value| {
-        b["limitedUntil"] == until
+        b["limited_until"] == until
     })
     .await;
 

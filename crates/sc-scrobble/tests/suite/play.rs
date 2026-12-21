@@ -90,7 +90,7 @@ async fn the_settings_slice_switches_scrobbling_and_now_playing() {
     let rig = listenbrainz_rig(dir.path(), &lb, &fm, true).await;
 
     rig.app
-        .dispatch("settings.patch", json!({ "scrobbleNowPlaying": false }))
+        .dispatch("settings.patch", json!({ "scrobble_now_playing": false }))
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -102,7 +102,7 @@ async fn the_settings_slice_switches_scrobbling_and_now_playing() {
     assert!(lb.calls("playing_now").is_empty());
 
     rig.app
-        .dispatch("settings.patch", json!({ "scrobbleEnabled": false }))
+        .dispatch("settings.patch", json!({ "scrobble_enabled": false }))
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;

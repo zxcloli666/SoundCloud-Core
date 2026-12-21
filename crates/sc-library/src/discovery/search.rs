@@ -19,7 +19,7 @@ const SEEDS: usize = 5;
 const LINK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum SearchView {
     #[default]
     Covers,
@@ -27,7 +27,7 @@ pub enum SearchView {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum SearchLayout {
     #[default]
     Tiles,
@@ -35,7 +35,7 @@ pub enum SearchLayout {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub struct SearchPrefs {
     pub mode: SearchMode,
     pub view: SearchView,
@@ -43,14 +43,14 @@ pub struct SearchPrefs {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub(crate) struct SearchDoc {
     pub history: Vec<String>,
     pub prefs: SearchPrefs,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct SearchState {
     pub history: Vec<String>,

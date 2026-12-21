@@ -11,7 +11,7 @@ use crate::export::{cover_source, label_of};
 use crate::library::Library;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct SaveNames {
     pub audio: String,

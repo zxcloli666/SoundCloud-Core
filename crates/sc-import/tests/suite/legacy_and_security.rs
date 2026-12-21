@@ -155,7 +155,7 @@ async fn legacy_imports_once_and_ym_token_never_leaks_to_slices_disk_or_logs() {
 
     let dir = {
         let rig = build_rig_in(dir, spec).await;
-        wait_slice(&rig.app, SYNC_KEY, |v| v["ymConnected"] == true).await;
+        wait_slice(&rig.app, SYNC_KEY, |v| v["ym_connected"] == true).await;
         wait_slice(&rig.app, STATE_KEY, |v| v["phase"] == "review").await;
         assert_eq!(
             vault.load("soundcloud:users:999").unwrap().as_deref(),
@@ -167,7 +167,7 @@ async fn legacy_imports_once_and_ym_token_never_leaks_to_slices_disk_or_logs() {
         assert_eq!(slice(&rig.app, HISTORY_KEY).as_array().unwrap().len(), 1);
         assert_eq!(slice(&rig.app, STATE_KEY)["phase"], "review");
         assert_eq!(slice(&rig.app, STATE_KEY)["title"], "Legacy Review");
-        assert_eq!(slice(&rig.app, SYNC_KEY)["ymConnected"], true);
+        assert_eq!(slice(&rig.app, SYNC_KEY)["ym_connected"], true);
         assert_eq!(
             slice(&rig.app, SYNC_KEY)["entries"]
                 .as_array()

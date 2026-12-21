@@ -5,19 +5,19 @@ use serde::Deserialize;
 use ts_rs::TS;
 
 #[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct ImportDetectArg {
     pub input: String,
 }
 
 #[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct ImportTextArg {
     pub text: String,
 }
 
 #[derive(Clone, Default, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct ImportYmLibraryArg {
     #[serde(default)]
     #[ts(optional)]
@@ -33,13 +33,13 @@ impl fmt::Debug for ImportYmLibraryArg {
 }
 
 #[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct ImportFindTracksArg {
     pub query: String,
 }
 
 #[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct ImportSetMatchArg {
     pub position: usize,
     #[serde(default)]
@@ -51,13 +51,13 @@ pub struct ImportSetMatchArg {
 }
 
 #[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct ImportIdArg {
     pub id: String,
 }
 
 #[derive(Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct ImportSyncEnableArg {
     pub history_id: String,
     #[serde(default)]
@@ -75,7 +75,7 @@ impl fmt::Debug for ImportSyncEnableArg {
 }
 
 #[derive(Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct ImportSyncReconnectArg {
     pub id: String,
     pub token: String,

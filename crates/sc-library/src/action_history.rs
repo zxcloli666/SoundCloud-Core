@@ -13,36 +13,44 @@ const DEFAULT_LIMIT: u32 = 50;
 const MAX_LIMIT: u32 = 100;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct ActionHistoryItem {
     pub id: String,
     pub action: String,
+    #[serde(alias = "targetUrn")]
     pub target_urn: String,
+    #[serde(alias = "targetTitle")]
     pub target_title: Option<String>,
+    #[serde(alias = "secondaryUrn")]
     pub secondary_urn: Option<String>,
+    #[serde(alias = "secondaryTitle")]
     pub secondary_title: Option<String>,
+    #[serde(alias = "createdAt")]
     pub created_at: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct ActionHistoryState {
     pub items: Vec<ActionHistoryItem>,
+    #[serde(alias = "nextCursor")]
     pub next_cursor: Option<String>,
     pub loading: bool,
+    #[serde(alias = "loadingMore")]
     pub loading_more: bool,
     pub loaded: bool,
     pub error: Option<String>,
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 struct WirePage {
     #[serde(default)]
     items: Vec<ActionHistoryItem>,
     #[serde(default)]
+    #[serde(alias = "nextCursor")]
     next_cursor: Option<String>,
 }
 

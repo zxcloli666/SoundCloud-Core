@@ -65,7 +65,7 @@ pub struct ChatUploadArg {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatBackdropStoredArg {
     pub conv: ConvId,
     pub source: ConvId,
@@ -73,7 +73,7 @@ pub struct ChatBackdropStoredArg {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatBackdropReportArg {
     pub conv: ConvId,
     pub media_id: Uuid,

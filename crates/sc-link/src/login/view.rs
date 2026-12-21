@@ -45,7 +45,7 @@ pub enum LoginErrorKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct LoginError {
     pub kind: LoginErrorKind,
     pub message: Option<String>,
@@ -63,7 +63,7 @@ impl LoginError {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct LoginView {
     pub phase: LoginPhase,
     pub stage: Option<LoginStage>,

@@ -101,7 +101,7 @@ async fn floating_comments_off_hides_the_window_and_unfollow_clears_the_timeline
     rig.at(10.5, false);
     rig.until("shown", || !timeline(&rig)["shown"].is_null())
         .await;
-    rig.call("settings.patch", json!({ "floatingComments": false }))
+    rig.call("settings.patch", json!({ "floating_comments": false }))
         .await;
     rig.until("hidden", || timeline(&rig)["shown"].is_null())
         .await;

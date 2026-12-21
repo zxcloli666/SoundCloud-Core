@@ -26,7 +26,7 @@ pub enum ChatDropLook {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatDrop {
     pub conv: Option<ConvId>,
     pub images: u32,
@@ -45,7 +45,7 @@ pub enum ChatDropNoticeKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatDropNotice {
     pub kind: ChatDropNoticeKind,
     pub conv: Option<ConvId>,

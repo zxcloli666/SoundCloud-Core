@@ -38,7 +38,7 @@ async fn register_boots_a_probe_mirrors_hosts_and_takes_dismissals() {
     let hosts = slice_until(&app, |hosts| hosts["main"] == "up").await;
     assert_eq!(hosts["net"], "online");
     assert_eq!(hosts["failover"], "none");
-    assert_eq!(hosts["bannerDismissed"], false);
+    assert_eq!(hosts["banner_dismissed"], false);
 
     app.dispatch("api.dismiss_banner", Value::Null)
         .await
@@ -47,11 +47,11 @@ async fn register_boots_a_probe_mirrors_hosts_and_takes_dismissals() {
         .await
         .unwrap();
     slice_until(&app, |hosts| {
-        hosts["bannerDismissed"] == true && hosts["modalDismissed"] == true
+        hosts["banner_dismissed"] == true && hosts["modal_dismissed"] == true
     })
     .await;
     app.dispatch("api.reopen_modal", Value::Null).await.unwrap();
-    slice_until(&app, |hosts| hosts["modalDismissed"] == false).await;
+    slice_until(&app, |hosts| hosts["modal_dismissed"] == false).await;
 
     app.dispatch("api.probe", json!({ "force": true }))
         .await
@@ -82,14 +82,14 @@ async fn offline_bypass_imports_once_suppresses_failover_and_clears_on_sign_in()
     register(&mut builder, &store, &rig.api).unwrap();
     let app = builder.build();
 
-    let hosts = slice_until(&app, |hosts| hosts["offlineBypass"] == true).await;
+    let hosts = slice_until(&app, |hosts| hosts["offline_bypass"] == true).await;
     assert_eq!(hosts["offline"], true);
     assert_eq!(hosts["failover"], "none");
 
     let status_file = rig.dir.path().join("state").join("app_status.json");
     for _ in 0..200 {
         if std::fs::read_to_string(&status_file).is_ok_and(|text| {
-            text.contains("\"offlineBypass\": true") || text.contains("\"offlineBypass\":true")
+            text.contains("\"offline_bypass\": true") || text.contains("\"offline_bypass\":true")
         }) {
             break;
         }
@@ -100,19 +100,19 @@ async fn offline_bypass_imports_once_suppresses_failover_and_clears_on_sign_in()
     app.dispatch("api.set_offline_bypass", json!({ "enabled": false }))
         .await
         .unwrap();
-    let hosts = slice_until(&app, |hosts| hosts["offlineBypass"] == false).await;
+    let hosts = slice_until(&app, |hosts| hosts["offline_bypass"] == false).await;
     assert_eq!(hosts["offline"], false);
 
     app.dispatch("api.set_offline_bypass", json!({ "enabled": true }))
         .await
         .unwrap();
-    slice_until(&app, |hosts| hosts["offlineBypass"] == true).await;
+    slice_until(&app, |hosts| hosts["offline_bypass"] == true).await;
 
     rig.api.set_session(Some(sc_api::Session {
         token: "tok".into(),
         premium: false,
     }));
-    let hosts = slice_until(&app, |hosts| hosts["offlineBypass"] == false).await;
+    let hosts = slice_until(&app, |hosts| hosts["offline_bypass"] == false).await;
     assert_eq!(hosts["offline"], false);
 
     for _ in 0..200 {
@@ -136,5 +136,5 @@ async fn offline_bypass_imports_once_suppresses_failover_and_clears_on_sign_in()
     register(&mut builder_again, &store_again, &api_again).unwrap();
     let app_again = builder_again.build();
     let reopened = app_again.store().get(HOSTS_KEY).unwrap();
-    assert_eq!(reopened.value["offlineBypass"], false);
+    assert_eq!(reopened.value["offline_bypass"], false);
 }

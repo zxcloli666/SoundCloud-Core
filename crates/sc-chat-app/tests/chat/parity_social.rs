@@ -18,12 +18,12 @@ async fn chat_user_card_returns_card_and_publishes_user_slice() {
     payload["contact"] = json!(true);
     rig.server.json("GET", &path, payload);
 
-    let returned = rig.call("chat.user_card", json!({"userId": PEER})).await;
+    let returned = rig.call("chat.user_card", json!({"user_id": PEER})).await;
 
     assert_eq!(rig.server.calls_to("GET", &path).len(), 1);
     assert_eq!(returned["user"]["id"], PEER);
     assert_eq!(returned["user"]["name"], "Daft Peer");
-    assert_eq!(returned["canMessage"], true);
+    assert_eq!(returned["can_message"], true);
     assert_eq!(returned["contact"], true);
     assert_eq!(returned["blocked"], false);
     let user: Value = rig

@@ -83,7 +83,7 @@ async fn a_local_file_gone_from_the_disk_is_reported_and_marked() {
     rig.play(&[local_track()]);
 
     let notice = notices.next().await;
-    assert_eq!(notice["kind"], "localMissing");
+    assert_eq!(notice["kind"], "local_missing");
     assert_eq!(notice["urn"], URN);
     assert_eq!(notice["title"], "home demo");
     until("the player pauses", || !rig.player.now().playing).await;
@@ -97,7 +97,7 @@ async fn without_the_port_a_local_track_fails_to_load() {
     rig.play(&[local_track()]);
 
     let notice = notices.next().await;
-    assert_eq!(notice["kind"], "loadError");
+    assert_eq!(notice["kind"], "load_error");
     assert!(notice["detail"].as_str().unwrap().contains("local files"));
     until("the player pauses", || !rig.player.now().playing).await;
 }

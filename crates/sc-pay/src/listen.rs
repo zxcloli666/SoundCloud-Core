@@ -10,7 +10,7 @@ use crate::state::{Inner, Pay};
 
 const PLAYER_KEY: &str = "player.now";
 const LIBRARY_EVENT: &str = "library.notice";
-const SUPERLIKE_LIMIT: &str = "superlikeLimit";
+const SUPERLIKE_LIMIT: &str = "superlike_limit";
 
 #[derive(Deserialize)]
 struct PlayerSeen {

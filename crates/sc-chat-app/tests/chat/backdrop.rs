@@ -75,7 +75,7 @@ async fn a_backdrop_hides_uploads_and_waits_out_the_rate_limit() {
     .await;
     let sent = &rig.server.calls_to("PUT", &path)[0].body;
     assert_eq!(sent["kind"], "image");
-    assert_eq!(sent["mediaId"], IMAGE.to_string());
+    assert_eq!(sent["media_id"], IMAGE.to_string());
 
     let until = START_MS + 60_000;
     rig.server.on(
@@ -92,12 +92,12 @@ async fn a_backdrop_hides_uploads_and_waits_out_the_rate_limit() {
         .await;
     assert!(refused.is_err());
     rig.until(&key, "the limit shows", |look: &Value| {
-        look["limitedUntil"] == until
+        look["limited_until"] == until
     })
     .await;
     rig.clock.pass("the limit lapses", 60_000).await;
     rig.until(&key, "the limit is over", |look: &Value| {
-        look["limitedUntil"].is_null()
+        look["limited_until"].is_null()
     })
     .await;
 

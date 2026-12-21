@@ -13,7 +13,7 @@ use crate::pages::{ClusterId, PageData};
 use crate::plans::at;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum RandomKind {
     Artist,
     Album,

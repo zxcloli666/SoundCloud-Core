@@ -18,7 +18,7 @@ pub(crate) const HIDDEN_FILE: &str = "backdrop.json";
 pub(crate) const BACKDROP_KINDS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatBackdrop {
     pub preset: Option<String>,
     pub media_id: Option<Uuid>,

@@ -42,7 +42,7 @@ async fn normalize_volume_setting_toggles_playback_gain_on_a_playing_deck() {
 
     let mut events = rig.engine.subscribe();
     rig.app
-        .dispatch("settings.patch", json!({ "normalizeVolume": false }))
+        .dispatch("settings.patch", json!({ "normalize_volume": false }))
         .await
         .unwrap();
     tokio::time::timeout(Duration::from_secs(10), async {
@@ -173,9 +173,9 @@ async fn crossfade_curve_setting_drives_deck_crossfade_gain_profile() {
                 .dispatch(
                     "settings.patch",
                     json!({
-                        "normalizeVolume": false,
-                        "crossfadeSec": 2,
-                        "crossfadeCurve": curve,
+                        "normalize_volume": false,
+                        "crossfade_sec": 2,
+                        "crossfade_curve": curve,
                     }),
                 )
                 .await
@@ -240,7 +240,7 @@ async fn trailing_silence_skip_advances_deck_without_early_end_refetch() {
 
     let rig = build_rig(server, None, true, Duration::from_secs(60)).await;
     rig.app
-        .dispatch("settings.patch", json!({ "skipSilence": true }))
+        .dispatch("settings.patch", json!({ "skip_silence": true }))
         .await
         .unwrap();
     let mut bus = rig.app.store().bus().subscribe();
@@ -262,7 +262,7 @@ async fn trailing_silence_skip_advances_deck_without_early_end_refetch() {
         if let Change::Event(ev) = change
             && &*ev.name == NOTICE_EVENT
         {
-            assert_ne!(ev.payload["kind"], "fileDamaged");
+            assert_ne!(ev.payload["kind"], "file_damaged");
         }
     }
 }

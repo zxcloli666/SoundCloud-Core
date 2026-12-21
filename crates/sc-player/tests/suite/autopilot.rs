@@ -37,9 +37,9 @@ async fn the_wave_asks_with_the_soundwave_settings() {
     let script = Script::default().on(&wave_path(1), [wave([10])]);
     let rig = rig(script).await;
     rig.settings(serde_json::json!({
-        "soundwaveLanguages": ["ru", "en"],
-        "soundwaveGenres": ["techno"],
-        "soundwaveHideListened": false,
+        "soundwave_languages": ["ru", "en"],
+        "soundwave_genres": ["techno"],
+        "soundwave_hide_listened": false,
     }))
     .await;
     rig.player.play(track(1), None, None);

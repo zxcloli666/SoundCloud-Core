@@ -16,7 +16,7 @@ async fn video_silences_slices_while_not_drawing_warms_cache_and_catches_up_on_s
     let url2 = server.put("next.mp4", VideoReply::Bytes(vec![2; 128]));
     let h = Harness::build(&server.base, calm());
     h.app
-        .dispatch("settings.patch", json!({ "videoEnabled": true }))
+        .dispatch("settings.patch", json!({ "video_enabled": true }))
         .await
         .unwrap();
     h.app

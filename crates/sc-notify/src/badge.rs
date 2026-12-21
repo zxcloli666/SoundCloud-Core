@@ -4,7 +4,7 @@ pub const LABEL_MAX: u32 = 99;
 pub const GLYPH_MAX: u32 = 9;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct BadgeState {
     pub count: u32,
     pub mention: bool,

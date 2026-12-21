@@ -174,8 +174,8 @@ async fn concurrent_claims_and_reports_settle_on_latest_state() {
                 "video.report",
                 json!({
                     "track": "soundcloud:tracks:50",
-                    "positionS": 0.0,
-                    "durationS": 60.0,
+                    "position_s": 0.0,
+                    "duration_s": 60.0,
                     "ready": true,
                     "buffering": false
                 }),

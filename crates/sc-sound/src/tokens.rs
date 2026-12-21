@@ -6,7 +6,7 @@ use crate::fx::EffectPreset;
 const NEAR: f64 = 0.001;
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(tag = "id", rename_all = "camelCase")]
+#[serde(tag = "id", rename_all = "snake_case")]
 pub enum SoundToken {
     Fx { preset: EffectPreset },
     Sleep,

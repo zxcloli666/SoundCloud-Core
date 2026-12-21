@@ -35,7 +35,7 @@ async fn settings_load_once_and_round_trip_through_the_server() {
     assert_eq!(rig.server.calls_to("GET", "/chat/settings").len(), 1);
     let loaded: Value = rig.slice("chat.settings").unwrap();
     assert_eq!(loaded["typing"], true);
-    assert_eq!(loaded["dmPolicy"], "everyone");
+    assert_eq!(loaded["dm_policy"], "everyone");
 
     rig.server.json("PUT", "/chat/settings", settings(false));
     let saved = rig
@@ -60,12 +60,12 @@ async fn block_and_report_reach_the_thread() {
     let conv = id(1);
     rig.open(conv).await;
     write(&rig, conv, "hi").await;
-    rig.compose_until(conv, "a sendable text", |c| c["canSend"] == true)
+    rig.compose_until(conv, "a sendable text", |c| c["can_send"] == true)
         .await;
 
     let blocks = format!("/chat/blocks/{PEER}");
     rig.server.on("PUT", &blocks, Step::Empty(204, Vec::new()));
-    rig.call("chat.block", json!({"userId": PEER})).await;
+    rig.call("chat.block", json!({"user_id": PEER})).await;
     rig.thread_until(conv, "the blocked banner", |thread| {
         thread["banner"] == "blocked"
     })
@@ -73,7 +73,7 @@ async fn block_and_report_reach_the_thread() {
     let compose = rig
         .compose_until(conv, "the blocked composer", |c| c["hint"] == "blocked")
         .await;
-    assert_eq!(compose["canSend"], false);
+    assert_eq!(compose["can_send"], false);
     rig.until(
         &format!("chat_user:{PEER}"),
         "the blocked user",
@@ -85,10 +85,10 @@ async fn block_and_report_reach_the_thread() {
 
     rig.server
         .on("DELETE", &blocks, Step::Empty(204, Vec::new()));
-    rig.call("chat.unblock", json!({"userId": PEER})).await;
+    rig.call("chat.unblock", json!({"user_id": PEER})).await;
     rig.thread_until(conv, "no banner", |thread| thread["banner"].is_null())
         .await;
-    rig.compose_until(conv, "the composer is back", |c| c["canSend"] == true)
+    rig.compose_until(conv, "the composer is back", |c| c["can_send"] == true)
         .await;
     let found: Value = rig.slice("chat.settings").unwrap();
     assert_eq!(found["blocked"], json!([]));
@@ -98,9 +98,9 @@ async fn block_and_report_reach_the_thread() {
     rig.call(
         "chat.report",
         json!({
-            "conversationId": conv,
-            "seqFrom": 2,
-            "seqTo": 3,
+            "conversation_id": conv,
+            "seq_from": 2,
+            "seq_to": 3,
             "reason": "spam",
             "comment": "junk",
         }),

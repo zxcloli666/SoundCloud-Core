@@ -16,7 +16,7 @@ pub const OUTPUT_KEY: &str = "player.output";
 const DOC_NAME: &str = "output";
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PlayerSink {
     pub name: String,
     pub description: String,
@@ -25,14 +25,14 @@ pub struct PlayerSink {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PlayerOutput {
     pub devices: Vec<PlayerSink>,
     pub selected: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct PlayerOutputSet {
     pub device: Option<String>,
 }

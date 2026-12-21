@@ -60,7 +60,7 @@ async fn hidden_window_finishes_upload_with_zero_ui_publishes_and_reconciles_on_
         })
         .await;
     assert_eq!(uploading["position"], 0);
-    assert!(uploading["bytesTotal"].as_u64().unwrap() > 0);
+    assert!(uploading["bytes_total"].as_u64().unwrap() > 0);
 
     rig.app.set_surface("main", false);
     assert!(!rig.app.drawing());
@@ -100,7 +100,7 @@ async fn hidden_window_finishes_upload_with_zero_ui_publishes_and_reconciles_on_
     let done = upload_until(&rig, &upload, "reconciles on show", "uploaded").await;
     assert_eq!(done["percent"], 100);
     assert_eq!(done["staged"], true);
-    assert_eq!(done["bytesSent"], done["bytesTotal"]);
+    assert_eq!(done["bytes_sent"], done["bytes_total"]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -144,13 +144,13 @@ async fn storage_delete_all_usage_and_picture_deleted_state() {
     rig.call("chat.storage_open", json!({})).await;
     let shelf: Value = rig
         .until("chat.storage", "loaded", |s: &Value| {
-            s["usageLoaded"] == true && s["itemsLoaded"] == true
+            s["usage_loaded"] == true && s["items_loaded"] == true
         })
         .await;
     assert_eq!(shelf["used"], 14_000);
     assert_eq!(shelf["reserved"], 2_000);
     assert_eq!(shelf["star"], true);
-    assert_eq!(shelf["restoreWindowS"], 20);
+    assert_eq!(shelf["restore_window_s"], 20);
     assert!(shelf["items"][0]["placeholder"].is_string());
 
     rig.server.json(
@@ -161,7 +161,7 @@ async fn storage_delete_all_usage_and_picture_deleted_state() {
     rig.call("chat.storage_delete_all", Value::Null).await;
     let held: Value = rig
         .until("chat.storage", "delete all undo", |s: &Value| {
-            s["undoAll"] == true && s["undoCount"] == 2
+            s["undo_all"] == true && s["undo_count"] == 2
         })
         .await;
     assert_eq!(held["files"], 0);
@@ -170,7 +170,7 @@ async fn storage_delete_all_usage_and_picture_deleted_state() {
     rig.clock.napping("delete all timer", 20_000).await;
     rig.clock.pass("delete all lapses", 20_000).await;
     rig.until("chat.storage", "undo expired", |s: &Value| {
-        s["undoCount"] == 0
+        s["undo_count"] == 0
     })
     .await;
     rig.until(&format!("chat_media:{pic_id}"), "deleted", |p: &Value| {
@@ -239,7 +239,7 @@ async fn gallery_metadata_and_gone_pruning_and_media_failed_retry() {
     }
     assert_ne!(media(&rig, &format!("{pic2}/image")).await.status, 200);
     rig.until(&format!("chat_media:{pic2}"), "failed", |p: &Value| {
-        p["state"] == "failed" && p["fullState"] == "failed"
+        p["state"] == "failed" && p["full_state"] == "failed"
     })
     .await;
     rig.call("chat.media_retry", json!({"id": pic2})).await;
@@ -259,7 +259,7 @@ async fn gallery_metadata_and_gone_pruning_and_media_failed_retry() {
     assert!(msg["album"]["width"].as_u64().unwrap() > 0);
     rig.call(
         "chat.delete",
-        json!({"conv": conv, "clientIds": [client(3)], "forAll": false}),
+        json!({"conv": conv, "client_ids": [client(3)], "for_all": false}),
     )
     .await;
     rig.until(&key, "deleted pruned", |g: &Value| {
@@ -275,12 +275,12 @@ async fn compose_attach_gate_and_upload_failure_action() {
     rig.open(conv).await;
     let compose: Value = rig
         .compose_until(conv, "attach caps populated", |c| {
-            c["attachMax"].as_u64().unwrap_or(0) > 0
+            c["attach_max"].as_u64().unwrap_or(0) > 0
         })
         .await;
-    assert_eq!(compose["attachGate"], "open");
-    assert_eq!(compose["attachFull"], false);
-    assert_eq!(compose["attachLeft"], compose["attachMax"]);
+    assert_eq!(compose["attach_gate"], "open");
+    assert_eq!(compose["attach_full"], false);
+    assert_eq!(compose["attach_left"], compose["attach_max"]);
 
     let skipped_res = attach_bytes(&rig, conv, "notes.txt", b"hello".to_vec()).await;
     assert_eq!(skipped_res["skipped"][0]["reason"], "type");
@@ -302,10 +302,10 @@ async fn compose_attach_gate_and_upload_failure_action() {
     let upload = attached["added"][0].clone();
     let failed: Value = rig
         .until(&upload_key(&upload), "failure action set", |v: &Value| {
-            v["state"] == "failed" && v["failureAction"] == "star"
+            v["state"] == "failed" && v["failure_action"] == "star"
         })
         .await;
     assert_eq!(failed["error"]["code"], "media_star_required");
-    assert!(failed.get("failureCode").is_none());
+    assert!(failed.get("failure_code").is_none());
     assert_eq!(failed["staged"], true);
 }

@@ -99,7 +99,7 @@ async fn an_upload_reports_its_bytes_then_waits_for_processing() {
     assert_eq!(upload(&rig, &id)["title"], "Night Drive");
     processed.open();
     phase(&rig, &id, "done").await;
-    assert_eq!(upload(&rig, &id)["trackUrn"], "soundcloud:tracks:77");
+    assert_eq!(upload(&rig, &id)["track_urn"], "soundcloud:tracks:77");
     let hit = rig
         .server
         .hits()
@@ -150,7 +150,7 @@ async fn a_cancel_after_the_body_went_out_stops_waiting_for_the_answer() {
     assert!(rig.library.upload_ids().is_empty());
     assert_eq!(
         notices(&mut bus),
-        vec![json!({ "kind": "uploadCancelled" })]
+        vec![json!({ "kind": "upload_cancelled" })]
     );
     let next = rig.call("library.upload_start", second).await;
     assert_ne!(next.as_str(), Some(id.as_str()));
@@ -177,7 +177,7 @@ async fn a_refused_upload_names_the_problem_and_a_retry_sends_it_again() {
     let missing = rig.dir.path().join("gone.mp3");
     let lost = start(&rig, &missing).await;
     phase(&rig, &lost, "failed").await;
-    assert_eq!(upload(&rig, &lost)["problem"], "fileUnreadable");
+    assert_eq!(upload(&rig, &lost)["problem"], "file_unreadable");
     assert_eq!(upload(&rig, &lost)["action"], "restart");
     let path = song(&rig, "track.mp3");
     let id = start(&rig, &path).await;
@@ -186,7 +186,7 @@ async fn a_refused_upload_names_the_problem_and_a_retry_sends_it_again() {
     assert_eq!(failed["problem"], "format");
     assert_eq!(failed["action"], "restart");
     assert_eq!(failed["reason"], "Bad format");
-    assert!(failed["failedAt"].as_u64().is_some());
+    assert!(failed["failed_at"].as_u64().is_some());
     let again = rig.call("library.upload_retry", json!({ "id": id })).await;
     let again = again.as_str().unwrap().to_string();
     phase(&rig, &again, "done").await;
@@ -276,7 +276,7 @@ async fn an_export_writes_numbered_files_once_and_skips_them_the_next_time() {
     seed_cached(&rig, 2);
     let root = rig.dir.path().join("out");
     let export = json!({
-        "key": { "list": "userTracks", "urn": user },
+        "key": { "list": "user_tracks", "urn": user },
         "title": "My/Mix",
         "format": "m4a",
     });
@@ -309,15 +309,15 @@ async fn an_export_writes_numbered_files_once_and_skips_them_the_next_time() {
     assert_eq!(rig.call("library.export_pick", export).await, json!(true));
     settle("second export", || export_job(&rig)["status"] == "done").await;
     assert_eq!(export_job(&rig)["skipped"], 2);
-    assert_eq!(export_job(&rig)["hasFile"], true);
-    assert!(export_job(&rig).get("firstPath").is_none());
+    assert_eq!(export_job(&rig)["has_file"], true);
+    assert!(export_job(&rig).get("first_path").is_none());
     assert_eq!(
         rig.call("library.export_reveal", Value::Null).await,
         json!(true)
     );
     assert_eq!(rig.opener.revealed(), vec![first]);
     let mp3 = json!({
-        "key": { "list": "userTracks", "urn": user },
+        "key": { "list": "user_tracks", "urn": user },
         "title": "Mp3",
         "format": "mp3",
         "dialog": { "title": "Export to" },

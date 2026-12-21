@@ -24,7 +24,7 @@ fn listed(members: &Value) -> Vec<(String, String)> {
         .unwrap()
         .iter()
         .map(|member| {
-            let id = member["userId"].as_str().unwrap().to_owned();
+            let id = member["user_id"].as_str().unwrap().to_owned();
             (id, member["role"].as_str().unwrap().to_owned())
         })
         .collect()
@@ -66,8 +66,8 @@ async fn members_and_roles_follow_the_server() {
             listed(members).len() == 2
         })
         .await;
-    assert_eq!(members["canManage"], true);
-    assert_eq!(members["canInvite"], true);
+    assert_eq!(members["can_manage"], true);
+    assert_eq!(members["can_invite"], true);
     assert_eq!(listed(&members)[1], pair(PEER, "member"));
     rig.until(&format!("chat_user:{PEER}"), "the peer", |known: &Value| {
         known["name"] == "Peer"
@@ -112,7 +112,7 @@ async fn members_and_roles_follow_the_server() {
     rig.server.json("PUT", &one, changed);
     rig.call(
         "chat.member_role",
-        json!({"conv": conv, "userId": PEER, "role": "admin"}),
+        json!({"conv": conv, "user_id": PEER, "role": "admin"}),
     )
     .await;
     rig.until(&key, "the new admin", |members: &Value| {
@@ -123,8 +123,11 @@ async fn members_and_roles_follow_the_server() {
 
     let gone = format!("{path}/{THIRD}");
     rig.server.on("DELETE", &gone, Step::Empty(204, Vec::new()));
-    rig.call("chat.member_remove", json!({"conv": conv, "userId": THIRD}))
-        .await;
+    rig.call(
+        "chat.member_remove",
+        json!({"conv": conv, "user_id": THIRD}),
+    )
+    .await;
     let members: Value = rig
         .until(&key, "two members left", |members: &Value| {
             listed(members).len() == 2

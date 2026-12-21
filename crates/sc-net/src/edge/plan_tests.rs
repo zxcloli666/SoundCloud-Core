@@ -268,7 +268,7 @@ fn the_frontend_mirror_gets_keys_relays_and_only_images_direct() {
     assert_eq!(config["hints"]["api"], "relay");
     assert_eq!(config["hints"]["images"], "direct");
     assert_eq!(config["pro"], serde_json::json!([PRO_ROUTE]));
-    assert_eq!(config["revalidateMs"], 600_000);
+    assert_eq!(config["revalidate_ms"], 600_000);
 }
 
 #[test]

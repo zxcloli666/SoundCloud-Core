@@ -36,7 +36,7 @@ async fn the_player_comes_back_after_a_restart() {
     assert_eq!(now["volume"], 42);
     assert_eq!(now["rate"], 1.25);
     assert_eq!(now["pitch"], -2.0);
-    assert_eq!(now["pitchMode"], "manual");
+    assert_eq!(now["pitch_mode"], "manual");
     player.advance();
     assert_eq!(current(&player), Some(3));
 }

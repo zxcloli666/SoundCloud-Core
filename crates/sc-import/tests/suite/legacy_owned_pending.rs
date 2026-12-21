@@ -178,7 +178,7 @@ async fn pending_playlists_migrate_persist_across_restart_and_expire_after_24h()
         )
         .unwrap();
         assert_eq!(disk["value"]["pending"][0]["title"], "PendingMix");
-        assert_eq!(disk["value"]["pending"][0]["queuedAt"], START_MS);
+        assert_eq!(disk["value"]["pending"][0]["queued_at"], START_MS);
         rig.dir
     };
 
@@ -191,7 +191,7 @@ async fn pending_playlists_migrate_persist_across_restart_and_expire_after_24h()
     let pending_done = save_new(&restarted, "PendingMix").await;
     assert_eq!(post_calls.load(Ordering::SeqCst), 0);
     assert_eq!(
-        pending_done["result"]["pendingCreates"][0]["title"],
+        pending_done["result"]["pending_creates"][0]["title"],
         "PendingMix"
     );
 

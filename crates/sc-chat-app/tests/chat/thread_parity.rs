@@ -88,15 +88,15 @@ async fn segments_detect_invite_links_bare_urls_and_soundcloud_links() {
     assert!(
         parts
             .iter()
-            .any(|p| p["inviteToken"] == "AbCdEfGh1234567890")
+            .any(|p| p["invite_token"] == "AbCdEfGh1234567890")
     );
     assert!(
         parts
             .iter()
-            .any(|p| p["link"] == "https://example.com/a" && p["scLink"] == false)
+            .any(|p| p["link"] == "https://example.com/a" && p["sc_link"] == false)
     );
     assert!(parts.iter().any(|p| {
-        p["link"] == "https://soundcloud.com/loli/night-drive?si=1" && p["scLink"] == true
+        p["link"] == "https://soundcloud.com/loli/night-drive?si=1" && p["sc_link"] == true
     }));
 }
 
@@ -125,13 +125,13 @@ async fn compose_embeds_share_and_unchanged_edit_work() {
         "kind": "track",
         "urn": "soundcloud:tracks:7",
         "permalink": "https://soundcloud.com/loli/night-drive",
-        "secretToken": null,
+        "secret_token": null,
         "title": "Night Drive",
         "artist": "loli",
-        "artworkUrl": "https://i1.sndcdn.com/artworks-7-large.jpg",
-        "durationMs": 185000,
+        "artwork_url": "https://i1.sndcdn.com/artworks-7-large.jpg",
+        "duration_ms": 185000,
         "access": "playable",
-        "atMs": 12000,
+        "at_ms": 12000,
         "tracks": [],
         "room": null
     });
@@ -142,10 +142,13 @@ async fn compose_embeds_share_and_unchanged_edit_work() {
     .await;
     let compose = rig
         .compose_until(conv1, "attached embed", |c| {
-            c["attachedEmbeds"].as_array().is_some_and(|a| a.len() == 1) && c["canSend"] == true
+            c["attached_embeds"]
+                .as_array()
+                .is_some_and(|a| a.len() == 1)
+                && c["can_send"] == true
         })
         .await;
-    assert_eq!(compose["attachedEmbeds"][0]["urn"], "soundcloud:tracks:7");
+    assert_eq!(compose["attached_embeds"][0]["urn"], "soundcloud:tracks:7");
 
     rig.call(
         "chat.compose_remove_embed",
@@ -153,7 +156,10 @@ async fn compose_embeds_share_and_unchanged_edit_work() {
     )
     .await;
     rig.compose_until(conv1, "removed embed", |c| {
-        c["attachedEmbeds"].as_array().is_some_and(|a| a.is_empty()) && c["canSend"] == false
+        c["attached_embeds"]
+            .as_array()
+            .is_some_and(|a| a.is_empty())
+            && c["can_send"] == false
     })
     .await;
 
@@ -180,7 +186,7 @@ async fn compose_embeds_share_and_unchanged_edit_work() {
         .await;
     rig.call(
         "chat.compose_edit",
-        json!({"conv": conv1, "clientId": mine_id}),
+        json!({"conv": conv1, "client_id": mine_id}),
     )
     .await;
     rig.compose_until(conv1, "edit mode", |c| c["mode"] == "edit")
@@ -240,7 +246,7 @@ async fn public_staff_slow_mode_exemption_sanctions_and_gate() {
         .put_ck(room, 1, &sc_chat::crypto::Ck::from_bytes([7; 32]))
         .unwrap();
     rig.until("chat.public", "gate cleared", |p: &Value| {
-        p["id"] == json!(room) && p["gate"].is_null() && p["slowModeS"] == 30
+        p["id"] == json!(room) && p["gate"].is_null() && p["slow_mode_s"] == 30
     })
     .await;
     rig.thread_until(room, "public thread ready", |t| t["load"] == "ready")
@@ -251,7 +257,7 @@ async fn public_staff_slow_mode_exemption_sanctions_and_gate() {
     rig.call("chat.compose_send", json!({"conv": room})).await;
     rig.landed(ack).await;
     let public: Value = rig.slice("chat.public").unwrap();
-    assert_eq!(public["nextSendAt"], Value::Null);
+    assert_eq!(public["next_send_at"], Value::Null);
 
     rig.server.json(
         "PUT",
@@ -260,12 +266,12 @@ async fn public_staff_slow_mode_exemption_sanctions_and_gate() {
     );
     rig.call(
         "chat.public_moderate",
-        json!({"userId": PEER, "action": {"kind": "mute", "seconds": 600, "reason": "spam"}}),
+        json!({"user_id": PEER, "action": {"kind": "mute", "seconds": 600, "reason": "spam"}}),
     )
     .await;
     let public: Value = rig
         .until("chat.public", "sanction tracked", |p: &Value| {
-            p["sanctions"][PEER]["mutedUntil"] == json!(START_MS + 600_000)
+            p["sanctions"][PEER]["muted_until"] == json!(START_MS + 600_000)
         })
         .await;
     assert_eq!(public["sanctions"][PEER]["banned"], false);

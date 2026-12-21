@@ -36,7 +36,7 @@ pub(crate) const MAX_MARKS_CHECKED_BYTES: usize = 256 * 1024;
 pub(crate) const MAX_MARKS_TOUCHED_BYTES: usize = 256 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct Reaction {
     pub liked: bool,
     pub superliked: bool,
@@ -45,7 +45,7 @@ pub struct Reaction {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct SuperlikeQuota {
     pub used: u32,
@@ -59,7 +59,7 @@ impl SuperlikeQuota {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct ReactionCounts {
     pub disliked: u32,

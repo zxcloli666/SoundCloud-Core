@@ -26,7 +26,7 @@ pub(crate) struct UploadFailure {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum UploadProblem {
     TooLarge,
     Format,
@@ -47,7 +47,7 @@ pub enum UploadProblem {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum UploadAction {
     SignIn,
     Retry,

@@ -75,7 +75,7 @@ pub async fn open_room_chat(
         .await
         .unwrap();
     until_slice(&rig.app, "rooms.chat", "room chat opened", |c: &Value| {
-        c["conversationId"] == json!(room_conv) && c["link"] == "open"
+        c["conversation_id"] == json!(room_conv) && c["link"] == "open"
     })
     .await;
 

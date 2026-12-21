@@ -3,7 +3,8 @@ use serde_json::{Map, Value};
 use crate::catalog::{NewsPlayMedia, NewsStationTarget};
 use crate::model::{NewsPage, NewsSettingsPlace};
 use crate::rules::{
-    NEWS_CLUSTERS, NEWS_LIBRARY_SECTIONS, is_entity_id, is_playlist_urn, is_track_urn, is_user_urn,
+    NEWS_LIBRARY_SECTIONS, is_entity_id, is_playlist_urn, is_track_urn, is_user_urn,
+    normalize_cluster,
 };
 
 pub fn parse_play(obj: &Map<String, Value>) -> Option<NewsPlayMedia> {
@@ -47,9 +48,7 @@ pub fn parse_play(obj: &Map<String, Value>) -> Option<NewsPlayMedia> {
                 }
                 if let Some(v) = map.get("cluster") {
                     let c = v.as_str()?;
-                    NEWS_CLUSTERS
-                        .contains(&c)
-                        .then(|| NewsStationTarget::Cluster(c.to_owned()))?
+                    normalize_cluster(c).map(|s| NewsStationTarget::Cluster(s.to_owned()))?
                 } else if let Some(v) = map.get("similarUrn") {
                     let urn = v.as_str()?;
                     is_track_urn(urn).then(|| NewsStationTarget::SimilarUrn(urn.to_owned()))?

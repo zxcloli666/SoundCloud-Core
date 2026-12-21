@@ -5,7 +5,7 @@ pub const STATE_KEY: &str = "app_icon.state";
 pub const ROUTE: &str = "app_icon";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum AppIconPersistence {
     #[default]
     Persistent,
@@ -14,7 +14,7 @@ pub enum AppIconPersistence {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct AppIconState {
     pub choice: String,
     pub version: u32,
@@ -25,14 +25,14 @@ pub struct AppIconState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct AppIconPreset {
     pub id: String,
     pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct AppIconTexts {
     pub title: String,
     pub desc: String,

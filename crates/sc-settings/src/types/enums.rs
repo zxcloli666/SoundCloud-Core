@@ -218,7 +218,7 @@ pub enum YmImportOrder {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct EqCustomPreset {
     pub id: String,
     pub name: String,

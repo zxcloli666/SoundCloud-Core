@@ -74,24 +74,29 @@ pub enum KeyStorage {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct HistoryGate {
     pub locked: bool,
+    #[serde(alias = "unlocksAt")]
     pub unlocks_at: Option<Millis>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatStatus {
     pub phase: ChatPhase,
+    #[serde(alias = "userId")]
     pub user_id: Option<UserId>,
+    #[serde(alias = "deviceId")]
     pub device_id: Option<DeviceId>,
     pub tier: Option<Tier>,
     pub online: bool,
     pub visible: bool,
+    #[serde(alias = "sendPaused")]
     pub send_paused: bool,
     pub history: HistoryGate,
+    #[serde(alias = "keyStorage")]
     pub key_storage: KeyStorage,
     pub unread: u32,
     pub mentions: u32,
@@ -127,26 +132,36 @@ pub enum Access {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatLimits {
+    #[serde(alias = "textMax")]
     pub text_max: u32,
+    #[serde(alias = "embedsMax")]
     pub embeds_max: u32,
+    #[serde(alias = "groupMembersMax")]
     pub group_members_max: u32,
+    #[serde(alias = "devicesMax")]
     pub devices_max: u32,
+    #[serde(alias = "envelopeMax")]
     pub envelope_max: u32,
+    #[serde(alias = "disappearingTtls")]
     pub disappearing_ttls: Vec<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatConfig {
     pub enabled: bool,
     pub access: Access,
+    #[serde(alias = "sendPaused")]
     pub send_paused: bool,
+    #[serde(alias = "holdMaxMs")]
     pub hold_max_ms: u64,
+    #[serde(alias = "serverNow")]
     pub server_now: Millis,
     pub incarnation: Uuid,
+    #[serde(alias = "ockCurrent")]
     pub ock_current: u8,
     pub limits: ChatLimits,
     pub media: MediaConfig,

@@ -33,7 +33,7 @@ fn a_full_account_waits_for_a_removed_device_and_names_no_time() {
     assert_eq!(cap, Some(DeviceLimit::Cap { devices_max: 7 }));
     assert_eq!(
         serde_json::to_value(cap).unwrap(),
-        serde_json::json!({"kind": "cap", "devicesMax": 7})
+        serde_json::json!({"kind": "cap", "devices_max": 7})
     );
     let daily = next_limit(&ChatError::RequestLimit, cap, 2_000, 7);
     assert_eq!(
@@ -44,7 +44,7 @@ fn a_full_account_waits_for_a_removed_device_and_names_no_time() {
     );
     assert_eq!(
         serde_json::to_value(daily).unwrap(),
-        serde_json::json!({"kind": "daily", "opensBy": 2_000 + DAY})
+        serde_json::json!({"kind": "daily", "opens_by": 2_000 + DAY})
     );
     assert_eq!(next_limit(&ChatError::Offline, daily, 3_000, 7), None);
     assert_eq!(next_limit(&ChatError::Protocol, None, 3_000, 7), None);

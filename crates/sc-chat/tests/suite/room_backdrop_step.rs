@@ -74,7 +74,7 @@ async fn a_backdrop_goes_to_the_room_settings_and_hands_back_the_meta_with_its_k
     assert_eq!(calls.len(), 1);
     assert_eq!(
         calls[0].body["backdrop"],
-        json!({"kind": "image", "mediaId": MEDIA})
+        json!({"kind": "image", "media_id": MEDIA})
     );
 }
 

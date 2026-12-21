@@ -20,7 +20,7 @@ const RETRY_COOLDOWN: Duration = Duration::from_secs(2 * 60);
 const SYNCED_WRITES: [&str; 5] = ["likes", "me/followings", "playlists", "tracks", "reposts"];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum SyncActionKind {
     Likes,
     Follows,
@@ -34,42 +34,56 @@ pub enum SyncActionKind {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 #[ts(optional_fields = nullable)]
 pub struct SyncActionBucket {
     pub kind: SyncActionKind,
+    #[serde(alias = "pendingCount")]
     pub pending_count: u32,
+    #[serde(alias = "delayedCount")]
     pub delayed_count: u32,
+    #[serde(alias = "failedCount")]
     pub failed_count: u32,
+    #[serde(alias = "deadCount")]
     pub dead_count: u32,
+    #[serde(alias = "retryInSec")]
     pub retry_in_sec: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 #[ts(optional_fields = nullable)]
 pub struct SyncStatus {
+    #[serde(alias = "pendingCount")]
     pub pending_count: u32,
+    #[serde(alias = "failedCount")]
     pub failed_count: u32,
+    #[serde(alias = "delayedCount")]
     pub delayed_count: u32,
+    #[serde(alias = "retryInSec")]
     pub retry_in_sec: Option<u32>,
+    #[serde(alias = "deadCount")]
     pub dead_count: u32,
+    #[serde(alias = "needsRelogin")]
     pub needs_relogin: bool,
     pub actions: Vec<SyncActionBucket>,
+    #[serde(alias = "playlistCreates")]
     pub playlist_creates: Option<Vec<PlaylistCreate>>,
+    #[serde(alias = "playlistCreatesTruncated")]
     pub playlist_creates_truncated: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PlaylistCreate {
+    #[serde(alias = "targetUrn")]
     pub target_urn: String,
     pub title: String,
     pub state: CreateState,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum CreateState {
     Queued,
     Delayed,
@@ -79,7 +93,7 @@ pub enum CreateState {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum SyncPhase {
     #[default]
     Synced,
@@ -91,7 +105,7 @@ pub enum SyncPhase {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct SyncView {
     pub status: Option<SyncStatus>,

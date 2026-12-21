@@ -7,7 +7,7 @@ pub type Rgb = [u8; 3];
 pub type SceneColors = [Rgb; 4];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct CoverPalette {
     pub average: Rgb,
@@ -19,14 +19,14 @@ pub struct CoverPalette {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ScenePalette {
     pub colors: SceneColors,
     pub key: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct CurrentPalette {
     pub cover_url: Option<String>,
@@ -36,7 +36,7 @@ pub struct CurrentPalette {
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PaletteUrl {
     pub url: String,
 }

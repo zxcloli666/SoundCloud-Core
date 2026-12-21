@@ -6,8 +6,8 @@ use ts_rs::TS;
 use crate::net::Net;
 
 #[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct ImageCacheLimitArgs {
     #[ts(type = "number")]
     pub limit_mb: u64,

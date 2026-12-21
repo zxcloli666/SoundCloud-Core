@@ -12,7 +12,7 @@ use crate::MEDIA_ROUTE;
 use crate::mute::muted;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatConv {
     pub id: ConvId,
     pub kind: ConversationKind,
@@ -38,7 +38,7 @@ pub struct ChatConv {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatConvLast {
     pub author: UserId,
     pub mine: bool,

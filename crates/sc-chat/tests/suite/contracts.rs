@@ -55,7 +55,7 @@ fn the_device_cap_is_not_the_daily_sign_in_limit() {
 fn errors_reach_the_webview_tagged_by_code() {
     assert_eq!(
         to_json(&ChatError::SlowMode { retry_ms: 5 }),
-        json!({"code": "slow_mode", "retryMs": 5})
+        json!({"code": "slow_mode", "retry_ms": 5})
     );
     assert_eq!(
         to_json(&ChatError::SessionBoundOther),
@@ -80,7 +80,7 @@ fn tagged_inputs_keep_their_shape() {
             user_id: "5".into(),
             seconds: 300
         }),
-        json!({"action": "mute", "userId": "5", "seconds": 300})
+        json!({"action": "mute", "user_id": "5", "seconds": 300})
     );
     assert_eq!(to_json(&DeleteScope::Everyone), json!("everyone"));
 }
@@ -110,7 +110,7 @@ fn gone_events_carry_conversations_and_messages() {
     };
     assert_eq!(
         to_json(&event),
-        json!({"conversations": [], "messages": [{"conversationId": id.to_string(), "seq": 3}]})
+        json!({"conversations": [], "messages": [{"conversation_id": id.to_string(), "seq": 3}]})
     );
 }
 
@@ -118,7 +118,7 @@ fn gone_events_carry_conversations_and_messages() {
 fn status_starts_off() {
     let status = to_json(&ChatStatus::off());
     assert_eq!(status["phase"], json!("off"));
-    assert_eq!(status["keyStorage"], json!("os"));
+    assert_eq!(status["key_storage"], json!("os"));
 }
 
 #[test]
@@ -201,7 +201,7 @@ fn room_settings_tell_a_cleared_cover_from_an_untouched_one() {
         ..RoomSettingsPatch::default()
     };
     let sent = to_json(&untouched);
-    assert!(sent.get("cover").is_none() && sent.get("roomImages").is_none());
+    assert!(sent.get("cover").is_none() && sent.get("room_images").is_none());
 
     let cleared = RoomSettingsPatch {
         cover: Some(None),
@@ -209,7 +209,7 @@ fn room_settings_tell_a_cleared_cover_from_an_untouched_one() {
         ..RoomSettingsPatch::default()
     };
     assert_eq!(to_json(&cleared)["cover"], Value::Null);
-    assert_eq!(to_json(&cleared)["roomImages"], json!("mods"));
+    assert_eq!(to_json(&cleared)["room_images"], json!("mods"));
     let back: RoomSettingsPatch = serde_json::from_value(to_json(&cleared)).unwrap();
     assert_eq!(back, cleared);
 

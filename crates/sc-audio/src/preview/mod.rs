@@ -19,7 +19,7 @@ use state::MIN_STEP;
 pub use state::{PreviewEvent, PreviewState, tick};
 
 #[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PreviewRequest {
     pub volume: f64,
     #[serde(rename = "gen")]

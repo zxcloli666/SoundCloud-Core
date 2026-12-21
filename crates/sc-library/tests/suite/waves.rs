@@ -46,12 +46,12 @@ async fn the_home_wave_shows_clusters_and_steers_with_taste() {
         );
     let rig = rig(script).await;
     rig.sign_in().await;
-    open(&rig, json!({ "list": "homeWave" })).await;
+    open(&rig, json!({ "list": "home_wave" })).await;
     loaded(&rig, "home_wave", 5).await;
     let page = &view(&rig, "home_wave")["page"];
     assert_eq!(page["clusters"][0]["id"], "wave");
-    assert_eq!(page["clusters"][1]["id"], "sameVibe");
-    assert_eq!(page["clusters"][1]["neighbors"][0]["trackUrn"], urn(6));
+    assert_eq!(page["clusters"][1]["id"], "same_vibe");
+    assert_eq!(page["clusters"][1]["neighbors"][0]["track_urn"], urn(6));
     assert_eq!(page["clusters"].as_array().unwrap().len(), 2);
     assert!(
         rig.server
@@ -61,7 +61,7 @@ async fn the_home_wave_shows_clusters_and_steers_with_taste() {
     );
     rig.call("library.set_disliked", json!({ "urn": urn(3), "on": true }))
         .await;
-    rig.call("library.play", json!({ "key": { "list": "homeWave" } }))
+    rig.call("library.play", json!({ "key": { "list": "home_wave" } }))
         .await;
     let server = &rig.server;
     settle("wave feedback", || {
@@ -75,7 +75,7 @@ async fn the_home_wave_shows_clusters_and_steers_with_taste() {
     );
     let queue = get(&rig.app, "player.queue").unwrap();
     assert_eq!(queue["context"]["kind"], "wave");
-    let start = json!({ "key": { "list": "homeWave" }, "cluster": "sameVibe", "start": urn(6) });
+    let start = json!({ "key": { "list": "home_wave" }, "cluster": "same_vibe", "start": urn(6) });
     assert_eq!(rig.call("library.play_cluster", start).await, true);
     settle("click feedback", || {
         server.count("/recommendations/feedback") > 0
@@ -136,22 +136,28 @@ async fn the_home_station_pick_persists_and_falls_back_to_the_wave() {
     })
     .await;
     let home = get(&rig.app, "library.home").unwrap();
-    assert_eq!(home, json!({ "station": "deepCuts", "active": "deepCuts" }));
+    assert_eq!(
+        home,
+        json!({ "station": "deep_cuts", "active": "deep_cuts" })
+    );
     rig.sign_in().await;
-    open(&rig, json!({ "list": "homeWave" })).await;
+    open(&rig, json!({ "list": "home_wave" })).await;
     loaded(&rig, "home_wave", 5).await;
     let app = rig.app.clone();
     settle("wave fallback", move || {
         get(&app, "library.home").is_some_and(|home| home["active"] == "wave")
     })
     .await;
-    rig.call("library.home_station", json!({ "station": "sameVibe" }))
+    rig.call("library.home_station", json!({ "station": "same_vibe" }))
         .await;
     let home = get(&rig.app, "library.home").unwrap();
-    assert_eq!(home, json!({ "station": "sameVibe", "active": "sameVibe" }));
+    assert_eq!(
+        home,
+        json!({ "station": "same_vibe", "active": "same_vibe" })
+    );
     let file = rig.dir.path().join("state").join("home.json");
     settle("home doc", || {
-        std::fs::read_to_string(&file).is_ok_and(|text| text.contains("sameVibe"))
+        std::fs::read_to_string(&file).is_ok_and(|text| text.contains("same_vibe"))
     })
     .await;
 }
@@ -173,11 +179,11 @@ async fn related_treats_missing_as_empty_and_the_feed_ranks_the_pool() {
     let app = rig.app.clone();
     let list = format!("list:related:{}:10", urn(40));
     settle("related", move || {
-        get(&app, &list).is_some_and(|view| view["updatedAt"] != 0)
+        get(&app, &list).is_some_and(|view| view["updated_at"] != 0)
     })
     .await;
     assert!(view(&rig, &format!("related:{}:10", urn(40)))["error"].is_null());
-    open(&rig, json!({ "list": "discoverFeed" })).await;
+    open(&rig, json!({ "list": "discover_feed" })).await;
     loaded(&rig, "discover_feed", 3).await;
     assert_eq!(view(&rig, "discover_feed")["items"][0], urn(6));
     assert_eq!(hits(&rig, "/tracks/"), 3);
@@ -236,7 +242,7 @@ async fn the_release_watcher_announces_only_new_uploads() {
         announced,
         vec![json!({ "count": 1, "artists": ["artist 2"], "more": false, "urns": [urn(2)] })]
     );
-    rig.call("settings.patch", json!({ "releaseNotifications": false }))
+    rig.call("settings.patch", json!({ "release_notifications": false }))
         .await;
     let file = rig.dir.path().join("state").join("releases_seen.json");
     settle("seen forgotten", || {

@@ -48,7 +48,7 @@ async fn a_pull_code_is_shown_with_its_matrix_and_the_session_arrives_by_polling
         shown["payload"],
         format!("scd://link?token={TOKEN}&mode=pull")
     );
-    assert_eq!(shown["expiresAt"], NOW + 300_000);
+    assert_eq!(shown["expires_at"], NOW + 300_000);
     let size = shown["matrix"]["size"].as_u64().unwrap();
     assert!(size >= 21);
     assert_eq!(
@@ -171,7 +171,7 @@ async fn failures_have_their_own_kind_and_stop_clears_the_code() {
             .until("link.qr", "failed", |view| view["status"] == "failed")
             .await;
         assert_eq!(failed["error"]["kind"], kind);
-        assert_eq!(failed["error"]["retryAfterS"], retry);
+        assert_eq!(failed["error"]["retry_after_s"], retry);
         assert_eq!(failed["payload"], Value::Null);
     }
 

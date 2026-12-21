@@ -80,7 +80,7 @@ pub struct CatalogAlbumArtist {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct CatalogTag {
     pub id: String,
     pub label: String,
@@ -89,7 +89,7 @@ pub struct CatalogTag {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct YearBucket {
     pub year: i32,
     #[serde(default)]
@@ -121,7 +121,7 @@ pub struct AlbumFeedPage {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SpotlightItem {
     Artist { artist: CatalogArtist },
     Album { album: CatalogAlbum },

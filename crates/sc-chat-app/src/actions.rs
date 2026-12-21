@@ -11,7 +11,7 @@ use crate::chat::Chat;
 use crate::compose::closed;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct MessageActions {
     pub retry: bool,
     pub reply: bool,

@@ -11,7 +11,7 @@ fn default_warmth() -> f32 {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct Settings {
     pub reverb: f32,
     pub room: f32,

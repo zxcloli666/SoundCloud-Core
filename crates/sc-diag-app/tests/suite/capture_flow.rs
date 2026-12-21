@@ -53,7 +53,7 @@ async fn panic_ingestion_and_settings_toggle_respect_send_error_reports() {
 
     let _: Value = opted_in
         .app
-        .dispatch("settings.patch", json!({ "sendErrorReports": false }))
+        .dispatch("settings.patch", json!({ "send_error_reports": false }))
         .await
         .unwrap();
 
@@ -203,7 +203,7 @@ async fn player_load_error_captures_playback_and_rpc_log_sanitizes() {
                 "kind": "unhandled",
                 "message": "ResizeObserver loop limit exceeded",
                 "stack": null,
-                "componentStack": null,
+                "component_stack": null,
                 "trace": null,
                 "context": {},
             }),

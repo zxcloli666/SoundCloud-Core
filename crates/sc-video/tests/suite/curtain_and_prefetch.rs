@@ -17,7 +17,7 @@ async fn curtain_claims_clip_offset_window_visibility_and_place_switch() {
     seed_cached(&h, &url);
 
     h.app
-        .dispatch("settings.patch", json!({ "videoCoverOpacity": 0.25 }))
+        .dispatch("settings.patch", json!({ "video_cover_opacity": 0.25 }))
         .await
         .unwrap();
     let t = track(4, 180_000, vec![vid("clip", url, -2_000, false)]);
@@ -40,8 +40,8 @@ async fn curtain_claims_clip_offset_window_visibility_and_place_switch() {
             "video.report",
             json!({
                 "track": "soundcloud:tracks:4",
-                "positionS": 0.0,
-                "durationS": 5.0,
+                "position_s": 0.0,
+                "duration_s": 5.0,
                 "ready": true,
                 "buffering": false
             }),
@@ -56,7 +56,7 @@ async fn curtain_claims_clip_offset_window_visibility_and_place_switch() {
     assert_eq!(now.curtain.cover_opacity, 0.25);
 
     h.app
-        .dispatch("settings.patch", json!({ "videoPlace": "cover" }))
+        .dispatch("settings.patch", json!({ "video_place": "cover" }))
         .await
         .unwrap();
     let switched = wait_now(&h.app, |n| n.host == VideoHost::PlayerCover).await;
@@ -134,8 +134,8 @@ async fn clip_end_holds_curtain_and_stall_triggers_without_report_or_after_resum
             "video.report",
             json!({
                 "track": "soundcloud:tracks:5",
-                "positionS": 0.0,
-                "durationS": 5.0,
+                "position_s": 0.0,
+                "duration_s": 5.0,
                 "ready": true,
                 "buffering": false
             }),
@@ -156,8 +156,8 @@ async fn clip_end_holds_curtain_and_stall_triggers_without_report_or_after_resum
             "video.report",
             json!({
                 "track": "soundcloud:tracks:5",
-                "positionS": 0.0,
-                "durationS": 60.0,
+                "position_s": 0.0,
+                "duration_s": 60.0,
                 "ready": false,
                 "buffering": false
             }),

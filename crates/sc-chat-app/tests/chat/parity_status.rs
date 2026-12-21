@@ -21,11 +21,11 @@ async fn chat_status_publishes_device_limit_and_clears_when_slot_frees() {
     rig.sign_in().await;
 
     let limited = rig
-        .status("device limit published", |s| !s["deviceLimit"].is_null())
+        .status("device limit published", |s| !s["device_limit"].is_null())
         .await;
     assert_eq!(
-        limited["deviceLimit"],
-        json!({"kind": "cap", "devicesMax": 10})
+        limited["device_limit"],
+        json!({"kind": "cap", "devices_max": 10})
     );
     assert_eq!(limited["gate"], "limit");
     assert_eq!(limited["phase"], "starting");
@@ -41,7 +41,7 @@ async fn chat_status_publishes_device_limit_and_clears_when_slot_frees() {
     });
     let ready = rig.phase("ready").await;
     stepper.abort();
-    assert_eq!(ready["deviceLimit"], Value::Null);
+    assert_eq!(ready["device_limit"], Value::Null);
     assert_eq!(ready["gate"], "open");
 }
 

@@ -48,8 +48,8 @@ async fn the_old_files_are_read_once_and_never_written() {
         queue_before
     );
     let saved = std::fs::read_to_string(dir.path().join("scrobble.json")).unwrap();
-    assert!(saved.contains("\"durationSecs\":100"), "{saved}");
-    assert!(!saved.contains("duration_secs"), "{saved}");
+    assert!(saved.contains("\"duration_secs\":100"), "{saved}");
+    assert!(!saved.contains("durationSecs"), "{saved}");
 
     std::fs::write(dir.path().join("scrobble_accounts.json"), "{}").unwrap();
     std::fs::remove_file(dir.path().join("scrobble_queue.json")).unwrap();

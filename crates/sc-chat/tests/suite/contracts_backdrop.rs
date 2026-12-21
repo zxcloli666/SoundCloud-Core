@@ -36,7 +36,7 @@ fn a_room_backdrop_is_a_preset_or_an_image() {
     );
     assert_eq!(
         serde_json::to_value(&image).unwrap(),
-        json!({"kind": "image", "mediaId": MEDIA})
+        json!({"kind": "image", "media_id": MEDIA})
     );
     let snake: RoomBackdrop =
         serde_json::from_value(json!({"kind": "image", "media_id": MEDIA})).unwrap();
@@ -73,7 +73,10 @@ fn room_settings_tell_a_cleared_backdrop_from_an_untouched_one() {
         ..RoomSettingsPatch::default()
     };
     let sent = serde_json::to_value(&set).unwrap();
-    assert_eq!(sent["backdrop"], json!({"kind": "image", "mediaId": MEDIA}));
+    assert_eq!(
+        sent["backdrop"],
+        json!({"kind": "image", "media_id": MEDIA})
+    );
     assert_eq!(
         serde_json::from_value::<RoomSettingsPatch>(sent).unwrap(),
         set
@@ -96,7 +99,7 @@ fn a_backdrop_change_reads_like_an_avatar_change() {
     assert_eq!(clear, BackdropChange::Clear);
     assert_eq!(
         serde_json::to_value(set).unwrap(),
-        json!({"kind": "set", "uploadId": MEDIA})
+        json!({"kind": "set", "upload_id": MEDIA})
     );
     assert_eq!(
         serde_json::to_value(MediaKind::Backdrop).unwrap(),

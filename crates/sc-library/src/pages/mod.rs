@@ -30,7 +30,7 @@ pub use stats::{
 pub use wave::{Cluster, ClusterId, ClusterNeighbor, GenreShelf, WaveTrouble};
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
-#[serde(tag = "page", rename_all = "camelCase")]
+#[serde(tag = "page", rename_all = "snake_case")]
 pub enum PageData {
     Artist {
         artist: Artist,

@@ -14,7 +14,7 @@ pub use crate::upload_error::ChatFailureAction;
 use crate::upload_error::failure_action;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatUpload {
     pub id: Uuid,
     pub conv: ConvId,

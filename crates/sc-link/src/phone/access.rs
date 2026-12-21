@@ -24,7 +24,7 @@ pub enum UqAccess {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct MobileView {
     pub loaded: bool,
     pub available: bool,

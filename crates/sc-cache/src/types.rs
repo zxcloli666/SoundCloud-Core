@@ -4,7 +4,7 @@ use ts_rs::TS;
 use crate::meta::{DownloadSource, Metadata, PlaybackQuality};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct TrackCacheEntry {
     pub path: String,
     pub quality: Option<PlaybackQuality>,
@@ -37,7 +37,7 @@ pub enum Stage {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct CacheInventoryEntry {
     pub urn: String,
     #[ts(type = "number")]
@@ -65,7 +65,7 @@ pub enum TranscoderState {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct TranscodeStatus {
     pub ffmpeg: TranscoderState,
     pub incoming: u32,
@@ -96,7 +96,7 @@ impl ExportFormat {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub struct ExportTags {
     pub title: Option<String>,
     pub artist: Option<String>,
@@ -104,14 +104,14 @@ pub struct ExportTags {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ExportOutcome {
     pub path: String,
     pub skipped: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct DownloadProgress {
     #[ts(type = "number")]
     pub downloaded: u64,
@@ -122,7 +122,7 @@ pub struct DownloadProgress {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct Saved {
     pub urns: Vec<String>,
 }
@@ -138,7 +138,7 @@ pub enum BulkPhase {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct BulkStatus {
     pub scope: String,
     pub total: u32,
@@ -148,7 +148,7 @@ pub struct BulkStatus {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct BulkProgress {
     pub phase: BulkPhase,
     pub scope: String,
@@ -172,7 +172,7 @@ impl BulkProgress {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct BulkView {
     pub active: Option<BulkProgress>,
     pub finished: Option<BulkProgress>,

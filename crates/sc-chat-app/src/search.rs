@@ -21,7 +21,7 @@ pub enum ChatSearchState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatHit {
     pub conv: ConvId,
     pub seq: Seq,
@@ -31,7 +31,7 @@ pub struct ChatHit {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatSearch {
     pub query: String,
     pub conv: Option<ConvId>,

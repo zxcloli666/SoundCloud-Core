@@ -13,20 +13,25 @@ const DOC_NAME: &str = "news";
 const DOC_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub(crate) struct BannerDismissal {
     pub id: String,
     pub hash: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub(crate) struct NewsDoc {
     pub dismissed: Vec<String>,
+    #[serde(alias = "bannerDismissed")]
     pub banner_dismissed: Vec<BannerDismissal>,
+    #[serde(alias = "seenAnnouncements")]
     pub seen_announcements: Vec<String>,
+    #[serde(alias = "readIds")]
     pub read_ids: Vec<String>,
+    #[serde(alias = "installedAt")]
     pub installed_at: Option<u64>,
+    #[serde(alias = "checkedAt")]
     pub checked_at: Option<u64>,
 }
 
@@ -61,11 +66,11 @@ fn migrate_v1_to_v2(value: Value) -> Result<Value, String> {
     push_unique(&mut ids, DISCORD_NEWS_ID);
     Ok(json!({
         "dismissed": ids,
-        "bannerDismissed": [],
-        "seenAnnouncements": ids,
-        "readIds": ids,
-        "installedAt": null,
-        "checkedAt": null,
+        "banner_dismissed": [],
+        "seen_announcements": ids,
+        "read_ids": ids,
+        "installed_at": null,
+        "checked_at": null,
     }))
 }
 

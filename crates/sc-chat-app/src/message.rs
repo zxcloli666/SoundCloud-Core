@@ -42,14 +42,14 @@ pub enum ChatFailedKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatFailed {
     pub client_id: ClientId,
     pub kind: ChatFailedKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatWebhookAuthor {
     pub name: String,
     pub source: String,
@@ -57,7 +57,7 @@ pub struct ChatWebhookAuthor {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatReply {
     pub seq: Seq,
     pub client_id: Option<ClientId>,
@@ -69,7 +69,7 @@ pub struct ChatReply {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatMsg {
     pub client_id: ClientId,
     pub seq: Option<Seq>,

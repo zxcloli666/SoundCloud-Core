@@ -36,7 +36,7 @@ fn bodies(rig: &Rig, id: Uuid) -> Vec<Value> {
 }
 
 fn image_body() -> Value {
-    json!({"kind": "image", "mediaId": Uuid::from_u128(MEDIA)})
+    json!({"kind": "image", "media_id": Uuid::from_u128(MEDIA)})
 }
 
 #[tokio::test]

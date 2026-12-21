@@ -42,8 +42,8 @@ impl Request {
 }
 
 #[derive(Clone, Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct Entry {
     pub urn: String,
     #[serde(flatten)]
@@ -52,11 +52,13 @@ pub struct Entry {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", default)]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case", default)]
+#[ts(rename_all = "snake_case")]
 pub struct Ask {
     #[ts(type = "number | null")]
+    #[serde(alias = "durationMs")]
     pub duration_ms: Option<u64>,
+    #[serde(alias = "storageQuality")]
     pub storage_quality: Option<PlaybackQuality>,
     pub quality: Option<PlaybackQuality>,
 }

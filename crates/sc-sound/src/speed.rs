@@ -2,10 +2,11 @@ use sc_player::{AbLoop, PitchMode, Player, PlayerNow, clamp_pitch, clamp_rate};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct Speed {
     pub rate: f64,
     pub pitch: f64,
+    #[serde(alias = "pitchMode")]
     pub pitch_mode: PitchMode,
 }
 
@@ -42,11 +43,12 @@ impl Speed {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub(crate) struct Live {
     pub track: Option<String>,
     #[serde(flatten)]
     pub speed: Speed,
+    #[serde(alias = "abLoop")]
     pub ab_loop: Option<AbLoop>,
 }
 

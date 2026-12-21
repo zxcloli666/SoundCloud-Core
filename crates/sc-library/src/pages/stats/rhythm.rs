@@ -9,7 +9,7 @@ const KINDS: [ListenerKind; 4] = [
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct RhythmCell {
     pub weekday: i32,
     pub hour: i32,
@@ -18,7 +18,7 @@ pub struct RhythmCell {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum ListenerKind {
     Night,
     Morning,
@@ -27,7 +27,7 @@ pub enum ListenerKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct Rhythm {
     pub grid: Vec<Vec<u64>>,
     pub hours: Vec<u64>,

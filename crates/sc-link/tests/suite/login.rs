@@ -45,7 +45,7 @@ async fn a_browser_login_opens_the_page_polls_and_hands_the_session_to_auth() {
     rig.call("login.start", json!({})).await;
     let shown = waiting(&rig).await;
     assert_eq!(shown["url"], URL);
-    assert_eq!(shown["browserFailed"], false);
+    assert_eq!(shown["browser_failed"], false);
     assert_eq!(rig.opened(), [URL]);
     assert_eq!(
         rig.hits("GET", "/auth/login")[0].header("x-session-id"),
@@ -128,7 +128,7 @@ async fn each_start_failure_has_its_own_kind() {
             .until("login.state", "failed", |view| view["phase"] == "failed")
             .await;
         assert_eq!(failed["error"]["kind"], kind);
-        assert_eq!(failed["error"]["retryAfterS"], retry);
+        assert_eq!(failed["error"]["retry_after_s"], retry);
         rig.call("login.cancel", Value::Null).await;
     }
     rig.backend.on(
@@ -238,7 +238,7 @@ async fn a_closed_browser_and_a_slow_callback_are_shown_and_reopen_asks_again() 
     rig.backend.on("GET", "/auth/login/status", [pending(None)]);
     rig.call("login.start", json!({})).await;
     let shown = waiting(&rig).await;
-    assert_eq!(shown["browserFailed"], true);
+    assert_eq!(shown["browser_failed"], true);
 
     rig.opener.failing.store(false, Ordering::SeqCst);
     rig.call("login.reopen", Value::Null).await;
@@ -246,14 +246,14 @@ async fn a_closed_browser_and_a_slow_callback_are_shown_and_reopen_asks_again() 
 
     rig.jump(60_000).await;
     let slow = rig
-        .until("login.state", "slow", |view| view["callbackSlow"] == true)
+        .until("login.state", "slow", |view| view["callback_slow"] == true)
         .await;
     assert_eq!(slow["stage"], Value::Null);
     rig.backend
         .on("GET", "/auth/login/status", [pending(Some("token"))]);
     rig.fire().await;
     rig.until("login.state", "step", |view| {
-        view["callbackSlow"] == false && view["stage"] == "token"
+        view["callback_slow"] == false && view["stage"] == "token"
     })
     .await;
 }

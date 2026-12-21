@@ -34,7 +34,7 @@ pub enum ImportFailureAction {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ImportFailure {
     pub code: ImportFailureCode,
     #[serde(default)]

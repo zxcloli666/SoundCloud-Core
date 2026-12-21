@@ -10,8 +10,9 @@ const DOC_VERSION: u32 = 1;
 const LEGACY_FILE: &str = "sc-app-status.json";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub(crate) struct AppStatus {
+    #[serde(alias = "offlineBypass")]
     pub offline_bypass: bool,
 }
 

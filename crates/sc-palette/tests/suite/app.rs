@@ -68,7 +68,7 @@ async fn current_slice_uses_split_urls_avatar_fallback_and_ignores_stale_results
     rig.player
         .play(track(1, Some(art1_large), Some(avatar1_large)), None, None);
     rig.until("track 1 split palette", || {
-        rig.slice()["coverUrl"] == art1_200 && rig.slice()["sceneUrl"] == art1_500
+        rig.slice()["cover_url"] == art1_200 && rig.slice()["scene_url"] == art1_500
     })
     .await;
     let current = rig.palette.current().unwrap();
@@ -88,7 +88,7 @@ async fn current_slice_uses_split_urls_avatar_fallback_and_ignores_stale_results
     rig.player
         .play(track(2, None, Some(avatar2_large)), None, None);
     rig.until("avatar fallback scene", || {
-        rig.slice()["sceneUrl"] == avatar2_500
+        rig.slice()["scene_url"] == avatar2_500
     })
     .await;
     let avatar_only = rig.palette.current().unwrap();
@@ -100,7 +100,7 @@ async fn current_slice_uses_split_urls_avatar_fallback_and_ignores_stale_results
 
     rig.player.play(track(3, Some(flat), None), None, None);
     rig.until("equal url single fetch", || {
-        rig.slice()["coverUrl"] == flat && rig.slice()["sceneUrl"] == flat
+        rig.slice()["cover_url"] == flat && rig.slice()["scene_url"] == flat
     })
     .await;
     let same = rig.palette.current().unwrap();
@@ -116,7 +116,7 @@ async fn current_slice_uses_split_urls_avatar_fallback_and_ignores_stale_results
     rig.player
         .play(track(5, Some(green_large), None), None, None);
     rig.until("green palette", || {
-        rig.slice()["coverUrl"] == green_200 && rig.slice()["sceneUrl"] == green_500
+        rig.slice()["cover_url"] == green_200 && rig.slice()["scene_url"] == green_500
     })
     .await;
 
@@ -149,7 +149,7 @@ async fn current_slice_uses_split_urls_avatar_fallback_and_ignores_stale_results
 
     rig.player.replace_track(track(7, Some(green_large), None));
     rig.until("replace_track populates slice", || {
-        rig.slice()["coverUrl"] == green_200 && rig.slice()["sceneUrl"] == green_500
+        rig.slice()["cover_url"] == green_200 && rig.slice()["scene_url"] == green_500
     })
     .await;
 }

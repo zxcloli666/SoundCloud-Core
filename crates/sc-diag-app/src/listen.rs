@@ -18,7 +18,7 @@ const PLAYER_NOTICE_EVENT: &str = "player.notice";
 const REASON_MAX_CHARS: usize = 80;
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 struct PlayerNoticePayload {
     kind: String,
     urn: String,
@@ -84,7 +84,7 @@ pub(crate) async fn bus_loop(weak: Weak<Inner>, mut changes: broadcast::Receiver
                 };
                 if let Ok(notice) =
                     serde_json::from_value::<PlayerNoticePayload>((*msg.payload).clone())
-                    && notice.kind == "loadError"
+                    && notice.kind == "load_error"
                 {
                     record_playback(&DiagHandle(inner), notice);
                 }

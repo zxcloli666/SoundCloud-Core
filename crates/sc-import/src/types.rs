@@ -76,15 +76,16 @@ pub enum DestinationMode {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ImportDestination {
     pub mode: DestinationMode,
     pub name: String,
+    #[serde(alias = "playlistUrn")]
     pub playlist_urn: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct ImportDestinationPatch {
     #[serde(default)]
     #[ts(optional)]
@@ -94,50 +95,57 @@ pub struct ImportDestinationPatch {
     pub name: Option<String>,
     #[serde(default)]
     #[ts(optional)]
+    #[serde(alias = "playlistUrn")]
     pub playlist_urn: Option<Option<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ImportProgress {
     pub stage: ImportStage,
     pub title: String,
     pub total: usize,
     pub current: usize,
     pub found: usize,
+    #[serde(alias = "notFound")]
     pub not_found: usize,
     pub errors: usize,
     pub partial: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
+    #[serde(alias = "etaMs")]
     pub eta_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ImportRow {
     pub position: usize,
     pub artist: String,
     pub title: String,
     #[serde(default)]
+    #[serde(alias = "finderQuery")]
     pub finder_query: String,
     pub urn: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ImportRowChunk {
     pub index: usize,
     pub rows: Vec<ImportRow>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ImportPlaylist {
     pub urn: String,
     pub title: String,
+    #[serde(alias = "trackCount")]
     pub track_count: u32,
+    #[serde(alias = "artworkUrl")]
     pub artwork_url: Option<String>,
+    #[serde(alias = "permalinkUrl")]
     pub permalink_url: String,
     pub username: String,
 }
@@ -152,36 +160,42 @@ pub enum ImportPendingState {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ImportPendingCreate {
     pub title: String,
+    #[serde(alias = "targetUrn")]
     pub target_urn: Option<String>,
     pub state: CreateState,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ImportResult {
     pub playlist: Option<ImportPlaylist>,
+    #[serde(alias = "playlistUrns")]
     pub playlist_urns: Vec<String>,
     pub mode: DestinationMode,
     pub count: usize,
+    #[serde(alias = "pendingState")]
     pub pending_state: Option<ImportPendingState>,
+    #[serde(alias = "pendingCreates")]
     pub pending_creates: Vec<ImportPendingCreate>,
     #[ts(type = "number")]
+    #[serde(alias = "savedAt")]
     pub saved_at: u64,
+    #[serde(alias = "historyId")]
     pub history_id: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ImportPrefill {
     pub tab: ImportTab,
     pub value: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ImportState {
     pub phase: ImportPhase,
     pub stage: Option<ImportStage>,
@@ -189,46 +203,56 @@ pub struct ImportState {
     pub title: String,
     pub progress: Option<ImportProgress>,
     #[ts(type = "number")]
+    #[serde(alias = "startedAt")]
     pub started_at: u64,
+    #[serde(alias = "chunkCount")]
     pub chunk_count: usize,
+    #[serde(alias = "rowCount")]
     pub row_count: usize,
+    #[serde(alias = "foundCount")]
     pub found_count: usize,
+    #[serde(alias = "missedCount")]
     pub missed_count: usize,
+    #[serde(alias = "firstMatchedUrn")]
     pub first_matched_urn: Option<String>,
     pub destination: ImportDestination,
+    #[serde(alias = "saveDone")]
     pub save_done: usize,
+    #[serde(alias = "saveTotal")]
     pub save_total: usize,
     pub result: Option<ImportResult>,
     pub failure: Option<ImportFailure>,
+    #[serde(alias = "dialogOpen")]
     pub dialog_open: bool,
     pub prefill: Option<ImportPrefill>,
     pub dropping: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct YmPlaylistInfo {
     pub kind: String,
     pub title: String,
+    #[serde(alias = "trackCount")]
     pub track_count: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct YmLibrary {
     pub owner: String,
     pub playlists: Vec<YmPlaylistInfo>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct TextPreview {
     pub count: usize,
     pub vk: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ImportFilePreview {
     pub text: String,
     pub preview: TextPreview,

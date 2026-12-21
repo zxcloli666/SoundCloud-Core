@@ -200,7 +200,7 @@ async fn run_route(
                 Ok(())
             }
             NewsRoomTarget::HostId(host_id) => {
-                dispatch(app, "rooms.join_open", json!({ "hostId": host_id })).await?;
+                dispatch(app, "rooms.join_open", json!({ "host_id": host_id })).await?;
                 navigate.emit(&NewsNavigate::Room);
                 Ok(())
             }
@@ -227,7 +227,7 @@ async fn run_play(app: &App, media: &NewsPlayMedia) -> Result<(), String> {
             dispatch(
                 app,
                 "library.play",
-                json!({ "key": { "list": "playlistTracks", "urn": urn }, "start": null, "shuffle": shuffle }),
+                json!({ "key": { "list": "playlist_tracks", "urn": urn }, "start": null, "shuffle": shuffle }),
             )
             .await?
         }
@@ -244,7 +244,7 @@ async fn run_play(app: &App, media: &NewsPlayMedia) -> Result<(), String> {
                 dispatch(
                     app,
                     "library.play",
-                    json!({ "key": { "list": "homeWave" }, "start": null, "shuffle": false }),
+                    json!({ "key": { "list": "home_wave" }, "start": null, "shuffle": false }),
                 )
                 .await?
             }
@@ -255,7 +255,7 @@ async fn run_play(app: &App, media: &NewsPlayMedia) -> Result<(), String> {
                 dispatch(
                     app,
                     "library.play",
-                    json!({ "key": { "list": "similarWave", "urn": urn }, "start": null, "shuffle": false }),
+                    json!({ "key": { "list": "similar_wave", "urn": urn }, "start": null, "shuffle": false }),
                 )
                 .await?
             }
@@ -263,7 +263,7 @@ async fn run_play(app: &App, media: &NewsPlayMedia) -> Result<(), String> {
                 dispatch(
                     app,
                     "library.play",
-                    json!({ "key": { "list": "artistWave", "id": id }, "start": null, "shuffle": false }),
+                    json!({ "key": { "list": "artist_wave", "id": id }, "start": null, "shuffle": false }),
                 )
                 .await?
             }

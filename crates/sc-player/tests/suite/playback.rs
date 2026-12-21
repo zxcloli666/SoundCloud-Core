@@ -37,7 +37,7 @@ async fn playing_a_list_starts_the_track_and_publishes_it() {
     let now = slice(&rig.app, "player.now");
     assert_eq!(now["track"], urn(2));
     assert_eq!(now["playing"], true);
-    assert_eq!(now["playSeq"], 1);
+    assert_eq!(now["play_seq"], 1);
     let queue = slice(&rig.app, "player.queue");
     assert_eq!(queue["tracks"], json!([urn(1), urn(2), urn(3), urn(4)]));
     assert_eq!(queue["index"], 1);
@@ -174,7 +174,7 @@ async fn the_end_with_autoplay_off_pauses_and_says_why() {
         .filter(|(name, _)| name == "player.queue_ended")
         .map(|(_, payload)| payload)
         .collect();
-    assert_eq!(ended, vec![json!({ "reason": "autoplayOff" })]);
+    assert_eq!(ended, vec![json!({ "reason": "autoplay_off" })]);
     assert_eq!(rig.server.hits().len(), 0);
 }
 
@@ -288,7 +288,7 @@ async fn sound_knobs_publish_the_slice_and_events() {
     rig.player.set_volume(50.4);
     rig.player.toggle_mute();
     assert_eq!(slice(&rig.app, "player.now")["volume"], 0);
-    assert_eq!(slice(&rig.app, "player.now")["mutedVolume"], 50);
+    assert_eq!(slice(&rig.app, "player.now")["muted_volume"], 50);
     rig.player.toggle_mute();
     rig.player.set_volume(f64::NAN);
     rig.player.set_rate(1.5);
@@ -329,7 +329,7 @@ async fn speed_changes_in_one_step_and_is_clamped() {
     let now = slice(&rig.app, "player.now");
     assert_eq!(now["rate"], 2.0);
     assert_eq!(now["pitch"], -12.0);
-    assert_eq!(now["pitchMode"], "manual");
+    assert_eq!(now["pitch_mode"], "manual");
     rig.player.set_speed(f64::NAN, f64::NAN, PitchMode::Auto);
     assert_eq!(
         drain(&mut events),
@@ -344,7 +344,7 @@ async fn speed_changes_in_one_step_and_is_clamped() {
 async fn moving_the_pitch_in_auto_mode_switches_to_manual() {
     let rig = rig(Script::default()).await;
     rig.player.set_rate(1.5);
-    assert_eq!(slice(&rig.app, "player.now")["pitchMode"], "auto");
+    assert_eq!(slice(&rig.app, "player.now")["pitch_mode"], "auto");
     let mut events = rig.player.subscribe();
     rig.player.set_pitch(3.0);
     assert_eq!(
@@ -356,7 +356,7 @@ async fn moving_the_pitch_in_auto_mode_switches_to_manual() {
     );
     let now = slice(&rig.app, "player.now");
     assert_eq!(now["pitch"], 3.0);
-    assert_eq!(now["pitchMode"], "manual");
+    assert_eq!(now["pitch_mode"], "manual");
 }
 
 #[tokio::test]
@@ -366,13 +366,13 @@ async fn the_ab_loop_goes_away_with_its_track() {
     rig.player.ab_cycle(10.0);
     rig.player.ab_cycle(20.0);
     assert_eq!(
-        slice(&rig.app, "player.now")["abLoop"],
+        slice(&rig.app, "player.now")["ab_loop"],
         json!({ "a": 10.0, "b": 20.0 })
     );
     let mut events = rig.player.subscribe();
     rig.player.next();
     assert!(drain(&mut events).contains(&PlayerEvent::AbLoop(None)));
-    assert_eq!(slice(&rig.app, "player.now")["abLoop"], Value::Null);
+    assert_eq!(slice(&rig.app, "player.now")["ab_loop"], Value::Null);
 }
 
 #[tokio::test]
@@ -467,19 +467,19 @@ async fn the_typescript_names_every_slice_and_method() {
         "sleep.at_track_end",
         "sleep.cancel",
         "PlayerSleep",
-        "endsAt",
+        "ends_at",
         "PlayerNow",
         "PlayerQueue",
         "PlayerClock",
-        "playSeq",
-        "mutedVolume",
-        "playNext",
-        "autoplayOff",
+        "play_seq",
+        "muted_volume",
+        "play_next",
+        "autoplay_off",
     ] {
         assert!(ts.contains(name), "missing {name}");
     }
-    for name in ["play_seq", "muted_volume", "play_next", "autoplay_off"] {
-        assert!(!ts.contains(name), "snake_case {name}");
+    for name in ["playSeq", "mutedVolume", "playNext", "autoplayOff"] {
+        assert!(!ts.contains(name), "camelCase {name}");
     }
 }
 
@@ -488,7 +488,7 @@ fn snake_keys(value: &Value, path: &str, found: &mut Vec<String>) {
         Value::Object(fields) => {
             for (key, inner) in fields {
                 let at = format!("{path}.{key}");
-                if key.contains('_') {
+                if key.chars().any(|c| c.is_ascii_uppercase()) {
                     found.push(at.clone());
                 }
                 snake_keys(inner, &at, found);
@@ -500,7 +500,7 @@ fn snake_keys(value: &Value, path: &str, found: &mut Vec<String>) {
 }
 
 #[tokio::test]
-async fn the_slices_speak_camel_case() {
+async fn the_slices_speak_snake_case() {
     let rig = rig(Script::default()).await;
     rig.player.play(
         track(1),
@@ -522,11 +522,11 @@ async fn the_slices_speak_camel_case() {
         assert!(value.as_object().is_some_and(|fields| !fields.is_empty()));
         snake_keys(&value, key, &mut found);
     }
-    assert!(found.is_empty(), "snake_case keys: {found:?}");
+    assert!(found.is_empty(), "camelCase keys: {found:?}");
     let queue = slice(&rig.app, "player.queue");
-    assert_eq!(queue["playNext"], 1);
-    assert_eq!(queue["context"]["kind"], "artistWave");
+    assert_eq!(queue["play_next"], 1);
+    assert_eq!(queue["context"]["kind"], "artist_wave");
     let now = slice(&rig.app, "player.now");
-    assert_eq!(now["mutedVolume"], 70);
-    assert_eq!(now["abLoop"]["a"], 1.0);
+    assert_eq!(now["muted_volume"], 70);
+    assert_eq!(now["ab_loop"]["a"], 1.0);
 }

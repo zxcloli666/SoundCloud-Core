@@ -21,7 +21,7 @@ async fn stop_with_kind_cancels_an_in_flight_load_of_that_kind() {
     let playing = tokio::spawn(async move {
         app.dispatch(
             "preview.play",
-            json!({ "urn": urn(2), "kind": "moment", "startMs": 1000 }),
+            json!({ "urn": urn(2), "kind": "moment", "start_ms": 1000 }),
         )
         .await
     });
@@ -32,7 +32,7 @@ async fn stop_with_kind_cancels_an_in_flight_load_of_that_kind() {
     .await;
 
     rig.app
-        .dispatch("preview.stop", json!({ "fadeMs": 0, "kind": "moment" }))
+        .dispatch("preview.stop", json!({ "fade_ms": 0, "kind": "moment" }))
         .await
         .unwrap();
     gate.add_permits(4);
@@ -55,7 +55,7 @@ async fn stop_of_another_kind_does_not_cancel_an_in_flight_load() {
     let playing = tokio::spawn(async move {
         app.dispatch(
             "preview.play",
-            json!({ "urn": urn(2), "kind": "moment", "startMs": 1000 }),
+            json!({ "urn": urn(2), "kind": "moment", "start_ms": 1000 }),
         )
         .await
     });
@@ -66,13 +66,13 @@ async fn stop_of_another_kind_does_not_cancel_an_in_flight_load() {
     .await;
 
     rig.app
-        .dispatch("preview.stop", json!({ "fadeMs": 0, "kind": "hover" }))
+        .dispatch("preview.stop", json!({ "fade_ms": 0, "kind": "hover" }))
         .await
         .unwrap();
     gate.add_permits(4);
 
     let started = playing.await.unwrap().unwrap();
-    assert_eq!(started["startMs"], 1000);
+    assert_eq!(started["start_ms"], 1000);
     assert_eq!(phase(&rig), "playing");
     assert_eq!(rig.slice("player.preview")["kind"], "moment");
 }

@@ -148,7 +148,7 @@ async fn actions_validate_methods_gate_logged_out_and_dispatch_exact_rpcs() {
         .app
         .dispatch(
             "news.act",
-            json!({ "itemId": "action-item", "actionId": "ext-link" }),
+            json!({ "item_id": "action-item", "action_id": "ext-link" }),
         )
         .await
         .unwrap();
@@ -160,7 +160,7 @@ async fn actions_validate_methods_gate_logged_out_and_dispatch_exact_rpcs() {
         .app
         .dispatch(
             "news.act",
-            json!({ "itemId": "play-and-route", "actionId": "open-page" }),
+            json!({ "item_id": "play-and-route", "action_id": "open-page" }),
         )
         .await
         .unwrap();
@@ -192,7 +192,7 @@ async fn actions_validate_methods_gate_logged_out_and_dispatch_exact_rpcs() {
         .app
         .dispatch(
             "news.act",
-            json!({ "itemId": "play-and-route", "actionId": "play-station" }),
+            json!({ "item_id": "play-and-route", "action_id": "play-station" }),
         )
         .await
         .unwrap();
@@ -202,7 +202,7 @@ async fn actions_validate_methods_gate_logged_out_and_dispatch_exact_rpcs() {
         .app
         .dispatch(
             "news.act",
-            json!({ "itemId": "play-and-route", "actionId": "open-star" }),
+            json!({ "item_id": "play-and-route", "action_id": "open-star" }),
         )
         .await
         .unwrap();
@@ -218,7 +218,7 @@ async fn actions_validate_methods_gate_logged_out_and_dispatch_exact_rpcs() {
             ),
             (
                 "library.play_station".to_owned(),
-                json!({ "station": "freshDrops" })
+                json!({ "station": "fresh_drops" })
             ),
             (
                 "pay.open".to_owned(),

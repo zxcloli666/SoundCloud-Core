@@ -218,13 +218,13 @@ async fn typescript_exports_waveform_method_and_types() {
         "waveform.bars",
         "WaveformBars",
         "WaveformBarsArgs",
-        "startMs",
-        "lengthMs",
-        "durationMs",
+        "start_ms",
+        "length_ms",
+        "duration_ms",
     ] {
         assert!(ts.contains(name), "{name} is missing from:\n{ts}");
     }
-    for bad in ["start_ms", "length_ms", "duration_ms"] {
-        assert!(!ts.contains(bad), "snake_case {bad} leaked into:\n{ts}");
+    for bad in ["startMs", "lengthMs", "durationMs"] {
+        assert!(!ts.contains(bad), "camelCase {bad} leaked into:\n{ts}");
     }
 }

@@ -34,7 +34,7 @@ async fn the_mobile_access_loads_unlinks_and_follows_the_account() {
     rig.call("link.mobile_set_uq", json!({ "opt_in": true }))
         .await;
     let chosen = rig.slice("link.mobile");
-    assert_eq!(chosen["uqOptIn"], true);
+    assert_eq!(chosen["uq_opt_in"], true);
     assert_eq!(chosen["uq"], "allowed");
     assert_eq!(
         serde_json::from_str::<Value>(&rig.hits("PUT", "/me/mobile/uq")[0].body).unwrap(),
@@ -70,19 +70,19 @@ async fn the_uq_toggle_flips_at_once_and_stays_when_the_server_agrees() {
             .until(&gate)],
     );
     rig.call("link.mobile_refresh", Value::Null).await;
-    assert_eq!(rig.slice("link.mobile")["uqOptIn"], false);
+    assert_eq!(rig.slice("link.mobile")["uq_opt_in"], false);
 
     let call = rig.call("link.mobile_set_uq", json!({ "opt_in": true }));
     let seen = async {
         let flipped = rig
-            .until("link.mobile", "flip", |view| view["uqOptIn"] == true)
+            .until("link.mobile", "flip", |view| view["uq_opt_in"] == true)
             .await;
         assert_eq!(flipped["busy"], true);
         gate.open();
     };
     tokio::join!(call, seen);
     let done = rig.slice("link.mobile");
-    assert_eq!(done["uqOptIn"], true);
+    assert_eq!(done["uq_opt_in"], true);
     assert_eq!(done["busy"], false);
 }
 
@@ -101,14 +101,14 @@ async fn a_failed_uq_put_shows_the_flip_then_rolls_back_and_refreshes() {
     let call = rig.call("link.mobile_set_uq", json!({ "opt_in": true }));
     let seen = async {
         let flipped = rig
-            .until("link.mobile", "flip", |view| view["uqOptIn"] == true)
+            .until("link.mobile", "flip", |view| view["uq_opt_in"] == true)
             .await;
         assert_eq!(flipped["busy"], true);
         gate.open();
     };
     tokio::join!(call, seen);
     let done = rig.slice("link.mobile");
-    assert_eq!(done["uqOptIn"], false);
+    assert_eq!(done["uq_opt_in"], false);
     assert_eq!(done["busy"], false);
     assert_eq!(rig.hits("PUT", "/me/mobile/uq").len(), 1);
     assert_eq!(rig.hits("GET", "/me/mobile").len(), 2);

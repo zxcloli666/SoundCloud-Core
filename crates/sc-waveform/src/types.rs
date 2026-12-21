@@ -5,15 +5,15 @@ pub const METHOD_BARS: &str = "waveform.bars";
 pub const MAX_BARS: usize = 512;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct WaveformBars {
     pub bars: Vec<f64>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct WaveformBarsArgs {
     pub urn: Option<String>,

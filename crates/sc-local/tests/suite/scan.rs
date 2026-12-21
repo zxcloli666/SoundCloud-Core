@@ -55,7 +55,7 @@ async fn scan_reads_wav_and_flac_tags_covers_skips_and_failures() {
         .unwrap();
 
     assert_eq!(res["outcome"], "added");
-    assert_eq!(res["addedIds"].as_array().unwrap().len(), 2);
+    assert_eq!(res["added_ids"].as_array().unwrap().len(), 2);
     assert!(
         res["skipped"]
             .as_array()
@@ -80,11 +80,11 @@ async fn scan_reads_wav_and_flac_tags_covers_skips_and_failures() {
 
     let lib = common::slice(&rig.app, LIBRARY_KEY);
     assert_eq!(lib["count"], 2);
-    assert_eq!(lib["playableCount"], 2);
-    assert_eq!(lib["missingCount"], 0);
+    assert_eq!(lib["playable_count"], 2);
+    assert_eq!(lib["missing_count"], 0);
     assert_eq!(lib["folders"].as_array().unwrap().len(), 1);
     assert_eq!(lib["folders"][0]["label"], "music");
-    assert_eq!(lib["folders"][0]["trackCount"], 2);
+    assert_eq!(lib["folders"][0]["track_count"], 2);
 
     let flac_id = track_id_for_path(&flac_path);
     let flac_urn = local_urn(&flac_id);
@@ -97,11 +97,11 @@ async fn scan_reads_wav_and_flac_tags_covers_skips_and_failures() {
     assert_eq!(flac_slice["track"]["genre"], "Ambient");
     assert_eq!(flac_slice["track"]["release_year"], 2024);
     assert_eq!(flac_slice["album"], "Northern Lights");
-    assert_eq!(flac_slice["albumArtist"], "Nora Collective");
-    assert_eq!(flac_slice["trackNumber"], 3);
-    assert_eq!(flac_slice["durationMs"], 2000);
+    assert_eq!(flac_slice["album_artist"], "Nora Collective");
+    assert_eq!(flac_slice["track_number"], 3);
+    assert_eq!(flac_slice["duration_ms"], 2000);
     assert_eq!(flac_slice["format"], "FLAC");
-    assert_eq!(flac_slice["fileName"], "midnight.flac");
+    assert_eq!(flac_slice["file_name"], "midnight.flac");
     assert_eq!(flac_slice["missing"], false);
 
     let wav_id = track_id_for_path(&wav_path);
@@ -111,7 +111,7 @@ async fn scan_reads_wav_and_flac_tags_covers_skips_and_failures() {
     assert_eq!(wav_slice["track"]["user"]["username"], "Unknown artist");
     assert_eq!(wav_slice["track"]["artwork_url"], Value::Null);
     assert_eq!(wav_slice["format"], "WAV");
-    assert_eq!(wav_slice["durationMs"], 1500);
+    assert_eq!(wav_slice["duration_ms"], 1500);
 
     let serialized_all = format!(
         "{}{}{}{}",
@@ -153,8 +153,8 @@ async fn rescan_keeps_ids_does_not_bump_unchanged_slices_and_respects_exclusions
     let track_v1 = common::slice_version(&rig.app, &format!("{TRACK_FAMILY}{one_urn}"));
 
     let rescan = rig.app.dispatch("local.rescan", Value::Null).await.unwrap();
-    assert_eq!(rescan["outcome"], "nothingNew");
-    assert_eq!(rescan["addedIds"].as_array().unwrap().len(), 0);
+    assert_eq!(rescan["outcome"], "nothing_new");
+    assert_eq!(rescan["added_ids"].as_array().unwrap().len(), 0);
     assert_eq!(
         rescan["skipped"]
             .as_array()
@@ -178,7 +178,7 @@ async fn rescan_keeps_ids_does_not_bump_unchanged_slices_and_respects_exclusions
     assert_eq!(common::slice(&rig.app, LIBRARY_KEY)["count"], 1);
 
     let after_remove = rig.app.dispatch("local.rescan", Value::Null).await.unwrap();
-    assert_eq!(after_remove["outcome"], "nothingNew");
+    assert_eq!(after_remove["outcome"], "nothing_new");
     assert!(
         after_remove["skipped"]
             .as_array()
@@ -195,7 +195,7 @@ async fn rescan_keeps_ids_does_not_bump_unchanged_slices_and_respects_exclusions
         .await
         .unwrap();
     assert_eq!(explicit["outcome"], "added");
-    assert_eq!(explicit["addedIds"], json!([one_id]));
+    assert_eq!(explicit["added_ids"], json!([one_id]));
     assert_eq!(common::slice(&rig.app, LIBRARY_KEY)["count"], 2);
 
     let folder_id = common::slice(&rig.app, LIBRARY_KEY)["folders"][0]["id"]

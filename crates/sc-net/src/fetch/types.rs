@@ -8,8 +8,8 @@ use crate::fail::FailKind;
 const MAX_MESSAGE: usize = 400;
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct FetchRequest {
     pub id: u32,
     pub url: String,
@@ -26,8 +26,8 @@ pub struct FetchRequest {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct Route {
     pub tier: Tier,
     pub origin: String,
@@ -37,8 +37,8 @@ pub struct Route {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub enum NetKind {
     Aborted,
     Timeout,
@@ -51,19 +51,19 @@ pub enum NetKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct NetFailure {
     pub kind: NetKind,
     pub message: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(untagged, rename_all = "camelCase")]
-#[ts(untagged, rename_all = "camelCase")]
+#[serde(untagged, rename_all = "snake_case")]
+#[ts(untagged, rename_all = "snake_case")]
 pub enum Head {
-    #[serde(rename_all = "camelCase")]
-    #[ts(rename_all = "camelCase")]
+    #[serde(rename_all = "snake_case")]
+    #[ts(rename_all = "snake_case")]
     Answer {
         status: u16,
         status_text: String,

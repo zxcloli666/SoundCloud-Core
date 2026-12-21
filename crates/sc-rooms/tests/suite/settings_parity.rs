@@ -14,7 +14,7 @@ use common::{client, track, until};
 async fn room_access_setting_controls_default_visibility_when_creating_a_room() {
     let server = RoomsServer::start().await;
     let host = client(&server, "tok-host", WallClock::System).await;
-    assert_eq!(host.slice(SETTINGS_KEY)["roomAccess"], "private");
+    assert_eq!(host.slice(SETTINGS_KEY)["room_access"], "private");
 
     let private_room = host.app.dispatch("rooms.create", json!({})).await.unwrap();
     assert_eq!(private_room["public"], false);
@@ -22,10 +22,10 @@ async fn room_access_setting_controls_default_visibility_when_creating_a_room() 
     host.app.dispatch("rooms.leave", json!(null)).await.unwrap();
 
     host.app
-        .dispatch("settings.patch", json!({ "roomAccess": "public" }))
+        .dispatch("settings.patch", json!({ "room_access": "public" }))
         .await
         .unwrap();
-    assert_eq!(host.slice(SETTINGS_KEY)["roomAccess"], "public");
+    assert_eq!(host.slice(SETTINGS_KEY)["room_access"], "public");
 
     let public_room = host.app.dispatch("rooms.create", json!({})).await.unwrap();
     assert_eq!(public_room["public"], true);
@@ -54,12 +54,12 @@ async fn room_crossfade_mine_mode_uses_personal_crossfade_over_room_crossfade() 
     let guest = client(&server, "tok-guest", WallClock::System).await;
 
     host.app
-        .dispatch("settings.patch", json!({ "crossfadeSec": 0 }))
+        .dispatch("settings.patch", json!({ "crossfade_sec": 0 }))
         .await
         .unwrap();
     guest
         .app
-        .dispatch("settings.patch", json!({ "crossfadeSec": 3 }))
+        .dispatch("settings.patch", json!({ "crossfade_sec": 3 }))
         .await
         .unwrap();
     guest
@@ -67,7 +67,7 @@ async fn room_crossfade_mine_mode_uses_personal_crossfade_over_room_crossfade() 
         .dispatch("rooms.set_crossfade", json!({ "mode": "mine" }))
         .await
         .unwrap();
-    assert_eq!(guest.slice(SETTINGS_KEY)["roomCrossfade"], "mine");
+    assert_eq!(guest.slice(SETTINGS_KEY)["room_crossfade"], "mine");
 
     let created = host
         .app
@@ -111,12 +111,12 @@ async fn room_crossfade_mine_mode_uses_personal_crossfade_over_room_crossfade() 
     );
 
     host.app
-        .dispatch("settings.patch", json!({ "crossfadeSec": 3 }))
+        .dispatch("settings.patch", json!({ "crossfade_sec": 3 }))
         .await
         .unwrap();
     guest
         .app
-        .dispatch("settings.patch", json!({ "crossfadeSec": 0 }))
+        .dispatch("settings.patch", json!({ "crossfade_sec": 0 }))
         .await
         .unwrap();
 

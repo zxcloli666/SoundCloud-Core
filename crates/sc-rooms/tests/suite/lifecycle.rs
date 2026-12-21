@@ -51,13 +51,13 @@ async fn create_join_open_list_and_visibility_rotation() {
         .unwrap();
     let list = open["rooms"].as_array().unwrap();
     assert_eq!(list.len(), 1);
-    assert_eq!(list[0]["hostId"], "101");
+    assert_eq!(list[0]["host_id"], "101");
     assert_eq!(list[0]["title"], "Night Mix");
-    assert_eq!(list[0]["hostName"], "Host");
+    assert_eq!(list[0]["host_name"], "Host");
 
     let joined = guest
         .app
-        .dispatch("rooms.join_open", json!({ "hostId": "101" }))
+        .dispatch("rooms.join_open", json!({ "host_id": "101" }))
         .await
         .unwrap();
     assert_eq!(joined["code"], code);
@@ -201,7 +201,7 @@ async fn errors_backoff_and_reconnect() {
 
     let closed = guest
         .app
-        .dispatch("rooms.join_open", json!({ "hostId": "999" }))
+        .dispatch("rooms.join_open", json!({ "host_id": "999" }))
         .await
         .unwrap_err();
     assert_eq!(closed.code, "closed");

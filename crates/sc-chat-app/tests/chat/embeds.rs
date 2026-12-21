@@ -29,9 +29,9 @@ async fn a_soundcloud_link_in_the_composer_gets_its_embed() {
     assert_eq!(embed["kind"], "track");
     assert_eq!(embed["urn"], TRACK_URN);
     assert_eq!(embed["title"], "Night Drive");
-    assert_eq!(embed["durationMs"], 185_000);
-    assert_eq!(embed["atMs"], 83_000);
-    assert_eq!(embed["secretToken"], "s-Ab12Cd");
+    assert_eq!(embed["duration_ms"], 185_000);
+    assert_eq!(embed["at_ms"], 83_000);
+    assert_eq!(embed["secret_token"], "s-Ab12Cd");
     assert_eq!(compose["links"][0]["urn"], TRACK_URN);
 
     write(

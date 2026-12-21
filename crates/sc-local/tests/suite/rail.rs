@@ -64,7 +64,7 @@ async fn rail_play_queues_full_library_order_and_language_updates_player_queue()
 
     let lib = common::slice(&app, LIBRARY_KEY);
     assert_eq!(lib["count"], 16);
-    assert_eq!(lib["railUrns"].as_array().unwrap().len(), 14);
+    assert_eq!(lib["rail_urns"].as_array().unwrap().len(), 14);
 
     app.dispatch("local.set_query", json!({ "query": "no-such-track" }))
         .await

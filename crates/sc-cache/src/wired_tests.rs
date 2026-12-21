@@ -80,7 +80,7 @@ async fn ensure_over_rpc_downloads_and_the_read_methods_see_it() {
     let app = &wired.app;
 
     let entry = app
-        .dispatch("cache.ensure", json!({"urn": URN, "durationMs": 180000}))
+        .dispatch("cache.ensure", json!({"urn": URN, "duration_ms": 180000}))
         .await
         .unwrap();
     assert_eq!(entry["quality"], "hq");
@@ -156,7 +156,7 @@ async fn saving_offline_moves_the_saved_and_offline_slices() {
 
     assert_eq!(entry["pinned"], true);
     assert_eq!(slice(app, "cache.saved"), json!({"urns": [URN]}));
-    assert_eq!(slice(app, "cache.offline")["pinnedUrns"], json!([URN]));
+    assert_eq!(slice(app, "cache.offline")["pinned_urns"], json!([URN]));
     assert_eq!(
         app.dispatch(
             "cache.pinned",

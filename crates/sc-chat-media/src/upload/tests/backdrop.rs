@@ -62,7 +62,7 @@ async fn a_backdrop_upload_sets_the_room_image_first_and_queues_the_meta_after()
     assert!(reserved.thumb.is_none() && reserved.committed);
     assert_eq!(
         settings(&rig),
-        [json!({"kind": "image", "mediaId": reserved.image})]
+        [json!({"kind": "image", "media_id": reserved.image})]
     );
     let calls = rig.world.with(|state| state.calls.clone());
     let commit = format!("POST /chat/media/{}/commit", reserved.image);

@@ -30,7 +30,7 @@ pub const AUDIO_EXTENSIONS: [&str; 9] = [
 pub const ARTWORK_EXTENSIONS: [&str; 3] = ["jpg", "jpeg", "png"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum UploadPhase {
     Sending,
     Processing,
@@ -40,7 +40,7 @@ pub enum UploadPhase {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct Upload {
     pub phase: UploadPhase,
@@ -63,7 +63,7 @@ pub struct UploadRequest {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct UploadFields {
     pub title: String,
     #[serde(default)]

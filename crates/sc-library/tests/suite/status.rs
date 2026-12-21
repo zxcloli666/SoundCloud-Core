@@ -29,11 +29,11 @@ async fn the_sync_status_polls_and_a_synced_write_wakes_it() {
     })
     .await;
     let sync = get(&rig.app, "library.sync").unwrap();
-    assert_eq!(sync["failedOnly"], 2);
-    assert_eq!(sync["status"]["playlistCreates"][0]["state"], "queued");
+    assert_eq!(sync["failed_only"], 2);
+    assert_eq!(sync["status"]["playlist_creates"][0]["state"], "queued");
     assert_eq!(sync["status"]["actions"][0]["kind"], "likes");
-    assert_eq!(sync["status"]["actions"][0]["delayedCount"], 1);
-    assert_eq!(sync["status"]["actions"][0]["retryInSec"], 900);
+    assert_eq!(sync["status"]["actions"][0]["delayed_count"], 1);
+    assert_eq!(sync["status"]["actions"][0]["retry_in_sec"], 900);
     assert_eq!(sync["status"]["actions"][1]["kind"], "other");
     assert!(rig.library.like(&urn(1), true).await);
     let app = rig.app.clone();
@@ -45,7 +45,7 @@ async fn the_sync_status_polls_and_a_synced_write_wakes_it() {
     assert!(!rig.library.sync_retry(None).await);
     assert_eq!(
         notices(&mut bus),
-        vec![json!({ "kind": "syncRetryFailed" })]
+        vec![json!({ "kind": "sync_retry_failed" })]
     );
     assert!(
         rig.library
@@ -129,15 +129,15 @@ async fn the_typescript_names_every_family_slice_and_method() {
         "SyncView",
         "SyncActionKind",
         "SyncActionBucket",
-        "failedOnly",
-        "uploadCancelled",
+        "failed_only",
+        "upload_cancelled",
         "LibraryNotice",
-        "loadingMore",
-        "scUserIds",
-        "pendingCount",
-        "etaSeconds",
-        "valueUrn",
-        "superlikeLimit",
+        "loading_more",
+        "sc_user_ids",
+        "pending_count",
+        "eta_seconds",
+        "value_urn",
+        "superlike_limit",
         "comment:",
         "rating:",
         "cover_change:",
@@ -156,15 +156,15 @@ async fn the_typescript_names_every_family_slice_and_method() {
         "library.comment_delete",
         "library.comment_undo_delete",
         "LibraryArrangeMode",
-        "playlistArranged",
-        "playlistDupesRemoved",
-        "commentDeleted",
-        "releasesReady",
-        "openLabel",
+        "playlist_arranged",
+        "playlist_dupes_removed",
+        "comment_deleted",
+        "releases_ready",
+        "open_label",
         "library.releases",
         "library.releases_open",
-        "undoLabel",
-        "durationMs",
+        "undo_label",
+        "duration_ms",
         "library.aura_set",
         "library.cover_send",
         "library.upload_start",
@@ -185,15 +185,15 @@ async fn the_typescript_names_every_family_slice_and_method() {
         "release_year",
         "source_sc_user_id",
         "sc_playlist_urn",
-        "kindShare",
-        "peakHour",
-        "listenedMs",
-        "trackUrn",
-        "sameTrack",
-        "hasFile",
-        "exportFinished",
+        "kind_share",
+        "peak_hour",
+        "listened_ms",
+        "track_urn",
+        "same_track",
+        "has_file",
+        "export_finished",
         "library.export_reveal",
-        "playlistRenamed",
+        "playlist_renamed",
         "delivery",
         "library.type",
         "library.home_station",
@@ -228,43 +228,43 @@ async fn the_typescript_names_every_family_slice_and_method() {
         "prev_rank",
         "capped_plays",
         "computed_at",
-        "artistName",
-        "trackUrn",
-        "allLiked",
-        "scBusy",
+        "artist_name",
+        "track_urn",
+        "all_liked",
+        "sc_busy",
         "for_you",
-        "searchTracks",
-        "discoverArtists",
+        "search_tracks",
+        "discover_artists",
         "capped",
         "TrackEntity",
         "TrackDisplay",
-        "artistNames",
-        "artistLine",
-        "fromTitleSplit",
+        "artist_names",
+        "artist_line",
+        "from_title_split",
     ] {
         assert!(ts.contains(name), "missing {name}");
     }
     for name in [
-        "loading_more",
-        "sc_user_ids",
-        "pending_count",
-        "eta_seconds",
-        "value_urn",
-        "playlist_creates",
-        "kind_share",
-        "peak_hour",
-        "listened_ms",
-        "same_track",
-        "has_file",
-        "first_path",
-        "artist_name",
-        "same_vibe",
-        "undo_label",
-        " duration_ms:",
-        "artist_line",
-        "from_title_split",
+        "loadingMore",
+        "scUserIds",
+        "pendingCount",
+        "etaSeconds",
+        "valueUrn",
+        "playlistCreates",
+        "kindShare",
+        "peakHour",
+        "listenedMs",
+        "sameTrack",
+        "hasFile",
+        "firstPath",
+        "artistName",
+        "sameVibe",
+        "undoLabel",
+        " durationMs:",
+        "artistLine",
+        "fromTitleSplit",
     ] {
-        assert!(!ts.contains(name), "snake_case {name}");
+        assert!(!ts.contains(name), "camelCase {name}");
     }
     if let Ok(dir) = std::env::var("SC_TS_OUT") {
         let path = rig.app.write_typescript(dir.as_ref()).unwrap();

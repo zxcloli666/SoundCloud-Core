@@ -6,8 +6,8 @@ use super::title::track_display;
 use crate::{Track, TrackAvailability};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct ArtistDisplay {
     pub primary: String,
     pub uploader: Option<String>,

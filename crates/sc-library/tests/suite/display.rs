@@ -205,16 +205,16 @@ async fn published_tracks_carry_display_cleaned_fields_and_keep_raw_fields() {
             "display title for {id}"
         );
         assert_eq!(
-            published["display"]["artistLine"], artist_line,
+            published["display"]["artist_line"], artist_line,
             "artistLine for {id}"
         );
         assert_eq!(
-            published["display"]["artistNames"],
+            published["display"]["artist_names"],
             json!(names),
             "artistNames for {id}"
         );
         assert_eq!(
-            published["display"]["fromTitleSplit"], split,
+            published["display"]["from_title_split"], split,
             "fromTitleSplit for {id}"
         );
     }
@@ -248,16 +248,16 @@ async fn display_recomputes_when_enrichment_merges_or_title_is_edited() {
         rig.track(&urn(21))["display"]["title"],
         "МОКЕРИ, Psychosis - kill"
     );
-    assert_eq!(rig.track(&urn(21))["display"]["artistLine"], "x");
+    assert_eq!(rig.track(&urn(21))["display"]["artist_line"], "x");
 
     open(&rig, json!({ "list": "track", "urn": urn(21) })).await;
     loaded(&rig, &format!("track:{}", urn(21)), 1).await;
     assert_eq!(rig.track(&urn(21))["display"]["title"], "kill");
     assert_eq!(
-        rig.track(&urn(21))["display"]["artistLine"],
+        rig.track(&urn(21))["display"]["artist_line"],
         "МОКЕРИ, Psychosis"
     );
-    assert_eq!(rig.track(&urn(21))["display"]["fromTitleSplit"], true);
+    assert_eq!(rig.track(&urn(21))["display"]["from_title_split"], true);
 
     rig.call(
         "library.track_details",
@@ -277,5 +277,5 @@ async fn display_recomputes_when_enrichment_merges_or_title_is_edited() {
         "МОКЕРИ - new song (Official Audio)"
     );
     assert_eq!(rig.track(&urn(21))["display"]["title"], "new song");
-    assert_eq!(rig.track(&urn(21))["display"]["artistLine"], "МОКЕРИ");
+    assert_eq!(rig.track(&urn(21))["display"]["artist_line"], "МОКЕРИ");
 }

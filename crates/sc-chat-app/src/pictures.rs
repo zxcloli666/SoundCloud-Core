@@ -20,7 +20,7 @@ pub enum ChatPictureState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatPicture {
     pub id: Uuid,
     pub state: ChatPictureState,

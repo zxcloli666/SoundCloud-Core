@@ -7,18 +7,27 @@ const UNOBSERVED: [&str; 3] = ["unhydrated", "legacy_review", "retry_wait"];
 pub(crate) const STALLED_QUEUE_MS: u64 = 15 * 60_000;
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub(crate) struct CollectionSync {
     pub status: String,
+    #[serde(alias = "conflictCode")]
     pub conflict_code: Option<String>,
+    #[serde(alias = "lastCompletedAt")]
     pub last_completed_at: Option<String>,
+    #[serde(alias = "retryAfterSeconds")]
     pub retry_after_seconds: Option<f64>,
+    #[serde(alias = "queuedSince")]
     pub queued_since: Option<String>,
+    #[serde(alias = "errorCode")]
     pub error_code: Option<String>,
     pub wait: Option<SyncWait>,
+    #[serde(alias = "syncedItems")]
     pub synced_items: Option<u64>,
+    #[serde(alias = "pendingOperations")]
     pub pending_operations: Option<u64>,
+    #[serde(alias = "lastOperationSequence")]
     pub last_operation_sequence: Option<u64>,
+    #[serde(alias = "projectionTrackCount")]
     pub projection_track_count: Option<u64>,
 }
 

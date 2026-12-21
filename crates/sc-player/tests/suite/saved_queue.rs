@@ -29,9 +29,9 @@ async fn a_peek_changes_nothing() {
     assert_eq!(slice(&rig.app, "player.now"), now);
     assert_eq!(slice(&rig.app, "player.queue"), queue);
     assert_eq!(ids(&rig.player.tracks()), order);
-    assert_eq!(now["abLoop"], looped());
+    assert_eq!(now["ab_loop"], looped());
     let _taken = rig.player.take_saved_queue();
-    assert!(slice(&rig.app, "player.now")["abLoop"].is_null());
+    assert!(slice(&rig.app, "player.now")["ab_loop"].is_null());
 }
 
 #[tokio::test]
@@ -51,7 +51,7 @@ async fn a_restore_brings_back_the_queue_in_both_orders_and_the_loop() {
     let queue = slice(&rig.app, "player.queue");
     assert_eq!(current(&rig.player), Some(3));
     assert_eq!(now["playing"], true);
-    assert_eq!(now["abLoop"], looped());
+    assert_eq!(now["ab_loop"], looped());
     assert_eq!(queue["shuffle"], true);
     assert_eq!(queue["repeat"], "one");
     assert_eq!(ids(&rig.player.tracks()), order);
@@ -62,7 +62,7 @@ async fn a_restore_brings_back_the_queue_in_both_orders_and_the_loop() {
     let now = slice(&rig.app, "player.now");
     assert_eq!(current(&rig.player), Some(3));
     assert_eq!(now["playing"], false);
-    assert_eq!(now["abLoop"], looped());
+    assert_eq!(now["ab_loop"], looped());
     assert_eq!(ids(&rig.player.tracks()), order);
     assert_eq!(slice(&rig.app, "player.queue")["shuffle"], true);
 }

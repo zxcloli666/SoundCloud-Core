@@ -40,23 +40,27 @@ pub const NEWS_LIBRARY_SECTIONS: [&str; 6] = [
     "history",
     "releases",
 ];
-pub const NEWS_CLUSTERS: [&str; 15] = [
-    "wave",
-    "essence",
-    "vibe",
-    "neighbors",
-    "deep",
-    "forYou",
-    "topArtists",
-    "adjacent",
-    "freshDrops",
-    "sameVibe",
-    "deepCuts",
-    "sameArtist",
-    "featuredWith",
-    "fansAlso",
-    "discover",
-];
+
+pub fn normalize_cluster(raw: &str) -> Option<&'static str> {
+    match raw {
+        "wave" => Some("wave"),
+        "essence" => Some("essence"),
+        "vibe" => Some("vibe"),
+        "neighbors" => Some("neighbors"),
+        "deep" => Some("deep"),
+        "for_you" | "forYou" => Some("for_you"),
+        "top_artists" | "topArtists" => Some("top_artists"),
+        "adjacent" => Some("adjacent"),
+        "fresh_drops" | "freshDrops" => Some("fresh_drops"),
+        "same_vibe" | "sameVibe" => Some("same_vibe"),
+        "deep_cuts" | "deepCuts" => Some("deep_cuts"),
+        "same_artist" | "sameArtist" => Some("same_artist"),
+        "featured_with" | "featuredWith" => Some("featured_with"),
+        "fans_also" | "fansAlso" => Some("fans_also"),
+        "discover" => Some("discover"),
+        _ => None,
+    }
+}
 
 pub fn parse_lang_key(key: &str) -> Option<Lang> {
     match key {

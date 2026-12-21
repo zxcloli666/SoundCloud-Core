@@ -108,7 +108,7 @@ async fn an_image_sent_from_here_becomes_a_room_backdrop_straight_from_the_cache
     assert!(reserved.committed && reserved.thumb.is_none());
     assert_eq!(
         image_settings(&rig),
-        [json!({"kind": "image", "mediaId": reserved.image})]
+        [json!({"kind": "image", "media_id": reserved.image})]
     );
     rig.until("the backdrop row and file to go", |rig| {
         rig.uploads().is_empty() && rig.upload_files().is_empty()

@@ -125,7 +125,7 @@ async fn guest_director_holds_end_blocks_controls_and_preserves_pitch_on_nudge()
 async fn room_crossfade_survives_zero_seek_gate_and_empty_restore_clears_deck() {
     let rig = rig(shelf(&[(1, 6.0), (2, 6.0)])).await;
     rig.sign_in().await;
-    rig.settings(json!({ "crossfadeSec": 2 })).await;
+    rig.settings(json!({ "crossfade_sec": 2 })).await;
 
     let saved_empty = rig.player.take_saved_queue();
     rig.player
@@ -228,7 +228,7 @@ async fn room_crossfade_flag_controls_auto_crossfade_under_start_gate() {
     })
     .await;
     rig.sign_in().await;
-    rig.settings(json!({ "crossfadeSec": 1 })).await;
+    rig.settings(json!({ "crossfade_sec": 1 })).await;
     rig.player
         .set_start_gate(Some(Arc::new(|_| Box::pin(async { None }))));
     rig.player.set_room_crossfade(true);

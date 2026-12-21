@@ -53,7 +53,7 @@ async fn signing_in_saves_the_token_loads_the_user_and_premium() {
     assert!(saved.contains("fresh"));
 
     let status = rig.app.dispatch("auth.status", Value::Null).await.unwrap();
-    assert_eq!(status["loggedIn"], true);
+    assert_eq!(status["logged_in"], true);
     assert_eq!(status["premium"], true);
     assert_eq!(status["user"]["username"], "loli");
     assert_eq!(status["recovery"]["phase"], "idle");

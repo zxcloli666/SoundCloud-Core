@@ -18,7 +18,7 @@ pub(crate) struct Gallery {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatGalleryItem {
     pub id: Uuid,
     pub conv: ConvId,
@@ -36,7 +36,7 @@ pub struct ChatGalleryItem {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatGallery {
     pub ids: Vec<Uuid>,
     pub items: Vec<ChatGalleryItem>,

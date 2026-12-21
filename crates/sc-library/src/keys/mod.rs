@@ -16,7 +16,7 @@ pub const LIST_FAMILY: &str = "list:";
 pub const MIN_QUERY: usize = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-#[serde(tag = "list", rename_all = "camelCase")]
+#[serde(tag = "list", rename_all = "snake_case")]
 pub enum ListKey {
     Likes,
     LikedPlaylists,
@@ -198,21 +198,21 @@ pub enum ListKey {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum ArtistRole {
     Primary,
     Featured,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum TracksSort {
     Popular,
     Recent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum StatsPeriod {
     Week,
     Month,
@@ -221,7 +221,7 @@ pub enum StatsPeriod {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum ItemKind {
     Track,
     User,

@@ -12,7 +12,7 @@ use crate::nav::ChatNav;
 const CHECKING_AFTER_MS: u64 = 1_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatState {
     pub phase: ChatPhase,
     pub gate: ChatGate,

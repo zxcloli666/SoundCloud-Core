@@ -15,7 +15,7 @@ const TRAILING: [char; 13] = [
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatLink {
     pub url: String,
     pub urn: Option<String>,

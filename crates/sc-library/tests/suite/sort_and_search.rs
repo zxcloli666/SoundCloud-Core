@@ -54,7 +54,7 @@ async fn likes_and_playlists_come_out_sorted_and_resort_once_without_flicker() {
     .await;
     rig.sign_in().await;
 
-    rig.call("settings.patch", json!({ "likesSort": "title" }))
+    rig.call("settings.patch", json!({ "likes_sort": "title" }))
         .await;
     let mut bus = rig.app.store().bus().subscribe();
     open(&rig, json!({ "list": "likes" })).await;
@@ -72,7 +72,7 @@ async fn likes_and_playlists_come_out_sorted_and_resort_once_without_flicker() {
     assert_eq!(initial_writes, vec![json!([urn(3), urn(2), urn(1)])]);
 
     let mut resort_bus = rig.app.store().bus().subscribe();
-    rig.call("settings.patch", json!({ "likesSort": "plays" }))
+    rig.call("settings.patch", json!({ "likes_sort": "plays" }))
         .await;
     settle("resorted likes by plays", || {
         rig.items("likes") == [urn(2), urn(3), urn(1)]
@@ -88,7 +88,7 @@ async fn likes_and_playlists_come_out_sorted_and_resort_once_without_flicker() {
         .collect();
     assert_eq!(resort_writes, vec![json!([urn(2), urn(3), urn(1)])]);
 
-    rig.call("settings.patch", json!({ "likesSort": "released" }))
+    rig.call("settings.patch", json!({ "likes_sort": "released" }))
         .await;
     settle("resorted likes by released", || {
         rig.items("likes") == [urn(2), urn(1), urn(3)]
@@ -103,7 +103,7 @@ async fn likes_and_playlists_come_out_sorted_and_resort_once_without_flicker() {
 
     open(
         &rig,
-        json!({ "list": "playlistTracks", "urn": playlist_urn(1) }),
+        json!({ "list": "playlist_tracks", "urn": playlist_urn(1) }),
     )
     .await;
     loaded(&rig, &tracks_list(1), 3).await;
@@ -153,7 +153,7 @@ async fn search_play_follows_search_playback_setting() {
     .await;
     rig.sign_in().await;
 
-    let key = json!({ "list": "searchTracks", "mode": "catalog", "q": "lofi" });
+    let key = json!({ "list": "search_tracks", "mode": "catalog", "q": "lofi" });
     open(&rig, key.clone()).await;
     loaded(&rig, "search_tracks:catalog:lofi:", 3).await;
 
@@ -163,7 +163,7 @@ async fn search_play_follows_search_playback_setting() {
     assert_eq!(queue["tracks"], json!([urn(1), urn(2), urn(3)]));
     assert!(queue["context"].is_null());
 
-    rig.call("settings.patch", json!({ "searchPlayback": "similar" }))
+    rig.call("settings.patch", json!({ "search_playback": "similar" }))
         .await;
     rig.call("library.play", json!({ "key": key, "start": urn(2) }))
         .await;
@@ -174,7 +174,7 @@ async fn search_play_follows_search_playback_setting() {
     })
     .await;
 
-    let vibe_key = json!({ "list": "searchTracks", "mode": "vibe", "q": "chill" });
+    let vibe_key = json!({ "list": "search_tracks", "mode": "vibe", "q": "chill" });
     open(&rig, vibe_key.clone()).await;
     loaded(&rig, "search_tracks:vibe:chill:", 2).await;
     rig.call("library.play", json!({ "key": vibe_key, "start": urn(5) }))

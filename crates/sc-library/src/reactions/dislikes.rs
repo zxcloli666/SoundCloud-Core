@@ -8,7 +8,7 @@ use crate::library::Library;
 use crate::reactions::remote;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct DislikeUndo {
     pub urn: String,

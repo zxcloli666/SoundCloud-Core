@@ -12,8 +12,8 @@ use crate::handle::DiagHandle;
 pub const INFO_KEY: &str = "diag.info";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct DiagInfo {
     pub log_dir: String,
     pub log_file: String,
@@ -42,8 +42,8 @@ impl DiagLogLevel {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct DiagLogArgs {
     pub level: DiagLogLevel,
     pub message: String,
@@ -75,8 +75,8 @@ impl From<DiagErrorKind> for ErrorKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct DiagErrorArgs {
     pub kind: DiagErrorKind,
     pub message: String,
@@ -110,15 +110,15 @@ impl From<DiagTrigger> for TriggerKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct DiagSendArgs {
     pub trigger: DiagTrigger,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-#[ts(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(tag = "kind", rename_all = "snake_case")]
 pub enum DiagReportResult {
     Code { code: String },
     File { file: String },

@@ -22,9 +22,10 @@ pub(crate) struct Flow {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 struct LegacyFlow {
     id: String,
+    #[serde(alias = "startedAt")]
     started_at: u64,
 }
 

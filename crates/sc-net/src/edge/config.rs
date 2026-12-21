@@ -9,8 +9,8 @@ use super::name::{self, SERVICES};
 use super::state::{Inner, REVALIDATE};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct EdgeConfig {
     pub keys: HashMap<String, String>,
     pub relays: HashMap<String, Vec<String>>,

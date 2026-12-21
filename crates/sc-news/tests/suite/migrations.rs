@@ -91,7 +91,7 @@ async fn legacy_v0_v1_and_g7_v1_migrate_to_v2_with_discord_read_and_dismissed() 
                 .unwrap();
         assert_eq!(saved["version"], 2, "{case}");
         let dismissed = saved["value"]["dismissed"].as_array().unwrap();
-        let read_ids = saved["value"]["readIds"].as_array().unwrap();
+        let read_ids = saved["value"]["read_ids"].as_array().unwrap();
         assert!(dismissed.contains(&json!(DISCORD_NEWS_ID)), "{case}");
         assert!(dismissed.contains(&json!("old-ann")), "{case}");
         assert!(read_ids.contains(&json!(DISCORD_NEWS_ID)), "{case}");

@@ -35,7 +35,7 @@ pub enum Failover {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct Hosts {
     pub main: HostVerdict,
     pub star: HostVerdict,

@@ -389,9 +389,9 @@ async fn asset_proxy_handles_encoded_and_cached_images() {
 fn ts_definitions_match_wire_contract() {
     let cfg = ts_rs::Config::default();
     let req = FetchRequest::inline(&cfg);
-    assert!(req.contains("timeoutMs"), "{req}");
-    assert!(req.contains("longPoll"), "{req}");
+    assert!(req.contains("timeout_ms"), "{req}");
+    assert!(req.contains("long_poll"), "{req}");
     let head = Head::inline(&cfg);
-    assert!(head.contains("statusText"), "{head}");
+    assert!(head.contains("status_text"), "{head}");
     assert!(head.contains("error"), "{head}");
 }

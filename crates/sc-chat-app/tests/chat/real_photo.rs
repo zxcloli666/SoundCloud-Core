@@ -92,23 +92,23 @@ pub async fn photo_round_trip(app: &App, conv: Uuid) {
         .await
         .unwrap();
     shelf(app, "the undo bar", |s| {
-        s["undoCount"] == 1 && !stored(s, &media)
+        s["undo_count"] == 1 && !stored(s, &media)
     })
     .await;
     app.dispatch("chat.media_restore", Value::Null)
         .await
         .unwrap();
     shelf(app, "the photo is back", |s| {
-        s["undoCount"] == 0 && stored(s, &media)
+        s["undo_count"] == 0 && stored(s, &media)
     })
     .await;
 
     app.dispatch("chat.media_delete", json!({"ids": [media]}))
         .await
         .unwrap();
-    shelf(app, "the second undo bar", |s| s["undoCount"] == 1).await;
+    shelf(app, "the second undo bar", |s| s["undo_count"] == 1).await;
     shelf(app, "the delete is final", |s| {
-        s["undoCount"] == 0 && !stored(s, &media)
+        s["undo_count"] == 0 && !stored(s, &media)
     })
     .await;
     let late = app.dispatch("chat.media_restore", Value::Null).await;

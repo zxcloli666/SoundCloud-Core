@@ -19,20 +19,23 @@ pub struct PublisherMetadata {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct TrackVideo {
     pub kind: String,
     pub url: String,
+    #[serde(alias = "offsetMs")]
     pub offset_ms: i64,
     pub r#loop: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct TrackHighlight {
+    #[serde(alias = "startMs")]
     pub start_ms: u32,
+    #[serde(alias = "lengthMs")]
     pub length_ms: u32,
 }
 

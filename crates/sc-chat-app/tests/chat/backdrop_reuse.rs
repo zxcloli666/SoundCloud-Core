@@ -86,7 +86,7 @@ fn script_upload(rig: &Rig, bucket: &Bucket, source: Uuid) {
 async fn stored(rig: &Rig, conv: ConvId, source: ConvId, media_id: Uuid) -> Value {
     rig.call(
         "chat.backdrop_stored",
-        json!({"conv": conv, "source": source, "mediaId": media_id}),
+        json!({"conv": conv, "source": source, "media_id": media_id}),
     )
     .await
 }
@@ -110,10 +110,10 @@ async fn an_own_backdrop_goes_to_saved_as_is_and_a_foreign_one_is_uploaded() {
     let reused = rig.script("PUT", &path(saved), Step::Json(200, view(saved, 2)));
     assert!(stored(&rig, saved, id(1), OWN).await.is_null());
     rig.taken(reused).await;
-    assert!(settled(&rig, saved).await["storedError"].is_null());
+    assert!(settled(&rig, saved).await["stored_error"].is_null());
     let sent = &rig.server.calls_to("PUT", &path(saved))[0].body;
     assert_eq!(sent["kind"], "image");
-    assert_eq!(sent["mediaId"], OWN.to_string());
+    assert_eq!(sent["media_id"], OWN.to_string());
     assert!(rig.server.calls_to("POST", "/chat/media/urls").is_empty());
     assert!(
         rig.server
@@ -128,7 +128,7 @@ async fn an_own_backdrop_goes_to_saved_as_is_and_a_foreign_one_is_uploaded() {
     settled(&rig, saved).await;
     let puts = rig.server.calls_to("PUT", &path(saved));
     assert_eq!(puts.len(), 2, "no reuse try for a foreign picture");
-    assert_eq!(puts[1].body["mediaId"], FRESH.to_string());
+    assert_eq!(puts[1].body["media_id"], FRESH.to_string());
     assert_eq!(rig.server.calls_to("POST", "/chat/media/reserve").len(), 1);
 }
 
@@ -149,9 +149,9 @@ async fn a_refused_reuse_falls_back_to_an_upload() {
     assert!(!stored(&rig, saved, id(1), OWN).await.is_null());
     rig.taken(refused).await;
     rig.taken(uploaded).await;
-    assert!(settled(&rig, saved).await["storedError"].is_null());
+    assert!(settled(&rig, saved).await["stored_error"].is_null());
     let puts = rig.server.calls_to("PUT", &path(saved));
-    assert_eq!(puts[0].body["mediaId"], OWN.to_string());
-    assert_eq!(puts[1].body["mediaId"], FRESH.to_string());
+    assert_eq!(puts[0].body["media_id"], OWN.to_string());
+    assert_eq!(puts[1].body["media_id"], FRESH.to_string());
     assert_eq!(rig.server.calls_to("POST", "/chat/media/reserve").len(), 1);
 }

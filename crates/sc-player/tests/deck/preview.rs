@@ -77,14 +77,19 @@ async fn a_hover_preview_plays_a_cached_track_and_reports_its_end() {
     cached(&rig, 2).await;
     let mut changes = rig.app.store().bus().subscribe();
 
-    let started = play(&rig, 2, "hover", json!({ "startMs": 1000, "endMs": 1600 }))
-        .await
-        .unwrap();
-    assert_eq!(started["startMs"], 1000);
+    let started = play(
+        &rig,
+        2,
+        "hover",
+        json!({ "start_ms": 1000, "end_ms": 1600 }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(started["start_ms"], 1000);
     assert_eq!(phase(&rig), "playing");
     assert_eq!(view(&rig)["urn"], urn(2));
     assert_eq!(view(&rig)["kind"], "hover");
-    assert_eq!(view(&rig)["endMs"], 1600);
+    assert_eq!(view(&rig)["end_ms"], 1600);
 
     until("the preview ends", || phase(&rig) == "idle").await;
     until("the end event", || !ended(&mut changes).is_empty()).await;
@@ -95,7 +100,7 @@ async fn pause_resume_and_stop_drive_the_slice() {
     let rig = rig(tracks()).await;
     rig.sign_in().await;
 
-    play(&rig, 2, "moment", json!({ "startMs": 500 }))
+    play(&rig, 2, "moment", json!({ "start_ms": 500 }))
         .await
         .unwrap();
     assert_eq!(phase(&rig), "playing");
@@ -109,7 +114,7 @@ async fn pause_resume_and_stop_drive_the_slice() {
     assert_eq!(phase(&rig), "playing");
 
     call(&rig, "preview.set_volume", json!({ "volume": 0.2 })).await;
-    call(&rig, "preview.stop", json!({ "fadeMs": 0 })).await;
+    call(&rig, "preview.stop", json!({ "fade_ms": 0 })).await;
     assert_eq!(phase(&rig), "idle");
     assert_eq!(view(&rig)["urn"], Value::Null);
     assert!(rig.engine.preview().position_ms().is_none());
@@ -151,7 +156,7 @@ async fn a_hover_waits_for_the_playing_track_unless_the_setting_allows_it() {
     assert!(main_playing(&rig));
     assert_eq!(phase(&rig), "idle");
 
-    rig.settings(json!({ "hoverPreviewDuringPlayback": true }))
+    rig.settings(json!({ "hover_preview_during_playback": true }))
         .await;
     let same = play(&rig, 1, "hover", json!({})).await.unwrap_err();
     assert_eq!(same.code, "preview_busy");
@@ -164,7 +169,7 @@ async fn a_hover_waits_for_the_playing_track_unless_the_setting_allows_it() {
     call(
         &rig,
         "preview.stop",
-        json!({ "fadeMs": 0, "kind": "hover" }),
+        json!({ "fade_ms": 0, "kind": "hover" }),
     )
     .await;
     assert_eq!(phase(&rig), "idle");
@@ -184,7 +189,7 @@ async fn a_moment_holds_the_channel_and_gives_the_track_back_on_stop() {
     call(
         &rig,
         "preview.stop",
-        json!({ "fadeMs": 0, "kind": "hover" }),
+        json!({ "fade_ms": 0, "kind": "hover" }),
     )
     .await;
     assert_eq!(phase(&rig), "playing");
@@ -193,7 +198,7 @@ async fn a_moment_holds_the_channel_and_gives_the_track_back_on_stop() {
     call(
         &rig,
         "preview.stop",
-        json!({ "fadeMs": 0, "kind": "moment" }),
+        json!({ "fade_ms": 0, "kind": "moment" }),
     )
     .await;
     assert_eq!(phase(&rig), "idle");
@@ -256,7 +261,7 @@ async fn hover_preload_decides_what_a_hover_may_fetch() {
     .await;
     play(&rig, 6, "hover", json!({})).await.unwrap();
     assert_eq!(phase(&rig), "playing");
-    call(&rig, "preview.stop", json!({ "fadeMs": 0 })).await;
+    call(&rig, "preview.stop", json!({ "fade_ms": 0 })).await;
 
     rig.prefs.send_modify(|prefs| prefs.hover_preload = true);
     call(&rig, "cache.preload", entries(5)).await;

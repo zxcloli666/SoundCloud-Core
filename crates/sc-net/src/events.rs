@@ -4,8 +4,8 @@ use ts_rs::TS;
 use crate::edge::EdgeConfig;
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
 pub struct HealthSummary {
     pub topology_version: u32,
     pub relays: usize,

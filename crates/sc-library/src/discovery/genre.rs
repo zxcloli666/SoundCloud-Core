@@ -40,7 +40,7 @@ const COLD: [&str; 16] = [
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct GenreChip {
     pub key: &'static str,
     pub label: &'static str,
@@ -48,7 +48,7 @@ pub struct GenreChip {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct GenreShare {
     pub genre: String,
     pub share: f64,
@@ -56,7 +56,7 @@ pub struct GenreShare {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct GenreAura {
     pub genres: Vec<GenreShare>,
     pub energy: f64,

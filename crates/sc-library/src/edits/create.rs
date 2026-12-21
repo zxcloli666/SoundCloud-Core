@@ -9,7 +9,7 @@ use crate::keys::ListKey;
 use crate::library::Library;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct Created {
     pub queued: bool,
 }

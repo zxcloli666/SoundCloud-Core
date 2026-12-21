@@ -42,7 +42,7 @@ async fn logout_mid_import_stops_it_and_a_late_chunk_is_dropped() {
     wait_account(&rig.import, "soundcloud:users:999").await;
     let state = slice(&rig.app, STATE_KEY);
     assert_eq!(state["phase"], "idle");
-    assert_eq!(state["rowCount"], 0);
+    assert_eq!(state["row_count"], 0);
     assert_eq!(slice(&rig.app, &format!("{CHUNK_FAMILY}0")), Value::Null);
 }
 
@@ -56,7 +56,7 @@ async fn logout_mid_sync_drops_the_run_and_the_entry_waits_for_its_owner() {
     let history_id = save_ym_likes(&rig, "tok-1").await;
     let enabled = rig
         .app
-        .dispatch("import.sync_enable", json!({ "historyId": history_id }))
+        .dispatch("import.sync_enable", json!({ "history_id": history_id }))
         .await
         .unwrap();
     assert_eq!(enabled, Value::Null);
@@ -72,7 +72,7 @@ async fn logout_mid_sync_drops_the_run_and_the_entry_waits_for_its_owner() {
     rig.auth.logout().await;
     let cleared = wait_slice(&rig.app, SYNC_KEY, |v| v["running"].is_null()).await;
     assert_eq!(cleared["entries"].as_array().unwrap().len(), 0);
-    assert_eq!(cleared["ymConnected"], false);
+    assert_eq!(cleared["ym_connected"], false);
 
     ym.gate.open();
     running.await.unwrap();
@@ -84,7 +84,7 @@ async fn logout_mid_sync_drops_the_run_and_the_entry_waits_for_its_owner() {
     })
     .await;
     assert_eq!(back["entries"][0], baseline);
-    assert_eq!(back["ymConnected"], true);
+    assert_eq!(back["ym_connected"], true);
 }
 
 #[tokio::test]
@@ -96,7 +96,7 @@ async fn account_switch_leaves_no_old_data_and_the_owner_gets_everything_back() 
 
     let history_id = save_ym_likes(&rig, "tok-1").await;
     rig.app
-        .dispatch("import.sync_enable", json!({ "historyId": history_id }))
+        .dispatch("import.sync_enable", json!({ "history_id": history_id }))
         .await
         .unwrap();
     rig.app
@@ -114,12 +114,12 @@ async fn account_switch_leaves_no_old_data_and_the_owner_gets_everything_back() 
     wait_account(&rig.import, "soundcloud:users:222").await;
     let state = slice(&rig.app, STATE_KEY);
     assert_eq!(state["phase"], "idle");
-    assert_eq!(state["rowCount"], 0);
+    assert_eq!(state["row_count"], 0);
     assert_eq!(slice(&rig.app, &format!("{CHUNK_FAMILY}0")), Value::Null);
     assert_eq!(slice(&rig.app, HISTORY_KEY), json!([]));
     let sync = slice(&rig.app, SYNC_KEY);
     assert_eq!(sync["entries"], json!([]));
-    assert_eq!(sync["ymConnected"], false);
+    assert_eq!(sync["ym_connected"], false);
     assert_eq!(rig.vault_token("soundcloud:users:222"), None);
 
     let ym_hits = ym.server.hits().len();
@@ -132,9 +132,9 @@ async fn account_switch_leaves_no_old_data_and_the_owner_gets_everything_back() 
     rig.auth.set_session("test-session-token").await.unwrap();
     wait_account(&rig.import, "soundcloud:users:999").await;
     let back = wait_slice(&rig.app, STATE_KEY, |v| v["phase"] == "review").await;
-    assert_eq!(back["rowCount"], 2);
+    assert_eq!(back["row_count"], 2);
     assert_eq!(slice(&rig.app, HISTORY_KEY).as_array().unwrap().len(), 1);
-    let sync = wait_slice(&rig.app, SYNC_KEY, |v| v["ymConnected"] == true).await;
+    let sync = wait_slice(&rig.app, SYNC_KEY, |v| v["ym_connected"] == true).await;
     assert_eq!(sync["entries"].as_array().unwrap().len(), 1);
 }
 

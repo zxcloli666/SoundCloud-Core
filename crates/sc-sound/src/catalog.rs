@@ -16,7 +16,7 @@ pub const CATALOG_KEY: &str = "sound.catalog";
 const PREAMP_STEP: f64 = 0.5;
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct SoundCatalog {
     pub effects: Vec<EffectScene>,
     pub reverb_presets: Vec<ReverbPreset>,
@@ -25,7 +25,7 @@ pub struct SoundCatalog {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct EffectScene {
     pub preset: EffectPreset,
     pub rate: f64,
@@ -38,7 +38,7 @@ pub struct EffectScene {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct FxRanges {
     pub reverb: Range,
     pub room: Range,
@@ -48,14 +48,14 @@ pub struct FxRanges {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct EqBand {
     pub hz: u32,
     pub label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct EqBounds {
     pub bands: Vec<EqBand>,
     pub gain: Range,

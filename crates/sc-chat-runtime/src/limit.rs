@@ -13,7 +13,7 @@ const RECHECK_MS: u64 = 5 * 60_000;
 #[serde(
     tag = "kind",
     rename_all = "snake_case",
-    rename_all_fields = "camelCase"
+    rename_all_fields = "snake_case"
 )]
 pub enum DeviceLimit {
     Daily { opens_by: Millis },

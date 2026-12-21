@@ -30,8 +30,8 @@ async fn the_public_chat_opens_watches_and_leaves() {
         })
         .await;
     assert_eq!(public["online"], 12);
-    assert_eq!(public["newcomerBodyMax"], 20);
-    assert_eq!(public["newcomerUntil"], START_MS + 60_000);
+    assert_eq!(public["newcomer_body_max"], 20);
+    assert_eq!(public["newcomer_until"], START_MS + 60_000);
     rig.thread_until(room, "the room thread", |thread| thread["load"] == "ready")
         .await;
     rig.taken(watch).await;
@@ -40,9 +40,9 @@ async fn the_public_chat_opens_watches_and_leaves() {
     let compose = rig
         .compose_until(room, "the newcomer limit", |c| c["hint"] == "newcomer")
         .await;
-    assert_eq!(compose["canSend"], false);
+    assert_eq!(compose["can_send"], false);
     rig.clock.pass("the newcomer window", 60_000).await;
-    rig.compose_until(room, "the limit lifts", |c| c["canSend"] == true)
+    rig.compose_until(room, "the limit lifts", |c| c["can_send"] == true)
         .await;
 
     let leave = rig.script("DELETE", "/chat/public/watch", Step::Empty(204, Vec::new()));

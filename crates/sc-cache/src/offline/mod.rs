@@ -23,7 +23,7 @@ const DOC_NAME: &str = "offline";
 const DOC_VERSION: u32 = 1;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct OfflineView {
     pub liked_urns: Vec<String>,
     #[ts(type = "number | null")]

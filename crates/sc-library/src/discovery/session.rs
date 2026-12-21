@@ -15,7 +15,7 @@ const MIN_TAIL: usize = 4;
 const LATE_SKIP_SHARE: f64 = 0.7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum ClusterFeedback {
     Click,
     Complete,

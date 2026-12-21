@@ -14,23 +14,24 @@ pub use rhythm::{ListenerKind, Rhythm, RhythmCell};
 pub use timeline::{TimelineBar, TimelinePoint};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum StatsUnit {
     Day,
     Month,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "snake_case", default)]
 pub struct StatsTotals {
     pub plays: u64,
+    #[serde(alias = "listenedMs")]
     pub listened_ms: u64,
     pub tracks: u64,
     pub artists: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct StatsDelta {
     pub plays: Option<i64>,
@@ -40,46 +41,47 @@ pub struct StatsDelta {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct TopTrack {
+    #[serde(alias = "trackUrn")]
     pub track_urn: String,
     #[serde(default)]
     pub title: String,
-    #[serde(default)]
+    #[serde(default, alias = "artistName")]
     pub artist_name: String,
-    #[serde(default)]
+    #[serde(default, alias = "artistUrn")]
     pub artist_urn: Option<String>,
-    #[serde(default)]
+    #[serde(default, alias = "artworkUrl")]
     pub artwork_url: Option<String>,
     #[serde(default)]
     pub duration: u64,
     #[serde(default)]
     pub plays: u64,
-    #[serde(default)]
+    #[serde(default, alias = "listenedMs")]
     pub listened_ms: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct TopArtist {
-    #[serde(default)]
+    #[serde(default, alias = "artistName")]
     pub artist_name: String,
-    #[serde(default)]
+    #[serde(default, alias = "artistUrn")]
     pub artist_urn: Option<String>,
-    #[serde(default)]
+    #[serde(default, alias = "artworkUrl")]
     pub artwork_url: Option<String>,
     #[serde(default)]
     pub plays: u64,
     #[serde(default)]
     pub tracks: u64,
-    #[serde(default)]
+    #[serde(default, alias = "listenedMs")]
     pub listened_ms: u64,
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub(crate) struct RawStats {
     period: StatsPeriod,
     unit: StatsUnit,
@@ -89,9 +91,9 @@ pub(crate) struct RawStats {
     totals: StatsTotals,
     #[serde(default)]
     previous: Option<StatsTotals>,
-    #[serde(default)]
+    #[serde(default, alias = "topTracks")]
     top_tracks: Vec<TopTrack>,
-    #[serde(default)]
+    #[serde(default, alias = "topArtists")]
     top_artists: Vec<TopArtist>,
     #[serde(default)]
     timeline: Vec<TimelinePoint>,
@@ -100,7 +102,7 @@ pub(crate) struct RawStats {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 #[ts(optional_fields = nullable)]
 pub struct Stats {
     pub period: StatsPeriod,

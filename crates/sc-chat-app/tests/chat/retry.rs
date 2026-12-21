@@ -18,15 +18,15 @@ async fn failed_item(rig: &Rig, conv: ConvId, target: Uuid, kind: &str) -> Value
         .await;
     assert_eq!(msg["failed"][0]["kind"], kind);
     let allowed = rig
-        .call("chat.actions", json!({"conv": conv, "clientId": target}))
+        .call("chat.actions", json!({"conv": conv, "client_id": target}))
         .await;
     assert_eq!(allowed["retry"], true);
-    msg["failed"][0]["clientId"].clone()
+    msg["failed"][0]["client_id"].clone()
 }
 
 async fn retry(rig: &Rig, conv: ConvId, item: Value, seq: i64) {
     let ack = rig.script("POST", &rig.messages(conv), acked(seq));
-    rig.call("chat.retry", json!({"conv": conv, "clientId": item}))
+    rig.call("chat.retry", json!({"conv": conv, "client_id": item}))
         .await;
     rig.landed(ack).await;
 }
@@ -57,7 +57,7 @@ async fn every_failed_kind_stays_retryable() {
     let refusal = rig.script("POST", &path, refused());
     rig.call(
         "chat.react",
-        json!({"conv": conv, "clientId": client(3), "emoji": "🔥"}),
+        json!({"conv": conv, "client_id": client(3), "emoji": "🔥"}),
     )
     .await;
     rig.landed(refusal).await;
@@ -73,7 +73,7 @@ async fn every_failed_kind_stays_retryable() {
     let refusal = rig.script("POST", &path, refused());
     rig.call(
         "chat.pin",
-        json!({"conv": conv, "clientId": client(3), "pinned": true}),
+        json!({"conv": conv, "client_id": client(3), "pinned": true}),
     )
     .await;
     rig.landed(refusal).await;
@@ -87,8 +87,11 @@ async fn every_failed_kind_stays_retryable() {
     rig.thread_until(conv, "the pin bar", |thread| thread["pins"] == json!([3]))
         .await;
 
-    rig.call("chat.compose_edit", json!({"conv": conv, "clientId": mine}))
-        .await;
+    rig.call(
+        "chat.compose_edit",
+        json!({"conv": conv, "client_id": mine}),
+    )
+    .await;
     write(&rig, conv, "fixed").await;
     let refusal = rig.script("POST", &path, refused());
     rig.call("chat.compose_send", json!({"conv": conv})).await;

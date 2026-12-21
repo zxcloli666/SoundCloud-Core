@@ -68,7 +68,7 @@ async fn public_moderate_grants_and_revokes_moderator_and_reloads_members() {
 
     rig.call(
         "chat.public_moderate",
-        json!({"userId": PEER, "action": {"kind": "moderator", "on": true}}),
+        json!({"user_id": PEER, "action": {"kind": "moderator", "on": true}}),
     )
     .await;
 
@@ -77,7 +77,7 @@ async fn public_moderate_grants_and_revokes_moderator_and_reloads_members() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|row| row["userId"] == PEER && row["role"] == "admin")
+            .any(|row| row["user_id"] == PEER && row["role"] == "admin")
     })
     .await;
 
@@ -91,7 +91,7 @@ async fn public_moderate_grants_and_revokes_moderator_and_reloads_members() {
 
     rig.call(
         "chat.public_moderate",
-        json!({"userId": PEER, "action": {"kind": "moderator", "on": false}}),
+        json!({"user_id": PEER, "action": {"kind": "moderator", "on": false}}),
     )
     .await;
 
@@ -100,7 +100,7 @@ async fn public_moderate_grants_and_revokes_moderator_and_reloads_members() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|row| row["userId"] == PEER && row["role"] == "member")
+            .any(|row| row["user_id"] == PEER && row["role"] == "member")
     })
     .await;
 
@@ -122,12 +122,12 @@ async fn public_moderate_mutes_unmutes_bans_unbans_and_updates_slow_mode() {
         .json("PUT", &mute_path, json!({"until": until_ms}));
     rig.call(
         "chat.public_moderate",
-        json!({"userId": PEER, "action": {"kind": "mute", "seconds": 600, "reason": "noise"}}),
+        json!({"user_id": PEER, "action": {"kind": "mute", "seconds": 600, "reason": "noise"}}),
     )
     .await;
     let muted: Value = rig
         .until("chat.public", "peer muted in sanctions", |p: &Value| {
-            p["sanctions"][PEER]["mutedUntil"] == json!(until_ms)
+            p["sanctions"][PEER]["muted_until"] == json!(until_ms)
         })
         .await;
     assert_eq!(muted["sanctions"][PEER]["banned"], false);
@@ -136,7 +136,7 @@ async fn public_moderate_mutes_unmutes_bans_unbans_and_updates_slow_mode() {
         .on("DELETE", &mute_path, Step::Empty(204, Vec::new()));
     rig.call(
         "chat.public_moderate",
-        json!({"userId": PEER, "action": {"kind": "unmute"}}),
+        json!({"user_id": PEER, "action": {"kind": "unmute"}}),
     )
     .await;
     rig.until("chat.public", "peer unmuted in sanctions", |p: &Value| {
@@ -150,7 +150,7 @@ async fn public_moderate_mutes_unmutes_bans_unbans_and_updates_slow_mode() {
         .on("PUT", &ban_path, Step::Empty(204, Vec::new()));
     rig.call(
         "chat.public_moderate",
-        json!({"userId": PEER, "action": {"kind": "ban", "reason": "raid"}}),
+        json!({"user_id": PEER, "action": {"kind": "ban", "reason": "raid"}}),
     )
     .await;
     rig.until("chat.public", "peer banned in sanctions", |p: &Value| {
@@ -166,7 +166,7 @@ async fn public_moderate_mutes_unmutes_bans_unbans_and_updates_slow_mode() {
         .on("DELETE", &ban_path, Step::Empty(204, Vec::new()));
     rig.call(
         "chat.public_moderate",
-        json!({"userId": PEER, "action": {"kind": "unban"}}),
+        json!({"user_id": PEER, "action": {"kind": "unban"}}),
     )
     .await;
     rig.until("chat.public", "peer unbanned in sanctions", |p: &Value| {
@@ -184,11 +184,11 @@ async fn public_moderate_mutes_unmutes_bans_unbans_and_updates_slow_mode() {
     rig.server.json("GET", &conv_path, public_conv(room, 30));
     rig.call(
         "chat.public_moderate",
-        json!({"userId": "", "action": {"kind": "slowMode", "seconds": 30}}),
+        json!({"user_id": "", "action": {"kind": "slow_mode", "seconds": 30}}),
     )
     .await;
     rig.until("chat.public", "slow mode 30s", |p: &Value| {
-        p["slowModeS"] == 30
+        p["slow_mode_s"] == 30
     })
     .await;
     assert_eq!(
@@ -198,7 +198,7 @@ async fn public_moderate_mutes_unmutes_bans_unbans_and_updates_slow_mode() {
     write(&rig, room, "hello").await;
     let compose = rig
         .compose_until(room, "composer ready after slow mode", |c| {
-            c["canSend"] == true
+            c["can_send"] == true
         })
         .await;
     assert_eq!(compose["mode"], "new");

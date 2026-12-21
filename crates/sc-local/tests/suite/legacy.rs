@@ -89,7 +89,7 @@ async fn legacy_zustand_store_imports_once_and_preserves_ids_and_playlists() {
         let rig = common::build_rig_in(dir, false, false);
         let lib = common::slice(&rig.app, LIBRARY_KEY);
         assert_eq!(lib["count"], 2);
-        assert_eq!(lib["playlistIds"], json!(["legacypl1"]));
+        assert_eq!(lib["playlist_ids"], json!(["legacypl1"]));
 
         let urn_a = local_urn(&id_a);
         let slice_a = common::slice(&rig.app, &format!("{TRACK_FAMILY}{urn_a}"));
@@ -98,8 +98,8 @@ async fn legacy_zustand_store_imports_once_and_preserves_ids_and_playlists() {
 
         let pl = common::slice(&rig.app, &format!("{PLAYLIST_FAMILY}legacypl1"));
         assert_eq!(pl["title"], "Favorites");
-        assert_eq!(pl["trackIds"], json!([id_a]));
-        assert_eq!(pl["trackUrns"], json!([urn_a]));
+        assert_eq!(pl["track_ids"], json!([id_a]));
+        assert_eq!(pl["track_urns"], json!([urn_a]));
 
         let resp = rig
             .app

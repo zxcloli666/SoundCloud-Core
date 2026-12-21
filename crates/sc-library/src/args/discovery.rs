@@ -9,13 +9,13 @@ use crate::kinds::SearchMode;
 use crate::pages::ClusterId;
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibrarySearchQuery {
     pub q: String,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibrarySearchPrefs {
     #[serde(default)]
     #[ts(optional)]
@@ -29,7 +29,7 @@ pub struct LibrarySearchPrefs {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibrarySearchFrom {
     pub urn: String,
     #[serde(default)]
@@ -38,20 +38,20 @@ pub struct LibrarySearchFrom {
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibraryResolve {
     pub url: String,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibraryFilter {
     pub key: ListKey,
     pub q: String,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibraryPlayCluster {
     pub key: ListKey,
     pub cluster: ClusterId,
@@ -59,13 +59,13 @@ pub struct LibraryPlayCluster {
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibraryRandom {
     pub kind: RandomKind,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibraryGenreAura {
     pub urns: Vec<String>,
     pub count: u32,
@@ -75,7 +75,7 @@ pub struct LibraryGenreAura {
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibraryType {
     #[serde(rename = "box")]
     #[ts(rename = "box")]
@@ -87,19 +87,19 @@ pub struct LibraryType {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibraryStation {
     pub station: ClusterId,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibraryPlayAlbum {
     pub id: String,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibraryPlayGenreShelf {
     pub genre: String,
     #[serde(default)]
@@ -108,7 +108,7 @@ pub struct LibraryPlayGenreShelf {
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibraryMomentLeave {
     pub urn: String,
     pub share: f64,
@@ -116,7 +116,7 @@ pub struct LibraryMomentLeave {
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibraryMomentListenFull {
     pub urn: String,
     #[serde(default)]

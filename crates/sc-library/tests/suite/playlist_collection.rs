@@ -21,7 +21,7 @@ fn tracks_list(id: i64) -> String {
 }
 
 fn tracks_key(id: i64) -> Value {
-    json!({ "list": "playlistTracks", "urn": playlist_urn(id) })
+    json!({ "list": "playlist_tracks", "urn": playlist_urn(id) })
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -161,7 +161,11 @@ async fn stale_refetch_after_put_does_not_overwrite_confirmed_playlist_edits() {
     .await;
     rig.sign_in().await;
     open(&rig, json!({ "list": "playlist", "urn": playlist_urn(1) })).await;
-    open(&rig, json!({ "list": "userPlaylists", "urn": urn_user(1) })).await;
+    open(
+        &rig,
+        json!({ "list": "user_playlists", "urn": urn_user(1) }),
+    )
+    .await;
     open(&rig, tracks_key(1)).await;
     loaded(&rig, &format!("playlist:{}", playlist_urn(1)), 1).await;
     loaded(&rig, &format!("user_playlists:{}", urn_user(1)), 1).await;

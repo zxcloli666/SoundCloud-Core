@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 const ALL_LIKES: &str = "/me/likes/tracks?limit=200&page=0";
 
 fn artist(id: &str) -> Value {
-    json!({ "list": "artistTracks", "id": id, "role": "primary", "sort": "popular" })
+    json!({ "list": "artist_tracks", "id": id, "role": "primary", "sort": "popular" })
 }
 
 fn album() -> String {

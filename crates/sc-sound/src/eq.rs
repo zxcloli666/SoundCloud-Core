@@ -9,7 +9,7 @@ pub const FLAT: &str = "flat";
 pub const CUSTOM: &str = "custom";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct Equalizer {
     pub enabled: bool,
     pub gains: [f64; EQ_BAND_COUNT],

@@ -13,7 +13,7 @@ use crate::keys::ListKey;
 use crate::library::Library;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "to", rename_all = "camelCase")]
+#[serde(tag = "to", rename_all = "snake_case")]
 pub enum OrderTarget {
     Top,
     Bottom,
@@ -21,7 +21,7 @@ pub enum OrderTarget {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum OrderList {
     Likes,
     Superlikes,

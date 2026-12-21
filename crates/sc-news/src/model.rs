@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum NewsStatus {
     #[default]
     Idle,
@@ -12,7 +12,7 @@ pub enum NewsStatus {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum NewsTone {
     #[default]
     Info,
@@ -23,7 +23,7 @@ pub enum NewsTone {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum NewsActionStyle {
     Primary,
     #[default]
@@ -32,7 +32,7 @@ pub enum NewsActionStyle {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum NewsActionKind {
     Link,
     Route,
@@ -40,7 +40,7 @@ pub enum NewsActionKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum NewsMediaRole {
     Hero,
     Cover,
@@ -48,7 +48,7 @@ pub enum NewsMediaRole {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum NewsInline {
     Text { text: String },
     Bold { text: String },
@@ -58,7 +58,7 @@ pub enum NewsInline {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum NewsBlock {
     Paragraph {
         inlines: Vec<NewsInline>,
@@ -78,7 +78,7 @@ pub enum NewsBlock {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct NewsMedia {
     pub sha256: String,
     pub role: NewsMediaRole,
@@ -89,7 +89,7 @@ pub struct NewsMedia {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct NewsAction {
     pub id: String,
     pub label: String,
@@ -98,17 +98,18 @@ pub struct NewsAction {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct NewsPreview {
     pub id: String,
     pub title: String,
     pub snippet: String,
     #[ts(type = "number")]
+    #[serde(alias = "publishedAt")]
     pub published_at: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct NewsChannelSlice {
     pub title: String,
     pub unread: u32,
@@ -116,14 +117,16 @@ pub struct NewsChannelSlice {
     pub last: Option<NewsPreview>,
     pub status: NewsStatus,
     #[ts(type = "number | null")]
+    #[serde(alias = "checkedAt")]
     pub checked_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct NewsMessage {
     pub id: String,
     #[ts(type = "number")]
+    #[serde(alias = "publishedAt")]
     pub published_at: u64,
     pub title: String,
     pub summary: Option<String>,
@@ -137,17 +140,19 @@ pub struct NewsMessage {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct NewsFeedSlice {
     pub items: Vec<NewsMessage>,
+    #[serde(alias = "firstUnreadId")]
     pub first_unread_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct NewsAnnouncement {
     pub id: String,
     #[ts(type = "number")]
+    #[serde(alias = "publishedAt")]
     pub published_at: u64,
     pub title: String,
     pub summary: Option<String>,
@@ -160,13 +165,13 @@ pub struct NewsAnnouncement {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct NewsAnnouncementSlice {
     pub item: Option<NewsAnnouncement>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct NewsBanner {
     pub id: String,
     pub title: String,
@@ -179,18 +184,19 @@ pub struct NewsBanner {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct NewsBannerSlice {
     pub item: Option<NewsBanner>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum NewsPage {
     Home,
     Moments,
     Search,
     Library,
+    #[serde(alias = "librarySection")]
     LibrarySection,
     Offline,
     Discover,
@@ -205,7 +211,7 @@ pub enum NewsPage {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum NewsSettingsPlace {
     General,
     Appearance,
@@ -223,7 +229,7 @@ pub enum NewsSettingsPlace {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum NewsNavigate {
     Page {
         page: NewsPage,
@@ -233,22 +239,26 @@ pub enum NewsNavigate {
         category: NewsSettingsPlace,
         focus: Option<String>,
     },
-    #[serde(rename_all = "camelCase")]
+    #[serde(rename_all = "snake_case")]
     Theme {
+        #[serde(alias = "themeId")]
         theme_id: String,
     },
     Star,
-    #[serde(rename_all = "camelCase")]
+    #[serde(rename_all = "snake_case")]
     Chat {
+        #[serde(alias = "convId")]
         conv_id: String,
     },
+    #[serde(alias = "newsChat")]
     NewsChat,
     Room,
+    #[serde(alias = "roomsOpen")]
     RoomsOpen,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct NewsRefreshArgs {
     #[serde(default)]
     #[ts(optional)]
@@ -256,7 +266,7 @@ pub struct NewsRefreshArgs {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct NewsMarkReadArgs {
     #[serde(default)]
     #[ts(optional)]
@@ -264,20 +274,22 @@ pub struct NewsMarkReadArgs {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct NewsIdArgs {
     pub id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct NewsActArgs {
+    #[serde(alias = "itemId")]
     pub item_id: String,
+    #[serde(alias = "actionId")]
     pub action_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct NewsActResult {
     pub ok: bool,
     pub error: Option<String>,

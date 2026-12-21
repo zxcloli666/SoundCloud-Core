@@ -224,7 +224,7 @@ async fn reads_ym_library_spotify_youtube_and_ym_likes_with_order() {
     assert_eq!(lib["playlists"][0]["title"], "Road");
 
     rig.app
-        .dispatch("settings.patch", json!({ "ymImportOrder": "oldest" }))
+        .dispatch("settings.patch", json!({ "ym_import_order": "oldest" }))
         .await
         .unwrap();
     rig.app

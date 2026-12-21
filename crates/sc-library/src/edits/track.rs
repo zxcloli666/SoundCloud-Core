@@ -13,7 +13,7 @@ use crate::library::Library;
 const ANSWERED: [u16; 1] = [404];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct TrackDetails {
     pub title: String,
     #[serde(default)]

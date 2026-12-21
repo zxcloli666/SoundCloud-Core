@@ -5,7 +5,7 @@ use ts_rs::TS;
 use crate::types::{RoomError, RoomPhase, RoomPlaybackStatus, RoomSyncBadge, RoomSyncStatus};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct RoomSync {
     pub phase: RoomPhase,
     pub status: RoomSyncStatus,
@@ -16,7 +16,7 @@ pub struct RoomSync {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct RoomSyncStats {
     #[ts(type = "number")]
     pub clock_offset_ms: i64,
@@ -28,7 +28,7 @@ pub struct RoomSyncStats {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct OpenRoomTrack {
     pub title: String,
     pub artist: Option<String>,
@@ -36,7 +36,7 @@ pub struct OpenRoomTrack {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct OpenRoomItem {
     pub host_id: String,
     pub title: Option<String>,
@@ -55,7 +55,7 @@ pub struct OpenRoomItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct RoomOpenList {
     pub available: bool,
     pub rooms: Vec<OpenRoomItem>,
@@ -100,7 +100,7 @@ pub enum RoomExit {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct RoomHandoff {
     pub host_id: String,
     pub name: String,
@@ -110,7 +110,7 @@ pub struct RoomHandoff {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct RoomChatState {
     pub code: Option<String>,
     pub conversation_id: Option<ConvId>,
@@ -124,8 +124,8 @@ pub struct RoomChatState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(
     tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
+    rename_all = "snake_case",
+    rename_all_fields = "snake_case"
 )]
 pub enum RoomNoticeKind {
     MemberJoined { name: String },
@@ -139,7 +139,7 @@ pub enum RoomNoticeKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct RoomNotice {
     pub kind: RoomNoticeKind,
     pub text: String,

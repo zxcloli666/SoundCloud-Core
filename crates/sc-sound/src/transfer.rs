@@ -16,7 +16,7 @@ pub enum EqFileFormat {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct EqImported {
     pub gains: [f64; EQ_BAND_COUNT],
     pub preamp: Option<f64>,

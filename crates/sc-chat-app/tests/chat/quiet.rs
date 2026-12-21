@@ -63,7 +63,7 @@ async fn slices_stay_put_when_nothing_they_show_changed() {
         )
         .await;
 
-    assert_eq!(muted["mutedUntil"], Value::Null);
+    assert_eq!(muted["muted_until"], Value::Null);
     assert_eq!(rig.server.calls_to("PUT", &me).len(), 1);
     assert_eq!(versions(&rig), before);
 }

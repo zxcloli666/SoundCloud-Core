@@ -12,14 +12,14 @@ pub enum ImportSyncTarget {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ImportSyncSource {
     pub request: ImportRequest,
     pub target: ImportSyncTarget,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ImportHistoryEntry {
     pub id: String,
     #[ts(type = "number")]
@@ -29,12 +29,13 @@ pub struct ImportHistoryEntry {
     pub total: usize,
     pub found: usize,
     pub request: Option<ImportRequest>,
+    #[serde(alias = "playlistUrn")]
     pub playlist_urn: Option<String>,
     pub sync: Option<ImportSyncSource>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ImportSyncEntry {
     pub id: String,
     pub title: String,
@@ -52,7 +53,7 @@ pub struct ImportSyncEntry {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ImportSyncState {
     pub entries: Vec<ImportSyncEntry>,
     pub running: Option<String>,
@@ -62,7 +63,7 @@ pub struct ImportSyncState {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ImportNotice {
     Saved {
         mode: DestinationMode,

@@ -93,7 +93,7 @@ async fn a_seek_moves_the_engine_and_reports_one_seek_event() {
 async fn crossfade_starts_the_next_track_before_the_end() {
     let rig = rig(shelf(&[(1, 7.0), (2, 3.0)])).await;
     rig.sign_in().await;
-    rig.settings(json!({ "crossfadeSec": 1 })).await;
+    rig.settings(json!({ "crossfade_sec": 1 })).await;
     rig.play(&[track(1, 7.0), track(2, 3.0)]);
 
     until("track 1 plays", || rig.playing_file(1)).await;

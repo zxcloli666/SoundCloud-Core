@@ -134,9 +134,9 @@ fn unfocused_alert_sanitizes_body_and_focus_emits_notice_once() {
         assert_eq!(
             notice,
             json!({
-                "kind": "releasesReady",
+                "kind": "releases_ready",
                 "body": alerts[0].body,
-                "openLabel": "Open",
+                "open_label": "Open",
             })
         );
 
@@ -146,8 +146,8 @@ fn unfocused_alert_sanitizes_body_and_focus_emits_notice_once() {
         wait_window_focused(&mut rx, true).await;
         let ts = rig.app.typescript();
         assert!(ts.contains("\"library.releases_open\": null;"));
-        assert!(ts.contains("releasesReady"));
-        assert!(ts.contains("openLabel"));
+        assert!(ts.contains("releases_ready"));
+        assert!(ts.contains("open_label"));
         assert!(common::notices(&mut rx).is_empty());
     });
 }
@@ -219,7 +219,7 @@ fn click_emits_releases_open_and_suppresses_focus_notice() {
         rig.notifier.clicked("chat:100");
         set_focused(&rig.app, true);
         let notice = wait_event(&mut rx, "library.notice").await;
-        assert_eq!(notice["kind"], "releasesReady");
+        assert_eq!(notice["kind"], "releases_ready");
         assert_eq!(notice["body"], second[1].body);
     });
 }
@@ -247,7 +247,7 @@ fn expired_window_and_disable_clear_pending_toast() {
         set_focused(&rig.app, true);
         wait_window_focused(&mut rx, true).await;
 
-        rig.call("settings.patch", json!({ "releaseNotifications": false }))
+        rig.call("settings.patch", json!({ "release_notifications": false }))
             .await;
         let seen_file = rig.dir.path().join("state").join("releases_seen.json");
         settle("seen cleared", || {
