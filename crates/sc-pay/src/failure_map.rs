@@ -30,6 +30,15 @@ pub fn order_failure_of_client(error: &ClientError) -> PayOrderFailure {
             Some("offer_used") => PayOrderFailure::OfferUsed,
             Some("offer_device_used") => PayOrderFailure::OfferDeviceUsed,
             Some("offer_card_used") => PayOrderFailure::OfferCardUsed,
+            Some("already_owned") => PayOrderFailure::AlreadyOwned,
+            Some("out_of_stock") => PayOrderFailure::OutOfStock,
+            Some(
+                "sku_unavailable"
+                | "sku_case_only"
+                | "case_unavailable"
+                | "case_pool_exhausted"
+                | "custom_tag_disabled",
+            ) => PayOrderFailure::ItemUnavailable,
             _ => PayOrderFailure::Generic,
         },
     }

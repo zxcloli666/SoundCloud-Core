@@ -16,7 +16,7 @@ use tokio::sync::watch;
 use tokio::task::AbortHandle;
 
 use crate::aura::default_aura;
-use crate::chooser::ChooserState;
+use crate::chooser::{ChooserState, PurchaseRequest};
 use crate::client::PayClient;
 use crate::clock::Clock;
 use crate::config::PayConfig;
@@ -29,12 +29,27 @@ use crate::profile::{ArtistRaw, ProfileRaw};
 use crate::runner::CardRunner;
 use crate::seen::{SEEN_DOC, Seen};
 use crate::shared_types::PayOfferTerms;
+use crate::shop::ShopProductKind;
 use crate::slices::{Live, Slices};
+use crate::types::PayMethodId;
 use crate::views::{PayOrderView, PayPlansView, PaySubscriptionView};
 
 pub(crate) struct ConfirmTarget {
     pub url: String,
     pub bundle: Bundle,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ShopOrderRequest {
+    pub product_kind: ShopProductKind,
+    pub product_ref: Option<String>,
+    pub method: PayMethodId,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ActiveOrderRequest {
+    Star(PurchaseRequest),
+    Shop(ShopOrderRequest),
 }
 
 #[derive(Default)]
@@ -57,6 +72,8 @@ pub(crate) struct ActiveTasks {
     pub opened_checkout_url: Option<String>,
     pub script_order_id: Option<String>,
     pub script_fallback_url: Option<String>,
+    pub active_order: Option<ActiveOrderRequest>,
+    pub shop_paying: bool,
 }
 
 #[derive(Default)]
@@ -84,6 +101,10 @@ pub(crate) struct PayState {
 }
 
 impl ActiveTasks {
+    pub fn is_shop(&self) -> bool {
+        matches!(self.active_order, Some(ActiveOrderRequest::Shop(_)))
+    }
+
     pub fn stop_card(&mut self) {
         stop(&mut self.card_link);
         stop(&mut self.card_page);

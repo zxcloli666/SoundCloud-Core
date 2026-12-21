@@ -19,7 +19,7 @@ impl Pay {
         let mut auto_open_url: Option<String> = None;
         let mut launch_confirm: Option<(String, sc_pay_card::Bundle)> = None;
         let mut launch_script: Option<(String, sc_pay_card::Bundle, serde_json::Value)> = None;
-        let can_pay_once = self.0.slices.chooser.read(|c| c.can_once);
+        let chooser_can_once = self.0.slices.chooser.read(|c| c.can_once);
         let summary = order_summary(&order);
         let terminal = order.status.is_terminal();
         {
@@ -27,11 +27,13 @@ impl Pay {
             if st.tasks.order_gen != generation {
                 return true;
             }
+            let is_shop = st.tasks.is_shop() || order.product_kind.is_some();
+            let can_pay_once = !is_shop && chooser_can_once;
             if terminal {
                 if refreshes_qr(&order, first_is_qr, qr_refreshes) {
                     return true;
                 }
-                st.order = terminal_view(&order, summary, qr_refreshes, can_pay_once);
+                st.order = terminal_view(&order, summary, qr_refreshes, can_pay_once, is_shop);
             } else {
                 let (phase, action) = match order.action {
                     Some(OrderActionPayload::Qr { qr, url }) => {
@@ -123,6 +125,7 @@ impl Pay {
                     relink: false,
                     qr_refreshes,
                     can_pay_once,
+                    shop: is_shop,
                 };
             }
         }

@@ -47,6 +47,8 @@ impl Pay {
             st.tasks.opened_checkout_url = None;
             st.tasks.script_order_id = None;
             st.tasks.script_fallback_url = None;
+            st.tasks.active_order = None;
+            st.tasks.shop_paying = false;
             st.tasks.held_card = None;
             st.chooser = ChooserState::default();
             st.moments.page_open = false;

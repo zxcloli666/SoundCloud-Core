@@ -5,6 +5,7 @@ use crate::shop::{
     ShopCheckoutBody, ShopCustomTagSubmission, ShopOrderPayload, SubmitCustomTagBody,
     TagShopPayload,
 };
+use crate::wire::OrderPayload;
 
 impl PayClient {
     pub async fn tag_shop(&self) -> Result<TagShopPayload, ClientError> {
@@ -29,6 +30,14 @@ impl PayClient {
     pub async fn shop_order(&self, id: &str) -> Result<ShopOrderPayload, ClientError> {
         let path = format!("/api/shop/orders/{}", encode_segment(id));
         self.get(&path, false, POLL_TIMEOUT_MS).await
+    }
+
+    pub async fn order_for(&self, is_shop: bool, id: &str) -> Result<OrderPayload, ClientError> {
+        if is_shop {
+            self.shop_order(id).await
+        } else {
+            self.order(id).await
+        }
     }
 
     pub async fn submit_custom_tag(

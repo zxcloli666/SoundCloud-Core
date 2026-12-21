@@ -3,7 +3,8 @@ use uuid::Uuid;
 use crate::chooser::{PurchaseRequest, derive_chooser, purchase_now};
 use crate::error::{ClientError, PayOrderFailure, order_failure_of_client, trial_refusal_of_code};
 use crate::link_views::{PayCardLinkPhase, PayNotice, PaySbpLinkPhase};
-use crate::state::{Pay, PayState, stop};
+use crate::shop::{ShopCheckoutBody, ShopProductKind};
+use crate::state::{ActiveOrderRequest, Pay, PayState, ShopOrderRequest, stop};
 use crate::types::{PayBindFlow, PayMethodId, PayRecipient, PayStep, PayTierId};
 use crate::views::{PayOrderPhase, PayOrderView};
 use crate::wire::{CheckoutBody, OrderActionPayload, OrderPayload};
@@ -62,10 +63,35 @@ impl Pay {
         }
     }
 
+    pub async fn shop_checkout(
+        &self,
+        product_kind: ShopProductKind,
+        product_ref: Option<String>,
+        method: PayMethodId,
+    ) {
+        self.place_order_request(
+            ActiveOrderRequest::Shop(ShopOrderRequest {
+                product_kind,
+                product_ref,
+                method,
+            }),
+            0,
+        )
+        .await;
+    }
+
     pub async fn checkout_retry(&self) {
-        let last = self.lock().chooser.last_purchase.clone();
-        if let Some(purchase) = last {
-            self.place_order(purchase, 0).await;
+        let last = {
+            let st = self.lock();
+            st.tasks.active_order.clone().or_else(|| {
+                st.chooser
+                    .last_purchase
+                    .clone()
+                    .map(ActiveOrderRequest::Star)
+            })
+        };
+        if let Some(req) = last {
+            self.place_order_request(req, 0).await;
         }
     }
 
@@ -94,10 +120,11 @@ impl Pay {
     }
 
     pub async fn checkout_cancel(&self) {
-        let relink = {
+        let (relink, was_shop) = {
             let mut st = self.lock();
             let relink = st.order.relink;
-            let was_trial = st.chooser.last_purchase.as_ref().is_some_and(|p| p.trial);
+            let was_shop = st.order.shop || st.tasks.is_shop();
+            let was_trial = !was_shop && st.chooser.last_purchase.as_ref().is_some_and(|p| p.trial);
             stop(&mut st.tasks.order_poll);
             stop(&mut st.tasks.order_confirm);
             stop(&mut st.tasks.order_script);
@@ -107,21 +134,27 @@ impl Pay {
             st.tasks.opened_checkout_url = None;
             st.tasks.script_order_id = None;
             st.tasks.script_fallback_url = None;
-            st.chooser.paying = false;
-            st.chooser.pay_error = None;
-            st.chooser.continue_until = None;
-            st.chooser.step = if was_trial {
-                PayStep::Trial
-            } else {
-                PayStep::Method
-            };
+            st.tasks.active_order = None;
+            st.tasks.shop_paying = false;
+            if !was_shop {
+                st.chooser.paying = false;
+                st.chooser.pay_error = None;
+                st.chooser.continue_until = None;
+                st.chooser.step = if was_trial {
+                    PayStep::Trial
+                } else {
+                    PayStep::Method
+                };
+            }
             st.order = PayOrderView::default();
-            relink
+            (relink, was_shop)
         };
         self.0.runner.close();
-        self.publish_chooser();
+        if !was_shop {
+            self.publish_chooser();
+        }
         self.publish_order();
-        if relink && self.0.auth.logged_in() {
+        if !was_shop && relink && self.0.auth.logged_in() {
             self.refresh_binds().await;
         }
     }
@@ -197,34 +230,58 @@ impl Pay {
     }
 
     pub(crate) async fn place_order(&self, purchase: PurchaseRequest, qr_refreshes: u8) {
-        let Some(generation) = self.begin_order(qr_refreshes, Some(purchase.clone())) else {
+        self.place_order_request(ActiveOrderRequest::Star(purchase), qr_refreshes)
+            .await;
+    }
+
+    pub(crate) async fn place_order_request(&self, request: ActiveOrderRequest, qr_refreshes: u8) {
+        let is_shop = matches!(request, ActiveOrderRequest::Shop(_));
+        let Some(generation) =
+            self.begin_order_request(qr_refreshes, Some(request.clone()), is_shop)
+        else {
             return;
         };
 
-        let body = CheckoutBody {
-            plan_id: purchase.plan_id.clone(),
-            method: purchase.method,
-            recurring: purchase.recurring,
-            idempotency_key: Uuid::new_v4().to_string(),
-            gift: (purchase.own && purchase.gift).then_some(true),
-            tier: (purchase.own && purchase.tier.is_shared()).then_some(purchase.tier),
-            ref_code: purchase.own.then_some(purchase.ref_code).flatten(),
-            offer_id: purchase.own.then_some(purchase.offer_id).flatten(),
-            trial: purchase.trial.then_some(true),
-            device_id: purchase
-                .trial
-                .then(|| self.0.client.device_id().map(String::from))
-                .flatten(),
-        };
-        let result = self.0.client.checkout(&body).await;
-        self.finish_order_request(
-            generation,
-            result,
-            qr_refreshes,
-            purchase.trial,
-            purchase.own,
-        )
-        .await;
+        match request {
+            ActiveOrderRequest::Star(purchase) => {
+                let body = CheckoutBody {
+                    plan_id: purchase.plan_id.clone(),
+                    method: purchase.method,
+                    recurring: purchase.recurring,
+                    idempotency_key: Uuid::new_v4().to_string(),
+                    gift: (purchase.own && purchase.gift).then_some(true),
+                    tier: (purchase.own && purchase.tier.is_shared()).then_some(purchase.tier),
+                    ref_code: purchase.own.then_some(purchase.ref_code).flatten(),
+                    offer_id: purchase.own.then_some(purchase.offer_id).flatten(),
+                    trial: purchase.trial.then_some(true),
+                    device_id: purchase
+                        .trial
+                        .then(|| self.0.client.device_id().map(String::from))
+                        .flatten(),
+                };
+                let result = self.0.client.checkout(&body).await;
+                self.finish_order_request(
+                    generation,
+                    result,
+                    qr_refreshes,
+                    purchase.trial,
+                    purchase.own,
+                    false,
+                )
+                .await;
+            }
+            ActiveOrderRequest::Shop(shop) => {
+                let body = ShopCheckoutBody {
+                    product_kind: shop.product_kind,
+                    product_ref: shop.product_ref,
+                    method: shop.method,
+                    idempotency_key: Some(Uuid::new_v4().to_string()),
+                };
+                let result = self.0.client.shop_checkout(&body).await;
+                self.finish_order_request(generation, result, qr_refreshes, false, true, true)
+                    .await;
+            }
+        }
     }
 
     pub(crate) fn begin_order(
@@ -232,9 +289,26 @@ impl Pay {
         qr_refreshes: u8,
         last_purchase: Option<PurchaseRequest>,
     ) -> Option<u64> {
+        self.begin_order_request(
+            qr_refreshes,
+            last_purchase.map(ActiveOrderRequest::Star),
+            false,
+        )
+    }
+
+    fn begin_order_request(
+        &self,
+        qr_refreshes: u8,
+        request: Option<ActiveOrderRequest>,
+        is_shop: bool,
+    ) -> Option<u64> {
         let generation = {
             let mut st = self.lock();
-            if st.chooser.paying {
+            if is_shop {
+                if st.tasks.shop_paying {
+                    return None;
+                }
+            } else if st.chooser.paying {
                 return None;
             }
             stop(&mut st.tasks.order_poll);
@@ -246,10 +320,15 @@ impl Pay {
             st.tasks.opened_checkout_url = None;
             st.tasks.script_order_id = None;
             st.tasks.script_fallback_url = None;
-            st.chooser.paying = true;
-            st.chooser.pay_error = None;
-            if let Some(purchase) = last_purchase {
-                st.chooser.last_purchase = Some(purchase);
+            st.tasks.active_order = request.clone();
+            if is_shop {
+                st.tasks.shop_paying = true;
+            } else {
+                st.chooser.paying = true;
+                st.chooser.pay_error = None;
+                if let Some(ActiveOrderRequest::Star(purchase)) = request {
+                    st.chooser.last_purchase = Some(purchase);
+                }
             }
             st.order = PayOrderView {
                 phase: if qr_refreshes > 0 {
@@ -258,12 +337,15 @@ impl Pay {
                     PayOrderPhase::Creating
                 },
                 qr_refreshes,
+                shop: is_shop,
                 ..PayOrderView::default()
             };
             st.tasks.order_gen
         };
         self.0.runner.close();
-        self.publish_chooser();
+        if !is_shop {
+            self.publish_chooser();
+        }
         self.publish_order();
         Some(generation)
     }
@@ -275,6 +357,7 @@ impl Pay {
         qr_refreshes: u8,
         trial: bool,
         own: bool,
+        is_shop: bool,
     ) {
         match result {
             Ok(order) => {
@@ -284,15 +367,30 @@ impl Pay {
                 let first_is_qr = matches!(order.action, Some(OrderActionPayload::Qr { .. }));
                 {
                     let mut st = self.lock();
-                    st.chooser.paying = false;
-                    st.chooser.step = PayStep::Pay;
+                    if st.tasks.order_gen != generation {
+                        return;
+                    }
+                    if is_shop {
+                        st.tasks.shop_paying = false;
+                    } else {
+                        st.chooser.paying = false;
+                        st.chooser.step = PayStep::Pay;
+                    }
                 }
-                self.publish_chooser();
+                if !is_shop {
+                    self.publish_chooser();
+                }
                 let terminal =
                     self.apply_order(generation, order.clone(), qr_refreshes, first_is_qr);
                 if terminal {
-                    self.handle_terminal_order(generation, &order, first_is_qr, qr_refreshes)
-                        .await;
+                    self.handle_terminal_order(
+                        generation,
+                        &order,
+                        first_is_qr,
+                        qr_refreshes,
+                        is_shop,
+                    )
+                    .await;
                     return;
                 }
                 self.spawn_order_poll(
@@ -301,10 +399,14 @@ impl Pay {
                     order.expires_at,
                     first_is_qr,
                     qr_refreshes,
+                    is_shop,
                 );
             }
             Err(error) => {
-                if trial && let Some(refusal) = trial_refusal_of_code(error.code()) {
+                if !is_shop
+                    && trial
+                    && let Some(refusal) = trial_refusal_of_code(error.code())
+                {
                     {
                         let mut st = self.lock();
                         if st.tasks.order_gen != generation {
@@ -321,41 +423,49 @@ impl Pay {
                     return;
                 }
                 let failure = order_failure_of_client(&error);
-                let needs_binds = matches!(
-                    failure,
-                    PayOrderFailure::BindNeeded | PayOrderFailure::Relink
-                );
+                let needs_binds = !is_shop
+                    && matches!(
+                        failure,
+                        PayOrderFailure::BindNeeded | PayOrderFailure::Relink
+                    );
                 {
                     let mut st = self.lock();
                     if st.tasks.order_gen != generation {
                         return;
                     }
-                    st.chooser.paying = false;
-                    st.chooser.pay_error = Some(failure);
-                    if st.chooser.step == PayStep::Pay {
-                        st.chooser.step = if trial {
-                            PayStep::Trial
-                        } else {
-                            PayStep::Method
-                        };
-                    }
-                    if !own {
-                        st.chooser.step = PayStep::Manage;
+                    if is_shop {
+                        st.tasks.shop_paying = false;
+                    } else {
+                        st.chooser.paying = false;
+                        st.chooser.pay_error = Some(failure);
+                        if st.chooser.step == PayStep::Pay {
+                            st.chooser.step = if trial {
+                                PayStep::Trial
+                            } else {
+                                PayStep::Method
+                            };
+                        }
+                        if !own {
+                            st.chooser.step = PayStep::Manage;
+                        }
                     }
                     st.order = PayOrderView {
                         phase: PayOrderPhase::Failed,
                         failure: Some(failure),
-                        relink: failure == PayOrderFailure::Relink,
+                        relink: !is_shop && failure == PayOrderFailure::Relink,
                         qr_refreshes,
+                        shop: is_shop,
                         ..PayOrderView::default()
                     };
                 }
-                self.publish_chooser();
+                if !is_shop {
+                    self.publish_chooser();
+                }
                 self.publish_order();
                 if needs_binds {
                     self.refresh_binds().await;
                 }
-                if !own {
+                if !is_shop && !own {
                     self.notify(PayNotice::CheckoutFailed { error: failure });
                 }
             }

@@ -8,6 +8,7 @@ use zeroize::Zeroize;
 use crate::aura::PayAuraId;
 use crate::card_link::PayCardRetryMode;
 use crate::shared_types::PayRefBonus;
+use crate::shop::ShopProductKind;
 use crate::types::{PayIntent, PayMethodId, PayRecipient, PayStep, PayTierId};
 
 #[derive(Clone, Debug, Default, Deserialize, TS)]
@@ -196,4 +197,13 @@ pub struct PayMinutesArgs {
 #[serde(deny_unknown_fields)]
 pub struct PayHexArgs {
     pub hex: String,
+}
+
+#[derive(Clone, Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct PayShopCheckoutArgs {
+    pub product_kind: ShopProductKind,
+    #[serde(default)]
+    pub product_ref: Option<String>,
+    pub method: PayMethodId,
 }

@@ -286,7 +286,14 @@ impl Pay {
     }
 
     async fn check_order_once(&self, generation: u64, order_id: &str) {
-        let Ok(order) = self.0.client.order(order_id).await else {
+        let is_shop = {
+            let st = self.lock();
+            if st.tasks.order_gen != generation {
+                return;
+            }
+            st.tasks.is_shop()
+        };
+        let Ok(order) = self.0.client.order_for(is_shop, order_id).await else {
             return;
         };
         let qr_refreshes = {
@@ -297,7 +304,7 @@ impl Pay {
             st.order.qr_refreshes
         };
         if self.apply_order(generation, order.clone(), qr_refreshes, false) {
-            self.handle_terminal_order(generation, &order, false, qr_refreshes)
+            self.handle_terminal_order(generation, &order, false, qr_refreshes, is_shop)
                 .await;
         }
     }

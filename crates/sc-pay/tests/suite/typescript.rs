@@ -38,6 +38,7 @@ async fn typescript_exports_pay_without_duplicate_type_names() {
         "\"pay.close\"",
         "\"pay.back\"",
         "\"pay.checkout\"",
+        "\"pay.shop_checkout\"",
         "\"pay.continue_subscription\"",
         "\"pay.trial_checkout\"",
         "\"pay.order_refresh_qr\"",

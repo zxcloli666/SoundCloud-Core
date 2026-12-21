@@ -6,8 +6,9 @@ use super::types::{
     TagCaseOverflowPolicy, TagCaseRewardKind, TagRarity, TagSaleMode, TierOdds,
 };
 use crate::lossy;
-use crate::types::{PayCurrency, PayMethodId, PayOrderStatus};
-use crate::wire::OrderActionPayload;
+use crate::types::PayMethodId;
+
+pub type ShopOrderPayload = crate::wire::OrderPayload;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ShopTagSku {
@@ -225,32 +226,6 @@ pub struct ShopOrderResult {
     pub opening: Option<ShopCaseOpeningView>,
     #[serde(default)]
     pub submission: Option<ShopCustomTagSubmission>,
-}
-
-#[derive(Clone, Deserialize)]
-pub struct ShopOrderPayload {
-    pub order_id: String,
-    pub status: PayOrderStatus,
-    pub reason: Option<String>,
-    pub method: PayMethodId,
-    pub plan_id: String,
-    pub tier: String,
-    pub amount_minor: i64,
-    pub currency: PayCurrency,
-    pub recurring: bool,
-    pub gift: bool,
-    pub gift_code: Option<String>,
-    #[serde(default)]
-    pub expires_at: Option<i64>,
-    pub paid_at: Option<i64>,
-    pub granted_at: Option<i64>,
-    pub premium_until: i64,
-    pub action: Option<OrderActionPayload>,
-    pub product_kind: ShopProductKind,
-    #[serde(default)]
-    pub product_ref: Option<String>,
-    #[serde(default)]
-    pub shop_result: Option<ShopOrderResult>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

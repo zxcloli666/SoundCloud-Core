@@ -7,6 +7,7 @@ use crate::shared_types::{
     PayBindView, PayGift, PaySharedMembership, PaySharedOwner, PaySharedRole, PayTrialActive,
     PayTrialGrant, PayTrialMethodTerms,
 };
+use crate::shop::{ShopOrderResult, ShopProductKind};
 use crate::types::{
     PayAltLink, PayBindFlow, PayCurrency, PayDiscordLink, PayMethod, PayMethodId, PayOrderStatus,
     PayPlan, PayRenewal, PaySharedTier, PaySource, PayTierId,
@@ -65,6 +66,12 @@ pub struct OrderPayload {
     pub granted_at: Option<i64>,
     pub premium_until: i64,
     pub action: Option<OrderActionPayload>,
+    #[serde(default)]
+    pub product_kind: Option<ShopProductKind>,
+    #[serde(default)]
+    pub product_ref: Option<String>,
+    #[serde(default)]
+    pub shop_result: Option<ShopOrderResult>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

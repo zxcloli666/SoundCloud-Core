@@ -110,7 +110,7 @@ pub use rpc_args::{
     PayContinueArgs, PayHexArgs, PayIdArgs, PayKeyArgs, PayLinkStartArgs, PayMethodArgs,
     PayMinutesArgs, PayOpenArgs, PayPlanArgs, PayRawInputArgs, PayRecipientArgs,
     PayRedeemSubmitArgs, PayRefBonusArgs, PayRenewArgs, PaySharedMemberArgs, PaySharedPreviewArgs,
-    PayStepArgs, PayTierArgs, PayUrlArgs, PayUrnArgs,
+    PayShopCheckoutArgs, PayStepArgs, PayTierArgs, PayUrlArgs, PayUrnArgs,
 };
 pub use runner::PAGE_BUDGET_MS;
 pub use sbp_poll::SBP_POLL_MS;

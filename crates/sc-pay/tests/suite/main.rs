@@ -17,6 +17,7 @@ mod plans_chooser;
 mod sbp_link;
 mod server_shapes;
 mod shared_growth;
+mod shop_checkout;
 mod star_aura;
 mod star_aura_more;
 mod star_flows;

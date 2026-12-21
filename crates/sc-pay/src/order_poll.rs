@@ -2,7 +2,7 @@ use std::sync::{Arc, Weak};
 
 use crate::error::PayOrderFailure;
 use crate::order_apply::refreshes_qr;
-use crate::state::{Inner, Pay, stop};
+use crate::state::{ActiveOrderRequest, Inner, Pay, stop};
 use crate::types::{PayOrderStatus, PayStep, PayTierId};
 use crate::views::{PayOrderActionView, PayOrderPhase};
 use crate::wire::OrderPayload;
@@ -18,6 +18,7 @@ impl Pay {
         expires_at: Option<i64>,
         first_is_qr: bool,
         qr_refreshes: u8,
+        is_shop: bool,
     ) {
         let weak = Arc::downgrade(&self.0);
         let clock = self.0.clock.clone();
@@ -45,7 +46,7 @@ impl Pay {
                     );
                     (pay.0.client.clone(), timed)
                 };
-                let fetched = client.order(&order_id).await;
+                let fetched = client.order_for(is_shop, &order_id).await;
                 let Some(inner) = weak.upgrade() else {
                     return;
                 };
@@ -63,6 +64,7 @@ impl Pay {
                             &order,
                             first_is_qr,
                             qr_refreshes,
+                            is_shop,
                         )
                         .await;
                         return;
@@ -96,6 +98,7 @@ impl Pay {
         order: &OrderPayload,
         first_is_qr: bool,
         qr_refreshes: u8,
+        is_shop: bool,
     ) {
         let granted = {
             let Some(inner) = weak.upgrade() else {
@@ -116,15 +119,17 @@ impl Pay {
             pay.0.runner.close();
 
             if order.status == PayOrderStatus::Granted {
-                {
-                    let mut st = pay.lock();
-                    if st.tasks.order_gen != generation {
-                        return;
+                if !is_shop {
+                    {
+                        let mut st = pay.lock();
+                        if st.tasks.order_gen != generation {
+                            return;
+                        }
+                        st.chooser.step = PayStep::Success;
+                        st.chooser.continue_until = None;
                     }
-                    st.chooser.step = PayStep::Success;
-                    st.chooser.continue_until = None;
+                    pay.publish_chooser();
                 }
-                pay.publish_chooser();
                 true
             } else {
                 false
@@ -132,6 +137,9 @@ impl Pay {
         };
 
         if granted {
+            if is_shop {
+                return;
+            }
             if order.gift {
                 if let Some(inner) = weak.upgrade() {
                     Pay(inner, None).refresh_gifts().await;
@@ -159,6 +167,7 @@ impl Pay {
         order: &OrderPayload,
         first_is_qr: bool,
         qr_refreshes: u8,
+        is_shop: bool,
     ) {
         {
             let mut st = self.lock();
@@ -174,6 +183,9 @@ impl Pay {
         self.0.runner.close();
 
         if order.status == PayOrderStatus::Granted {
+            if is_shop {
+                return;
+            }
             {
                 let mut st = self.lock();
                 if st.tasks.order_gen != generation {
@@ -243,12 +255,17 @@ impl Pay {
                 return false;
             }
             st.tasks.order_poll = None;
-            st.chooser.last_purchase.clone()
+            st.tasks.active_order.clone().or_else(|| {
+                st.chooser
+                    .last_purchase
+                    .clone()
+                    .map(ActiveOrderRequest::Star)
+            })
         };
-        let Some(purchase) = last else {
+        let Some(req) = last else {
             return false;
         };
-        Box::pin(self.place_order(purchase, qr_refreshes + 1)).await;
+        Box::pin(self.place_order_request(req, qr_refreshes + 1)).await;
         true
     }
 }

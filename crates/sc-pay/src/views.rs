@@ -3,6 +3,7 @@ use ts_rs::TS;
 
 use crate::error::{PayOrderFailure, PayTrialRefusal};
 use crate::shared_types::{PayBindState, PayQrMatrix, PayRefBonus, PaySharedPreview, PayTrialMode};
+use crate::shop::{ShopOrderResult, ShopProductKind};
 use crate::status::{PayStarStatus, PayTrialOffer};
 use crate::tenure::PayTenure;
 use crate::text::PayText;
@@ -196,6 +197,9 @@ pub struct PayOrderSummary {
     #[ts(type = "number")]
     pub premium_until: i64,
     pub serial: String,
+    pub product_kind: Option<ShopProductKind>,
+    pub product_ref: Option<String>,
+    pub shop_result: Option<ShopOrderResult>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -207,6 +211,7 @@ pub struct PayOrderView {
     pub relink: bool,
     pub qr_refreshes: u8,
     pub can_pay_once: bool,
+    pub shop: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]

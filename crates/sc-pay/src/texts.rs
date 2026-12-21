@@ -23,6 +23,7 @@ impl PayOrderFailure {
             Self::OfferUsed => "pay.shared_error_offer_used",
             Self::OfferDeviceUsed => "pay.shared_error_offer_device_used",
             Self::OfferCardUsed => "pay.shared_error_offer_card_used",
+            Self::AlreadyOwned | Self::OutOfStock | Self::ItemUnavailable => "pay.checkout_error",
             Self::Shape => "pay.order_reason_shape",
             Self::Network => "pay.order_reason_network",
             Self::Generic => "pay.checkout_error",

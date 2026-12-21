@@ -96,6 +96,9 @@ pub(crate) fn order_summary(order: &OrderPayload) -> PayOrderSummary {
         paid_at: order.paid_at,
         granted_at: order.granted_at,
         premium_until: order.premium_until,
+        product_kind: order.product_kind,
+        product_ref: order.product_ref.clone(),
+        shop_result: order.shop_result.clone(),
     }
 }
 
@@ -104,6 +107,7 @@ pub(crate) fn terminal_view(
     summary: PayOrderSummary,
     qr_refreshes: u8,
     can_pay_once: bool,
+    shop: bool,
 ) -> PayOrderView {
     let (phase, failure, relink) = if order.status == PayOrderStatus::Granted {
         (PayOrderPhase::Granted, None, false)
@@ -124,5 +128,6 @@ pub(crate) fn terminal_view(
         relink,
         qr_refreshes,
         can_pay_once,
+        shop,
     }
 }

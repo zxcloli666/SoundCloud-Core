@@ -150,7 +150,7 @@ fn shop_order_and_bodies_round_trip() {
     let order: ShopOrderPayload = serde_json::from_value(order_raw).expect("shop order parses");
     assert_eq!(order.status, PayOrderStatus::Granted);
     assert_eq!(order.currency, PayCurrency::RUB);
-    assert_eq!(order.product_kind, ShopProductKind::TagCase);
+    assert_eq!(order.product_kind, Some(ShopProductKind::TagCase));
     let opening = order.shop_result.unwrap().opening.unwrap();
     assert_eq!(opening.reward_kind, TagCaseRewardKind::CustomTagSlot);
     assert_eq!(opening.rolled_rarity, Some(TagRarity::Legendary));

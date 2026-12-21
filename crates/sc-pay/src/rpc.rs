@@ -4,7 +4,7 @@ use crate::rpc_args::{
     PayAskTrialArgs, PayCardRetryArgs, PayCardSubmitArgs, PayCodeArgs, PayContinueArgs,
     PayLinkStartArgs, PayMethodArgs, PayOpenArgs, PayPlanArgs, PayRawInputArgs, PayRecipientArgs,
     PayRedeemSubmitArgs, PayRefBonusArgs, PayRenewArgs, PaySharedMemberArgs, PaySharedPreviewArgs,
-    PayStepArgs, PayTierArgs, PayUrlArgs,
+    PayShopCheckoutArgs, PayStepArgs, PayTierArgs, PayUrlArgs,
 };
 use crate::state::Pay;
 
@@ -106,6 +106,15 @@ pub(crate) fn register(app: &mut Builder) {
         app.state::<Pay>().checkout().await;
         Ok(())
     })
+    .method(
+        "pay.shop_checkout",
+        |app: App, args: PayShopCheckoutArgs| async move {
+            app.state::<Pay>()
+                .shop_checkout(args.product_kind, args.product_ref, args.method)
+                .await;
+            Ok(())
+        },
+    )
     .method("pay.checkout_once", |app: App, _: ()| async move {
         app.state::<Pay>().checkout_once().await;
         Ok(())
