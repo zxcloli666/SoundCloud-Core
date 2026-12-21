@@ -242,7 +242,7 @@ fn conv_of(toast: &Value) -> String {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn prefs_live_in_memory_and_on_disk() {
     let rig = Rig::seeded(seed()).await;
-    let quiet = json!({"enabled": true, "preview": "hidden", "sound": false, "streamMode": false});
+    let quiet = json!({"enabled": true, "preview": "hidden", "sound": false, "inAppSound": false, "streamMode": false});
     rig.call("chat.notify_put", json!({"prefs": quiet})).await;
     let saved = std::fs::read(rig.root().join("chat").join("notify.json")).unwrap();
     assert_eq!(serde_json::from_slice::<Value>(&saved).unwrap(), quiet);
@@ -255,7 +255,7 @@ async fn prefs_live_in_memory_and_on_disk() {
     assert_eq!(alerts[0].body, "New message");
     assert_eq!(alerts[0].sound, SoundKind::Silent);
 
-    let streaming = json!({"enabled": true, "preview": "full", "sound": true, "streamMode": true});
+    let streaming = json!({"enabled": true, "preview": "full", "sound": true, "inAppSound": false, "streamMode": true});
     rig.call("chat.notify_put", json!({"prefs": streaming}))
         .await;
     rig.chat().set_streaming(true);
@@ -266,7 +266,7 @@ async fn prefs_live_in_memory_and_on_disk() {
     assert_eq!(alerts[1].body, "New message");
     assert_eq!(alerts[1].sound, SoundKind::Silent);
 
-    let off = json!({"enabled": false, "preview": "full", "sound": true, "streamMode": false});
+    let off = json!({"enabled": false, "preview": "full", "sound": true, "inAppSound": false, "streamMode": false});
     rig.call("chat.notify_put", json!({"prefs": off})).await;
     rig.open(id(1)).await;
     rig.deliver(4, vec![one(10, 22, post_from(id(10), 22, PEER, "unheard"))])
@@ -281,4 +281,28 @@ async fn prefs_live_in_memory_and_on_disk() {
 
     let rig = rig.restart().await;
     assert_eq!(rig.slice::<Value>("chat.notify").unwrap(), off);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn in_app_toast_sound_follows_prefs() {
+    let rig = Rig::seeded(seed()).await;
+    focus(&rig, true);
+
+    rig.deliver(2, vec![one(1, 20, post_from(id(1), 20, PEER, "quiet"))])
+        .await;
+    rig.until("chat.toasts", "first toast", |toasts: &Vec<Value>| {
+        toasts.len() == 1
+    })
+    .await;
+    assert!(rig.alerts.sounds().is_empty());
+
+    let loud = json!({"enabled": true, "preview": "full", "sound": true, "inAppSound": true, "streamMode": false});
+    rig.call("chat.notify_put", json!({"prefs": loud})).await;
+    rig.deliver(3, vec![one(1, 21, post_from(id(1), 21, PEER, "ping"))])
+        .await;
+    rig.until("chat.toasts", "second toast", |toasts: &Vec<Value>| {
+        toasts.first().and_then(|t| t["count"].as_u64()) == Some(2)
+    })
+    .await;
+    assert_eq!(rig.alerts.sounds(), vec![SoundKind::Message]);
 }

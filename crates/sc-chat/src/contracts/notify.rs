@@ -16,6 +16,8 @@ pub struct NotifyPrefs {
     pub enabled: bool,
     pub preview: PreviewMode,
     pub sound: bool,
+    #[serde(default)]
+    pub in_app_sound: bool,
     pub stream_mode: bool,
 }
 
@@ -25,6 +27,7 @@ impl Default for NotifyPrefs {
             enabled: true,
             preview: PreviewMode::Full,
             sound: true,
+            in_app_sound: false,
             stream_mode: false,
         }
     }

@@ -66,6 +66,7 @@ impl Chat {
             if state.focus == Some(conv) {
                 return;
             }
+            let play = notes.prefs.sound && notes.prefs.in_app_sound && !streaming;
             let toast = Toast {
                 conv,
                 title: said.title,
@@ -74,6 +75,10 @@ impl Chat {
                 mention: reason != super::Reason::Post,
             };
             self.push_toast(state, toast);
+            drop(guard);
+            if play {
+                self.0.notifier.play_sound(SoundKind::Message);
+            }
             return;
         }
         let key = format!("{CHAT}{conv}");
