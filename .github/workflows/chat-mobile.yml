@@ -15,9 +15,7 @@ on:
       - ".cargo/**"
       - ".github/actions/target-cache/**"
       - ".github/workflows/chat-mobile.yml"
-      - "scripts/ci-mtime.sh"
-      - "scripts/ci-prune.sh"
-      - "scripts/ci-toolchain.sh"
+      - "scripts/ci-*.sh"
   pull_request:
     branches: [main]
     paths: *chat_paths
@@ -101,7 +99,7 @@ jobs:
           if-no-files-found: error
 
       - name: Save targets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.libs.outcome == 'success' && steps.bindings.outcome == 'success' }}
         uses: ./.github/actions/target-cache
         with:
           mode: save
@@ -180,7 +178,7 @@ jobs:
           if-no-files-found: error
 
       - name: Save targets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.libs.outcome == 'success' && steps.bindings.outcome == 'success' }}
         uses: ./.github/actions/target-cache
         with:
           mode: save

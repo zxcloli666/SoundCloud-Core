@@ -33,8 +33,27 @@ env:
   HOMEBREW_NO_INSTALL_CLEANUP: 1
 
 jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Check changes
+        id: check
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash scripts/ci-changes.sh
+
   lint:
     name: Format and clippy
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -84,6 +103,8 @@ jobs:
 
   lint-windows:
     name: Lint windows
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: windows-latest
     permissions:
       contents: read
@@ -136,6 +157,8 @@ jobs:
 
   lint-macos:
     name: Lint macos
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: macos-26-intel
     permissions:
       contents: read
@@ -181,6 +204,8 @@ jobs:
 
   check-ios:
     name: Check iOS
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: macos-26-intel
     permissions:
       contents: read
@@ -238,6 +263,8 @@ jobs:
 
   test:
     name: Tests ${{ matrix.os }}
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -316,7 +343,7 @@ jobs:
         run: bash scripts/ci-mtime.sh stamp "$BUILD"
 
       - name: Save targets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build.outcome == 'success' }}
         uses: ./.github/actions/target-cache
         with:
           mode: save
@@ -324,6 +351,8 @@ jobs:
 
   mobile:
     name: Check ${{ matrix.target }}
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     strategy:
       fail-fast: false
       matrix:
