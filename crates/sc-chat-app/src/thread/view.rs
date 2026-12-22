@@ -3,7 +3,7 @@ use std::collections::{BTreeSet, HashSet};
 use chrono::{Local, TimeZone};
 use sc_chat::{
     ClientId, ConversationKind, MemberState, Message, MessageAttachment, MessageBody, Millis, Seq,
-    SystemKind, UserId,
+    SystemKind, UserId, is_star_chat,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -120,7 +120,11 @@ impl Thread {
             unread_count: self.unread_count,
             anchor: self.anchor,
             banner: self.banner(blocked),
-            ttl: self.summary.as_ref().and_then(|summary| summary.ttl_s),
+            ttl: self
+                .summary
+                .as_ref()
+                .filter(|summary| !is_star_chat(summary.id))
+                .and_then(|summary| summary.ttl_s),
             can_pin: self
                 .summary
                 .as_ref()

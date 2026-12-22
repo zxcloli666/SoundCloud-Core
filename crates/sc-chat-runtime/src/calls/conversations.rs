@@ -3,7 +3,7 @@ use sc_chat::envelope::Content;
 use sc_chat::{
     ChatError, ChatResult, ConvId, ConversationKind, ConversationMeta, ConversationPatch,
     ConversationSummary, CoreEvent, CreateConversation, DeleteScope, Events, GoneEvent,
-    is_disappearing_ttl,
+    is_disappearing_ttl, is_star_chat,
 };
 
 use crate::Runtime;
@@ -36,6 +36,16 @@ impl Runtime {
         conversation_id: ConvId,
         patch: ConversationPatch,
     ) -> ChatResult<ConversationSummary> {
+        if is_star_chat(conversation_id)
+            && (patch.meta.is_some()
+                || patch.avatar.is_some()
+                || patch
+                    .me
+                    .as_ref()
+                    .is_some_and(|mine| mine.archived == Some(true)))
+        {
+            return Err(ChatError::Invalid);
+        }
         if patch.meta.is_some() || patch.avatar.is_some() {
             let next = patch.clone();
             let meta = self
@@ -63,6 +73,9 @@ impl Runtime {
         conversation_id: ConvId,
         scope: DeleteScope,
     ) -> ChatResult<()> {
+        if is_star_chat(conversation_id) {
+            return Err(ChatError::Invalid);
+        }
         self.inner
             .api
             .delete_conversation(conversation_id, scope)
@@ -75,7 +88,7 @@ impl Runtime {
         conversation_id: ConvId,
         ttl_s: Option<u32>,
     ) -> ChatResult<ConversationSummary> {
-        if ttl_s.is_some_and(|ttl| !is_disappearing_ttl(ttl)) {
+        if is_star_chat(conversation_id) || ttl_s.is_some_and(|ttl| !is_disappearing_ttl(ttl)) {
             return Err(ChatError::Invalid);
         }
         let core = self.ready()?;
@@ -85,11 +98,17 @@ impl Runtime {
     }
 
     pub async fn accept(&self, conversation_id: ConvId) -> ChatResult<ConversationSummary> {
+        if is_star_chat(conversation_id) {
+            return Err(ChatError::Invalid);
+        }
         self.inner.api.accept(conversation_id).await?;
         self.refresh_conversation(conversation_id).await
     }
 
     pub async fn decline(&self, conversation_id: ConvId) -> ChatResult<()> {
+        if is_star_chat(conversation_id) {
+            return Err(ChatError::Invalid);
+        }
         self.inner.api.decline(conversation_id).await?;
         self.forget_conversation(conversation_id).await
     }

@@ -1,6 +1,9 @@
 use std::collections::HashSet;
 
-use sc_chat::{ChatResult, ConvId, ConversationKind, ConversationSummary, ListFilter, ListQuery};
+use sc_chat::{
+    ChatResult, ConvId, ConversationKind, ConversationSummary, ListFilter, ListQuery, STAR_CHAT_ID,
+    is_star_chat,
+};
 use sc_chat_runtime::LIST_MAX;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -149,8 +152,14 @@ impl Chat {
         {
             state.public = Some(found.clone());
         }
+        if let Some(found) = loaded.items.iter().find(|summary| is_star_chat(summary.id)) {
+            state.star = Some(found.clone());
+        } else if filter == ListFilter::All && !loaded.more {
+            state.star = None;
+        }
         state.loading = false;
         let public = state.public.clone();
+        let star = state.star.clone();
         let listed: Vec<&ConversationSummary> = loaded
             .items
             .iter()
@@ -166,6 +175,7 @@ impl Chat {
             .chain(&requests)
             .copied()
             .chain(public.as_ref())
+            .chain(star.as_ref())
             .collect();
         self.publish_convs(&mut state, &shown, me.as_deref(), now);
         let list = ChatList {
@@ -232,6 +242,7 @@ impl Chat {
     fn clear_list(&self) {
         let mut state = self.state();
         state.public = None;
+        state.star = None;
         let kept_media: HashSet<uuid::Uuid> = state
             .pictures
             .keys()
@@ -280,6 +291,9 @@ impl Chat {
         {
             state.public = None;
         }
+        if gone.contains(&STAR_CHAT_ID) {
+            state.star = None;
+        }
     }
 
     pub(crate) fn forget_account(&self) {
@@ -287,6 +301,7 @@ impl Chat {
         state.filter = ListFilter::All;
         state.pages = 1;
         state.public = None;
+        state.star = None;
         state.media.clear();
     }
 }

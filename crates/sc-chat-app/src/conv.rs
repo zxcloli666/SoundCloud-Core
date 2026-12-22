@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use sc_chat::{
     ConvId, ConversationKind, ConversationSummary, MemberRole, MemberState, Message, Millis,
-    NotifyLevel, PreviewKind, UserId,
+    NotifyLevel, PreviewKind, STAR_CHAT_TITLE, UserId, is_star_chat,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -77,7 +77,11 @@ impl ChatConv {
             pinned: summary.pinned_at.is_some(),
             archived: summary.archived,
             request: summary.state == MemberState::Invited,
-            ttl: summary.ttl_s,
+            ttl: if is_star_chat(summary.id) {
+                None
+            } else {
+                summary.ttl_s
+            },
             draft: summary.has_draft,
             locked: summary.history_locked,
         }
@@ -85,6 +89,9 @@ impl ChatConv {
 }
 
 pub(crate) fn avatar_media(summary: &ConversationSummary) -> Option<Uuid> {
+    if is_star_chat(summary.id) {
+        return None;
+    }
     match summary.kind {
         ConversationKind::Group => summary.avatar_media_id,
         _ => None,
@@ -116,6 +123,9 @@ pub(crate) fn media_src(media_id: Uuid, variant: &str) -> String {
 }
 
 fn title_of(summary: &ConversationSummary) -> Option<String> {
+    if is_star_chat(summary.id) {
+        return Some(STAR_CHAT_TITLE.to_owned());
+    }
     let titled = summary
         .title
         .as_deref()
@@ -131,6 +141,9 @@ fn title_of(summary: &ConversationSummary) -> Option<String> {
 }
 
 fn avatar_of(summary: &ConversationSummary) -> Option<String> {
+    if is_star_chat(summary.id) {
+        return None;
+    }
     if let Some(media_id) = avatar_media(summary) {
         return Some(media_src(media_id, "image"));
     }
@@ -147,7 +160,7 @@ fn avatar_of(summary: &ConversationSummary) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use sc_chat::testkit::fixtures::summary;
-    use sc_chat::{ConversationKind, UserRef};
+    use sc_chat::{ConversationKind, STAR_CHAT_ID, STAR_CHAT_TITLE, UserRef};
     use uuid::Uuid;
 
     use super::ChatConv;
@@ -194,5 +207,19 @@ mod tests {
         chat.kind = ConversationKind::Saved;
         chat.title = Some("Saved".into());
         assert_eq!(ChatConv::of(&chat, None, 0).title, None);
+    }
+
+    #[test]
+    fn star_club_uses_fixed_title_and_ignores_group_avatar() {
+        let mut chat = summary(STAR_CHAT_ID, 1);
+        chat.kind = ConversationKind::Group;
+        chat.title = None;
+        chat.avatar_media_id = Some(Uuid::from_u128(9));
+        chat.avatar_url = Some("https://example.invalid/a.jpg".into());
+        chat.ttl_s = Some(3600);
+        let view = ChatConv::of(&chat, None, 0);
+        assert_eq!(view.title.as_deref(), Some(STAR_CHAT_TITLE));
+        assert_eq!(view.avatar, None);
+        assert_eq!(view.ttl, None);
     }
 }

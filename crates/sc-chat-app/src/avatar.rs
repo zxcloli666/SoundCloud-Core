@@ -1,4 +1,4 @@
-use sc_chat::{ChatError, ConvId, ConversationKind, MemberRole};
+use sc_chat::{ChatError, ConvId, ConversationKind, MemberRole, is_star_chat};
 use sc_chat_media::Source;
 use sc_rpc::RpcError;
 use uuid::Uuid;
@@ -9,6 +9,9 @@ use crate::error::rpc_error;
 
 impl Chat {
     pub async fn pick_avatar(&self, conv: ConvId) -> Result<Option<Uuid>, ChatAttachError> {
+        if is_star_chat(conv) {
+            return Err(ChatAttachError::Error(ChatError::Invalid));
+        }
         let media = self
             .0
             .runtime

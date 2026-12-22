@@ -34,6 +34,7 @@ mod retry;
 mod safety;
 mod search;
 mod send;
+mod star_club;
 mod storage;
 mod thread;
 mod thread_parity;

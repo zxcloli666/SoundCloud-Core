@@ -1,7 +1,7 @@
 use sc_chat::api::wire::{MemberChange, MemberView, NewInvite};
 use sc_chat::{
     ChatError, ChatRequest, ChatResult, ConvId, ConversationSummary, Invite, InviteOptions, Member,
-    MemberRole, UserId,
+    MemberRole, UserId, is_star_chat,
 };
 
 use super::convert;
@@ -25,7 +25,7 @@ impl Runtime {
         conversation_id: ConvId,
         users: Vec<UserId>,
     ) -> ChatResult<Vec<Member>> {
-        if users.is_empty() {
+        if is_star_chat(conversation_id) || users.is_empty() {
             return Err(ChatError::Invalid);
         }
         self.inner.api.add_members(conversation_id, &users).await?;
@@ -48,6 +48,9 @@ impl Runtime {
         user_id: UserId,
         role: MemberRole,
     ) -> ChatResult<Member> {
+        if is_star_chat(conversation_id) && role == MemberRole::Owner {
+            return Err(ChatError::Invalid);
+        }
         let change = MemberChange {
             role: Some(role),
             unban: false,
@@ -94,6 +97,9 @@ impl Runtime {
         conversation_id: ConvId,
         options: InviteOptions,
     ) -> ChatResult<Invite> {
+        if is_star_chat(conversation_id) {
+            return Err(ChatError::Invalid);
+        }
         let body = NewInvite {
             expires_in_s: options.expires_in_s,
             uses: options.uses,

@@ -2,6 +2,7 @@ use sc_chat::media::{self, PreparedAvatar};
 use sc_chat::store::MediaUpload;
 use sc_chat::{
     AvatarChange, ChatError, ChatResult, ConvId, ConversationKind, MediaKind, MediaUploadView,
+    is_star_chat,
 };
 use uuid::Uuid;
 
@@ -16,7 +17,9 @@ impl Uploads {
         conversation_id: ConvId,
         source: Source,
     ) -> ChatResult<MediaUploadView> {
-        if self.kind_of(conversation_id).await? != ConversationKind::Group {
+        if is_star_chat(conversation_id)
+            || self.kind_of(conversation_id).await? != ConversationKind::Group
+        {
             return Err(ChatError::Invalid);
         }
         let bytes = match source {

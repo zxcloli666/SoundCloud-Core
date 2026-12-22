@@ -1,7 +1,7 @@
 use sc_chat::sc_chat_wire::msg::is_webhook_user;
 use sc_chat::{
     ClientId, ConvId, ConversationKind, ConversationSummary, DeliveryState, EDIT_WINDOW_MS, Member,
-    MemberRole, MemberState, Message, MessageBody, Millis,
+    MemberRole, MemberState, Message, MessageBody, Millis, is_star_chat,
 };
 use sc_rpc::RpcError;
 use serde::{Deserialize, Serialize};
@@ -172,10 +172,11 @@ pub(crate) fn can_pin(summary: &ConversationSummary, room_moderator: bool) -> bo
 }
 
 pub(crate) fn has_timer(summary: &ConversationSummary) -> bool {
-    matches!(
-        summary.kind,
-        ConversationKind::Direct | ConversationKind::Group
-    )
+    !is_star_chat(summary.id)
+        && matches!(
+            summary.kind,
+            ConversationKind::Direct | ConversationKind::Group
+        )
 }
 
 pub(crate) fn can_set_timer(summary: &ConversationSummary) -> bool {

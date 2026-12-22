@@ -1,6 +1,6 @@
 use sc_chat::{
     ConversationKind, ConversationSummary, EmbedKind, Message, MessageBody, PreviewMode,
-    SystemKind, UserRef,
+    STAR_CHAT_TITLE, SystemKind, UserRef, is_star_chat,
 };
 use sc_i18n::{Lang, text, text_with};
 use sc_notify::{cut_body, one_line};
@@ -73,6 +73,9 @@ pub(crate) fn said(
 }
 
 pub(crate) fn chat_title(chat: &ConversationSummary, lang: Lang) -> String {
+    if is_star_chat(chat.id) {
+        return STAR_CHAT_TITLE.to_owned();
+    }
     let named = chat
         .title
         .as_deref()
