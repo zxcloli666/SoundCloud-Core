@@ -183,3 +183,25 @@ async fn search_play_follows_search_playback_setting() {
     assert_eq!(queue["tracks"], json!([urn(5), urn(6)]));
     assert!(queue["context"].is_null());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn filter_matches_across_artist_and_title_and_keeps_sort_order() {
+    let tracks = vec![
+        rich_track(1, "Night Drive", "Alpha", 200_000, 10, 1, None),
+        rich_track(2, "Morning Light", "Alpha", 180_000, 20, 2, None),
+        rich_track(3, "Alpha Signal", "Beta", 150_000, 30, 3, None),
+    ];
+    let rig = rig(Script::default().on(LIKES_FIRST, [paged(tracks, false, Value::Null)])).await;
+    rig.sign_in().await;
+    rig.call("settings.patch", json!({ "likes_sort": "title" }))
+        .await;
+    open(&rig, json!({ "list": "likes" })).await;
+    loaded(&rig, "likes", 3).await;
+
+    let key = sc_library::ListKey::Likes;
+    assert_eq!(rig.library.filter(&key, "alpha night"), vec![urn(1)]);
+    assert_eq!(
+        rig.library.filter(&key, "alpha"),
+        vec![urn(3), urn(2), urn(1)]
+    );
+}

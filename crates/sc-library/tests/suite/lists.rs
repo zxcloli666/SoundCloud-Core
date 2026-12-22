@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 const LIKES: &str = "/me/likes/tracks";
 
 fn likes_page(at: usize) -> String {
-    format!("{LIKES}?limit=50&page={at}")
+    format!("{LIKES}?limit=200&page={at}")
 }
 
 fn user_tracks(user: i64) -> String {

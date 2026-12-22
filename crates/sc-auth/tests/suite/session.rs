@@ -205,3 +205,52 @@ async fn a_403_on_me_settles_validated_and_starts_recovery() {
     }
     assert_eq!(main.count(REFRESH_PATH), 1);
 }
+
+#[tokio::test]
+async fn a_5xx_on_me_retries_and_populates_the_user() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = Script::default()
+        .on("/me", [status(503), ok(USER)])
+        .on("/me/subscription", [ok(r#"{"premium":false}"#)]);
+    let main = script.serve().await;
+    let star = script.serve().await;
+    let rig = rig(dir.path(), &main, &star).await;
+
+    rig.auth.set_session("kept").await.unwrap();
+    let session = settle(&rig.auth, |session| session.validated).await;
+    assert_eq!(session.user, None);
+    assert_eq!(main.count("/me"), 1);
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while tokio::time::Instant::now() < deadline {
+        if rig.auth.session().user.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let session = rig.auth.session();
+    assert_eq!(session.user.unwrap().user.username, "loli");
+    assert_eq!(main.count("/me"), 2);
+}
+
+#[tokio::test]
+async fn auth_status_reloads_a_missing_user_after_previous_load_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = Script::default()
+        .on("/me", [status(429), ok(USER)])
+        .on("/me/subscription", [ok(r#"{"premium":false}"#)]);
+    let main = script.serve().await;
+    let star = script.serve().await;
+    let rig = rig(dir.path(), &main, &star).await;
+
+    rig.auth.set_session("retry-me").await.unwrap();
+    let session = settle(&rig.auth, |session| session.validated).await;
+    assert_eq!(session.user, None);
+    assert_eq!(main.count("/me"), 1);
+
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    rig.app.dispatch("auth.status", Value::Null).await.unwrap();
+    let session = settle(&rig.auth, |session| session.user.is_some()).await;
+    assert_eq!(session.user.unwrap().user.username, "loli");
+    assert_eq!(main.count("/me"), 2);
+}

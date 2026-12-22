@@ -48,7 +48,9 @@ pub fn register(app: &mut Builder, store: &Store, api: &Api) -> Result<Auth, sc_
 }
 
 async fn status(app: App, _: ()) -> Result<AuthSession, RpcError> {
-    Ok(app.state::<Auth>().session())
+    let auth = app.state::<Auth>();
+    auth.ensure_user();
+    Ok(auth.session())
 }
 
 async fn set_session(app: App, args: SetSession) -> Result<(), RpcError> {

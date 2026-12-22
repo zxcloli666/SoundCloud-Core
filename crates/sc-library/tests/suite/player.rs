@@ -206,10 +206,8 @@ async fn a_newer_copy_that_lands_while_the_deck_asks_is_kept() {
 async fn a_shuffle_from_likes_takes_the_librarys_liked_snapshot() {
     let synced = json!({ "status": "ready", "lastCompletedAt": "2026-11-01T00:00:00Z" });
     let all: Vec<Value> = (1..=3).map(track_json).collect();
-    let rig = rig(Script::default()
-        .on(ALL_LIKES, [paged(all, false, synced)])
-        .on(LIKES_FIRST, [page([1, 2], true)]))
-    .await;
+    let rig =
+        rig(Script::default().on(ALL_LIKES, [paged(all, false, synced), page([1, 2], true)])).await;
     rig.sign_in().await;
     assert!(rig.library.all_liked().await.unwrap().complete);
     rig.library.open(ListKey::Likes);
@@ -222,7 +220,7 @@ async fn a_shuffle_from_likes_takes_the_librarys_liked_snapshot() {
         .iter()
         .filter(|hit| hit.path == ALL_LIKES)
         .count();
-    assert_eq!(sweeps, 1);
+    assert_eq!(sweeps, 2);
 }
 
 const SLOW: Duration = Duration::from_millis(400);

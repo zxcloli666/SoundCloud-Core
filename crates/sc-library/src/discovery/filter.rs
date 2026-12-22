@@ -9,45 +9,52 @@ use crate::library::Library;
 impl Library {
     pub fn filter(&self, key: &ListKey, query: &str) -> Vec<String> {
         let terms = query_terms(query);
-        let mut items = self
-            .queries()
-            .map
-            .get(key)
-            .map(|query| query.items.clone())
-            .unwrap_or_default();
-        crate::sort::sort_urns(&mut items, self.sort_for(key), &self.0.entities);
-        if terms.is_empty() {
-            return items;
-        }
         let kind = key.plan().kind;
+        let mut items: Vec<String> = {
+            let queries = self.queries();
+            let Some(list) = queries.map.get(key) else {
+                return Vec::new();
+            };
+            if terms.is_empty() {
+                list.items.clone()
+            } else {
+                list.items
+                    .iter()
+                    .filter(|id| self.item_matches(kind, id, &terms))
+                    .cloned()
+                    .collect()
+            }
+        };
+        crate::sort::sort_urns(&mut items, self.sort_for(key), &self.0.entities);
         items
-            .into_iter()
-            .filter(|id| match kind {
-                ItemKind::Track => self
-                    .0
-                    .entities
-                    .track(id)
-                    .is_some_and(|track| track_matches(&track, &terms)),
-                ItemKind::Playlist => self
-                    .0
-                    .entities
-                    .playlist(id)
-                    .is_some_and(|playlist| playlist_matches(&playlist, &terms)),
-                ItemKind::User => self
-                    .0
-                    .entities
-                    .users
-                    .get(id)
-                    .is_some_and(|user| user_matches(&user, &terms)),
-                ItemKind::History => self
-                    .0
-                    .entities
-                    .history
-                    .get(id)
-                    .is_some_and(|entry| history_matches(&entry, &terms)),
-                _ => true,
-            })
-            .collect()
+    }
+
+    fn item_matches(&self, kind: ItemKind, id: &str, terms: &[String]) -> bool {
+        match kind {
+            ItemKind::Track => self
+                .0
+                .entities
+                .track(id)
+                .is_some_and(|track| track_matches(&track, terms)),
+            ItemKind::Playlist => self
+                .0
+                .entities
+                .playlist(id)
+                .is_some_and(|playlist| playlist_matches(&playlist, terms)),
+            ItemKind::User => self
+                .0
+                .entities
+                .users
+                .get(id)
+                .is_some_and(|user| user_matches(&user, terms)),
+            ItemKind::History => self
+                .0
+                .entities
+                .history
+                .get(id)
+                .is_some_and(|entry| history_matches(&entry, terms)),
+            _ => true,
+        }
     }
 
     pub fn filter_genre(&self, key: &ListKey, genre: &str) -> Vec<String> {
@@ -94,8 +101,40 @@ pub fn matches_terms(terms: &[String], fields: &[&str]) -> bool {
     if terms.is_empty() {
         return true;
     }
-    let haystack = search_key(&fields.join(" "));
-    terms.iter().all(|term| haystack.contains(term.as_str()))
+    if terms.len() <= 64 {
+        let mut pending = (1u64 << terms.len()) - 1;
+        for field in fields {
+            if field.is_empty() {
+                continue;
+            }
+            let key = search_key(field);
+            if key.is_empty() {
+                continue;
+            }
+            for (index, term) in terms.iter().enumerate() {
+                let bit = 1u64 << index;
+                if (pending & bit) != 0 && key.contains(term.as_str()) {
+                    pending &= !bit;
+                }
+            }
+            if pending == 0 {
+                return true;
+            }
+        }
+        return false;
+    }
+    let mut keys = Vec::new();
+    for field in fields {
+        if !field.is_empty() {
+            let key = search_key(field);
+            if !key.is_empty() {
+                keys.push(key);
+            }
+        }
+    }
+    terms
+        .iter()
+        .all(|term| keys.iter().any(|key| key.contains(term.as_str())))
 }
 
 pub fn genre_matches(value: Option<&str>, genre: &str) -> bool {
@@ -165,5 +204,20 @@ mod tests {
         assert!(!genre_matches(Some("Ambient"), "Synthwave"));
         assert!(!genre_matches(None, "Synthwave"));
         assert!(genre_matches(None, ""));
+    }
+
+    #[test]
+    fn likes_plan_uses_pages_of_200() {
+        assert_eq!(
+            ListKey::Likes.plan().paging,
+            crate::plans::Paging::Pages(200)
+        );
+    }
+
+    #[test]
+    fn multi_word_query_matches_across_separate_fields() {
+        let terms = query_terms("alpha track 2");
+        assert!(matches_terms(&terms, &["Track 2", "", "Alpha"]));
+        assert!(!matches_terms(&terms, &["Track 3", "Alpha"]));
     }
 }

@@ -28,7 +28,7 @@ use tokio::sync::watch;
 pub const ME: &str = "soundcloud:users:7";
 pub const ME_JSON: &str =
     r#"{"id":7,"urn":"soundcloud:users:7","username":"loli","likes_count":10}"#;
-pub const LIKES_FIRST: &str = "/me/likes/tracks?limit=50&page=0";
+pub const LIKES_FIRST: &str = "/me/likes/tracks?limit=200&page=0";
 
 const HANG: Duration = Duration::from_secs(600);
 

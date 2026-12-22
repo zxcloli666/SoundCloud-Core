@@ -33,14 +33,46 @@ impl Auth {
                     Auth(inner).apply_user_answer(generation, attempt, answer)
                 };
                 let Some(wait) = wait else {
+                    if let Some(inner) = weak.upgrade() {
+                        Auth(inner).clear_loading(generation);
+                    }
                     return;
                 };
                 tokio::time::sleep(wait).await;
             }
         });
         let mut state = self.state();
-        if state.generation == generation {
+        if state.generation == generation && !task.is_finished() {
             state.loading = Some(task.abort_handle());
+        }
+    }
+
+    pub(crate) fn ensure_user(&self) {
+        if !self.logged_in() {
+            return;
+        }
+        let generation = {
+            let mut state = self.state();
+            if state.user.is_some() {
+                return;
+            }
+            if state
+                .loading
+                .as_ref()
+                .is_some_and(|handle| !handle.is_finished())
+            {
+                return;
+            }
+            state.loading = None;
+            state.generation
+        };
+        self.load(generation);
+    }
+
+    fn clear_loading(&self, generation: u64) {
+        let mut state = self.state();
+        if state.generation == generation {
+            state.loading = None;
         }
     }
 
@@ -77,7 +109,7 @@ impl Auth {
             None => {
                 tracing::warn!("[Auth] keeping the local session after /me failed: {error}");
                 self.settle_session(generation);
-                None
+                RETRIES.get(attempt).copied()
             }
         }
     }

@@ -64,7 +64,7 @@ impl ListKey {
         use Paging::{Collection, Cursor, First, Offset, Pages, Single};
         let zero = Some(Duration::ZERO);
         match self {
-            Self::Likes => of("/me/likes/tracks".into(), Pages(50), Track, None),
+            Self::Likes => of("/me/likes/tracks".into(), Pages(200), Track, None),
             Self::LikedPlaylists => of("/me/likes/playlists".into(), Pages(30), Playlist, None),
             Self::MyPlaylists => of("/me/playlists".into(), Pages(30), Playlist, None),
             Self::Followings => of("/me/followings".into(), Pages(30), User, None),
