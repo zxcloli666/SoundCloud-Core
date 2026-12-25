@@ -1,5 +1,7 @@
 use crate::common;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use common::fixtures::{
@@ -138,4 +140,64 @@ async fn dropping_the_app_closes_the_window_and_ends_the_tasks() {
         tokio::task::yield_now().await;
     }
     assert_eq!(pay_server.count("/api/orders/ord-c1"), 0);
+}
+
+#[tokio::test]
+async fn external_subscription_mismatch_triggers_fresh_auth_check() {
+    let pay_premium = Arc::new(AtomicBool::new(false));
+    let pay_flag = pay_premium.clone();
+    let rig = Rig::start(
+        move |hit| {
+            let path = route(hit);
+            match path {
+                "/api/me/subscription" => Reply::json(
+                    200,
+                    &subscription_payload(
+                        pay_flag.load(Ordering::SeqCst),
+                        Value::Null,
+                        trial_available(),
+                    )
+                    .to_string(),
+                ),
+                _ => standard(path).unwrap_or_else(not_found),
+            }
+        },
+        vec![],
+        None,
+    )
+    .await;
+
+    rig.sign_in().await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while rig.catalog_server.count("/me/subscription") < 1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let boot_paths: Vec<String> = rig
+        .catalog_server
+        .hits()
+        .into_iter()
+        .filter(|h| h.path.starts_with("/me/subscription"))
+        .map(|h| h.path)
+        .collect();
+    assert_eq!(boot_paths, ["/me/subscription"]);
+
+    pay_premium.store(true, Ordering::SeqCst);
+    rig.catalog_premium.store(true, Ordering::SeqCst);
+    rig.call("pay.refresh_subscription", json!(null)).await;
+    rig.wait_auth_premium(true).await;
+
+    let sub_paths: Vec<String> = rig
+        .catalog_server
+        .hits()
+        .into_iter()
+        .filter(|h| h.path.starts_with("/me/subscription"))
+        .map(|h| h.path)
+        .collect();
+    assert_eq!(
+        sub_paths,
+        ["/me/subscription", "/me/subscription?refresh=1"]
+    );
 }

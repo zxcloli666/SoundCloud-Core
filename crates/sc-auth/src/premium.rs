@@ -1,11 +1,12 @@
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use sc_api::{Call, SUBSCRIPTION_PATH, Session};
 use serde::Deserialize;
+use tokio::sync::watch;
 use tokio::time::{Instant, MissedTickBehavior};
 
-use crate::auth::{Auth, AuthChange};
+use crate::auth::{Auth, AuthChange, Inner};
 
 const COOLDOWN: Duration = Duration::from_secs(30);
 const BOOT_TIMEOUT: Duration = Duration::from_secs(8);
@@ -19,78 +20,103 @@ struct Subscription {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Check {
     Boot,
-    Now,
-    Cooled,
+    Poll,
+    Suspect,
+    Fresh,
 }
 
-async fn check_weak(weak: std::sync::Weak<crate::auth::Inner>, generation: u64, check: Check) {
-    let api = {
-        let Some(inner) = weak.upgrade() else {
-            return;
-        };
-        let auth = Auth(inner);
-        let now = Instant::now();
-        let mut state = auth.state();
-        let cooling = check == Check::Cooled
-            && state
-                .premium_at
-                .is_some_and(|at| now.saturating_duration_since(at) < COOLDOWN);
-        if state.generation != generation || !auth.logged_in() || state.premium_busy || cooling {
-            return;
-        }
-        state.premium_busy = true;
-        state.premium_at = Some(now);
-        auth.0.api.clone()
-    };
+impl Check {
+    fn cooled(self) -> bool {
+        matches!(self, Self::Poll | Self::Suspect)
+    }
+
+    fn fresh(self) -> bool {
+        matches!(self, Self::Suspect | Self::Fresh)
+    }
+}
+
+fn subscription_call(check: Check) -> Call {
     let mut call = Call::get(SUBSCRIPTION_PATH);
     if check == Check::Boot {
         call = call.timeout(BOOT_TIMEOUT);
     }
-    let answer = api.call::<Subscription>(call).await;
-    let Some(inner) = weak.upgrade() else {
-        return;
-    };
-    let auth = Auth(inner);
-    {
-        let mut state = auth.state();
-        if state.generation != generation {
-            return;
-        }
-        state.premium_busy = false;
+    if check.fresh() {
+        call = call.query("refresh", "1");
     }
-    match answer {
-        Ok(subscription) => {
-            auth.apply_premium(generation, subscription.premium);
+    call
+}
+
+async fn run_check_weak(weak: Weak<Inner>, generation: u64, initial: Check) {
+    let mut active = initial;
+    loop {
+        let api = {
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            inner.api.clone()
+        };
+        let answer = api.call::<Subscription>(subscription_call(active)).await;
+        let Some(inner) = weak.upgrade() else {
+            return;
+        };
+        let auth = Auth(inner);
+        let changed = match answer {
+            Ok(subscription) => auth.apply_premium(generation, subscription.premium),
+            Err(error) => {
+                if auth.current(generation) {
+                    tracing::info!(
+                        "[Premium] check failed, keeping premium={}: {error}",
+                        auth.premium()
+                    );
+                }
+                false
+            }
+        };
+        let next = {
+            let mut state = auth.state();
+            if state.generation != generation {
+                return;
+            }
+            if std::mem::take(&mut state.premium_pending_fresh) && auth.logged_in() {
+                state.premium_at = Some(Instant::now());
+                Some(Check::Fresh)
+            } else {
+                state.premium_busy = false;
+                None
+            }
+        };
+        if next.is_none() {
+            auth.notify_premium_done();
         }
-        Err(error) => tracing::info!(
-            "[Premium] check failed, keeping premium={}: {error}",
-            auth.premium()
-        ),
+        if changed {
+            auth.flush().await;
+        }
+        match next {
+            Some(follow) => active = follow,
+            None => return,
+        }
     }
 }
 
 impl Auth {
     pub async fn refresh_premium(&self) -> bool {
         let generation = self.state().generation;
-        self.check(generation, Check::Now).await;
+        self.check(generation, Check::Fresh).await;
         self.premium()
     }
 
     pub fn trigger_premium_check(&self) {
         let generation = self.state().generation;
-        self.check_premium(generation, Check::Now);
+        self.check_premium(generation, Check::Fresh);
     }
 
     pub(crate) fn suspect_premium(&self) {
         let generation = self.state().generation;
-        self.check_premium(generation, Check::Cooled);
+        self.check_premium(generation, Check::Suspect);
     }
 
     pub(crate) fn check_premium(&self, generation: u64, check: Check) {
-        let weak = Arc::downgrade(&self.0);
-        self.0.runtime.spawn(async move {
-            check_weak(weak, generation, check).await;
-        });
+        let _ = self.enqueue(generation, check);
     }
 
     pub(crate) fn poll_premium(&self) {
@@ -109,46 +135,67 @@ impl Auth {
                     (state.generation, state.validated)
                 };
                 if validated {
-                    auth.check(generation, Check::Cooled).await;
+                    auth.check(generation, Check::Poll).await;
                 }
             }
         });
     }
 
+    pub(crate) fn notify_premium_done(&self) {
+        self.0.premium_done.send_modify(|n| *n = n.wrapping_add(1));
+    }
+
     async fn check(&self, generation: u64, check: Check) {
+        let Some(mut done) = self.enqueue(generation, check) else {
+            return;
+        };
+        loop {
+            {
+                let state = self.state();
+                if state.generation != generation
+                    || (!state.premium_busy && !state.premium_pending_fresh)
+                {
+                    return;
+                }
+            }
+            if done.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
+    fn enqueue(&self, generation: u64, check: Check) -> Option<watch::Receiver<u64>> {
         let now = Instant::now();
-        {
+        let (spawn, rx) = {
             let mut state = self.state();
-            let cooling = check == Check::Cooled
+            let cooling = check.cooled()
                 && state
                     .premium_at
                     .is_some_and(|at| now.saturating_duration_since(at) < COOLDOWN);
-            if state.generation != generation || !self.logged_in() || state.premium_busy || cooling
-            {
-                return;
+            if state.generation != generation || !self.logged_in() || cooling {
+                return None;
             }
-            state.premium_busy = true;
-            state.premium_at = Some(now);
-        }
-        let mut call = Call::get(SUBSCRIPTION_PATH);
-        if check == Check::Boot {
-            call = call.timeout(BOOT_TIMEOUT);
-        }
-        let answer = self.0.api.call::<Subscription>(call).await;
-        {
-            let mut state = self.state();
-            if state.generation != generation {
-                return;
+            let rx = self.0.premium_done.subscribe();
+            if state.premium_busy {
+                if check == Check::Fresh {
+                    state.premium_pending_fresh = true;
+                    (false, rx)
+                } else {
+                    return None;
+                }
+            } else {
+                state.premium_busy = true;
+                state.premium_at = Some(now);
+                (true, rx)
             }
-            state.premium_busy = false;
+        };
+        if spawn {
+            let weak = Arc::downgrade(&self.0);
+            self.0.runtime.spawn(async move {
+                run_check_weak(weak, generation, check).await;
+            });
         }
-        match answer {
-            Ok(subscription) => self.set_premium(generation, subscription.premium).await,
-            Err(error) => tracing::info!(
-                "[Premium] check failed, keeping premium={}: {error}",
-                self.premium()
-            ),
-        }
+        Some(rx)
     }
 
     fn apply_premium(&self, generation: u64, premium: bool) -> bool {
@@ -174,10 +221,8 @@ impl Auth {
         self.publish();
         true
     }
-
-    async fn set_premium(&self, generation: u64, premium: bool) {
-        if self.apply_premium(generation, premium) {
-            self.flush().await;
-        }
-    }
 }
+
+#[cfg(test)]
+#[path = "premium_tests.rs"]
+mod tests;

@@ -36,6 +36,7 @@ pub(crate) struct Inner {
     account_slice: Slice<AccountView>,
     changes: broadcast::Sender<AuthChange>,
     token: watch::Sender<Option<String>>,
+    pub premium_done: watch::Sender<u64>,
     state: Mutex<State>,
 }
 
@@ -58,6 +59,7 @@ pub(crate) struct State {
     pub retry: Option<AbortHandle>,
     pub loading: Option<AbortHandle>,
     pub premium_busy: bool,
+    pub premium_pending_fresh: bool,
     pub premium_at: Option<Instant>,
 }
 
@@ -70,6 +72,7 @@ impl State {
         stop(&mut self.retry);
         stop(&mut self.loading);
         self.premium_busy = false;
+        self.premium_pending_fresh = false;
         self.premium_at = None;
     }
 }
@@ -87,6 +90,7 @@ impl Auth {
     ) -> Self {
         let (changes, _) = broadcast::channel(CHANGES);
         let token = watch::Sender::new(doc.read(|stored| stored.token.clone()));
+        let premium_done = watch::Sender::new(0);
         Self(Arc::new(Inner {
             api,
             doc,
@@ -95,6 +99,7 @@ impl Auth {
             account_slice,
             changes,
             token,
+            premium_done,
             state: Mutex::new(State::default()),
         }))
     }
@@ -171,6 +176,7 @@ impl Auth {
             state.generation
         };
         tracing::info!("[Auth] signed in");
+        self.notify_premium_done();
         self.send(AuthChange::SignedIn);
         if was_premium {
             self.send(AuthChange::Premium(false));
@@ -195,6 +201,7 @@ impl Auth {
             });
             old
         };
+        self.notify_premium_done();
         if let Some(token) = old.token {
             tracing::info!("[Auth] signed out");
             self.send(AuthChange::SignedOut);
