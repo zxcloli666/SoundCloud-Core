@@ -1,0 +1,11 @@
+{
+  "permission_denied": "El acceso al micrófono o al audio del sistema está desactivado",
+  "unavailable": "La captura de audio no está disponible en este dispositivo",
+  "no_device": "No se encontró ningún dispositivo de entrada de audio",
+  "no_audio": "No se detectó sonido. Revisa el volumen o la fuente",
+  "rate_limited": "Demasiadas solicitudes de reconocimiento. Intenta en un momento",
+  "unauthorized": "Inicia sesión para reconocer pistas",
+  "network_error": "No se pudo conectar con el servidor de reconocimiento",
+  "failed": "No se pudo reconocer la pista",
+  "no_match": "No se encontró ninguna pista coincidente"
+}

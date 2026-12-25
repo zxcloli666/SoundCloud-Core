@@ -4,7 +4,7 @@ How an Android or iOS app builds on SoundCloud Core today: which crates to pick,
 
 ## What exists today vs planned
 
-- **Available now for mobile**: [`sc-chat-ffi`](../crates/sc-chat-ffi/README.md) ships ready-to-use Android AAR (`dev.scnative.chat`) and iOS XCFramework (`ScChat`) UniFFI packages wrapping `sc-chat` and `sc-chat-runtime`. See [chat-mobile.md](chat-mobile.md).
+- **Available now for mobile**: [`sc-chat-ffi`](../crates/sc-chat-ffi/README.md) ships Android AAR (`dev.scnative.chat`) and iOS XCFramework (`ScChat`) UniFFI packages wrapping `sc-chat` and `sc-chat-runtime` (see [chat-mobile.md](chat-mobile.md)). [`sc-recognize-ffi`](../crates/sc-recognize-ffi) ships UniFFI bindings (`dev.scnative.recognize` / `ScRecognize`) for hybrid audio recognition over `sc-audio-fp` (see [recognize-mobile.md](recognize-mobile.md)).
 - **Platform-neutral Rust crates**: every crate under `crates/` is CI-checked for Android (`aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android`, API 24) and iOS (`aarch64-apple-ios`, `aarch64-apple-ios-sim`). Note that `sc-audio` uses `audiopus`, so real Android/iOS builds must provide a target-compiled `libopus` (CI points `OPUS_LIB_DIR` at an empty directory for `cargo check`).
 - **Planned (`sc-app-ffi`)**: step 7 of the rewrite plan adds a UniFFI wrapper over `sc-app` (following the `sc-chat-ffi` pattern) so Kotlin and Swift apps can embed the full Core kit without writing a custom Rust FFI crate. Until `sc-app-ffi` lands, a mobile app that wants the full kit builds a thin Rust crate that composes `sc-app` and bridges `Feed` + `dispatch` to Kotlin/Swift.
 
@@ -14,7 +14,7 @@ Every Core crate is opt-in ("as a constructor"). Minimal playback + library stac
 
 - **Foundation**: [`sc-model`](../crates/sc-model/README.md), [`sc-store`](../crates/sc-store/README.md), [`sc-settings`](../crates/sc-settings/README.md), [`sc-i18n`](../crates/sc-i18n/README.md), [`sc-rpc`](../crates/sc-rpc/README.md), [`sc-app`](../crates/sc-app/README.md).
 - **Networking & auth**: [`sc-fingerprint`](../crates/sc-fingerprint/README.md), [`sc-net`](../crates/sc-net/README.md), [`sc-api`](../crates/sc-api/README.md), [`sc-auth`](../crates/sc-auth/README.md), optional [`sc-netcheck`](../crates/sc-netcheck/README.md).
-- **Audio, cache & library**: [`sc-audio`](../crates/sc-audio/README.md), [`sc-cache`](../crates/sc-cache/README.md), [`sc-player`](../crates/sc-player/README.md), [`sc-sound`](../crates/sc-sound/README.md), [`sc-library`](../crates/sc-library/README.md), optional [`sc-lyrics`](../crates/sc-lyrics/README.md), [`sc-palette`](../crates/sc-palette/README.md), [`sc-waveform`](../crates/sc-waveform/README.md), [`sc-video`](../crates/sc-video/README.md), [`sc-local`](../crates/sc-local/README.md), [`sc-scrobble`](../crates/sc-scrobble/README.md).
+- **Audio, cache & library**: [`sc-audio`](../crates/sc-audio/README.md), [`sc-audio-fp`](../crates/sc-audio-fp), [`sc-recognize`](../crates/sc-recognize), [`sc-recognize-ffi`](../crates/sc-recognize-ffi), [`sc-cache`](../crates/sc-cache/README.md), [`sc-player`](../crates/sc-player/README.md), [`sc-sound`](../crates/sc-sound/README.md), [`sc-library`](../crates/sc-library/README.md), optional [`sc-lyrics`](../crates/sc-lyrics/README.md), [`sc-palette`](../crates/sc-palette/README.md), [`sc-waveform`](../crates/sc-waveform/README.md), [`sc-video`](../crates/sc-video/README.md), [`sc-local`](../crates/sc-local/README.md), [`sc-scrobble`](../crates/sc-scrobble/README.md).
 - **Social, commerce & utilities**: [`sc-notify`](../crates/sc-notify/README.md), [`sc-chat-wire`](../crates/sc-chat-wire/README.md), [`sc-chat`](../crates/sc-chat/README.md), [`sc-chat-media`](../crates/sc-chat-media/README.md), [`sc-chat-runtime`](../crates/sc-chat-runtime/README.md), [`sc-chat-app`](../crates/sc-chat-app/README.md), [`sc-link`](../crates/sc-link/README.md), [`sc-rooms`](../crates/sc-rooms/README.md), [`sc-import`](../crates/sc-import/README.md), [`sc-pay-card`](../crates/sc-pay-card/README.md), [`sc-pay`](../crates/sc-pay/README.md), [`sc-app-icon`](../crates/sc-app-icon/README.md), [`sc-news`](../crates/sc-news/README.md), [`sc-diag`](../crates/sc-diag/README.md), [`sc-diag-app`](../crates/sc-diag-app/README.md).
 
 ## Module registration order
@@ -88,6 +88,7 @@ Derived from Desktop `host/src/modules.rs` and `host/src/playback.rs`. Steps mar
 | `sc_netcheck::probe::NetProbe` | `crates/sc-netcheck/src/probe.rs` | Optional OS network probe (pass `None` to skip) |
 | `sc_pay::PayWindow` | `crates/sc-pay/src/window.rs` | Optional in-app 3DS/confirmation webview gated by `PayPageJudge` (omit for hosted/QR flows only) |
 | `sc_pay_card::Fetch` | `crates/sc-pay-card/src/fetch.rs` | Optional; `sc-pay` defaults to `sc-net` direct transport |
+| `sc_recognize::AudioCapturePort` | `crates/sc-recognize/src/ports.rs` | Optional; mobile can use `NoCapturePort` and push PCM via `Recognize::start_push` + `push_pcm_i16` / `push_pcm_f32`, or use `sc-recognize-ffi` directly |
 
 ## How slices, RPCs, routes, and streams reach the UI
 

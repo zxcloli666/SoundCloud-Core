@@ -34,11 +34,12 @@ macro_rules! lang_entries {
             lang_entry!($lang, $code, "library"),
             lang_entry!($lang, $code, "news"),
             lang_entry!($lang, $code, "update"),
+            lang_entry!($lang, $code, "recognize"),
         ]
     };
 }
 
-const GROUPS: &[[(Lang, &str, &str); 18]] = &[
+const GROUPS: &[[(Lang, &str, &str); 19]] = &[
     lang_entries!(Lang::En, "en"),
     lang_entries!(Lang::Ru, "ru"),
     lang_entries!(Lang::Tr, "tr"),

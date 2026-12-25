@@ -1,0 +1,11 @@
+{
+  "permission_denied": "L'accès au micro ou au son système est désactivé",
+  "unavailable": "La capture audio n'est pas disponible sur cet appareil",
+  "no_device": "Aucun périphérique d'entrée audio trouvé",
+  "no_audio": "Aucun son détecté. Vérifiez le volume ou la source",
+  "rate_limited": "Trop de requêtes de reconnaissance. Réessayez bientôt",
+  "unauthorized": "Connectez-vous pour reconnaître des titres",
+  "network_error": "Impossible de joindre le serveur de reconnaissance",
+  "failed": "Impossible de reconnaître le titre",
+  "no_match": "Aucun titre correspondant trouvé"
+}

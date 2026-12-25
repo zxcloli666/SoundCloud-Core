@@ -1,0 +1,11 @@
+{
+  "permission_denied": "O acesso ao microfone ou ao som do sistema está desativado",
+  "unavailable": "A captura de áudio não está disponível neste dispositivo",
+  "no_device": "Nenhum dispositivo de entrada de áudio encontrado",
+  "no_audio": "Nenhum som detectado. Verifique o volume ou a fonte",
+  "rate_limited": "Muitas tentativas de reconhecimento. Tente em instantes",
+  "unauthorized": "Entre na sua conta para reconhecer faixas",
+  "network_error": "Não foi possível conectar ao servidor de reconhecimento",
+  "failed": "Não foi possível reconhecer a faixa",
+  "no_match": "Nenhuma faixa correspondente encontrada"
+}

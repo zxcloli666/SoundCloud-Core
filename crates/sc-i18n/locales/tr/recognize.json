@@ -1,0 +1,11 @@
+{
+  "permission_denied": "Mikrofon veya sistem sesi izni kapalı",
+  "unavailable": "Bu cihazda ses yakalama kullanılamıyor",
+  "no_device": "Ses giriş cihazı bulunamadı",
+  "no_audio": "Ses algılanmadı. Sesi veya kaynağı kontrol edin",
+  "rate_limited": "Çok fazla tanıma isteği. Birazdan tekrar deneyin",
+  "unauthorized": "Parça tanımak için giriş yapın",
+  "network_error": "Tanıma sunucusuna ulaşılamadı",
+  "failed": "Parça tanınamadı",
+  "no_match": "Eşleşen parça bulunamadı"
+}
