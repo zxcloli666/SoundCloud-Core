@@ -142,11 +142,7 @@ pub(crate) async fn wave(api: &Api, ask: &WaveAsk, prefs: &Prefs) -> WaveBatch {
     } else {
         "0"
     };
-    let hide_liked = if prefs.soundwave_hide_liked {
-        "1"
-    } else {
-        "0"
-    };
+    let hide_liked = if prefs.soundwave_hide_liked { "1" } else { "0" };
     call = call
         .query("hide_listened", hide_listened)
         .query("hide_liked", hide_liked);

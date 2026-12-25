@@ -3188,6 +3188,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sc-audio-fp"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "crc32fast",
+ "rustfft",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sc-auth"
 version = "0.1.0"
 dependencies = [
@@ -3808,6 +3819,45 @@ dependencies = [
  "tokio",
  "tracing",
  "ts-rs",
+]
+
+[[package]]
+name = "sc-recognize"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "sc-api",
+ "sc-app",
+ "sc-audio-fp",
+ "sc-auth",
+ "sc-i18n",
+ "sc-model",
+ "sc-player",
+ "sc-rpc",
+ "sc-settings",
+ "sc-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "uuid",
+]
+
+[[package]]
+name = "sc-recognize-ffi"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "sc-audio-fp",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "uniffi",
 ]
 
 [[package]]

@@ -1,0 +1,11 @@
+{
+  "permission_denied": "Microphone or system audio access is turned off",
+  "unavailable": "Audio capture is not available on this device",
+  "no_device": "No audio input device found",
+  "no_audio": "No audio detected. Check your volume or source",
+  "rate_limited": "Too many recognition requests. Try again shortly",
+  "unauthorized": "Sign in to recognize tracks",
+  "network_error": "Could not reach the recognition server",
+  "failed": "Could not recognize the track",
+  "no_match": "No matching track found"
+}

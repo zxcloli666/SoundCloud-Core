@@ -1,0 +1,8 @@
+[bindings.kotlin]
+package_name = "dev.scnative.recognize"
+cdylib_name = "sc_recognize_ffi"
+
+[bindings.swift]
+module_name = "ScRecognize"
+ffi_module_name = "ScRecognizeFFI"
+ffi_module_filename = "ScRecognizeFFI"

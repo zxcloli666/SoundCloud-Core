@@ -1,0 +1,11 @@
+{
+  "permission_denied": "Zugriff auf Mikrofon oder Systemaudio ist deaktiviert",
+  "unavailable": "Audioaufnahme ist auf diesem Gerät nicht verfügbar",
+  "no_device": "Kein Audioeingabegerät gefunden",
+  "no_audio": "Kein Ton erkannt. Prüfe Lautstärke oder Quelle",
+  "rate_limited": "Zu viele Erkennungsanfragen. Versuche es gleich nochmal",
+  "unauthorized": "Melde dich an, um Tracks zu erkennen",
+  "network_error": "Erkennungsserver nicht erreichbar",
+  "failed": "Track konnte nicht erkannt werden",
+  "no_match": "Kein passender Track gefunden"
+}
