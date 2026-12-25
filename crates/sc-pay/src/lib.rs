@@ -36,6 +36,7 @@ mod order_apply;
 mod order_confirm;
 mod order_poll;
 mod order_script;
+mod partner;
 mod peaks;
 mod profile;
 mod profiles_flow;
@@ -104,6 +105,10 @@ pub use link_views::{
 pub use moments::{PayCta, PayMoment, PayMomentView, PayYearOffer, RECAP_MIN_PLAYS};
 pub use offer::{PayOffer, PayOfferProof, PayOfferSlice, PayOfferView};
 pub use order_poll::{ORDER_POLL_MS, QR_REFRESH_CAP};
+pub use partner::{
+    PartnerAttachResult, PartnerAttributionView, PartnerBonusView, PayAttachPartnerArgs,
+    PayPartnerChoiceArgs, PayStagePendingRefArgs, PendingPartnerRef, normalize_partner_slug,
+};
 pub use profile::{PayArtistView, PayLoadState, PayProfileView};
 pub use rpc_args::{
     PayAskTrialArgs, PayAuraArgs, PayCardRetryArgs, PayCardSubmitArgs, PayCodeArgs,
@@ -158,6 +163,7 @@ pub const SBP_LINK_KEY: &str = "pay.sbp_link";
 pub const SHARED_KEY: &str = "pay.shared";
 pub const REDEEM_KEY: &str = "pay.redeem";
 pub const GROWTH_KEY: &str = "pay.growth";
+pub const PARTNER_KEY: &str = "pay.partner";
 pub const OFFER_KEY: &str = "pay.offer";
 pub const MOMENT_KEY: &str = "pay.moment";
 pub const WINBACK_KEY: &str = "pay.winback";
@@ -191,6 +197,7 @@ pub fn register_with_clock(
         shared: app.slice(SHARED_KEY, PaySharedView::default()),
         redeem: app.slice(REDEEM_KEY, PayRedeemView::default()),
         growth: app.slice(GROWTH_KEY, PayGrowthView::default()),
+        partner: app.slice(PARTNER_KEY, PartnerBonusView::default()),
         offer: app.slice(OFFER_KEY, PayOfferSlice::default()),
         moment: app.slice(MOMENT_KEY, PayMomentView::default()),
         winback: app.slice(WINBACK_KEY, PayWinbackView::default()),
@@ -216,6 +223,7 @@ pub fn register_with_clock(
     app.provide(pay.clone());
     rpc::register(app);
     rpc_star::register(app);
+    partner::register(app);
     listen::listen(app, &pay);
     watch_account(app, auth, &pay);
     if auth.logged_in() {

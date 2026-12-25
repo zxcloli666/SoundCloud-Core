@@ -102,6 +102,7 @@ fn shop_order_and_bodies_round_trip() {
         product_ref: Some("winter-case".into()),
         method: PayMethodId::Sbp,
         idempotency_key: Some("idem-1".into()),
+        source_pay: None,
     };
     let val = serde_json::to_value(&checkout).unwrap();
     assert_eq!(val["product_kind"], "tag_case");

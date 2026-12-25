@@ -27,7 +27,8 @@ impl Pay {
             tokio::join!(
                 self.refresh_subscription(),
                 self.refresh_binds(),
-                self.refresh_shared()
+                self.refresh_shared(),
+                self.refresh_partner()
             );
             if intent == Some(PayIntent::Invite) {
                 self.refresh_referral().await;

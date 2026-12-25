@@ -35,6 +35,7 @@ impl Pay {
         self.publish_shared();
         self.publish_redeem();
         self.publish_growth();
+        self.publish_partner();
         if self.0.auth.logged_in() {
             self.start_driver();
         }

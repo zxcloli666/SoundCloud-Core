@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -12,22 +14,42 @@ const WEB_HOSTS: [&str; 4] = [
 ];
 const TOKEN_MIN: usize = 16;
 const TOKEN_MAX: usize = 128;
+const REF_SLUG_MIN: usize = 3;
+const REF_SLUG_MAX: usize = 32;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LinkIntent {
-    Auth { code: String, state: String },
-    Qr { token: String, mode: QrMode },
-    Invite { token: String },
-    Resolve { url: String },
+    Auth {
+        code: String,
+        state: String,
+    },
+    Qr {
+        token: String,
+        mode: QrMode,
+    },
+    Invite {
+        token: String,
+    },
+    Resolve {
+        url: String,
+    },
+    Ref {
+        slug: String,
+        choice: Option<String>,
+    },
 }
 
 impl LinkIntent {
-    pub(crate) fn key(&self) -> &str {
+    pub(crate) fn key(&self) -> Cow<'_, str> {
         match self {
-            Self::Auth { state, .. } => state,
-            Self::Qr { token, .. } | Self::Invite { token } => token,
-            Self::Resolve { url } => url,
+            Self::Auth { state, .. } => Cow::Borrowed(state),
+            Self::Qr { token, .. } | Self::Invite { token } => Cow::Borrowed(token),
+            Self::Resolve { url } => Cow::Borrowed(url),
+            Self::Ref { slug, choice } => Cow::Owned(format!(
+                "ref:{slug}:{}",
+                choice.as_deref().unwrap_or_default()
+            )),
         }
     }
 }
@@ -41,6 +63,11 @@ pub fn parse_intent(raw: &str) -> Result<LinkIntent, Error> {
     let rest = rest.split('#').next().unwrap_or_default();
     let (target, query) = rest.split_once('?').unwrap_or((rest, ""));
     let target = target.strip_suffix('/').unwrap_or(target);
+    if scheme == "sc"
+        && let Some(parsed) = parse_ref(target, query)?
+    {
+        return Ok(parsed);
+    }
     match (scheme.as_str(), target.to_ascii_lowercase().as_str()) {
         ("sc", "auth") => Ok(LinkIntent::Auth {
             code: field(query, "code")?,
@@ -55,6 +82,50 @@ pub fn parse_intent(raw: &str) -> Result<LinkIntent, Error> {
         }),
         ("sc" | "scd", _) => Err(Error::Target),
         _ => Err(Error::Scheme),
+    }
+}
+
+fn parse_ref(target: &str, query: &str) -> Result<Option<LinkIntent>, Error> {
+    if target.eq_ignore_ascii_case("ref") {
+        return Err(Error::Missing("slug"));
+    }
+    let Some((host, slug)) = target.split_once('/') else {
+        return Ok(None);
+    };
+    if !host.eq_ignore_ascii_case("ref") {
+        return Ok(None);
+    }
+    Ok(Some(LinkIntent::Ref {
+        slug: ref_slug(slug)?,
+        choice: ref_choice(query),
+    }))
+}
+
+fn ref_slug(raw: &str) -> Result<String, Error> {
+    if raw.is_empty() {
+        return Err(Error::Missing("slug"));
+    }
+    if !(REF_SLUG_MIN..=REF_SLUG_MAX).contains(&raw.len()) {
+        return Err(Error::Length("slug"));
+    }
+    if !raw
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+    {
+        return Err(Error::Charset("slug"));
+    }
+    Ok(raw.to_ascii_lowercase())
+}
+
+fn ref_choice(query: &str) -> Option<String> {
+    let value = query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .find(|(key, _)| *key == "bonus")
+        .map(|(_, value)| value)?;
+    match value {
+        "days" | "discount" => Some(value.to_owned()),
+        _ => None,
     }
 }
 
@@ -115,119 +186,5 @@ fn web(raw: &str) -> Result<Option<String>, Error> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const TOKEN: &str = "abcdefghijklmnop_-ABCDEF0123456789";
-
-    #[test]
-    fn the_auth_callback_keeps_its_old_rules() {
-        assert_eq!(
-            parse_intent("sc://auth?code=c&state=s").unwrap(),
-            LinkIntent::Auth {
-                code: "c".into(),
-                state: "s".into()
-            }
-        );
-        assert_eq!(
-            parse_intent("scd://auth?code=c&state=s"),
-            Err(Error::Target)
-        );
-    }
-
-    #[test]
-    fn a_qr_address_carries_its_token_and_mode() {
-        for scheme in ["scd", "sc", "SCD"] {
-            let raw = format!("{scheme}://link?token={TOKEN}&mode=push");
-            assert_eq!(
-                parse_intent(&raw).unwrap(),
-                LinkIntent::Qr {
-                    token: TOKEN.into(),
-                    mode: QrMode::Push
-                }
-            );
-        }
-        let pull = parse_intent(&format!("scd://link/?mode=pull&token={TOKEN}")).unwrap();
-        assert!(matches!(
-            pull,
-            LinkIntent::Qr {
-                mode: QrMode::Pull,
-                ..
-            }
-        ));
-    }
-
-    #[test]
-    fn a_qr_address_with_a_bad_token_or_mode_is_refused() {
-        let short = parse_intent("scd://link?token=abc&mode=pull");
-        assert_eq!(short, Err(Error::Length("token")));
-        let dotted = format!("scd://link?token={TOKEN}.x&mode=pull");
-        assert_eq!(parse_intent(&dotted), Err(Error::Charset("token")));
-        let odd = format!("scd://link?token={TOKEN}&mode=both");
-        assert_eq!(parse_intent(&odd), Err(Error::Charset("mode")));
-        let none = format!("scd://link?token={TOKEN}");
-        assert_eq!(parse_intent(&none), Err(Error::Missing("mode")));
-    }
-
-    #[test]
-    fn a_chat_invite_needs_the_scd_scheme() {
-        let raw = format!("scd://invite?token={TOKEN}");
-        assert_eq!(
-            parse_intent(&raw).unwrap(),
-            LinkIntent::Invite {
-                token: TOKEN.into()
-            }
-        );
-        assert_eq!(
-            parse_intent("scd://invite?token=K7M2QX").unwrap(),
-            LinkIntent::Invite {
-                token: "K7M2QX".into()
-            }
-        );
-        assert_eq!(
-            parse_intent("scd://invite?token=abc"),
-            Err(Error::Length("token"))
-        );
-        let wrong = format!("sc://invite?token={TOKEN}");
-        assert_eq!(parse_intent(&wrong), Err(Error::Target));
-    }
-
-    #[test]
-    fn soundcloud_pages_become_resolve_intents() {
-        for raw in [
-            "https://soundcloud.com/artist/track",
-            "https://www.soundcloud.com/artist",
-            "https://m.soundcloud.com/artist/sets/mix?si=1",
-            "https://on.soundcloud.com/AbC123",
-            "HTTPS://SoundCloud.com/a/b",
-        ] {
-            assert!(
-                matches!(parse_intent(raw), Ok(LinkIntent::Resolve { .. })),
-                "{raw}"
-            );
-        }
-        assert_eq!(
-            parse_intent("http://soundcloud.com/a/b").unwrap(),
-            LinkIntent::Resolve {
-                url: "https://soundcloud.com/a/b".into()
-            }
-        );
-    }
-
-    #[test]
-    fn other_web_addresses_and_look_alikes_are_refused() {
-        for raw in [
-            "https://soundcloud.com",
-            "https://soundcloud.com/",
-            "https://evil.com/soundcloud.com/a",
-            "https://soundcloud.com.evil.com/a/b",
-            "https://user@soundcloud.com/a/b",
-            "https://soundcloud.com:8443/a/b",
-            "https://example.com/x",
-        ] {
-            assert_eq!(parse_intent(raw), Err(Error::Target), "{raw}");
-        }
-        assert_eq!(parse_intent("ftp://soundcloud.com/a"), Err(Error::Scheme));
-        assert_eq!(parse_intent("just words"), Err(Error::Scheme));
-    }
-}
+#[path = "intent_tests.rs"]
+mod tests;

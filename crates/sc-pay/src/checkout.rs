@@ -258,6 +258,7 @@ impl Pay {
                         .trial
                         .then(|| self.0.client.device_id().map(String::from))
                         .flatten(),
+                    source_pay: self.0.client.source_pay().map(String::from),
                 };
                 let result = self.0.client.checkout(&body).await;
                 self.finish_order_request(
@@ -276,6 +277,7 @@ impl Pay {
                     product_ref: shop.product_ref,
                     method: shop.method,
                     idempotency_key: Some(Uuid::new_v4().to_string()),
+                    source_pay: self.0.client.source_pay().map(String::from),
                 };
                 let result = self.0.client.shop_checkout(&body).await;
                 self.finish_order_request(generation, result, qr_refreshes, false, true, true)

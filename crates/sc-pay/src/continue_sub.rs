@@ -89,6 +89,7 @@ impl Pay {
         let req = ContinueRequest {
             method,
             device_id: self.0.client.device_id().map(String::from),
+            source_pay: self.0.client.source_pay().map(String::from),
         };
         let result = self.0.client.continue_subscription(&req).await;
         self.finish_order_request(generation, result, 0, false, own, false)

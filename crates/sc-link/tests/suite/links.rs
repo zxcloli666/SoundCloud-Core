@@ -202,3 +202,70 @@ async fn pending_links_expire_with_the_held_clock() {
         Value::Null
     );
 }
+
+#[tokio::test]
+async fn incoming_partner_ref_links_dedup_and_queue_as_open_events() {
+    let rig = rig().await;
+    let mut events = rig.events();
+
+    let first = rig
+        .call("link.incoming", json!({ "text": "sc://ref/vanya" }))
+        .await;
+    assert_eq!(
+        first,
+        json!({ "kind": "ref", "slug": "vanya", "choice": null })
+    );
+
+    let dup = rig
+        .call(
+            "link.incoming",
+            json!({ "text": "sc://ref/VANYA/?bonus=weird" }),
+        )
+        .await;
+    assert_eq!(dup, Value::Null);
+
+    let with_choice = rig
+        .call(
+            "link.incoming",
+            json!({ "text": "sc://ref/VANYA/?bonus=discount" }),
+        )
+        .await;
+    assert_eq!(
+        with_choice,
+        json!({ "kind": "ref", "slug": "vanya", "choice": "discount" })
+    );
+
+    let dup_choice = rig
+        .call(
+            "link.incoming",
+            json!({ "text": "sc://ref/vanya?bonus=discount" }),
+        )
+        .await;
+    assert_eq!(dup_choice, Value::Null);
+
+    let seen = drain(&mut events, "link.open");
+    assert_eq!(
+        seen,
+        [
+            json!({ "kind": "ref", "slug": "vanya", "choice": null }),
+            json!({ "kind": "ref", "slug": "vanya", "choice": "discount" }),
+        ]
+    );
+
+    let pending = rig.call("link.take_pending", Value::Null).await;
+    assert_eq!(
+        pending,
+        json!({ "kind": "ref", "slug": "vanya", "choice": "discount" })
+    );
+    assert_eq!(
+        rig.call("link.take_pending", Value::Null).await,
+        Value::Null
+    );
+
+    let bad = rig
+        .app
+        .dispatch("link.incoming", json!({ "text": "sc://ref/ab" }))
+        .await
+        .unwrap_err();
+    assert_eq!(bad.code, "invalid_link");
+}

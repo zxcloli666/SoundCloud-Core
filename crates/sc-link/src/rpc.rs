@@ -6,7 +6,7 @@ use ts_rs::TS;
 use crate::intent::LinkIntent;
 use crate::link::Link;
 use crate::login::LoginStart;
-use crate::provider::{CompleteMergeArgs, CompleteMergeView, EnabledProvidersView, StartProviderArgs};
+use crate::provider::{CompleteMergeArgs, EnabledProvidersView, StartProviderArgs};
 use crate::qr::QrMode;
 
 #[derive(Clone, Debug, Deserialize, TS)]
@@ -46,14 +46,9 @@ pub(crate) fn register(app: &mut Builder) {
         app.state::<Link>().login().cancel();
         Ok(())
     })
-    .method(
-        "login.providers_refresh",
-        |app: App, _: ()| async move {
-            Ok::<EnabledProvidersView, RpcError>(
-                app.state::<Link>().provider().refresh_enabled().await,
-            )
-        },
-    )
+    .method("login.providers_refresh", |app: App, _: ()| async move {
+        Ok::<EnabledProvidersView, RpcError>(app.state::<Link>().provider().refresh_enabled().await)
+    })
     .method(
         "login.start_provider",
         |app: App, args: StartProviderArgs| async move {
@@ -76,12 +71,10 @@ pub(crate) fn register(app: &mut Builder) {
     .method(
         "link.complete_soundcloud_merge",
         |app: App, args: CompleteMergeArgs| async move {
-            Ok::<CompleteMergeView, RpcError>(
-                app.state::<Link>()
-                    .provider()
-                    .complete_soundcloud_merge(args)
-                    .await?,
-            )
+            app.state::<Link>()
+                .provider()
+                .complete_soundcloud_merge(args)
+                .await
         },
     );
     app.method("link.qr_start", |app: App, args: QrStart| async move {

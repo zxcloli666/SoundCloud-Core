@@ -79,7 +79,7 @@ impl Link {
     pub fn incoming(&self, raw: &str) -> Result<Option<LinkIntent>, Error> {
         let intent = parse_intent(raw)?;
         let inner = &self.0;
-        if !inner.inbox.fresh(intent.key()) {
+        if !inner.inbox.fresh(&intent.key()) {
             return Ok(None);
         }
         let now = inner.clock.now_ms();
@@ -96,7 +96,7 @@ impl Link {
                 inner.inbox.keep_auth(callback, now);
             }
             LinkIntent::Qr { token, mode } => inner.approve.stage(token.clone(), *mode),
-            LinkIntent::Invite { .. } | LinkIntent::Resolve { .. } => {
+            LinkIntent::Invite { .. } | LinkIntent::Resolve { .. } | LinkIntent::Ref { .. } => {
                 inner.inbox.keep_open(intent.clone(), now);
             }
         }

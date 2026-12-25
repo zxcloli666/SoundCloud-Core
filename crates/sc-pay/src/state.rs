@@ -25,6 +25,7 @@ use crate::link_views::{
     PaySharedView,
 };
 use crate::moments_flow::MomentState;
+use crate::partner::{PENDING_REF_DOC, PartnerBonusView, PendingPartnerRef, PendingPartnerStore};
 use crate::profile::{ArtistRaw, ProfileRaw};
 use crate::runner::CardRunner;
 use crate::seen::{SEEN_DOC, Seen};
@@ -88,6 +89,8 @@ pub(crate) struct PayState {
     pub shared: PaySharedView,
     pub redeem: PayRedeemView,
     pub growth: PayGrowthView,
+    pub partner: PartnerBonusView,
+    pub partner_seq: u64,
     pub offer: Option<PayOfferTerms>,
     pub moments: MomentState,
     pub profiles: HashMap<String, ProfileRaw>,
@@ -126,6 +129,9 @@ pub(crate) struct Inner {
     pub auth: Auth,
     pub api: Api,
     pub seen: Doc<Seen>,
+    pub pending_ref_doc: Doc<PendingPartnerStore>,
+    pub pending_ref: Mutex<Option<PendingPartnerRef>>,
+    pub partner_flush: tokio::sync::Mutex<()>,
     pub notifier: Arc<dyn Notifier>,
     pub live: Mutex<Live>,
     pub opener: Arc<dyn Opener>,
@@ -190,6 +196,10 @@ impl Pay {
         let tz_offset = config.tz_offset;
         let seen = Doc::<Seen>::open(&data_dir_copy, SEEN_DOC, runtime.clone())
             .expect("the moments doc name is valid");
+        let pending_ref_doc =
+            Doc::<PendingPartnerStore>::open(&data_dir_copy, PENDING_REF_DOC, runtime.clone())
+                .expect("the partner ref doc name is valid");
+        let pending_ref = pending_ref_doc.get().pending;
         let runner_supported = runner.supported();
         let script_supported = runner.script_supported();
         let client = PayClient::new(
@@ -200,7 +210,8 @@ impl Pay {
             runner_supported,
             script_supported,
             config.device_id,
-        );
+        )
+        .with_source_pay(config.source_pay);
         let mut initial = PayState::default();
         initial.plans.runner_supported = runner_supported;
         let inner = Arc::new(Inner {
@@ -209,6 +220,9 @@ impl Pay {
             auth,
             api,
             seen,
+            pending_ref_doc,
+            pending_ref: Mutex::new(pending_ref),
+            partner_flush: tokio::sync::Mutex::new(()),
             notifier: config
                 .notifier
                 .unwrap_or_else(|| Arc::new(sc_notify::NoopNotifier)),

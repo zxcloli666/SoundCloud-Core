@@ -26,6 +26,7 @@ pub struct PayClient {
     runner_supported: bool,
     script_supported: bool,
     pub(crate) device_id: Option<String>,
+    source_pay: Option<String>,
     next_id: Arc<AtomicU32>,
 }
 
@@ -51,8 +52,20 @@ impl PayClient {
             runner_supported,
             script_supported,
             device_id,
+            source_pay: None,
             next_id: Arc::new(AtomicU32::new(FIRST_ID)),
         }
+    }
+
+    pub fn with_source_pay(mut self, source_pay: Option<String>) -> Self {
+        self.source_pay = source_pay
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        self
+    }
+
+    pub fn source_pay(&self) -> Option<&str> {
+        self.source_pay.as_deref()
     }
 
     pub fn device_id(&self) -> Option<&str> {
@@ -80,6 +93,18 @@ impl PayClient {
             .await
     }
 
+    pub(crate) async fn patch_json<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        value: &Value,
+        marked: bool,
+        timeout_ms: u64,
+    ) -> Result<T, ClientError> {
+        let body = serde_json::to_vec(value).map_err(|_| ClientError::Decode)?;
+        self.request("PATCH", path, Some(body), marked, timeout_ms)
+            .await
+    }
+
     pub async fn request<T: DeserializeOwned>(
         &self,
         method: &str,
@@ -101,6 +126,9 @@ impl PayClient {
                 },
             ),
         ];
+        if let Some(source) = self.source_pay.as_deref() {
+            headers.push(("x-pay-source".to_string(), source.to_string()));
+        }
         if let Some(token) = self.token.borrow().clone() {
             headers.push(("x-session-id".to_string(), token));
         }

@@ -212,6 +212,8 @@ pub struct CheckoutBody {
     pub trial: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_pay: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -220,4 +222,6 @@ pub struct ContinueRequest {
     pub method: Option<PayMethodId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_pay: Option<String>,
 }

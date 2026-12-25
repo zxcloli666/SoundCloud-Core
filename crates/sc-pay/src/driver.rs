@@ -25,13 +25,18 @@ impl Pay {
     }
 
     pub async fn refresh_core(&self) {
-        tokio::join!(self.refresh_subscription(), self.refresh_offer());
+        tokio::join!(
+            self.refresh_subscription(),
+            self.refresh_offer(),
+            self.refresh_partner()
+        );
     }
 
     pub(crate) async fn refresh_core_weak(weak: Weak<Inner>) {
         tokio::join!(
             Pay::refresh_subscription_weak(weak.clone()),
-            Pay::refresh_offer_weak(weak)
+            Pay::refresh_offer_weak(weak.clone()),
+            Pay::sync_partner_weak(weak)
         );
     }
 

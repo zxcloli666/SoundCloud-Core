@@ -9,6 +9,7 @@ use crate::link_views::{
 };
 use crate::moments::PayMomentView;
 use crate::offer::PayOfferSlice;
+use crate::partner::PartnerBonusView;
 use crate::profile::{PayArtistView, PayProfileView};
 use crate::views::{PayChooserView, PayOrderView, PayPlansView, PaySubscriptionView};
 use crate::winback::PayWinbackView;
@@ -24,6 +25,7 @@ pub(crate) struct Slices {
     pub shared: Slice<PaySharedView>,
     pub redeem: Slice<PayRedeemView>,
     pub growth: Slice<PayGrowthView>,
+    pub partner: Slice<PartnerBonusView>,
     pub offer: Slice<PayOfferSlice>,
     pub moment: Slice<PayMomentView>,
     pub winback: Slice<PayWinbackView>,
