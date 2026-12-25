@@ -15,7 +15,7 @@ pub(crate) use self::disk::spawn_mark_used;
 use self::disk::{cache_key, cache_path, write_atomic};
 use crate::attempt::Role;
 use crate::constants::{is_domain_whitelisted, is_image_upstream};
-use crate::edge::{Edge, Hop};
+use crate::edge::{self, Edge, Hop};
 use crate::pro::ProClient;
 use crate::proxy::{extract_host, sniff_content_type};
 use crate::traced::Tracer;
@@ -99,11 +99,25 @@ impl ImageCache {
         if is_domain_whitelisted(extract_host(target_url)) {
             return text_error(403, b"whitelisted domain");
         }
+        if is_relayed_service_url(target_url) {
+            let hops = self.edge.plan(target_url);
+            return self.fetch_hops(target_url, &hops, false).await;
+        }
         let hops = self.edge.expand_upstreams(upstreams);
-        self.fetch_from_hops(target_url, &hops).await
+        self.fetch_hops(target_url, &hops, true).await
     }
 
+    #[cfg(test)]
     pub(crate) async fn fetch_from_hops(&self, target_url: &str, hops: &[Hop]) -> ImageResult {
+        self.fetch_hops(target_url, hops, true).await
+    }
+
+    pub(crate) async fn fetch_hops(
+        &self,
+        target_url: &str,
+        hops: &[Hop],
+        via_proxy: bool,
+    ) -> ImageResult {
         let key = cache_key(target_url);
         let path = cache_path(&self.dir, &key);
 
@@ -123,9 +137,9 @@ impl ImageCache {
 
         tracing::debug!("[ImageCache] MISS {target_url}");
 
-        let encoded_for_header = BASE64.encode(target_url.as_bytes());
+        let encoded_for_header = via_proxy.then(|| BASE64.encode(target_url.as_bytes()));
         let (status, data) = self
-            .first_delivered(hops, &encoded_for_header, &HeaderMap::new())
+            .first_delivered(hops, encoded_for_header.as_deref(), &HeaderMap::new())
             .await;
 
         let content_type = if status == 200 && !data.is_empty() {
@@ -153,17 +167,21 @@ impl ImageCache {
     }
 
     pub async fn relayed(&self, target_url: &str, headers: &HeaderMap) -> (u16, Vec<u8>) {
+        if is_relayed_service_url(target_url) {
+            let hops = self.edge.plan(target_url);
+            return self.first_delivered(&hops, None, headers).await;
+        }
         let hops = self
             .edge
             .expand_upstreams(std::slice::from_ref(&self.upstream));
         let target = BASE64.encode(target_url.as_bytes());
-        self.first_delivered(&hops, &target, headers).await
+        self.first_delivered(&hops, Some(&target), headers).await
     }
 
     async fn first_delivered(
         &self,
         hops: &[Hop],
-        target: &str,
+        target: Option<&str>,
         headers: &HeaderMap,
     ) -> (u16, Vec<u8>) {
         let mut attempts = FuturesUnordered::new();
@@ -192,13 +210,17 @@ impl ImageCache {
         &self,
         hop: &Hop,
         role: Role,
-        target: &str,
+        target: Option<&str>,
         headers: &HeaderMap,
     ) -> Result<(u16, Vec<u8>), u16> {
         let (request, flight) = self
             .tracer
             .begin(&self.client, Method::GET, hop, role, SOURCE);
-        let request = request.headers(headers.clone()).header("X-Target", target);
+        let request = request.headers(headers.clone());
+        let request = match target {
+            Some(encoded) => request.header("X-Target", encoded),
+            None => request,
+        };
         let response = match self.pro.send(request, FOLLOW).await {
             Ok(response) => response,
             Err(error) => {
@@ -230,6 +252,10 @@ impl ImageCache {
     }
 }
 
+fn is_relayed_service_url(url: &str) -> bool {
+    matches!(edge::key_of(url), edge::Key::Service(label) if label != edge::IMAGES)
+}
+
 fn text_error(status: u16, body: &[u8]) -> ImageResult {
     ImageResult {
         status,
@@ -246,4 +272,102 @@ fn decode_payload(encoded: &str) -> Result<Vec<String>, ImageResult> {
         .decode(decoded.as_bytes())
         .map_err(|_| text_error(400, b"invalid base64"))?;
     serde_json::from_slice(&bytes).map_err(|_| text_error(400, b"invalid payload"))
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    use super::*;
+    use crate::edge::Tier;
+
+    #[test]
+    fn storage_service_urls_route_through_relays_not_image_proxy() {
+        let avatar = "https://storage.scnative.dev/user-media/avatars/scd_1/abc.jpg";
+        assert!(is_relayed_service_url(avatar));
+        assert!(is_relayed_service_url(
+            "https://storage-star.scnative.dev/user-media/banners/scd_1/def.jpg"
+        ));
+        assert!(!is_relayed_service_url("https://i1.sndcdn.com/a.jpg"));
+        assert!(!is_relayed_service_url("https://images.scnative.dev/a.jpg"));
+
+        let edge = Edge::default();
+        edge.set_pool(vec!["r1".into(), "r2".into()], Vec::new());
+        let hops = edge.plan(avatar);
+        assert!(!hops.is_empty());
+        assert!(hops.iter().all(|h| h.tier != Tier::Direct));
+        assert_eq!(
+            hops[0].url,
+            "https://storage.r1.relay.scnative.dev/user-media/avatars/scd_1/abc.jpg"
+        );
+        assert_eq!(
+            hops[1].url,
+            "https://storage.r2.relay.scnative.dev/user-media/avatars/scd_1/abc.jpg"
+        );
+    }
+
+    #[tokio::test]
+    async fn direct_relayed_service_fetch_omits_x_target_header() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let seen_x_target = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = seen_x_target.clone();
+        let jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10];
+        let body = jpeg.clone();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut raw = Vec::new();
+            let mut buf = [0u8; 2048];
+            while !raw.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = socket.read(&mut buf).await.unwrap();
+                if n == 0 {
+                    break;
+                }
+                raw.extend_from_slice(&buf[..n]);
+            }
+            let head = String::from_utf8_lossy(&raw).to_ascii_lowercase();
+            if head.contains("x-target:") {
+                flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            let mut reply = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: image/jpeg\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                body.len()
+            )
+            .into_bytes();
+            reply.extend_from_slice(&body);
+            let _ = socket.write_all(&reply).await;
+        });
+
+        let root = std::env::temp_dir().join(format!(
+            "sc-net-storage-img-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let net = crate::Net::new(crate::NetConfig::new(
+            &root.join("data"),
+            &root.join("cache"),
+        ))
+        .unwrap();
+        let hops = vec![Hop {
+            url: format!("http://{addr}/user-media/avatars/scd_1/abc.jpg"),
+            tier: Tier::Relay,
+            origin: "storage".to_string(),
+        }];
+        let res = net
+            .images()
+            .fetch_hops(
+                "https://storage.scnative.dev/user-media/avatars/scd_1/abc.jpg",
+                &hops,
+                false,
+            )
+            .await;
+        assert_eq!(res.status, 200);
+        assert_eq!(res.content_type, "image/jpeg");
+        assert_eq!(res.data, jpeg);
+        assert!(!seen_x_target.load(std::sync::atomic::Ordering::SeqCst));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
