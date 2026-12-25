@@ -41,7 +41,8 @@ impl Library {
         };
         let refetch = before.languages != prefs.languages
             || before.genres != prefs.genres
-            || before.hide_listened != prefs.hide_listened;
+            || before.hide_listened != prefs.hide_listened
+            || before.hide_liked != prefs.hide_liked;
         if refetch {
             let keys: Vec<ListKey> = self
                 .queries()

@@ -100,6 +100,8 @@ pub struct Settings {
     pub lyrics_highlight: LyricsHighlight,
     #[serde(alias = "videoEnabled")]
     pub video_enabled: bool,
+    #[serde(alias = "videoAppBackground")]
+    pub video_app_background: bool,
     #[serde(alias = "videoUserSet")]
     pub video_user_set: bool,
     #[serde(alias = "videoOrder")]
@@ -163,6 +165,7 @@ impl Default for Settings {
             lyrics_visualizer: false,
             lyrics_highlight: LyricsHighlight::Word,
             video_enabled: true,
+            video_app_background: true,
             video_user_set: false,
             video_order: VideoKind::ALL.to_vec(),
             video_place: VideoPlace::Background,

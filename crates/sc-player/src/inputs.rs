@@ -20,6 +20,7 @@ pub type StartGate =
 pub(crate) struct Inputs {
     pub director: Option<Director>,
     pub disliked: HashSet<String>,
+    pub liked: HashSet<String>,
     pub hidden: Option<TrackFilter>,
     pub all_likes: Option<LikesFeed>,
     pub start_gate: Option<StartGate>,
@@ -33,6 +34,7 @@ impl Default for Inputs {
         Self {
             director: None,
             disliked: HashSet::new(),
+            liked: HashSet::new(),
             hidden: None,
             all_likes: None,
             start_gate: None,
@@ -59,6 +61,10 @@ impl Inputs {
     pub fn shown(&self, track: &Track) -> bool {
         !self.hidden.as_ref().is_some_and(|hidden| hidden(track))
     }
+
+    pub fn shown_wave(&self, track: &Track, hide_liked: bool) -> bool {
+        self.shown(track) && (!hide_liked || !self.liked.contains(&track.urn))
+    }
 }
 
 impl Player {
@@ -73,6 +79,10 @@ impl Player {
 
     pub fn set_disliked(&self, urns: HashSet<String>) {
         self.inputs().disliked = urns;
+    }
+
+    pub fn set_liked(&self, urns: HashSet<String>) {
+        self.inputs().liked = urns;
     }
 
     pub fn set_hidden(&self, hidden: Option<TrackFilter>) {

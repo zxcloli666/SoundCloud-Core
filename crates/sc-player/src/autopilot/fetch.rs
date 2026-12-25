@@ -137,12 +137,19 @@ pub(crate) async fn wave(api: &Api, ask: &WaveAsk, prefs: &Prefs) -> WaveBatch {
     if let Some(genres) = joined(&prefs.soundwave_genres) {
         call = call.query("genres", genres);
     }
-    let hide = if prefs.soundwave_hide_listened {
+    let hide_listened = if prefs.soundwave_hide_listened {
         "1"
     } else {
         "0"
     };
-    call = call.query("hide_listened", hide);
+    let hide_liked = if prefs.soundwave_hide_liked {
+        "1"
+    } else {
+        "0"
+    };
+    call = call
+        .query("hide_listened", hide_listened)
+        .query("hide_liked", hide_liked);
     let wave: Wave = match api.call(call).await {
         Ok(wave) => wave,
         Err(error) => {

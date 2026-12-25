@@ -109,6 +109,7 @@ async fn patch_validates_clamps_and_normalizes_all_field_kinds() {
             "lyrics_visualizer": true,
             "lyrics_highlight": "line",
             "video_enabled": false,
+            "video_app_background": false,
             "video_order": ["generated", "generated"],
             "video_place": "cover",
             "video_cover_opacity": -0.5,
@@ -144,6 +145,7 @@ async fn patch_validates_clamps_and_normalizes_all_field_kinds() {
     assert_eq!(patched.blocked_keywords, vec!["Sped Up"]);
     assert_eq!(patched.lyrics_highlight, LyricsHighlight::Line);
     assert!(!patched.video_enabled);
+    assert!(!patched.video_app_background);
     assert!(patched.video_user_set);
     assert_eq!(
         patched.video_order,

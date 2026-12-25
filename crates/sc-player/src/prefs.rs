@@ -7,6 +7,7 @@ pub(crate) struct Prefs {
     pub autoplay: bool,
     pub soundwave_languages: Vec<String>,
     pub soundwave_genres: Vec<String>,
+    pub soundwave_hide_liked: bool,
     pub soundwave_hide_listened: bool,
 }
 
@@ -16,6 +17,7 @@ impl Default for Prefs {
             autoplay: true,
             soundwave_languages: Vec::new(),
             soundwave_genres: Vec::new(),
+            soundwave_hide_liked: false,
             soundwave_hide_listened: true,
         }
     }

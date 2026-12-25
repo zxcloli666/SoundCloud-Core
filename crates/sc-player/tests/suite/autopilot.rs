@@ -30,6 +30,7 @@ async fn the_end_of_the_queue_continues_with_the_wave() {
     let asked = &rig.server.hits()[0].path;
     assert!(asked.contains("limit=20"), "{asked}");
     assert!(asked.contains("hide_listened=1"), "{asked}");
+    assert!(asked.contains("hide_liked=0"), "{asked}");
 }
 
 #[tokio::test]
@@ -40,6 +41,7 @@ async fn the_wave_asks_with_the_soundwave_settings() {
         "soundwave_languages": ["ru", "en"],
         "soundwave_genres": ["techno"],
         "soundwave_hide_listened": false,
+        "soundwave_hide_liked": true,
     }))
     .await;
     rig.player.play(track(1), None, None);
@@ -49,6 +51,23 @@ async fn the_wave_asks_with_the_soundwave_settings() {
     assert!(asked.contains("languages=en%2Cru"), "{asked}");
     assert!(asked.contains("genres=techno"), "{asked}");
     assert!(asked.contains("hide_listened=0"), "{asked}");
+    assert!(asked.contains("hide_liked=1"), "{asked}");
+}
+
+#[tokio::test]
+async fn locally_liked_tracks_are_filtered_from_the_wave_when_hide_liked_is_on() {
+    let script = Script::default().on(&wave_path(1), [wave([10, 11])]);
+    let rig = rig(script).await;
+    rig.player
+        .set_liked(std::collections::HashSet::from([urn(10)]));
+    rig.settings(serde_json::json!({
+        "soundwave_hide_liked": true,
+    }))
+    .await;
+    rig.player.play(track(1), None, None);
+    rig.player.advance();
+    settle("wave", || current(&rig.player) == Some(11)).await;
+    assert_eq!(ids(&rig.player.tracks()), vec![1, 11]);
 }
 
 #[tokio::test]

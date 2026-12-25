@@ -60,7 +60,7 @@ pub(crate) async fn wave_weak(weak: &PlayerWeak, ask: WaveAsk) -> WaveBatch {
         return WaveBatch::default();
     };
     WaveBatch {
-        tracks: player.shown(batch.tracks),
+        tracks: player.shown_wave(batch.tracks, pref_snapshot.soundwave_hide_liked),
         cursor: batch.cursor,
     }
 }

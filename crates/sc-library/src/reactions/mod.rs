@@ -172,6 +172,17 @@ impl Library {
         self.publish_counts();
     }
 
+    pub(crate) fn push_liked(&self) {
+        let liked: HashSet<String> = self
+            .marks()
+            .flags
+            .iter()
+            .filter(|(_, flags)| flags.liked || flags.superliked)
+            .map(|(urn, _)| urn.clone())
+            .collect();
+        self.0.player.set_liked(liked);
+    }
+
     pub(crate) fn forget_reactions(&self) {
         let urns: Vec<String> = {
             let mut marks = self.marks();
@@ -183,6 +194,7 @@ impl Library {
             self.0.reactions.remove(&urn);
         }
         self.push_disliked();
+        self.push_liked();
     }
 
     pub(crate) async fn write(&self, call: Call) -> Result<(), sc_api::ApiError> {

@@ -176,11 +176,11 @@ impl Player {
             .collect()
     }
 
-    pub(crate) fn shown(&self, tracks: Vec<Track>) -> Vec<Track> {
+    pub(crate) fn shown_wave(&self, tracks: Vec<Track>, hide_liked: bool) -> Vec<Track> {
         let inputs = self.inputs();
         tracks
             .into_iter()
-            .filter(|track| inputs.shown(track))
+            .filter(|track| inputs.shown_wave(track, hide_liked))
             .collect()
     }
 }
@@ -257,5 +257,6 @@ pub(crate) async fn continuation(weak: &PlayerWeak, seed: &Track) -> Vec<Track> 
     let Some(player) = weak.upgrade() else {
         return Vec::new();
     };
-    player.unqueued(player.shown(related))
+    let hide_liked = prefs(&player.0.app_store).soundwave_hide_liked;
+    player.unqueued(player.shown_wave(related, hide_liked))
 }

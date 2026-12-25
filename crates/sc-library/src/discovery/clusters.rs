@@ -143,11 +143,12 @@ impl Library {
     }
 
     pub(crate) fn taste_query(&self, call: Call, home: bool) -> Call {
-        let (languages, genres, hide) = self.0.settings.read(|settings| {
+        let (languages, genres, hide_listened, hide_liked) = self.0.settings.read(|settings| {
             (
                 joined(&settings.soundwave_languages),
                 joined(&settings.soundwave_genres),
                 settings.soundwave_hide_listened,
+                settings.soundwave_hide_liked,
             )
         });
         let mut call = call;
@@ -157,7 +158,8 @@ impl Library {
         if home && !genres.is_empty() {
             call = call.query("genres", genres);
         }
-        call.query("hide_listened", if hide { "1" } else { "0" })
+        call.query("hide_listened", if hide_listened { "1" } else { "0" })
+            .query("hide_liked", if hide_liked { "1" } else { "0" })
     }
 }
 

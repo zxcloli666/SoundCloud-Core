@@ -13,7 +13,16 @@ fn claims_rank_player_view_over_player_over_room() {
         claims.owner(VideoPlace::Background),
         (None, VideoHost::PlayerBackground, VideoFit::Cover)
     );
+    claims.claim("bg".into(), VideoHost::AppBackground);
+    assert_eq!(
+        claims.owner(VideoPlace::Background),
+        (Some("bg".into()), VideoHost::AppBackground, VideoFit::Cover)
+    );
     claims.claim("a".into(), VideoHost::Room);
+    assert_eq!(
+        claims.owner(VideoPlace::Background),
+        (Some("a".into()), VideoHost::Room, VideoFit::Cover)
+    );
     claims.claim("b".into(), VideoHost::PlayerCover);
     assert_eq!(
         claims.owner(VideoPlace::Background),
@@ -28,6 +37,12 @@ fn claims_rank_player_view_over_player_over_room() {
     assert_eq!(
         claims.owner(VideoPlace::Background),
         (Some("b".into()), VideoHost::PlayerCover, VideoFit::Cover)
+    );
+    claims.release("b");
+    claims.release("a");
+    assert_eq!(
+        claims.owner(VideoPlace::Background),
+        (Some("bg".into()), VideoHost::AppBackground, VideoFit::Cover)
     );
 }
 
