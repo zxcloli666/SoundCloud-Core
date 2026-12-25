@@ -66,7 +66,7 @@ pub fn choose_route<'a>(
     renew_on: Option<bool>,
     ctx: &RouteContext<'_>,
 ) -> PayRoute<'a> {
-    let recurring = renewable(method, ctx) && renew_on.unwrap_or(!has_once(method));
+    let recurring = renewable(method, ctx) && renew_on.unwrap_or(true);
     let via_bind = method.bind.is_some() && (recurring || !has_once(method));
     PayRoute {
         method,

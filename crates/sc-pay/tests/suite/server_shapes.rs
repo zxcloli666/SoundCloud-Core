@@ -108,6 +108,7 @@ async fn closed_confirm_page_reports_confirm_closed() {
     rig.call("pay.pick_plan", json!({ "plan_id": "m1" })).await;
     rig.call("pay.pick_method", json!({ "method_id": "card_ru" }))
         .await;
+    rig.call("pay.set_renew", json!({ "renew": false })).await;
     rig.call("pay.checkout", json!(null)).await;
 
     rig.clock.wait_sleep(ORDER_POLL_MS).await;

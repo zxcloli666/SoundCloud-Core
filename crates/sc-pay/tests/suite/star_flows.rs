@@ -218,6 +218,7 @@ async fn pay_back_cancels_card_sbp_and_order_and_relink_refreshes_binds() {
     rig.call("pay.pick_plan", json!({ "plan_id": "m1" })).await;
     rig.call("pay.pick_method", json!({ "method_id": "sbp" }))
         .await;
+    rig.call("pay.set_renew", json!({ "renew": false })).await;
     rig.call("pay.checkout", json!(null)).await;
     assert_eq!(
         rig.slice::<PayOrderView>(ORDER_KEY).phase,
