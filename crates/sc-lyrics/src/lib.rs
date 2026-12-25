@@ -13,6 +13,7 @@ mod offsets;
 mod own;
 mod own_sync;
 mod own_text;
+mod own_words;
 mod parse;
 mod rpc;
 mod run;
@@ -22,6 +23,7 @@ mod timeline;
 mod timing;
 mod view;
 mod wire;
+mod yaml;
 
 #[cfg(test)]
 mod display_tests;
@@ -31,6 +33,8 @@ mod offsets_tests;
 mod own_text_tests;
 #[cfg(test)]
 mod parse_tests;
+#[cfg(test)]
+mod yaml_tests;
 
 use std::sync::{Arc, Mutex};
 
@@ -56,7 +60,9 @@ pub use display::progress;
 pub use lyrics::Lyrics;
 pub use offsets::{OFFSET_KEEP, OFFSET_MAX, OFFSET_STEP, clamp_offset, step_offset};
 pub use own::OwnInput;
-pub use own_text::MAX_BYTES as OWN_LYRICS_MAX_BYTES;
+pub use own_text::{
+    MAX_BYTES as OWN_LYRICS_MAX_BYTES, MAX_WORDS_BYTES as OWN_WORDS_MAX_BYTES, strip_word_tags,
+};
 pub use timing::Timing;
 pub use view::{
     ACTIVE_KEY, COMMENTS_KEY, CommentsTimeline, EditTab, FAMILY, FIND_KEY, FindPick, FindView,

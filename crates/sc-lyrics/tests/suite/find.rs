@@ -109,3 +109,53 @@ async fn a_failed_search_says_so_and_retries() {
     .await;
     assert_eq!(find(&rig)["failed"], false);
 }
+
+#[tokio::test]
+async fn picking_a_word_synced_candidate_saves_both_lrc_and_words() {
+    let words = "[00:01.00]<00:01.00>hello<00:02.00>\n[00:05.00]<00:05.00>world<00:06.00>";
+    let items = json!([{
+        "lrclibId": 21,
+        "artist": "a",
+        "title": "t",
+        "album": null,
+        "durationSec": 180.0,
+        "syncedLrc": LRC,
+        "syncedWords": words,
+        "plainText": "hello\nworld",
+    }]);
+    let script = Script::default()
+        .on("/lyrics/candidates", [candidates(items)])
+        .on(
+            &format!("PUT {}", own_path(1)),
+            [ok(&json!({
+                "syncedLrc": LRC,
+                "syncedWords": words,
+                "plainText": "hello\nworld",
+                "source": "lrclib",
+                "status": "found",
+                "own": true,
+                "lrclibId": 21,
+            })
+            .to_string())],
+        );
+    let (_dir, rig) = rig(script).await;
+    rig.sign_in().await;
+    rig.play(1);
+    rig.call("lyrics.find_open", json!({ "urn": urn(1) })).await;
+    rig.until("candidate loaded", || {
+        find(&rig)["picks"]
+            .as_array()
+            .is_some_and(|picks| picks.len() == 1)
+    })
+    .await;
+    assert_eq!(
+        rig.call("lyrics.find_use", json!({ "lrclib_id": 21 }))
+            .await,
+        true
+    );
+    let sends = rig.hits_of("PUT", &own_path(1), 1).await;
+    let body: serde_json::Value = serde_json::from_str(&sends[0].body).unwrap();
+    assert_eq!(body["syncedLrc"], LRC);
+    assert_eq!(body["syncedWords"], words);
+    assert_eq!(body["lrclibId"], 21);
+}

@@ -234,6 +234,7 @@ impl Slot {
         };
         let own = content.is_some_and(|content| content.own);
         let lrclib_id = content.and_then(|content| content.lrclib_id);
+        let has_words = lines.iter().any(|line| line.words);
         LyricsEntry {
             status,
             rev: self.rev,
@@ -247,6 +248,7 @@ impl Slot {
                 .filter(|content| content.has_plain())
                 .and_then(|content| content.plain.clone()),
             lines,
+            has_words,
             offset,
             edit: if own && lrclib_id.is_none() {
                 EditTab::Paste

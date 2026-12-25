@@ -10,6 +10,8 @@ pub struct OwnInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub synced_lrc: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synced_words: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lrclib_id: Option<i64>,
 }
 
