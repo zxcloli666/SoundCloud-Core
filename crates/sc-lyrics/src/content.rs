@@ -7,6 +7,7 @@ pub(crate) struct Content {
     pub pending: bool,
     pub plain: Option<String>,
     pub lrc: Option<String>,
+    pub words_lrc: Option<String>,
     pub lines: Vec<Parsed>,
     pub source: Source,
     pub language: Option<String>,
@@ -22,6 +23,7 @@ impl Content {
             pending: false,
             plain: None,
             lrc: None,
+            words_lrc: None,
             lines: Vec::new(),
             source: Source::None,
             language: None,
@@ -39,7 +41,8 @@ impl Content {
             .filter(|text| !text.is_empty())
             .map(parse_lrc)
             .unwrap_or_default();
-        let lines = if has_text(&words) {
+        let has_words_text = has_text(&words);
+        let lines = if has_words_text {
             words
         } else {
             wire.synced_lrc
@@ -52,6 +55,7 @@ impl Content {
             pending: wire.status == WireStatus::Pending,
             plain: wire.plain_text,
             lrc: wire.synced_lrc,
+            words_lrc: has_words_text.then_some(wire.synced_words).flatten(),
             lines: if has_text(&lines) { lines } else { Vec::new() },
             source: wire.source,
             language: wire.language,
@@ -65,7 +69,7 @@ impl Content {
     pub fn local_own(input: &OwnInput, unsynced: bool) -> Self {
         let wire = Wire {
             synced_lrc: input.synced_lrc.clone(),
-            synced_words: None,
+            synced_words: input.synced_words.clone(),
             plain_text: input.plain_text.clone(),
             source: if input.lrclib_id.is_some() {
                 Source::Lrclib
@@ -88,9 +92,10 @@ impl Content {
     }
 
     pub fn edit_text(&self) -> String {
-        self.lrc
+        self.words_lrc
             .as_deref()
             .filter(|text| !text.is_empty())
+            .or_else(|| self.lrc.as_deref().filter(|text| !text.is_empty()))
             .or(self.plain.as_deref())
             .unwrap_or_default()
             .to_owned()

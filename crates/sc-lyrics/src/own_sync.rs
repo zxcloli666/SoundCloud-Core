@@ -25,7 +25,8 @@ impl Lyrics {
     pub fn save_own(&self, urn: &str, input: OwnInput) -> Result<(), RpcError> {
         let filled =
             |text: &Option<String>| text.as_deref().is_some_and(|text| !text.trim().is_empty());
-        if !filled(&input.plain_text) && !filled(&input.synced_lrc) {
+        if !filled(&input.plain_text) && !filled(&input.synced_lrc) && !filled(&input.synced_words)
+        {
             return Err(RpcError::new("empty", "there is no text to save"));
         }
         let Some(user) = self.user() else {
