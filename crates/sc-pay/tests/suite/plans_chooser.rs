@@ -110,8 +110,20 @@ async fn plans_chooser_formatting_headers_and_boosty_opener() {
 
     rig.call("pay.set_recipient", json!({ "recipient": "self_pass" }))
         .await;
+    rig.call("pay.pick_plan", json!({ "plan_id": "m1" })).await;
     rig.call("pay.pick_method", json!({ "method_id": "sbp" }))
         .await;
+    let chooser: PayChooserView = rig.slice(CHOOSER_KEY);
+    assert!(chooser.renew_available);
+    assert!(chooser.recurring);
+    assert!(chooser.needs_link);
+    assert!(chooser.receipt.next_renew_at.is_some());
+
+    rig.call("pay.set_renew", json!({ "renew": false })).await;
+    let chooser: PayChooserView = rig.slice(CHOOSER_KEY);
+    assert!(!chooser.recurring);
+    assert!(!chooser.needs_link);
+
     rig.call("pay.set_renew", json!({ "renew": true })).await;
     let chooser: PayChooserView = rig.slice(CHOOSER_KEY);
     assert!(chooser.recurring);

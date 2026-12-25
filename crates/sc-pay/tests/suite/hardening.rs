@@ -136,6 +136,7 @@ async fn page_judge_allows_only_blank_and_acceptable_pages() {
     rig.call("pay.pick_plan", json!({ "plan_id": "m1" })).await;
     rig.call("pay.pick_method", json!({ "method_id": "card_ru" }))
         .await;
+    rig.call("pay.set_renew", json!({ "renew": false })).await;
     rig.call("pay.checkout", json!(null)).await;
     rig.wait_slice(ORDER_KEY, |o: &PayOrderView| {
         matches!(

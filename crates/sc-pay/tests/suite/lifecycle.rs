@@ -39,6 +39,7 @@ async fn open_confirm_window(rig: &Rig) {
     rig.call("pay.pick_plan", json!({ "plan_id": "m1" })).await;
     rig.call("pay.pick_method", json!({ "method_id": "card_ru" }))
         .await;
+    rig.call("pay.set_renew", json!({ "renew": false })).await;
     rig.call("pay.checkout", json!(null)).await;
     rig.window.wait_open().await;
     rig.wait_slice(ORDER_KEY, |o: &PayOrderView| {
