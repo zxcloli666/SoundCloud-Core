@@ -1,5 +1,6 @@
 mod cache;
 mod input;
+mod mono16k;
 mod mp4;
 mod mpeg;
 mod normalization;
@@ -26,6 +27,7 @@ use opus::OpusSource;
 
 pub use cache::AnalysisCache;
 pub use input::Input;
+pub use mono16k::{DecodeMonoError, MONO_16K_RATE, decode_mono_16k, decode_mono_16k_bytes};
 pub use normalization::resolve_gain_checked;
 pub use opus::is_ogg_opus;
 pub use player::{BuiltPlayer, StartAt, create_player};
