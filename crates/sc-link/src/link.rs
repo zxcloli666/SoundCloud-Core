@@ -8,6 +8,7 @@ use crate::intent::{LinkIntent, parse_intent};
 use crate::login::Login;
 use crate::parse::{AuthCallback, Error};
 use crate::phone::{Mobile, Phone};
+use crate::provider::ProviderAuth;
 use crate::qr::{Approve, Qr};
 
 #[derive(Clone)]
@@ -15,6 +16,7 @@ pub struct Link(Arc<Inner>);
 
 struct Inner {
     login: Login,
+    provider: ProviderAuth,
     qr: Qr,
     approve: Approve,
     phone: Phone,
@@ -28,6 +30,7 @@ impl Link {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         login: Login,
+        provider: ProviderAuth,
         qr: Qr,
         approve: Approve,
         phone: Phone,
@@ -38,6 +41,7 @@ impl Link {
     ) -> Self {
         Self(Arc::new(Inner {
             login,
+            provider,
             qr,
             approve,
             phone,
@@ -50,6 +54,10 @@ impl Link {
 
     pub fn login(&self) -> &Login {
         &self.0.login
+    }
+
+    pub fn provider(&self) -> &ProviderAuth {
+        &self.0.provider
     }
 
     pub fn qr(&self) -> &Qr {

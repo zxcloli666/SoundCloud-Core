@@ -12,6 +12,7 @@ use tokio::sync::{broadcast, watch};
 use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
+use crate::account::AccountView;
 use crate::recovery::Recovery;
 use crate::stored::{Stored, usable};
 use crate::view::{AuthSession, RecoveryView};
@@ -32,6 +33,7 @@ pub(crate) struct Inner {
     pub doc: Doc<Stored>,
     pub runtime: Handle,
     slice: Slice<AuthSession>,
+    account_slice: Slice<AccountView>,
     changes: broadcast::Sender<AuthChange>,
     token: watch::Sender<Option<String>>,
     state: Mutex<State>,
@@ -80,6 +82,7 @@ impl Auth {
         api: Api,
         doc: Doc<Stored>,
         slice: Slice<AuthSession>,
+        account_slice: Slice<AccountView>,
         runtime: Handle,
     ) -> Self {
         let (changes, _) = broadcast::channel(CHANGES);
@@ -89,10 +92,27 @@ impl Auth {
             doc,
             runtime,
             slice,
+            account_slice,
             changes,
             token,
             state: Mutex::new(State::default()),
         }))
+    }
+
+    pub(crate) fn publish_account(&self, view: AccountView) {
+        self.0.account_slice.set_if_changed(view);
+    }
+
+    pub fn reload_user(&self) {
+        if !self.logged_in() {
+            return;
+        }
+        let generation = {
+            let mut state = self.state();
+            state.loading = None;
+            state.generation
+        };
+        self.load(generation);
     }
 
     pub(crate) fn start(&self) {
@@ -184,6 +204,7 @@ impl Auth {
             self.revoke(token);
         }
         self.publish();
+        self.publish_account(AccountView::default());
         self.flush().await;
     }
 

@@ -5,6 +5,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use ts_rs::TS;
 
 const URN_PREFIX: &str = "soundcloud:";
+const NATIVE_USER_PREFIX: &str = "scd:users:";
+const NATIVE_USER_ID_PREFIX: &str = "scd_";
 const TRACK_URN_PREFIX: &str = "soundcloud:tracks:";
 const TRACK_STORAGE_PREFIX: &str = "soundcloud_tracks_";
 
@@ -41,21 +43,47 @@ impl UrnKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, TS)]
 #[ts(type = "string")]
 pub struct Urn {
+    native: bool,
     kind: UrnKind,
     id: i64,
 }
 
 impl Urn {
     pub fn new(kind: UrnKind, id: i64) -> Option<Self> {
-        (id > 0).then_some(Urn { kind, id })
+        (id > 0).then_some(Urn {
+            native: false,
+            kind,
+            id,
+        })
+    }
+
+    pub fn native_user(id: i64) -> Option<Self> {
+        (id > 0).then_some(Urn {
+            native: true,
+            kind: UrnKind::Users,
+            id,
+        })
     }
 
     pub fn parse(raw: &str) -> Option<Self> {
+        if let Some(rest) = raw.strip_prefix(NATIVE_USER_PREFIX) {
+            let digits = rest.strip_prefix(NATIVE_USER_ID_PREFIX).unwrap_or(rest);
+            let id = canonical_id(digits)?.parse().ok()?;
+            return Some(Urn {
+                native: true,
+                kind: UrnKind::Users,
+                id,
+            });
+        }
         let rest = raw.strip_prefix(URN_PREFIX)?;
         let (name, id) = rest.split_once(':')?;
         let kind = UrnKind::from_name(name)?;
         let id = canonical_id(id)?.parse().ok()?;
-        Some(Urn { kind, id })
+        Some(Urn {
+            native: false,
+            kind,
+            id,
+        })
     }
 
     pub fn parse_track(raw: &str) -> Option<Self> {
@@ -65,6 +93,10 @@ impl Urn {
             None if raw.contains(':') => None,
             None => track_urn_of(raw),
         }
+    }
+
+    pub fn is_native(&self) -> bool {
+        self.native
     }
 
     pub fn kind(&self) -> UrnKind {
@@ -82,7 +114,11 @@ impl Urn {
 
 impl fmt::Display for Urn {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{URN_PREFIX}{}:{}", self.kind.as_str(), self.id)
+        if self.native {
+            write!(f, "{NATIVE_USER_PREFIX}{NATIVE_USER_ID_PREFIX}{}", self.id)
+        } else {
+            write!(f, "{URN_PREFIX}{}:{}", self.kind.as_str(), self.id)
+        }
     }
 }
 
@@ -117,6 +153,7 @@ fn canonical_id(raw: &str) -> Option<&str> {
 fn track_urn_of(id: &str) -> Option<Urn> {
     let id = canonical_id(id)?.parse().ok()?;
     Some(Urn {
+        native: false,
         kind: UrnKind::Tracks,
         id,
     })

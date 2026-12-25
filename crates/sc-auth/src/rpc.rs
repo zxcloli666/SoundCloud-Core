@@ -5,6 +5,10 @@ use sc_store::Store;
 use serde::Deserialize;
 use ts_rs::TS;
 
+use crate::account::{
+    ACCOUNT_SLICE_KEY, AccountView, ProfileEditView, UnlinkProviderArgs, UpdateProfileArgs,
+    UploadMediaArgs,
+};
 use crate::auth::Auth;
 use crate::recovery::RecoveryReason;
 use crate::stored;
@@ -33,7 +37,8 @@ pub struct SetOauthActive {
 pub fn register(app: &mut Builder, store: &Store, api: &Api) -> Result<Auth, sc_store::Error> {
     let doc = stored::open(store, &app.config().data_dir)?;
     let slice = app.slice(SLICE_KEY, AuthSession::default());
-    let auth = Auth::new(api.clone(), doc, slice, app.runtime().clone());
+    let account_slice = app.slice(ACCOUNT_SLICE_KEY, AccountView::default());
+    let auth = Auth::new(api.clone(), doc, slice, account_slice, app.runtime().clone());
     auth.start();
     app.provide(auth.clone());
     app.method("auth.status", status)
@@ -43,7 +48,13 @@ pub fn register(app: &mut Builder, store: &Store, api: &Api) -> Result<Auth, sc_
         .method("auth.renew", renew)
         .method("auth.dismiss", dismiss)
         .method("auth.ask_relogin", ask_relogin)
-        .method("auth.set_oauth_active", set_oauth_active);
+        .method("auth.set_oauth_active", set_oauth_active)
+        .method("auth.account_refresh", account_refresh)
+        .method("auth.update_profile", update_profile)
+        .method("auth.upload_avatar", upload_avatar)
+        .method("auth.upload_banner", upload_banner)
+        .method("auth.clear_banner", clear_banner)
+        .method("auth.unlink_provider", unlink_provider);
     Ok(auth)
 }
 
@@ -84,4 +95,28 @@ async fn ask_relogin(app: App, args: AskRelogin) -> Result<(), RpcError> {
 async fn set_oauth_active(app: App, args: SetOauthActive) -> Result<(), RpcError> {
     app.state::<Auth>().set_oauth_active(args.active);
     Ok(())
+}
+
+async fn account_refresh(app: App, _: ()) -> Result<AccountView, RpcError> {
+    app.state::<Auth>().refresh_account().await
+}
+
+async fn update_profile(app: App, args: UpdateProfileArgs) -> Result<ProfileEditView, RpcError> {
+    app.state::<Auth>().update_profile(args).await
+}
+
+async fn upload_avatar(app: App, args: UploadMediaArgs) -> Result<ProfileEditView, RpcError> {
+    app.state::<Auth>().upload_avatar(&args.data_base64).await
+}
+
+async fn upload_banner(app: App, args: UploadMediaArgs) -> Result<ProfileEditView, RpcError> {
+    app.state::<Auth>().upload_banner(&args.data_base64).await
+}
+
+async fn clear_banner(app: App, _: ()) -> Result<ProfileEditView, RpcError> {
+    app.state::<Auth>().clear_banner().await
+}
+
+async fn unlink_provider(app: App, args: UnlinkProviderArgs) -> Result<(), RpcError> {
+    app.state::<Auth>().unlink_provider(&args.provider).await
 }

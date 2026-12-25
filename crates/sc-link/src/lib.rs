@@ -8,6 +8,7 @@ mod link;
 mod login;
 mod parse;
 mod phone;
+mod provider;
 mod qr;
 mod rpc;
 mod sealed;
@@ -32,6 +33,10 @@ pub use parse::{AuthCallback, Error, parse_auth};
 pub use phone::{
     Mobile, MobileView, Phone, PhoneAccount, PhoneDone, PhonePhase, PhoneView, UqAccess,
 };
+pub use provider::{
+    CompleteMergeArgs, CompleteMergeView, ConflictPreviewView, EnabledProvidersView,
+    MergePreviewView, ProviderAuth, ProviderAuthView, ProviderPhase, StartProviderArgs,
+};
 pub use qr::{
     Approve, ApproveError, ApproveErrorKind, ApproveStatus, ApproveView, Qr, QrError, QrErrorKind,
     QrMatrix, QrMode, QrStatus, QrView,
@@ -40,6 +45,8 @@ pub use rpc::{LinkText, QrStart, UqChoice};
 pub use sealed::Sealed;
 
 pub const LOGIN_KEY: &str = "login.state";
+pub const PROVIDER_KEY: &str = "login.provider";
+pub const ENABLED_PROVIDERS_KEY: &str = "login.providers";
 pub const QR_KEY: &str = "link.qr";
 pub const APPROVE_KEY: &str = "link.approve";
 pub const PHONE_KEY: &str = "link.phone";
@@ -88,8 +95,15 @@ pub fn register_with_clock(
         app.event(PHONE_DONE_EVENT),
         phone::open_stored(store, &app.config().data_dir)?,
     );
+    let provider = ProviderAuth::new(
+        ctx.clone(),
+        api.clone(),
+        app.slice(PROVIDER_KEY, ProviderAuthView::default()),
+        app.slice(ENABLED_PROVIDERS_KEY, EnabledProvidersView::default()),
+    );
     let link = Link::new(
         Login::new(ctx.clone(), app.slice(LOGIN_KEY, LoginView::default())),
+        provider,
         Qr::new(ctx.clone(), app.slice(QR_KEY, QrView::default())),
         Approve::new(ctx, app.slice(APPROVE_KEY, ApproveView::default())),
         phone.clone(),
