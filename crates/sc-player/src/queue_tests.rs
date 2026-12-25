@@ -47,6 +47,31 @@ fn play_with_shuffle_keeps_the_track_first_and_every_track_once() {
 }
 
 #[test]
+fn shelf_shuffle_only_changes_tracks_to_the_right_of_the_clicked_card() {
+    let mut queue = Queue {
+        shuffle: true,
+        ..Queue::default()
+    };
+    for at in [1, 3, 5] {
+        let current = queue.start_shelf(Arc::new(track(at)), list(1..=5));
+        assert_eq!(current.id, at);
+        assert_eq!(queue.remaining(), (5 - at) as usize);
+        assert_eq!(
+            ids(&queue.tracks[..at as usize]),
+            (1..=at).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            sorted(ids(&queue.tracks[at as usize..])),
+            (at + 1..=5).collect::<Vec<_>>()
+        );
+    }
+    assert!(queue.forward(false, &|_| false).0.is_none());
+    queue.toggle_shuffle(Some(&urn(5)));
+    assert_eq!(ids(&queue.tracks), vec![1, 2, 3, 4, 5]);
+    assert_eq!(queue.index, Some(4));
+}
+
+#[test]
 fn shuffle_keeps_the_played_part_and_off_restores_the_order() {
     fastrand::seed(11);
     let mut queue = queue_of(1..=30, 4);

@@ -75,6 +75,9 @@ impl Library {
             return false;
         };
         let tracks: Vec<Track> = rows.into_iter().map(|(_, track)| track).collect();
+        let Some(picked) = tracks.get(at).cloned() else {
+            return false;
+        };
         let player = &self.0.player;
         if shuffle {
             player.set_shuffle(true);
@@ -82,12 +85,10 @@ impl Library {
             player.set_shuffle(false);
         }
         if *key == ListKey::Dislikes && start.is_some() {
-            let picked = tracks[at].clone();
             player.play(picked.clone(), Some(vec![picked]), None);
             return true;
         }
         if self.search_similar(key) {
-            let picked = tracks[at].clone();
             let context = Some(QueueContext {
                 kind: QueueContextKind::Similar,
                 id: None,
@@ -100,7 +101,11 @@ impl Library {
         if !filtered && crate::discovery::play::wave_context(key).is_some() {
             self.latch_session(key);
         }
-        player.play(tracks[at].clone(), Some(tracks), context);
+        if *key == ListKey::DiscoverFeed && start.is_some() && !shuffle {
+            player.play_shelf(picked, tracks, context);
+        } else {
+            player.play(picked, Some(tracks), context);
+        }
         true
     }
 

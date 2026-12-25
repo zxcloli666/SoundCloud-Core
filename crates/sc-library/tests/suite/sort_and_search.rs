@@ -43,8 +43,26 @@ fn rich_track(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn likes_and_playlists_come_out_sorted_and_resort_once_without_flicker() {
+    let mut first = rich_track(
+        1,
+        "Track 10",
+        "Account",
+        300_000,
+        50,
+        10,
+        Some("2022-01-01"),
+    );
+    first["enrichment"] = json!({
+        "state": "done",
+        "upload_kind": "original",
+        "availability": "indexed",
+        "primary_artist": {
+            "id": "artist-1", "name": "Zed", "source": "mb", "confidence": 0.9, "verified": true
+        },
+        "participants": [],
+    });
     let tracks = vec![
-        rich_track(1, "Track 10", "Zed", 300_000, 50, 10, Some("2022-01-01")),
+        first,
         rich_track(2, "Track 2", "Alpha", 120_000, 500, 90, Some("2025-06-01")),
         rich_track(3, "Cafe", "Beta", 200_000, 200, 40, None),
     ];

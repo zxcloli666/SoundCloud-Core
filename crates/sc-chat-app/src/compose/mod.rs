@@ -1,3 +1,4 @@
+mod draft;
 mod embeds;
 mod links;
 mod mention;
@@ -99,6 +100,7 @@ pub(crate) struct Compose {
     pub(crate) failed: bool,
     pub(crate) turn: u64,
     pub(crate) saved: String,
+    pub(crate) draft_write: std::sync::Arc<tokio::sync::Mutex<()>>,
     pub(crate) mention: Option<ChatMention>,
     pub(crate) links: Vec<ChatLink>,
     pub(crate) dismissed_links: HashSet<String>,

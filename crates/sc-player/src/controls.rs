@@ -5,7 +5,7 @@ use sc_model::Track;
 use crate::clock::now_ms;
 use crate::event::{EndReason, PlayerEvent, QueueEnded, TrackSkipped};
 use crate::player::Player;
-use crate::queue::Tracks;
+use crate::queue::{Queue, Tracks};
 use crate::sound::restarts_on_prev;
 use crate::state::State;
 use crate::types::{Action, QueueContext, RepeatMode};
@@ -18,18 +18,32 @@ enum Then {
 
 impl Player {
     pub fn play(&self, track: Track, queue: Option<Vec<Track>>, context: Option<QueueContext>) {
+        self.begin_queue(context, |state| {
+            let track = Arc::new(track);
+            match queue {
+                Some(list) => state.start(track, list.into_iter().map(Arc::new).collect()),
+                None => state.append_and_jump(track),
+            }
+        });
+    }
+
+    pub fn play_shelf(&self, track: Track, tracks: Vec<Track>, context: Option<QueueContext>) {
+        self.begin_queue(context, |queue| {
+            queue.start_shelf(Arc::new(track), tracks.into_iter().map(Arc::new).collect())
+        });
+    }
+
+    fn begin_queue(
+        &self,
+        context: Option<QueueContext>,
+        start: impl FnOnce(&mut Queue) -> Arc<Track>,
+    ) {
         if !self.allowed(Action::Play) {
             return;
         }
         self.reset_pilot();
-        let track = Arc::new(track);
         self.change(|state| {
-            let current = match queue {
-                Some(list) => state
-                    .queue
-                    .start(track, list.into_iter().map(Arc::new).collect()),
-                None => state.queue.append_and_jump(track),
-            };
+            let current = start(&mut state.queue);
             state.begin(current, 0.0);
         });
         if context.is_some() {

@@ -63,7 +63,7 @@ impl Chat {
         let Some(gallery) = state.galleries.get_mut(&conv).filter(|g| g.turn == turn) else {
             return;
         };
-        gallery.view.loading = false;
+        let gone = gallery.finish_page();
         let found = match found {
             Ok(found) => found,
             Err(error) => {
@@ -86,6 +86,9 @@ impl Chat {
             let Some(seq) = message.seq else {
                 continue;
             };
+            if gone.contains(&seq) {
+                continue;
+            }
             let count = message.attachments.len() as u32;
             for (pos, attachment) in message.attachments.iter().enumerate() {
                 if !gallery
@@ -106,7 +109,8 @@ impl Chat {
         if !gallery.loaded {
             gallery.loaded = true;
             gallery.view.loaded = true;
-            for batch in std::mem::take(&mut gallery.pending) {
+            for mut batch in std::mem::take(&mut gallery.pending) {
+                batch.retain(|m| m.seq.is_none_or(|seq| !gone.contains(&seq)));
                 attachments.extend(apply_gallery_live(conv, gallery, &batch));
             }
         }
@@ -206,6 +210,7 @@ impl Chat {
             let Some(gallery) = state.galleries.get_mut(&msg.conversation_id) else {
                 continue;
             };
+            gallery.note_gone(msg.seq);
             let before = gallery.view.items.len();
             gallery.view.items.retain(|item| item.seq != msg.seq);
             if gallery.view.items.len() != before {

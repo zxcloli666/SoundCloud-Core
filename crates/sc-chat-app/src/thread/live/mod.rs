@@ -134,7 +134,7 @@ impl Chat {
         touched.dedup();
         if sync.reset {
             for conv in self.open_threads() {
-                let turn = self.state().threads.get(&conv).map(|thread| thread.turn);
+                let turn = self.state().threads.get(&conv).map(|thread| thread.opened);
                 if let Some(turn) = turn {
                     let _ = self.reload(conv, turn).await;
                 }

@@ -89,7 +89,9 @@ impl Player {
                 }
             };
             if !self.is_source(&source) {
-                return false;
+                return !self.stale(seed, session)
+                    && self.read(|state| state.queue.remaining() > 0)
+                    && self.step_on();
             }
             if batch.is_empty() {
                 tracing::debug!("[Player] context source is over, wave next");

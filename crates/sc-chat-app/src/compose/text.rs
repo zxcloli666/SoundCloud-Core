@@ -6,8 +6,8 @@ use sc_rpc::RpcError;
 
 use super::links::find_links;
 use super::mention::{ChatMention, candidates, people, query_at};
-use super::rich::{MentionPick, compose_rich};
-use super::{ChatCompose, ComposeMode, Gates};
+use super::rich::MentionPick;
+use super::{ChatCompose, Gates};
 use crate::chat::{Chat, State};
 
 const DRAFT_MS: u64 = 800;
@@ -197,6 +197,7 @@ impl Chat {
     }
 
     fn arm_compose(&self, conv: ConvId, turn: u64) {
+        let opened = self.state().threads.get(&conv).map(|t| t.opened);
         for (wait, links) in [(LINKS_MS, true), (DRAFT_MS, false)] {
             let weak = self.weak();
             let clock = self.0.clock.clone();
@@ -206,7 +207,12 @@ impl Chat {
                     return;
                 };
                 let chat = Chat(inner);
-                let current = chat.state().threads.get(&conv).map(|t| t.compose.turn);
+                let current = chat
+                    .state()
+                    .threads
+                    .get(&conv)
+                    .filter(|t| Some(t.opened) == opened)
+                    .map(|t| t.compose.turn);
                 if current != Some(turn) {
                     return;
                 }
@@ -243,25 +249,6 @@ impl Chat {
         }
         self.publish_compose(conv);
         self.resolve_links(conv);
-    }
-
-    pub(crate) async fn flush_draft(&self, conv: ConvId) {
-        let draft = {
-            let mut state = self.state();
-            let Some(thread) = state.threads.get_mut(&conv) else {
-                return;
-            };
-            let compose = &mut thread.compose;
-            if compose.mode == ComposeMode::Edit || compose.text == compose.saved {
-                return;
-            }
-            compose.saved = compose.text.clone();
-            compose_rich(&compose.text, &compose.picks)
-        };
-        match self.0.runtime.save_draft(conv, Some(draft)).await {
-            Ok(()) => self.0.refresh.notify_one(),
-            Err(error) => tracing::info!(%error, "chat draft was not saved"),
-        }
     }
 
     fn send_typing(&self, conv: ConvId) {

@@ -123,7 +123,7 @@ impl Chat {
         }
     }
 
-    pub(crate) async fn recover_album(&self, conv: ConvId) {
+    pub(crate) async fn recover_album(&self, conv: ConvId, opened: u64) {
         let found = self
             .0
             .runtime
@@ -154,7 +154,7 @@ impl Chat {
             let Some(thread) = state.threads.get_mut(&conv) else {
                 return;
             };
-            if thread.compose.album.is_some() {
+            if thread.opened != opened || thread.compose.album.is_some() {
                 return;
             }
             thread.compose.album = Some(album);

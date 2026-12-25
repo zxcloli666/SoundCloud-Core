@@ -108,7 +108,7 @@ impl Library {
         if context.is_some() {
             self.latch_session(key);
         }
-        self.0.player.play(first, Some(tracks), context);
+        self.0.player.play_shelf(first, tracks, context);
         true
     }
 

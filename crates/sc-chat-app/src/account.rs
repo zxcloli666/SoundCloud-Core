@@ -15,7 +15,7 @@ impl Chat {
                 tracing::info!(%error, "chat devices were not read");
             }
             for conv in chat.open_threads() {
-                let turn = chat.state().threads.get(&conv).map(|thread| thread.turn);
+                let turn = chat.state().threads.get(&conv).map(|thread| thread.opened);
                 if let Some(turn) = turn {
                     let _ = chat.reload(conv, turn).await;
                 }

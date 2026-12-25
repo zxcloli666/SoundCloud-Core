@@ -31,4 +31,5 @@ mod track_play;
 mod tracks;
 mod unlike_demote;
 mod voice;
+mod wave_history;
 mod waves;

@@ -10,7 +10,7 @@ use tokio::task;
 
 use crate::analyser::AnalyserBuffer;
 use crate::clock::OutputFormat;
-use crate::decode::{Input, StartAt, create_player};
+use crate::decode::{AnalysisCache, Input, StartAt, create_player, resolve_gain_checked};
 use crate::engine::Core;
 use crate::error::Error;
 use crate::sound::Sound;
@@ -51,6 +51,15 @@ impl Preview {
     }
 
     pub async fn play(&self, input: Input, request: PreviewRequest) -> Result<u64, Error> {
+        self.play_track(input, request, None).await
+    }
+
+    pub async fn play_track(
+        &self,
+        input: Input,
+        request: PreviewRequest,
+        track: Option<&str>,
+    ) -> Result<u64, Error> {
         let core = &self.core;
         if request.generation < core.preview.lock().unwrap().generation() {
             return Ok(0);
@@ -73,14 +82,30 @@ impl Preview {
             StartAt::Zero
         };
         let unity = Arc::new(AtomicU64::new(1.0f64.to_bits()));
+        let normalize = track.is_some() && core.normalization_enabled.load(Ordering::Relaxed);
+        let cache = core
+            .cache_dir
+            .clone()
+            .zip(track)
+            .map(|(dir, urn)| AnalysisCache::new(dir, urn.to_owned()));
+        let weak = Arc::downgrade(core);
         let (player, started_ms) = task::spawn_blocking(move || {
+            let gain = if normalize {
+                resolve_gain_checked(&bytes, cache.as_ref(), || {
+                    weak.upgrade().is_some_and(|core| {
+                        request.generation >= core.preview.lock().unwrap().generation()
+                    })
+                })?
+            } else {
+                1.0
+            };
             let built = create_player(
                 &bytes,
                 &mixer,
                 format,
                 unity,
                 initial,
-                1.0,
+                gain,
                 true,
                 sound,
                 AnalyserBuffer::new(),

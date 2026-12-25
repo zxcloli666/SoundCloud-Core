@@ -89,7 +89,7 @@ impl Library {
         let Some(first) = first else {
             return false;
         };
-        self.0.player.play(first, Some(tracks), None);
+        self.0.player.play_shelf(first, tracks, None);
         true
     }
 }

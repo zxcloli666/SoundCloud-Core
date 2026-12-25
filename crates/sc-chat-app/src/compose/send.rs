@@ -4,6 +4,7 @@ use sc_rpc::RpcError;
 use uuid::Uuid;
 
 use super::ComposeMode;
+use super::draft::Submission;
 use super::rich::compose_rich;
 use super::text::closed;
 use crate::actions::is_public_staff;
@@ -36,11 +37,12 @@ impl Chat {
             .config
             .as_ref()
             .map_or(EMBEDS_MAX, |c| c.limits.embeds_max as usize);
-        let ask = {
+        let (ask, version) = {
             let state = self.state();
-            let compose = &state.threads.get(&conv).ok_or_else(closed)?.compose;
+            let thread = state.threads.get(&conv).ok_or_else(closed)?;
+            let compose = &thread.compose;
             let rich = compose_rich(&compose.text, &compose.picks);
-            match (compose.mode, compose.target_seq) {
+            let ask = match (compose.mode, compose.target_seq) {
                 (ComposeMode::Edit, Some(_)) if compose.edit_original.as_ref() == Some(&rich) => {
                     Ask::EditUnchanged
                 }
@@ -56,13 +58,17 @@ impl Chat {
                     },
                     compose.album.filter(|_| !compose.attached.is_empty()),
                 ),
-            }
+            };
+            (ask, Submission::capture(thread.opened, compose))
         };
         match ask {
-            Ask::Send(input, album) => self.send_post(conv, input, album).await,
-            Ask::Edit(seq, rich) => self.send_edit(conv, seq, rich).await,
+            Ask::Send(input, album) => self.send_post(conv, input, album, version).await,
+            Ask::Edit(seq, rich) => self.send_edit(conv, seq, rich, version).await,
             Ask::EditUnchanged => {
-                if let Some(thread) = self.state().threads.get_mut(&conv) {
+                if let Some(thread) = self.state().threads.get_mut(&conv)
+                    && thread.opened == version.opened
+                    && version.current(&thread.compose)
+                {
                     thread.compose.finish_edit();
                 }
                 self.publish_compose(conv);
@@ -76,8 +82,15 @@ impl Chat {
         conv: ConvId,
         input: SendInput,
         album: Option<Uuid>,
+        version: Submission,
     ) -> Result<(), RpcError> {
         self.reattach(conv).await?;
+        let write = version.lock.lock().await;
+        if !self.state().threads.get(&conv).is_some_and(|thread| {
+            thread.opened == version.opened && thread.compose.rev == version.rev
+        }) {
+            return Err(closed());
+        }
         let sent = match album {
             Some(album) => {
                 let res = self.0.media.uploads().send_album(input, album).await;
@@ -114,29 +127,26 @@ impl Chat {
                 if thread.window.find(message.client_id).is_none() {
                     thread.window.absorb_live(vec![message]);
                 }
-                let compose = &mut thread.compose;
-                compose.mode = ComposeMode::New;
-                compose.target = None;
-                compose.target_seq = None;
-                compose.replace(String::new(), Vec::new());
-                compose.saved = String::new();
-                compose.turn += 1;
-                compose.attached_embeds.clear();
-                compose.album = None;
-                compose.attached.clear();
-                compose.skipped.clear();
+                if thread.opened == version.opened {
+                    version.posted(&mut thread.compose, album);
+                }
             }
         }
         self.arm_public(conv);
-        if let Err(error) = self.0.runtime.save_draft(conv, None).await {
-            tracing::info!(%error, "chat draft was not cleared");
-        }
+        self.write_draft(conv, &version.lock).await;
+        drop(write);
         self.0.refresh.notify_one();
         self.settle_thread(conv).await;
         Ok(())
     }
 
-    async fn send_edit(&self, conv: ConvId, seq: Seq, rich: RichText) -> Result<(), RpcError> {
+    async fn send_edit(
+        &self,
+        conv: ConvId,
+        seq: Seq,
+        rich: RichText,
+        version: Submission,
+    ) -> Result<(), RpcError> {
         let queued = self
             .0
             .runtime
@@ -145,7 +155,10 @@ impl Chat {
             .map_err(rpc_error)?;
         {
             let mut state = self.state();
-            if let Some(thread) = state.threads.get_mut(&conv) {
+            if let Some(thread) = state.threads.get_mut(&conv)
+                && thread.opened == version.opened
+                && version.current(&thread.compose)
+            {
                 thread.stamp += 1;
                 thread.compose.item = Some(queued.client_id);
                 thread.compose.failed = false;

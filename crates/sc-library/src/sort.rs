@@ -38,15 +38,18 @@ pub(crate) fn sort_urns(urns: &mut [String], sort: TrackSort, entities: &Entitie
         urns.reverse();
         return;
     }
+    if sort == TrackSort::Artist {
+        sort_artists(urns, entities);
+        return;
+    }
     let mut rows: Vec<(usize, String, Option<Track>)> = urns
         .iter()
         .enumerate()
         .map(|(index, urn)| (index, urn.clone(), entities.track(urn)))
         .collect();
     match sort {
-        TrackSort::Default | TrackSort::Reverse => {}
+        TrackSort::Default | TrackSort::Reverse | TrackSort::Artist => {}
         TrackSort::Title => rows.sort_by(cmp_title),
-        TrackSort::Artist => rows.sort_by(cmp_artist),
         TrackSort::Duration => rows.sort_by(cmp_duration),
         TrackSort::Released => sort_metric_desc(&mut rows, released_ms),
         TrackSort::Plays => sort_metric_desc(&mut rows, |t| t.playback_count.map(i64::from)),
@@ -90,11 +93,30 @@ fn cmp_title(a: &(usize, String, Option<Track>), b: &(usize, String, Option<Trac
     cmp_tracks(a, b, |ta, tb| cmp_natural(&ta.title, &tb.title))
 }
 
-fn cmp_artist(a: &(usize, String, Option<Track>), b: &(usize, String, Option<Track>)) -> Ordering {
-    cmp_tracks(a, b, |ta, tb| {
-        cmp_natural(&ta.user.username, &tb.user.username)
-            .then_with(|| cmp_natural(&ta.title, &tb.title))
-    })
+fn sort_artists(urns: &mut [String], entities: &Entities) {
+    let mut rows: Vec<_> = urns
+        .iter()
+        .map(|urn| {
+            let keys = entities.tracks.read(urn, |entity| {
+                (
+                    entity.display.artist_line.clone(),
+                    entity.display.title.clone(),
+                )
+            });
+            (urn.clone(), keys)
+        })
+        .collect();
+    rows.sort_by(|(_, a), (_, b)| match (a, b) {
+        (Some((artist_a, title_a)), Some((artist_b, title_b))) => {
+            cmp_natural(artist_a, artist_b).then_with(|| cmp_natural(title_a, title_b))
+        }
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    });
+    for (slot, (urn, _)) in urns.iter_mut().zip(rows) {
+        *slot = urn;
+    }
 }
 
 fn cmp_duration(
@@ -213,23 +235,4 @@ fn cmp_digits(a: &str, b: &str) -> Ordering {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn natural_order_handles_numbers_case_and_accents() {
-        assert_eq!(cmp_natural("Track 2", "Track 10"), Ordering::Less);
-        assert_eq!(cmp_natural("Café", "cafe"), Ordering::Equal);
-        assert_eq!(cmp_natural("beta", "Alpha"), Ordering::Greater);
-    }
-
-    #[test]
-    fn date_parser_handles_iso_sc_and_date_only_formats() {
-        assert!(parse_date_ms("2024-05-28T12:00:00Z").is_some());
-        assert!(parse_date_ms("2024/05/28 12:00:00 +0000").is_some());
-        assert!(parse_date_ms("2024-05-28").is_some());
-        assert_eq!(parse_date_ms(""), None);
-        assert_eq!(parse_date_ms("bad"), None);
-        assert!(parse_date_ms("2024-05-28").unwrap() > parse_date_ms("2023-01-01").unwrap());
-    }
-}
+mod tests;

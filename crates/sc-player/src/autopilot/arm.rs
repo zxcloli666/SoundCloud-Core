@@ -56,14 +56,15 @@ impl Player {
         let playlist = context.id.clone();
         let source = match (context.kind, shuffle, playlist) {
             (QueueContextKind::Likes, true, _) => {
-                self.arm_all_likes();
+                self.arm_all(All::Likes);
                 return;
             }
             (QueueContextKind::Likes, false, _) => {
                 Some(Source::pages(LIKES_PATH.to_owned(), LIKES_PAGE, loaded))
             }
             (QueueContextKind::Playlist, true, Some(urn)) => {
-                Some(Source::shuffled(All::Playlist(urn)))
+                self.arm_all(All::Playlist(urn));
+                return;
             }
             (QueueContextKind::Playlist, false, Some(urn)) => {
                 Some(Source::pages(playlist_path(&urn), PLAYLIST_PAGE, loaded))
@@ -75,21 +76,36 @@ impl Player {
         self.set_source(source);
     }
 
-    fn arm_all_likes(&self) {
-        let Some(source) = self.set_source(Some(Source::shuffled(All::Likes))) else {
+    fn arm_all(&self, collection: All) {
+        let Some(source) = self.set_source(Some(Source::shuffled(collection))) else {
             return;
         };
         let player = self.clone();
         self.0.runtime.spawn(async move {
-            match everything(&player, &All::Likes).await {
+            let mut active = source.lock().await;
+            let Source::Shuffled { all, buffer, .. } = &mut *active else {
+                return;
+            };
+            if buffer.is_some() || !player.is_source(&source) {
+                return;
+            }
+            match everything(&player, all).await {
                 Ok(all) if player.is_source(&source) => {
                     let rest = player.unqueued(all);
-                    player.add(rest, None);
-                    player.drop_source(&source);
+                    *buffer = Some(Vec::new());
+                    if player.allowed(Action::Control) {
+                        let tracks = rest.into_iter().map(std::sync::Arc::new).collect();
+                        player.change(|state| {
+                            if player.is_source(&source) {
+                                state.queue.add(tracks, None);
+                                player.drop_source(&source);
+                            }
+                        });
+                    }
                 }
                 Ok(_) => {}
                 Err(error) => {
-                    tracing::debug!(%error, "[Player] all likes failed, staying lazy");
+                    tracing::debug!(%error, "[Player] shuffled collection failed, staying lazy");
                 }
             }
         });

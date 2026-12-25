@@ -25,34 +25,70 @@ pub struct ChatMembers {
 }
 
 impl Chat {
-    pub(crate) async fn load_members(&self, conv: ConvId) {
-        match self.0.runtime.members(conv).await {
-            Ok(members) => self.adopt_members(conv, members).await,
-            Err(error) => tracing::info!(%error, "chat members were not read"),
-        }
+    fn member_version(&self, conv: ConvId) -> Option<(u64, u64)> {
+        self.state()
+            .threads
+            .get(&conv)
+            .map(|t| (t.opened, t.members_rev))
     }
 
-    pub(crate) async fn adopt_members(&self, conv: ConvId, members: Vec<Member>) {
-        for member in &members {
-            self.publish_user(&member.user, None);
-        }
-        {
+    pub(crate) async fn load_members(&self, conv: ConvId) {
+        let version = {
             let mut state = self.state();
             let Some(thread) = state.threads.get_mut(&conv) else {
                 return;
             };
+            thread.members_rev += 1;
+            (thread.opened, thread.members_rev)
+        };
+        match self.0.runtime.members(conv).await {
+            Ok(members) => {
+                self.adopt_members(conv, members, version).await;
+            }
+            Err(error) => tracing::info!(%error, "chat members were not read"),
+        }
+    }
+
+    async fn adopt_members(&self, conv: ConvId, members: Vec<Member>, version: (u64, u64)) -> bool {
+        let users = {
+            let mut state = self.state();
+            let Some(thread) = state
+                .threads
+                .get_mut(&conv)
+                .filter(|t| (t.opened, t.members_rev) == version)
+            else {
+                return false;
+            };
+            thread.members_rev += 1;
             thread.members = members;
+            thread
+                .members
+                .iter()
+                .map(|m| m.user.clone())
+                .collect::<Vec<_>>()
+        };
+        for user in users {
+            self.publish_user(&user, None);
         }
         self.publish_members(conv);
         self.know_people(conv).await;
+        true
     }
 
     pub(crate) async fn member_add(&self, conv: ConvId, users: Vec<UserId>) -> ChatResult<()> {
         if is_star_chat(conv) {
             return Err(ChatError::Invalid);
         }
+        let version = self.member_version(conv);
         let members = self.0.runtime.add_members(conv, users).await?;
-        self.adopt_members(conv, members).await;
+        if let Some(version) = version
+            && !self.adopt_members(conv, members, version).await
+            && self
+                .member_version(conv)
+                .is_some_and(|(opened, _)| opened == version.0)
+        {
+            self.load_members(conv).await;
+        }
         Ok(())
     }
 
@@ -61,10 +97,16 @@ impl Chat {
         if is_star_chat(conv) && me.as_deref() == Some(user.as_str()) {
             return Err(ChatError::Invalid);
         }
+        let opened = self.member_version(conv).map(|v| v.0);
         self.0.runtime.remove_member(conv, user.clone()).await?;
         {
             let mut state = self.state();
-            if let Some(thread) = state.threads.get_mut(&conv) {
+            if let Some(thread) = state
+                .threads
+                .get_mut(&conv)
+                .filter(|t| Some(t.opened) == opened)
+            {
+                thread.members_rev += 1;
                 thread.members.retain(|member| member.user.id != user);
             }
         }
@@ -78,10 +120,16 @@ impl Chat {
         user: UserId,
         role: MemberRole,
     ) -> ChatResult<()> {
+        let opened = self.member_version(conv).map(|v| v.0);
         let changed = self.0.runtime.set_role(conv, user, role).await?;
         {
             let mut state = self.state();
-            if let Some(thread) = state.threads.get_mut(&conv) {
+            if let Some(thread) = state
+                .threads
+                .get_mut(&conv)
+                .filter(|t| Some(t.opened) == opened)
+            {
+                thread.members_rev += 1;
                 match thread
                     .members
                     .iter_mut()
@@ -104,10 +152,15 @@ impl Chat {
         if is_star_chat(conv) {
             return Err(ChatError::Invalid);
         }
+        let opened = self.member_version(conv).map(|v| v.0);
         let invite = self.0.runtime.invite_create(conv, options).await?;
         {
             let mut state = self.state();
-            if let Some(thread) = state.threads.get_mut(&conv) {
+            if let Some(thread) = state
+                .threads
+                .get_mut(&conv)
+                .filter(|t| Some(t.opened) == opened)
+            {
                 thread.invites.push(invite.clone());
             }
         }
@@ -116,10 +169,15 @@ impl Chat {
     }
 
     pub(crate) async fn invite_revoke(&self, conv: ConvId, token: String) -> ChatResult<()> {
+        let opened = self.member_version(conv).map(|v| v.0);
         self.0.runtime.invite_revoke(&token).await?;
         {
             let mut state = self.state();
-            if let Some(thread) = state.threads.get_mut(&conv) {
+            if let Some(thread) = state
+                .threads
+                .get_mut(&conv)
+                .filter(|t| Some(t.opened) == opened)
+            {
                 thread.invites.retain(|invite| invite.token != token);
             }
         }

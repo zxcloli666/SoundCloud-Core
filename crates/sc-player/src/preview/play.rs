@@ -77,7 +77,11 @@ impl Channel {
             report: true,
         };
         let engine = self.0.engine.preview();
-        let started = match engine.play(Input::Path(path.into()), request).await {
+        let track = (kind == PlayerPreviewKind::Moment).then_some(urn.as_str());
+        let started = match engine
+            .play_track(Input::Path(path.into()), request, track)
+            .await
+        {
             Ok(started) => started,
             Err(error) => {
                 tracing::warn!("[Preview] {urn}: {error}");
@@ -98,6 +102,7 @@ impl Channel {
             epoch,
             end_ms: end_ms.filter(|end| *end > started),
         };
+        engine.set_volume(self.volume(kind));
         state.pinned_volume = false;
         if matches!(state.pending, Some((pending_epoch, _)) if pending_epoch == epoch) {
             state.pending = None;

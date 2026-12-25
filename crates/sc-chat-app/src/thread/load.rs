@@ -19,11 +19,11 @@ impl Chat {
                 .entry(conv)
                 .or_insert_with(|| Thread::new(opened));
             thread.opened = opened;
-            thread.turn += 1;
-            let turn = thread.turn;
+            thread.loading_before = false;
+            thread.loading_after = false;
             state.nav.view = ChatView::Thread;
             state.nav.conv = Some(conv);
-            (turn, evict(&mut state))
+            (opened, evict(&mut state))
         };
         for gone in evicted {
             self.unpublish_thread(gone);
@@ -33,16 +33,35 @@ impl Chat {
         self.refocus();
         self.publish_thread(conv);
         self.reload(conv, turn).await?;
-        self.recover_album(conv).await;
-        self.watch_people(conv);
+        if self.current_thread(conv, turn) {
+            self.recover_album(conv, turn).await;
+            if self.current_thread(conv, turn) {
+                self.watch_people(conv);
+            }
+        }
         Ok(())
     }
 
+    fn current_thread(&self, conv: ConvId, turn: u64) -> bool {
+        self.state()
+            .threads
+            .get(&conv)
+            .is_some_and(|t| t.opened == turn)
+    }
+
     pub(crate) async fn close_thread(&self, conv: ConvId) {
+        let turn = self.state().threads.get(&conv).map(|t| t.opened);
         self.flush_draft(conv).await;
         let closed = {
             let mut state = self.state();
-            let closed = state.threads.remove(&conv).is_some();
+            if state.threads.get(&conv).map(|t| t.opened) != turn {
+                return;
+            }
+            let dirty = state
+                .threads
+                .get(&conv)
+                .is_some_and(|t| t.compose.dirty_draft());
+            let closed = !dirty && state.threads.remove(&conv).is_some();
             if state.nav.conv == Some(conv) {
                 state.nav.view = ChatView::List;
                 state.nav.conv = None;
@@ -61,7 +80,7 @@ impl Chat {
         let opened = self.0.runtime.open(conv).await;
         let failed = {
             let mut state = self.state();
-            if !state.threads.get(&conv).is_some_and(|t| t.turn == turn) {
+            if !state.threads.get(&conv).is_some_and(|t| t.opened == turn) {
                 return Ok(());
             }
             match opened {
@@ -90,7 +109,7 @@ impl Chat {
             }
         };
         self.settle_thread(conv).await;
-        if failed.is_none() {
+        if failed.is_none() && self.current_thread(conv, turn) {
             self.flush_pending_seen(conv).await;
         }
         failed.map_or(Ok(()), |error| Err(rpc_error(error)))
@@ -107,24 +126,24 @@ impl Chat {
                 return Ok(());
             }
             thread.loading_before = true;
-            (thread.turn, thread.window.oldest())
+            (thread.opened, thread.window.oldest())
         };
         self.publish_thread(conv);
         let (turn, before) = asked;
         let page = self.0.runtime.history(conv, query(before, None)).await;
         {
-            let mut state = self.state();
+            let mut guard = self.state();
+            let state = &mut *guard;
+            let Some(thread) = state.threads.get_mut(&conv).filter(|t| t.opened == turn) else {
+                return Ok(());
+            };
             if let Ok(page) = &page {
                 note_webhook_media(&mut state.media, conv, &page.messages);
-                if let Some(thread) = state.threads.get_mut(&conv).filter(|t| t.turn == turn) {
-                    thread.loading_before = false;
-                    thread.window.absorb_page(page.messages.clone());
-                    thread.window.more_before = page.more;
-                    thread.window.trim(true);
-                }
-            } else if let Some(thread) = state.threads.get_mut(&conv).filter(|t| t.turn == turn) {
-                thread.loading_before = false;
+                thread.window.absorb_page(page.messages.clone());
+                thread.window.more_before = page.more;
+                thread.window.trim(true);
             }
+            thread.loading_before = false;
         }
         self.settle_thread(conv).await;
         page.map(|_| ()).map_err(rpc_error)
@@ -140,34 +159,39 @@ impl Chat {
                 return Ok(());
             }
             thread.loading_after = true;
-            (thread.turn, thread.window.newest())
+            (thread.opened, thread.window.newest())
         };
         self.publish_thread(conv);
         let (turn, after) = asked;
         let page = self.0.runtime.history(conv, query(None, after)).await;
         let end = page.as_ref().is_ok_and(|page| !page.more);
+        if end && !self.current_thread(conv, turn) {
+            return Ok(());
+        }
         let latest = match end {
             true => self.0.runtime.open(conv).await.ok(),
             false => None,
         };
         {
-            let mut state = self.state();
+            let mut guard = self.state();
+            let state = &mut *guard;
+            let Some(thread) = state.threads.get_mut(&conv).filter(|t| t.opened == turn) else {
+                return Ok(());
+            };
             if let Ok(page) = &page {
                 note_webhook_media(&mut state.media, conv, &page.messages);
             }
             if let Some(latest) = &latest {
                 note_webhook_media(&mut state.media, conv, &latest.messages);
             }
-            if let Some(thread) = state.threads.get_mut(&conv).filter(|t| t.turn == turn) {
-                thread.loading_after = false;
-                if let Ok(page) = &page {
-                    thread.window.absorb_page(page.messages.clone());
-                    thread.window.more_after = !end;
-                    if let Some(latest) = latest {
-                        thread.window.absorb_page(latest.messages);
-                    }
-                    thread.window.trim(false);
+            thread.loading_after = false;
+            if let Ok(page) = &page {
+                thread.window.absorb_page(page.messages.clone());
+                thread.window.more_after = !end;
+                if let Some(latest) = latest {
+                    thread.window.absorb_page(latest.messages);
                 }
+                thread.window.trim(false);
             }
         }
         self.settle_thread(conv).await;
@@ -225,7 +249,7 @@ fn evict(state: &mut State) -> Vec<ConvId> {
         let oldest = state
             .threads
             .iter()
-            .filter(|(id, _)| state.nav.conv != Some(**id))
+            .filter(|(id, t)| state.nav.conv != Some(**id) && !t.compose.dirty_draft())
             .min_by_key(|(_, thread)| thread.opened)
             .map(|(id, _)| *id);
         let Some(oldest) = oldest else {
