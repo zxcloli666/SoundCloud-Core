@@ -60,6 +60,7 @@ pub struct LyricsEntry {
     pub unsynced: bool,
     pub plain: Option<String>,
     pub lines: Vec<LyricLine>,
+    pub has_words: bool,
     pub offset: f64,
     pub edit: EditTab,
     pub align_status: Option<AlignStatus>,

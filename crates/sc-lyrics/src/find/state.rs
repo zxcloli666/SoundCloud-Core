@@ -2,7 +2,7 @@ use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
 use crate::own::OwnInput;
-use crate::own_text::{check, length_label, preview};
+use crate::own_text::{check, length_label, preview, strip_word_tags};
 use crate::view::{FindPick, FindView};
 use crate::wire::Candidate;
 
@@ -46,6 +46,10 @@ pub(super) struct Pick<'a> {
 }
 
 fn pick(candidate: &Candidate) -> Option<Pick<'_>> {
+    let words = candidate
+        .synced_words
+        .as_deref()
+        .filter(|text| check(text).can_save);
     let synced = candidate
         .synced_lrc
         .as_deref()
@@ -54,18 +58,29 @@ fn pick(candidate: &Candidate) -> Option<Pick<'_>> {
         .plain_text
         .as_deref()
         .filter(|text| !text.trim().is_empty());
-    if synced.is_none() && plain.is_none() {
+    if synced.is_none() && words.is_none() && plain.is_none() {
         return None;
     }
+    let synced_lrc = synced
+        .map(str::to_owned)
+        .or_else(|| words.map(strip_word_tags));
+    let synced_words = words
+        .filter(|w| {
+            synced_lrc
+                .as_deref()
+                .is_some_and(|l| strip_word_tags(w) == l)
+        })
+        .map(str::to_owned);
     Some(Pick {
         candidate,
         input: OwnInput {
             plain_text: plain.map(str::to_owned),
-            synced_lrc: synced.map(str::to_owned),
+            synced_lrc: synced_lrc.clone(),
+            synced_words,
             lrclib_id: Some(candidate.lrclib_id),
         },
-        synced: synced.is_some(),
-        preview: preview(synced, plain, PREVIEW_LINES),
+        synced: synced_lrc.is_some(),
+        preview: preview(synced_lrc.as_deref(), plain, PREVIEW_LINES),
     })
 }
 

@@ -204,3 +204,43 @@ async fn a_delete_that_overtakes_a_send_in_flight_leaves_the_text_deleted() {
     assert_eq!(last.method, "DELETE");
     assert_eq!(rig.server.count(&own_path(1)), 2);
 }
+
+#[tokio::test]
+async fn pasting_yaml_or_enhanced_lrc_saves_synced_words_and_preserves_edit_text() {
+    let yaml = "version: '1.0'\nlines:\n- text: alpha beta\n  start_ms: 1000\n  end_ms: 2200\n  words:\n  - text: 'alpha '\n    start_ms: 1000\n  - text: beta\n    start_ms: 1600\n";
+    let expected_lrc = "[00:01.00]alpha beta";
+    let expected_words = "[00:01.00]<00:01.00>alpha <00:01.60>beta<00:02.20>";
+    let script = Script::default().on(&lyrics_path(1), [status(404)]).on(
+        &format!("PUT {}", own_path(1)),
+        [ok(&json!({
+            "syncedLrc": expected_lrc,
+            "syncedWords": expected_words,
+            "plainText": null,
+            "source": "user",
+            "status": "found",
+            "own": true,
+        })
+        .to_string())],
+    );
+    let (_dir, rig) = rig(script).await;
+    rig.sign_in().await;
+    rig.call("lyrics.open", json!({ "urn": urn(1) })).await;
+    rig.status_is(1, "none").await;
+
+    rig.call("lyrics.paste", json!({ "urn": urn(1), "text": yaml }))
+        .await;
+    let sends = rig.hits_of("PUT", &own_path(1), 1).await;
+    let body: serde_json::Value = serde_json::from_str(&sends[0].body).unwrap();
+    assert_eq!(body["syncedLrc"], expected_lrc);
+    assert_eq!(body["syncedWords"], expected_words);
+
+    rig.until("word-synced own text lands", || {
+        let entry = rig.entry(1);
+        entry["unsynced"] == false
+            && entry["own"] == true
+            && entry["has_words"] == true
+            && entry["lines"][0]["words"] == true
+    })
+    .await;
+    assert_eq!(rig.edit(1), expected_words);
+}

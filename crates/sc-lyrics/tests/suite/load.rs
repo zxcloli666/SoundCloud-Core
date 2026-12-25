@@ -127,6 +127,7 @@ async fn word_timed_lyrics_arrive_with_marks() {
     rig.call("lyrics.open", json!({ "urn": urn(1) })).await;
     rig.status_is(1, "synced").await;
     let line = &rig.entry(1)["lines"][0];
+    assert_eq!(rig.entry(1)["has_words"], true);
     assert_eq!(line["words"], true);
     assert_eq!(line["marks"].as_array().unwrap().len(), 3);
     assert_eq!(line["marks"][1]["p"], 0.5);
