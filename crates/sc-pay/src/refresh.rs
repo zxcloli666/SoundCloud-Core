@@ -143,6 +143,9 @@ impl Pay {
                 }
                 self.publish_subscription();
                 self.publish_chooser();
+                if data.premium != self.0.auth.premium() {
+                    self.0.auth.trigger_premium_check();
+                }
             }
             Err(error) => {
                 {
