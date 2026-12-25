@@ -3,7 +3,12 @@ use crate::local::{LocalFpMode, encode_local_fp, extract_local_fp};
 use crate::resample::{Resampler, TARGET_SAMPLE_RATE, downmix_f32, downmix_i16};
 use crate::shazam::ShazamGenerator;
 
-pub const DEFAULT_MAX_SECONDS: u32 = 12;
+pub const DEFAULT_MAX_SECONDS: u32 = 16;
+const QUIET_RMS_FLOOR: f32 = 1e-4;
+const QUIET_RMS_THRESHOLD: f32 = 0.14;
+const TARGET_SHAZAM_RMS: f32 = 0.28;
+const MAX_SHAZAM_PEAK: f32 = 0.95;
+const MAX_SHAZAM_GAIN: f32 = 32.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CaptureProbe {
@@ -76,7 +81,7 @@ impl CaptureAccumulator {
 
     pub fn build_probe(&self) -> CaptureProbe {
         let duration_ms = self.elapsed_ms();
-        let shazam_sig = self.shazam.signature();
+        let shazam_sig = self.build_shazam_signature();
         let shazam_uri = if shazam_sig.total_peaks() > 0 {
             Some(shazam_sig.to_uri())
         } else {
@@ -93,6 +98,21 @@ impl CaptureAccumulator {
             shazam_uri,
             local_fp,
         }
+    }
+
+    fn build_shazam_signature(&self) -> crate::shazam::ShazamSignature {
+        let Some(gain) = quiet_shazam_gain(&self.samples_16k) else {
+            return self.shazam.signature();
+        };
+        let secs = (self.max_samples / TARGET_SAMPLE_RATE as usize).max(1) as u32;
+        let mut boosted = ShazamGenerator::new(secs);
+        let scaled: Vec<f32> = self
+            .samples_16k
+            .iter()
+            .map(|&s| (s * gain).clamp(-1.0, 1.0))
+            .collect();
+        boosted.feed_f32(&scaled);
+        boosted.signature()
     }
 
     pub fn reset(&mut self) {
@@ -134,6 +154,29 @@ impl CaptureAccumulator {
         }
         level
     }
+}
+
+fn quiet_shazam_gain(samples: &[f32]) -> Option<f32> {
+    if samples.is_empty() {
+        return None;
+    }
+    let mut sum_sq = 0.0_f64;
+    let mut peak = 0.0_f32;
+    for &s in samples {
+        let a = s.abs();
+        if a > peak {
+            peak = a;
+        }
+        sum_sq += f64::from(s) * f64::from(s);
+    }
+    let rms = (sum_sq / samples.len() as f64).sqrt() as f32;
+    if rms < QUIET_RMS_FLOOR || rms >= QUIET_RMS_THRESHOLD || peak < QUIET_RMS_FLOOR {
+        return None;
+    }
+    let gain = (TARGET_SHAZAM_RMS / rms)
+        .min(MAX_SHAZAM_PEAK / peak)
+        .clamp(1.0, MAX_SHAZAM_GAIN);
+    (gain > 1.05).then_some(gain)
 }
 
 #[cfg(test)]
@@ -184,5 +227,37 @@ mod tests {
 
         let decoded_local = decode_local_fp(local_fp).unwrap();
         assert!(!decoded_local.hashes.is_empty());
+    }
+
+    #[test]
+    fn accumulator_boosts_quiet_audio_for_shazam_peaks() {
+        let mut acc = CaptureAccumulator::new();
+        let sr = 16_000u32;
+        let frames = sr as usize * 5;
+        let chords = [
+            [320.0_f32, 740.0, 1750.0, 3900.0],
+            [440.0, 990.0, 2350.0, 4450.0],
+            [370.0, 830.0, 1980.0, 4150.0],
+        ];
+        let mut quiet = Vec::with_capacity(frames);
+        for i in 0..frames {
+            let chord = chords[(i / 6_000) % chords.len()];
+            let env = (PI * ((i % 6_000) as f32 / 6_000.0)).sin().powf(0.5);
+            let t = i as f32 / sr as f32;
+            let sample: f32 = chord
+                .iter()
+                .map(|&f| (2.0 * PI * f * t).sin() * 0.00025)
+                .sum::<f32>()
+                * env;
+            quiet.push(sample);
+        }
+
+        acc.push_f32(&quiet, sr, 1);
+        let gain = quiet_shazam_gain(acc.samples_16k()).expect("quiet audio boosted");
+        assert!(gain >= 30.0);
+        let probe = acc.build_probe();
+        let shazam_uri = probe.shazam_uri.as_deref().expect("boosted shazam_uri");
+        let decoded = decode_shazam_uri(shazam_uri).unwrap();
+        assert!(decoded.total_peaks() > 10);
     }
 }
