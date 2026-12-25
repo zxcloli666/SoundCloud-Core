@@ -152,11 +152,11 @@ pub struct RecognizeTiming {
 impl Default for RecognizeTiming {
     fn default() -> Self {
         Self {
-            probe_at_ms: [3_500, 6_500, 10_000],
-            max_duration_ms: 12_000,
+            probe_at_ms: [5_000, 9_000, 13_000],
+            max_duration_ms: 16_000,
             level_interval: Duration::from_millis(35),
             elapsed_tick: Duration::from_millis(100),
-            request_timeout: Duration::from_secs(10),
+            request_timeout: Duration::from_secs(12),
         }
     }
 }

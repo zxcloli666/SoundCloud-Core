@@ -1,6 +1,5 @@
 use std::future::Future;
 use std::pin::Pin;
-use std::time::Duration;
 
 use bytes::Bytes;
 use sc_api::{ApiError, Call};
@@ -24,7 +23,7 @@ pub(crate) async fn run_session(
     mut stream: Box<dyn CaptureStream>,
 ) {
     let timing = recognize.0.timing;
-    let mut acc = CaptureAccumulator::new();
+    let mut acc = CaptureAccumulator::with_max_seconds(timing.max_duration_ms.div_ceil(1_000));
     let started = Instant::now();
     let mut last_level = Instant::now()
         .checked_sub(timing.level_interval)
@@ -277,14 +276,14 @@ fn advance_or_finish(
     }
     let next = attempt + 1;
     *next_attempt = next;
-    let schedule = recognize.0.timing.probe_at_ms;
-    let scheduled_ms = schedule[(next - 1) as usize];
-    *next_probe_ms = match retry_after_ms {
-        Some(delta) => audio_ms.saturating_add(delta.max(250)),
-        None => {
-            scheduled_ms.max(audio_ms.saturating_add(Duration::from_millis(500).as_millis() as u32))
-        }
+    let timing = recognize.0.timing;
+    let scheduled_ms = timing.probe_at_ms[(next - 1) as usize];
+    let latest_probe_ms = timing.max_duration_ms.saturating_sub(1_500).max(audio_ms);
+    let desired = match retry_after_ms {
+        Some(delta) => audio_ms.saturating_add(delta.clamp(250, 3_500)),
+        None => scheduled_ms.max(audio_ms.saturating_add(500)),
     };
+    *next_probe_ms = desired.min(latest_probe_ms);
     recognize.0.state.update(|s| {
         s.phase = RecognizePhase::Listening;
     });
