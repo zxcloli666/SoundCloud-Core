@@ -57,7 +57,7 @@ async fn the_home_wave_shows_clusters_and_steers_with_taste() {
         rig.server
             .hits()
             .iter()
-            .any(|hit| hit.path == "/recommendations?hide_listened=1")
+            .any(|hit| hit.path == "/recommendations?hide_listened=1&hide_liked=0")
     );
     rig.call("library.set_disliked", json!({ "urn": urn(3), "on": true }))
         .await;
@@ -247,6 +247,36 @@ async fn the_release_watcher_announces_only_new_uploads() {
     let file = rig.dir.path().join("state").join("releases_seen.json");
     settle("seen forgotten", || {
         std::fs::read_to_string(&file).is_ok_and(|text| !text.contains("tracks:1"))
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn toggling_hide_liked_refetches_home_wave() {
+    let wave1: Vec<Value> = [1, 2].into_iter().map(track_json).collect();
+    let wave2: Vec<Value> = [3, 4].into_iter().map(track_json).collect();
+    let clusters1 = json!({ "clusters": [
+        { "id": "wave", "track_ids": ["1", "2"], "tracks": wave1, "cursor": "w1" }
+    ]});
+    let clusters2 = json!({ "clusters": [
+        { "id": "wave", "track_ids": ["3", "4"], "tracks": wave2, "cursor": "w2" }
+    ]});
+    let script = Script::default().on(
+        "/recommendations",
+        [ok(&clusters1.to_string()), ok(&clusters2.to_string())],
+    );
+    let rig = rig(script).await;
+    rig.sign_in().await;
+    open(&rig, json!({ "list": "home_wave" })).await;
+    loaded(&rig, "home_wave", 2).await;
+    rig.call("settings.patch", json!({ "soundwave_hide_liked": true }))
+        .await;
+    let server = &rig.server;
+    settle("hide_liked refetch", || {
+        server
+            .hits()
+            .iter()
+            .any(|hit| hit.path == "/recommendations?hide_listened=1&hide_liked=1")
     })
     .await;
 }

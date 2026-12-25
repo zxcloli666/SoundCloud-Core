@@ -10,6 +10,7 @@ pub const VIDEO_ROUTE: &str = "video";
 #[serde(rename_all = "kebab-case")]
 #[ts(rename_all = "kebab-case")]
 pub enum VideoHost {
+    AppBackground,
     Moments,
     Room,
     PlayerCover,
@@ -21,18 +22,21 @@ pub enum VideoHost {
 impl VideoHost {
     pub const fn rank(self) -> u8 {
         match self {
-            Self::Moments | Self::Room => 0,
-            Self::PlayerCover | Self::PlayerBackground => 1,
-            Self::PlayerView => 2,
+            Self::AppBackground => 0,
+            Self::Moments | Self::Room => 1,
+            Self::PlayerCover | Self::PlayerBackground => 2,
+            Self::PlayerView => 3,
         }
     }
 
     pub const fn fit(self) -> VideoFit {
         match self {
             Self::PlayerView => VideoFit::Contain,
-            Self::Moments | Self::Room | Self::PlayerCover | Self::PlayerBackground => {
-                VideoFit::Cover
-            }
+            Self::AppBackground
+            | Self::Moments
+            | Self::Room
+            | Self::PlayerCover
+            | Self::PlayerBackground => VideoFit::Cover,
         }
     }
 

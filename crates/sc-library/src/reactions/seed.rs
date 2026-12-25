@@ -9,7 +9,8 @@ use crate::reactions::{Marks, Reaction};
 
 impl Library {
     pub(crate) fn seed(&self, key: &ListKey, load: Load, pages: &[Page]) {
-        let before = self.disliked_count();
+        let before_disliked = self.disliked_count();
+        let before_liked = self.liked_count();
         {
             let mut marks = self.marks();
             for (at, page) in pages.iter().enumerate() {
@@ -22,8 +23,11 @@ impl Library {
                 }
             }
         }
-        if self.disliked_count() != before {
+        if self.disliked_count() != before_disliked {
             self.push_disliked();
+        }
+        if self.liked_count() != before_liked {
+            self.push_liked();
         }
     }
 
@@ -83,6 +87,14 @@ impl Library {
             .flags
             .values()
             .filter(|flags| flags.disliked)
+            .count()
+    }
+
+    fn liked_count(&self) -> usize {
+        self.marks()
+            .flags
+            .values()
+            .filter(|flags| flags.liked || flags.superliked)
             .count()
     }
 }

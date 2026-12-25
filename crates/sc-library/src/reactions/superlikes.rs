@@ -140,6 +140,7 @@ impl Library {
             Err(error) => {
                 tracing::warn!("[Library] superlike removal failed, rolling back: {error}");
                 self.flag(urn, |flags| flags.superliked = true);
+                self.push_liked();
                 false
             }
         }
@@ -168,6 +169,7 @@ impl Library {
             self.drop_all_likes();
             self.publish_counts();
         }
+        self.push_liked();
     }
 
     fn remember_quota(&self, quota: SuperlikeQuota) {

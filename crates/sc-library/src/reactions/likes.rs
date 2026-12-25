@@ -108,6 +108,7 @@ impl Library {
         if recheck {
             self.recheck_superlikes();
         }
+        self.push_liked();
         self.publish_counts();
     }
 
