@@ -70,6 +70,8 @@ pub(crate) struct Candidate {
     pub album: Option<String>,
     pub duration_sec: Option<f64>,
     pub synced_lrc: Option<String>,
+    #[serde(default)]
+    pub synced_words: Option<String>,
     pub plain_text: Option<String>,
 }
 

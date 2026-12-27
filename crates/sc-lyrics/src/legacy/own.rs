@@ -50,7 +50,11 @@ pub(crate) fn import(data_dir: &Path) -> Option<OwnDoc> {
         .pending
         .into_values()
         .filter_map(|value| serde_json::from_value(value).ok())
-        .filter(|entry: &Old| entry.input.plain_text.is_some() || entry.input.synced_lrc.is_some())
+        .filter(|entry: &Old| {
+            entry.input.plain_text.is_some()
+                || entry.input.synced_lrc.is_some()
+                || entry.input.synced_words.is_some()
+        })
         .collect();
     old.sort_by(|a, b| a.at.total_cmp(&b.at));
     let mut doc = OwnDoc::default();
