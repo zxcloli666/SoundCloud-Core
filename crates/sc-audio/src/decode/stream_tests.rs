@@ -300,8 +300,9 @@ async fn mid_stream_seek_preempts_blocked_read_with_cancel() {
 
 #[tokio::test]
 async fn underrun_outputs_silence_freezes_clock_and_resumes_cleanly() {
-    let data = opus_bytes(20, 0.4);
-    let stream = MockStream::with_expected_duration(data, Duration::from_secs(20));
+    let data = wav(10.0, 440.0, 0.4).to_vec();
+    let stream = MockStream::with_expected_duration(data, Duration::from_secs(10));
+    stream.block_after(160_000);
     let (engine, mut reference) = stepping_engine(None);
     let mut events = engine.subscribe();
 
@@ -312,7 +313,6 @@ async fn underrun_outputs_silence_freezes_clock_and_resumes_cleanly() {
     let initial = collect_samples(&mut reference, 6_000).await;
     assert!(rms(&initial) > 0.05);
 
-    stream.pause_delivery();
     let entered_buffering = wait_until(|| engine.is_buffering()).await;
     assert!(
         entered_buffering,

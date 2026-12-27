@@ -5,6 +5,7 @@ use tokio::io::AsyncReadExt;
 
 use super::state::AudioReel;
 use crate::audio::{MIN_AUDIO_SIZE, SNIFF_LEN, is_valid_audio};
+use crate::fsops::temp_file_path;
 use crate::meta::Metadata;
 use crate::write::{DownloadError, commit};
 
@@ -75,11 +76,8 @@ impl AudioReel {
             }
             state.complete = true;
             state.total = Some(final_len);
-            let now = cfg!(unix) || state.readers == 0;
-            if now {
-                state.committing = true;
-            }
-            now
+            state.committing = true;
+            true
         };
         self.condvar.notify_all();
         self.changed.send_replace(());
@@ -94,11 +92,46 @@ impl AudioReel {
             return;
         }
         let meta = Metadata::fresh(self.quality(), self.source);
-        let committed = match commit(&self.part_path, &self.target_path, &meta).await {
-            Ok(path) => path,
-            Err(DownloadError::Fatal(err) | DownloadError::Retryable(err)) => {
-                self.fail(err).await;
+        let copy_commit = cfg!(windows) && self.state().readers > 0;
+        let committed = if copy_commit {
+            let Some(parent) = self.target_path.parent() else {
+                self.fail("missing target directory".into()).await;
                 return;
+            };
+            let staged = temp_file_path(parent, &self.urn);
+            if let Err(err) = tokio::fs::copy(&self.part_path, &staged).await {
+                let _ = tokio::fs::remove_file(&staged).await;
+                self.fail(format!("copy part for commit: {err}")).await;
+                return;
+            }
+            match commit(&staged, &self.target_path, &meta).await {
+                Ok(path) => {
+                    let remove_now = {
+                        let mut state = self.state();
+                        if state.readers == 0 {
+                            true
+                        } else {
+                            state.remove_part_on_close = true;
+                            false
+                        }
+                    };
+                    if remove_now {
+                        tokio::fs::remove_file(&self.part_path).await.ok();
+                    }
+                    path
+                }
+                Err(DownloadError::Fatal(err) | DownloadError::Retryable(err)) => {
+                    self.fail(err).await;
+                    return;
+                }
+            }
+        } else {
+            match commit(&self.part_path, &self.target_path, &meta).await {
+                Ok(path) => path,
+                Err(DownloadError::Fatal(err) | DownloadError::Retryable(err)) => {
+                    self.fail(err).await;
+                    return;
+                }
             }
         };
         if let Some(cache) = self.cache.upgrade() {

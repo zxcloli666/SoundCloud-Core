@@ -38,6 +38,7 @@ pub(crate) struct ReelState {
     pub complete: bool,
     pub committing: bool,
     pub committed: bool,
+    pub remove_part_on_close: bool,
     pub failed: Option<String>,
     pub tracking: Option<crate::progress::Tracking>,
 }

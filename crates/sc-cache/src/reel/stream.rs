@@ -11,8 +11,8 @@ use crate::types::TrackCacheEntry;
 
 pub struct AudioStream {
     pub(crate) reel: Arc<AudioReel>,
-    _guard: ReaderGuard,
     file: std::fs::File,
+    _guard: ReaderGuard,
     quality: PlaybackQuality,
     source: DownloadSource,
     expected_duration_ms: Option<u64>,
@@ -98,31 +98,24 @@ pub(crate) struct ReaderGuard {
 
 impl Drop for ReaderGuard {
     fn drop(&mut self) {
-        let (deferred_commit, abort) = {
+        let (remove_part, abort) = {
             let mut state = self.reel.state();
             state.readers = state.readers.saturating_sub(1);
-            let commit_len = if cfg!(windows)
-                && state.readers == 0
-                && state.complete
-                && !state.committing
-                && !state.committed
-                && state.failed.is_none()
-            {
-                state.committing = true;
-                Some(state.total.unwrap_or_else(|| state.have.downloaded()))
-            } else {
-                None
-            };
+            let remove_part =
+                state.readers == 0 && (state.remove_part_on_close || state.failed.is_some());
+            if remove_part {
+                state.remove_part_on_close = false;
+            }
             let abort = state.should_abort();
-            (commit_len, abort)
+            (remove_part, abort)
         };
         if abort {
             self.reel.poke.notify_one();
         }
-        if let Some(len) = deferred_commit {
-            let reel = self.reel.clone();
+        if remove_part {
+            let part = self.reel.part_path.clone();
             self.reel.runtime.spawn(async move {
-                reel.commit_file(len).await;
+                tokio::fs::remove_file(&part).await.ok();
             });
         }
     }
