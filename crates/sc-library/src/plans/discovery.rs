@@ -64,20 +64,35 @@ impl ListKey {
                 plan
             }
             Self::SearchStrip { source, kind, q } => {
-                let item = match kind {
-                    StripKind::Artists => CatalogArtist,
-                    StripKind::Albums => CatalogAlbum,
-                    StripKind::Users => User,
-                    StripKind::Playlists => Playlist,
+                let item = match (source, kind) {
+                    (_, StripKind::Artists) => CatalogArtist,
+                    (SearchSource::Catalog, StripKind::Albums) => CatalogAlbum,
+                    (SearchSource::Soundcloud, StripKind::Albums) => Playlist,
+                    (_, StripKind::Users) => User,
+                    (_, StripKind::Playlists) => Playlist,
                 };
-                let path = match (source, kind) {
-                    (SearchSource::Catalog, _) => format!("/search/db/{}", word(kind)),
-                    (SearchSource::Soundcloud, StripKind::Users | StripKind::Playlists) => {
-                        format!("/{}", word(kind))
+                let plan = match (source, kind) {
+                    (SearchSource::Catalog, _) => of(
+                        format!("/search/db/{}", word(kind)),
+                        First(STRIP),
+                        item,
+                        Some(SEARCH_STALE),
+                    ),
+                    (SearchSource::Soundcloud, StripKind::Users | StripKind::Playlists) => of(
+                        format!("/{}", word(kind)),
+                        First(STRIP),
+                        item,
+                        Some(SEARCH_STALE),
+                    ),
+                    (SearchSource::Soundcloud, StripKind::Albums) => {
+                        let mut plan =
+                            of("/playlists".into(), First(STRIP), item, Some(SEARCH_STALE));
+                        plan.query.push(("kind", "albums".into()));
+                        plan
                     }
                     (SearchSource::Soundcloud, _) => return of(String::new(), Idle, item, None),
                 };
-                searched(of(path, First(STRIP), item, Some(SEARCH_STALE)), q)
+                searched(plan, q)
             }
             Self::SearchLyrics { q } => {
                 let plan = of(

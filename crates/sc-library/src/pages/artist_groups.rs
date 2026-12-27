@@ -115,11 +115,16 @@ mod tests {
     fn album(id: &str, year: Option<u32>) -> ArtistAlbum {
         ArtistAlbum {
             id: id.into(),
+            album_id: Some(id.into()),
+            sc_playlist_urn: None,
             title: id.into(),
             kind: "album".into(),
             release_year: year,
+            release_date: None,
             cover_url: None,
             role: "primary".into(),
+            available_track_count: None,
+            total_track_count: None,
         }
     }
 

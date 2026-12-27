@@ -172,6 +172,29 @@ fn apply(query: &mut Query, load: Load, pages: Vec<Page>) {
                 lines.extend(fresh);
             }
             (
+                Some(PageData::Releases { heard, entries }),
+                Some(PageData::Releases {
+                    heard: fresh_heard,
+                    entries: fresh_entries,
+                }),
+            ) if load == Load::More => {
+                if !fresh_heard.is_empty() {
+                    let mut seen_heard: HashSet<String> = heard.iter().cloned().collect();
+                    for urn in fresh_heard {
+                        if seen_heard.insert(urn.clone()) {
+                            heard.push(urn);
+                        }
+                    }
+                }
+                let mut seen_keys: HashSet<String> =
+                    entries.iter().map(|entry| entry.key().to_owned()).collect();
+                for entry in fresh_entries {
+                    if seen_keys.insert(entry.key().to_owned()) {
+                        entries.push(entry);
+                    }
+                }
+            }
+            (
                 _,
                 Some(PageData::Vibe {
                     genres, preparing, ..

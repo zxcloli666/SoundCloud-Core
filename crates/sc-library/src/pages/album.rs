@@ -12,11 +12,17 @@ pub struct Album {
     #[serde(default)]
     pub release_year: Option<u32>,
     #[serde(default)]
+    pub release_date: Option<String>,
+    #[serde(default)]
     pub cover_url: Option<String>,
     #[serde(default)]
     pub confidence: f64,
     #[serde(default)]
     pub sc_playlist_urn: Option<String>,
+    #[serde(default)]
+    pub available_track_count: Option<u32>,
+    #[serde(default)]
+    pub total_track_count: Option<u32>,
     #[serde(default)]
     pub primary_artist: Option<AlbumArtist>,
     #[serde(default)]
