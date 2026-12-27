@@ -60,7 +60,8 @@ pub fn register(app: &mut Builder, store: &Store, api: &Api) -> Result<Auth, sc_
         .method("auth.upload_avatar", upload_avatar)
         .method("auth.upload_banner", upload_banner)
         .method("auth.clear_banner", clear_banner)
-        .method("auth.unlink_provider", unlink_provider);
+        .method("auth.unlink_provider", unlink_provider)
+        .method("auth.delete_account", delete_account);
     Ok(auth)
 }
 
@@ -125,4 +126,8 @@ async fn clear_banner(app: App, _: ()) -> Result<ProfileEditView, RpcError> {
 
 async fn unlink_provider(app: App, args: UnlinkProviderArgs) -> Result<(), RpcError> {
     app.state::<Auth>().unlink_provider(&args.provider).await
+}
+
+async fn delete_account(app: App, _: ()) -> Result<(), RpcError> {
+    app.state::<Auth>().delete_account().await
 }

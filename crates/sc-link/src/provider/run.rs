@@ -46,6 +46,10 @@ struct ConflictWire {
     existing_owner_user_id: String,
     existing_username: Option<String>,
     existing_avatar_url: Option<String>,
+    #[serde(default)]
+    action: String,
+    #[serde(default)]
+    blockers: Vec<String>,
 }
 
 pub(super) async fn run_provider(weak: Weak<Inner>, turn: u64, provider: String, mode: String) {
@@ -146,6 +150,8 @@ pub(super) async fn run_provider(weak: Weak<Inner>, turn: u64, provider: String,
                     existing_owner_user_id: c.existing_owner_user_id,
                     existing_username: c.existing_username,
                     existing_avatar_url: c.existing_avatar_url,
+                    action: c.action,
+                    blockers: c.blockers,
                 });
                 handle.change(turn, |view| {
                     view.phase = ProviderPhase::Conflict;

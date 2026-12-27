@@ -35,7 +35,8 @@ pub use phone::{
 };
 pub use provider::{
     CompleteMergeArgs, CompleteMergeView, ConflictPreviewView, EnabledProvidersView,
-    MergePreviewView, ProviderAuth, ProviderAuthView, ProviderPhase, StartProviderArgs,
+    MergePreviewView, ProviderAuth, ProviderAuthView, ProviderPhase, ResolveConflictArgs,
+    ResolveConflictView, StartProviderArgs,
 };
 pub use qr::{
     Approve, ApproveError, ApproveErrorKind, ApproveStatus, ApproveView, Qr, QrError, QrErrorKind,

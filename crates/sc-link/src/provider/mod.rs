@@ -12,7 +12,8 @@ use crate::ctx::{Ctx, locked, publish};
 
 pub use view::{
     CompleteMergeArgs, CompleteMergeView, ConflictPreviewView, EnabledProvidersView,
-    MergePreviewView, ProviderAuthView, ProviderPhase, StartProviderArgs,
+    MergePreviewView, ProviderAuthView, ProviderPhase, ResolveConflictArgs, ResolveConflictView,
+    StartProviderArgs,
 };
 
 #[derive(Clone)]
@@ -46,6 +47,14 @@ struct CompleteMergeWire {
     enqueued_playlists: i64,
     enqueued_followings: i64,
     enqueued_comments: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ResolveConflictWire {
+    resolved: bool,
+    switched_session_id: Option<String>,
+    username: Option<String>,
 }
 
 impl ProviderAuth {
@@ -155,6 +164,44 @@ impl ProviderAuth {
             enqueued_playlists: wire.enqueued_playlists,
             enqueued_followings: wire.enqueued_followings,
             enqueued_comments: wire.enqueued_comments,
+        })
+    }
+
+    pub async fn resolve_provider_conflict(
+        &self,
+        args: ResolveConflictArgs,
+    ) -> Result<ResolveConflictView, RpcError> {
+        let body = serde_json::json!({
+            "loginRequestId": args.login_request_id,
+        });
+        let wire = self
+            .0
+            .api
+            .call::<ResolveConflictWire>(Call::post("/auth/providers/conflict/resolve").json(&body))
+            .await
+            .map_err(|error| RpcError::new("conflict_resolve_failed", error.to_string()))?;
+        let switched = wire
+            .switched_session_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|sid| !sid.is_empty());
+        if let Some(sid) = switched {
+            self.0.ctx.auth.set_session(sid).await?;
+        }
+        let _ = self.0.ctx.auth.refresh_account().await;
+        {
+            let mut state = locked(&self.0.state);
+            state.turn += 1;
+            state.view.phase = ProviderPhase::Done;
+            state.view.conflict = None;
+            state.view.merge = None;
+            state.view.error = None;
+            self.show(&state);
+        }
+        Ok(ResolveConflictView {
+            resolved: wire.resolved,
+            switched_account: switched.is_some(),
+            username: wire.username,
         })
     }
 

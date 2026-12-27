@@ -188,6 +188,14 @@ impl Auth {
     }
 
     pub async fn logout(&self) {
+        self.sign_out(true).await;
+    }
+
+    pub(crate) async fn clear_session(&self) {
+        self.sign_out(false).await;
+    }
+
+    async fn sign_out(&self, revoke: bool) {
         let old = {
             let mut state = self.state();
             let old = self.0.doc.get();
@@ -208,7 +216,9 @@ impl Auth {
             if old.premium {
                 self.send(AuthChange::Premium(false));
             }
-            self.revoke(token);
+            if revoke {
+                self.revoke(token);
+            }
         }
         self.publish();
         self.publish_account(AccountView::default());
