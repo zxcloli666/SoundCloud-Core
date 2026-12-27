@@ -89,8 +89,32 @@ async fn the_artist_page_splits_into_its_tracks_and_its_document() {
     assert_eq!(
         albums,
         json!({ "page": "artist_albums", "albums": [
-            { "id": "al1", "title": "First", "kind": "album", "release_year": 2020, "cover_url": "https://img/al1.jpg", "role": "primary" },
-            { "id": "al2", "title": "Guest", "kind": "single", "release_year": null, "cover_url": null, "role": "featured" },
+            {
+                "id": "al1",
+                "album_id": null,
+                "sc_playlist_urn": null,
+                "title": "First",
+                "kind": "album",
+                "release_year": 2020,
+                "release_date": null,
+                "cover_url": "https://img/al1.jpg",
+                "role": "primary",
+                "available_track_count": null,
+                "total_track_count": null,
+            },
+            {
+                "id": "al2",
+                "album_id": null,
+                "sc_playlist_urn": null,
+                "title": "Guest",
+                "kind": "single",
+                "release_year": null,
+                "release_date": null,
+                "cover_url": null,
+                "role": "featured",
+                "available_track_count": null,
+                "total_track_count": null,
+            },
         ] })
     );
     open(&rig, json!({ "list": "artist_star", "id": "a1" })).await;

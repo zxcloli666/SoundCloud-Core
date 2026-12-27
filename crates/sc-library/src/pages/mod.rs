@@ -86,6 +86,8 @@ pub enum PageData {
     },
     Releases {
         heard: Vec<String>,
+        #[serde(default)]
+        entries: Vec<crate::discovery::releases_model::ReleaseEntry>,
     },
 }
 

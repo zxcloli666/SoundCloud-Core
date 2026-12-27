@@ -75,16 +75,27 @@ pub struct RelatedArtist {
 #[serde(rename_all = "snake_case")]
 #[ts(rename_all = "snake_case", optional_fields = nullable)]
 pub struct ArtistAlbum {
+    #[serde(default)]
     pub id: String,
+    #[serde(default)]
+    pub album_id: Option<String>,
+    #[serde(default)]
+    pub sc_playlist_urn: Option<String>,
     pub title: String,
     #[serde(alias = "type", default)]
     pub kind: String,
     #[serde(default)]
     pub release_year: Option<u32>,
     #[serde(default)]
+    pub release_date: Option<String>,
+    #[serde(default)]
     pub cover_url: Option<String>,
     #[serde(default)]
     pub role: String,
+    #[serde(default)]
+    pub available_track_count: Option<u32>,
+    #[serde(default)]
+    pub total_track_count: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

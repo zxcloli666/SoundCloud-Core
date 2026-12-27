@@ -53,6 +53,7 @@ pub use discovery::link::*;
 pub use discovery::moments::{MOMENT_WINDOW_MS, MomentWindow, moment_window};
 pub use discovery::play::RandomKind;
 pub use discovery::releases::{Announcement, RELEASES_EVENT};
+pub use discovery::releases_model::{ReleaseAlbum, ReleaseEntry, is_unreleased_snippet_title};
 pub use discovery::releases_notify::RELEASES_OPEN_EVENT;
 pub use discovery::search::{SEARCH_KEY, SearchLayout, SearchPrefs, SearchState, SearchView};
 pub use discovery::session::ClusterFeedback;

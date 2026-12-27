@@ -8,6 +8,7 @@ pub(crate) mod moments;
 pub(crate) mod play;
 mod play_shelf;
 pub(crate) mod releases;
+pub(crate) mod releases_model;
 pub(crate) mod releases_notify;
 pub(crate) mod resolved;
 pub(crate) mod search;
@@ -40,7 +41,7 @@ impl Library {
                 let tracks = self.0.player.related(urn, *limit as usize).await?;
                 Ok(Page::of(tracks_of(tracks), None, None))
             }
-            (ListKey::Releases, _) => self.releases_page().await,
+            (ListKey::Releases, _) => self.releases_page(at).await,
             (ListKey::SearchWave { mode, q }, Paging::Seeds(limit)) => {
                 self.seeds_page(*mode, q, limit, at).await
             }
