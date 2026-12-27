@@ -18,7 +18,7 @@ use crate::bases::Bases;
 use crate::cache::{Cache, Parts};
 use crate::meta::{Metadata, PlaybackQuality, write_meta};
 use crate::offline::{self, Offline};
-use crate::ports::{ExportJob, Transcoder};
+use crate::ports::{Decryptor, ExportJob, Transcoder};
 use crate::prefs::Prefs;
 use crate::roots::Roots;
 use crate::sync::lock;
@@ -63,6 +63,15 @@ pub(crate) fn fixture_with(
     bases: Bases,
     transcoder: Option<Arc<dyn Transcoder>>,
 ) -> Rig {
+    fixture_full(name, bases, transcoder, None)
+}
+
+pub(crate) fn fixture_full(
+    name: &str,
+    bases: Bases,
+    transcoder: Option<Arc<dyn Transcoder>>,
+    decryptor: Option<Arc<dyn Decryptor>>,
+) -> Rig {
     let dir = tempfile::Builder::new()
         .prefix(&format!("sc-cache-{name}-"))
         .tempdir()
@@ -95,7 +104,7 @@ pub(crate) fn fixture_with(
         api: api.clone(),
         bases,
         transcoder,
-        decryptor: None,
+        decryptor,
         prefs: prefs_rx,
         playing: playing_rx,
         saved,

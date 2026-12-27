@@ -161,6 +161,8 @@ async fn playing_harness(secs: f64, latency_frames: u32) -> Harness {
             duration: secs,
             accepted_short: false,
             ended: false,
+            received: 0,
+            pending_seek: None,
         }),
         awaiting_engine: false,
         pos: sample.pos,

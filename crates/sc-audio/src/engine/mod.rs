@@ -1,5 +1,6 @@
 mod clock;
 mod core;
+mod deferred;
 #[cfg(test)]
 mod device_tests;
 mod devices;

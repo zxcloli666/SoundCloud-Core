@@ -47,6 +47,8 @@ pub(crate) struct Current {
     pub duration: f64,
     pub accepted_short: bool,
     pub ended: bool,
+    pub received: u64,
+    pub pending_seek: Option<f64>,
 }
 
 impl Deck {
@@ -215,7 +217,17 @@ impl Deck {
     }
 
     pub(crate) fn on_progress(&mut self, urn: &str, value: &Value) {
+        let received = value.get("downloaded").and_then(Value::as_u64).unwrap_or(0);
         let Some(loading) = self.loading.as_mut().filter(|loading| loading.downloading) else {
+            if let Some(current) = &mut self.current
+                && urn == current.file.urn
+                && received > current.received
+            {
+                current.received = received;
+                if self.watchdog.deadline.is_some() {
+                    self.watchdog.bump();
+                }
+            }
             return;
         };
         let racing = matches!(&loading.stage, Stage::Copy(copy) if copy == urn);
@@ -230,7 +242,6 @@ impl Deck {
             race.storage.store(true, Ordering::Relaxed);
         }
         let progress = value.get("progress").and_then(Value::as_f64).unwrap_or(0.0);
-        let received = value.get("downloaded").and_then(Value::as_u64).unwrap_or(0);
         let grew = progress > loading.progress || received > loading.received;
         loading.progress = loading.progress.max(progress);
         loading.received = loading.received.max(received);

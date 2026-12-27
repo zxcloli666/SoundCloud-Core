@@ -1,7 +1,7 @@
 mod state;
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -55,7 +55,7 @@ impl Preview {
         if request.generation < core.preview.lock().unwrap().generation() {
             return Ok(0);
         }
-        let bytes = input.read().await?;
+        let source = input.resolve().await?;
 
         let mixer = core.mixer.lock().unwrap().clone();
         let format = OutputFormat::unpack(core.output_format.load(Ordering::Relaxed));
@@ -73,29 +73,34 @@ impl Preview {
             StartAt::Zero
         };
         let unity = Arc::new(AtomicU64::new(1.0f64.to_bits()));
-        let (player, started_ms) = task::spawn_blocking(move || {
+        let unity_gain = Arc::new(AtomicU32::new(1.0f32.to_bits()));
+        let (player, stream, started_ms) = task::spawn_blocking(move || {
             let built = create_player(
-                &bytes,
+                &source,
                 &mixer,
                 format,
                 unity,
                 initial,
-                1.0,
+                unity_gain,
                 true,
                 sound,
                 AnalyserBuffer::new(),
                 start_at,
                 false,
                 None,
+                Arc::new(AtomicBool::new(false)),
             )?;
             let started_ms = if built.seeked { start_ms } else { 0 };
-            Ok::<_, Error>((built.player, started_ms))
+            Ok::<_, Error>((built.player, built.stream, started_ms))
         })
         .await
         .map_err(|error| Error::Task(error.to_string()))??;
 
         let mut preview = core.preview.lock().unwrap();
         if request.generation < preview.generation() {
+            if let Some(stream) = stream {
+                stream.shutdown();
+            }
             player.stop();
             return Ok(0);
         }

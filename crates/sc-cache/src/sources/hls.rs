@@ -4,7 +4,7 @@ use sc_net::wreq::{Client, Response};
 use tokio::task::JoinHandle;
 use url::Url;
 
-const PREFETCH_SEGMENTS: usize = 3;
+pub(crate) const PREFETCH_SEGMENTS: usize = 3;
 
 pub(crate) type Progress<'a> = &'a (dyn Fn(f64) + Send + Sync);
 
@@ -102,7 +102,7 @@ async fn send_ok(client: &Client, url: &str) -> Result<Response, String> {
     Ok(response)
 }
 
-fn parse_m3u8(content: &str, base_url: &str) -> (Option<String>, Vec<String>) {
+pub(crate) fn parse_m3u8(content: &str, base_url: &str) -> (Option<String>, Vec<String>) {
     let base = Url::parse(base_url).ok();
     let mut init_url = None;
     let mut segments = Vec::new();

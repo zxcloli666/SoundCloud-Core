@@ -75,7 +75,7 @@ impl Candidate {
         }
     }
 
-    fn kind_score(&self) -> u32 {
+    pub(crate) fn kind_score(&self) -> u32 {
         match self {
             Self::Progressive { .. } => 0,
             Self::Hls { .. } => 1,
@@ -83,7 +83,7 @@ impl Candidate {
         }
     }
 
-    fn playback_quality(&self) -> PlaybackQuality {
+    pub(crate) fn playback_quality(&self) -> PlaybackQuality {
         PlaybackQuality::from_label(Some(self.quality()))
     }
 }
@@ -217,7 +217,7 @@ async fn fetch_download(
         .map_err(|error| format!("decode: {error}"))
 }
 
-fn pick_for(candidates: &[Candidate], tier: PlaybackQuality) -> Vec<&Candidate> {
+pub(crate) fn pick_for(candidates: &[Candidate], tier: PlaybackQuality) -> Vec<&Candidate> {
     let mut picked: Vec<&Candidate> = candidates
         .iter()
         .filter(|candidate| candidate.playback_quality().rank() >= tier.rank())

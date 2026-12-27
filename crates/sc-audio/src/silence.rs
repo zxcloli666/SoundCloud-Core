@@ -2,7 +2,7 @@ use std::sync::{Arc, Weak};
 
 use rodio::Source;
 
-use crate::decode::{AnalysisCache, Bytes, open_source};
+use crate::decode::{ActiveSource, AnalysisCache, Bytes, open_source};
 use crate::engine::Core;
 
 const CACHE_VERSION: &str = "1";
@@ -66,6 +66,15 @@ pub fn set_enabled(core: &Arc<Core>, enabled: bool) {
 }
 
 pub fn scan(core: &Arc<Core>) {
+    let Some(bytes) = core
+        .active_source
+        .lock()
+        .unwrap()
+        .as_ref()
+        .and_then(ActiveSource::as_bytes)
+    else {
+        return;
+    };
     let (track, cache) = {
         let mut silence = core.silence.lock().unwrap();
         if !silence.enabled || silence.scanned_track == Some(silence.track) {
@@ -73,9 +82,6 @@ pub fn scan(core: &Arc<Core>) {
         }
         silence.scanned_track = Some(silence.track);
         (silence.track, silence.cache.clone())
-    };
-    let Some(bytes) = core.source_bytes.lock().unwrap().clone() else {
-        return;
     };
     let weak = Arc::downgrade(core);
     std::thread::Builder::new()

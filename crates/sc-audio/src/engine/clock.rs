@@ -94,4 +94,13 @@ impl Engine {
     pub fn has_track(&self) -> bool {
         self.core.has_track.load(Ordering::Relaxed)
     }
+
+    pub fn is_buffering(&self) -> bool {
+        self.core
+            .player
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|player| player.is_buffering())
+    }
 }

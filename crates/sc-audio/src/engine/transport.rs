@@ -49,13 +49,15 @@ impl Engine {
         let core = &self.core;
         core.has_track.store(false, Ordering::Relaxed);
         core.load_gen.fetch_add(1, Ordering::Relaxed);
+        core.cancel_pending_load();
         crossfade::finish(core);
         core.audio_clock.clear();
         if let Some(old) = core.player.lock().unwrap().take() {
             old.seek.cancel();
+            old.shutdown_stream();
             old.player.stop();
         }
-        *core.source_bytes.lock().unwrap() = None;
+        *core.active_source.lock().unwrap() = None;
         core.emit(Event::Stopped);
     }
 
@@ -101,15 +103,15 @@ impl Engine {
             }
         }
 
-        let (expected_id, bytes) = {
+        let (expected_id, source) = {
             let slot = core.player.lock().unwrap();
             let Some(player) = slot.as_ref() else {
                 return Err(Error::NoTrack);
             };
-            let Some(bytes) = core.source_bytes.lock().unwrap().clone() else {
+            let Some(source) = core.active_source.lock().unwrap().clone() else {
                 return Err(Error::NoTrack);
             };
-            (player.id, bytes)
+            (player.id, source)
         };
         let start_at = if position > 0.0 {
             StartAt::Required(Duration::from_secs_f64(position))
@@ -117,8 +119,8 @@ impl Engine {
             StartAt::Zero
         };
         let volume = core.main_volume();
-        let (next_id, built) = self.paused_player(&bytes, volume, start_at)?;
-        if !self.swap_player(expected_id, next_id, built, volume, position) {
+        let (next_id, gain_bits, built) = self.paused_player(&source, volume, start_at)?;
+        if !self.swap_player(expected_id, next_id, gain_bits, built, volume, position) {
             return Err(self.missing_or_superseded());
         }
         core.ended_notified.store(false, Ordering::Relaxed);
@@ -126,7 +128,7 @@ impl Engine {
     }
 
     fn missing_or_superseded(&self) -> Error {
-        match self.core.source_bytes.lock().unwrap().is_none() {
+        match self.core.active_source.lock().unwrap().is_none() {
             true => Error::NoTrack,
             false => Error::Superseded,
         }
@@ -138,15 +140,15 @@ impl Engine {
         self.suppress_ended();
         self.suppress_stall();
         crossfade::finish(core);
-        let (expected_id, source_position, bytes) = {
+        let (expected_id, source_position, source) = {
             let slot = core.player.lock().unwrap();
             let Some(player) = slot.as_ref() else {
                 return Ok(());
             };
-            let Some(bytes) = core.source_bytes.lock().unwrap().clone() else {
+            let Some(source) = core.active_source.lock().unwrap().clone() else {
                 return Ok(());
             };
-            (player.id, core.source_pos(player), bytes)
+            (player.id, core.source_pos(player), source)
         };
 
         let volume = *core.volume.lock().unwrap();
@@ -155,9 +157,9 @@ impl Engine {
         } else {
             StartAt::Zero
         };
-        let (next_id, built) = self.paused_player(&bytes, volume, start_at)?;
+        let (next_id, gain_bits, built) = self.paused_player(&source, volume, start_at)?;
         let anchor = if built.seeked { source_position } else { 0.0 };
-        if self.swap_player(expected_id, next_id, built, volume, anchor) {
+        if self.swap_player(expected_id, next_id, gain_bits, built, volume, anchor) {
             core.has_track.store(true, Ordering::Relaxed);
             core.ended_notified.store(false, Ordering::Relaxed);
             core.device_error.store(false, Ordering::Relaxed);

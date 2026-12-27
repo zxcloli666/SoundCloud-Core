@@ -18,12 +18,23 @@ impl Deck {
                 self.sync_clock();
             }
             Event::Ended { silence_skipped } => self.on_ended(silence_skipped),
-            Event::Error { message } => tracing::warn!("[Deck] engine: {message}"),
+            Event::Error { message } => self.on_engine_error(message),
             _ => {}
         }
     }
 
     pub(crate) fn on_tick(&mut self) {
+        if let Some(pos) = self.current.as_ref().and_then(|current| {
+            current
+                .pending_seek
+                .filter(|_| self.kit.cache.get_cache_entry(&current.file.urn).is_some())
+        }) {
+            if let Some(current) = &mut self.current {
+                current.pending_seek = None;
+            }
+            self.reload(pos);
+            return;
+        }
         let Some(seq) = self
             .current
             .as_ref()
@@ -38,11 +49,20 @@ impl Deck {
         let engine = &self.kit.engine;
         let pos = engine.position();
         let audible = engine.is_playing();
+        let wanted = self.kit.player.read(|state| state.playing);
+        if self.loading.is_none() {
+            if engine.is_buffering() && wanted {
+                if self.watchdog.deadline.is_none() {
+                    self.watchdog.arm(self.stuck_after());
+                }
+            } else if self.watchdog.deadline.is_some() {
+                self.watchdog.disarm();
+            }
+        }
         self.pos = pos;
         if audible {
             self.kit.player.tick_for(pos, seq, self.seek_seq);
         }
-        let wanted = self.kit.player.read(|state| state.playing);
         if audible || !wanted {
             self.meter.tick(
                 pos,

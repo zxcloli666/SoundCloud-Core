@@ -48,12 +48,7 @@ struct ConflictWire {
     existing_avatar_url: Option<String>,
 }
 
-pub(super) async fn run_provider(
-    weak: Weak<Inner>,
-    turn: u64,
-    provider: String,
-    mode: String,
-) {
+pub(super) async fn run_provider(weak: Weak<Inner>, turn: u64, provider: String, mode: String) {
     let Some(inner) = weak.upgrade() else {
         return;
     };

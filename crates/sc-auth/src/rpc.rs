@@ -38,7 +38,13 @@ pub fn register(app: &mut Builder, store: &Store, api: &Api) -> Result<Auth, sc_
     let doc = stored::open(store, &app.config().data_dir)?;
     let slice = app.slice(SLICE_KEY, AuthSession::default());
     let account_slice = app.slice(ACCOUNT_SLICE_KEY, AccountView::default());
-    let auth = Auth::new(api.clone(), doc, slice, account_slice, app.runtime().clone());
+    let auth = Auth::new(
+        api.clone(),
+        doc,
+        slice,
+        account_slice,
+        app.runtime().clone(),
+    );
     auth.start();
     app.provide(auth.clone());
     app.method("auth.status", status)

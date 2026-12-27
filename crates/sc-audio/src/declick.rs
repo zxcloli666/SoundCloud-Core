@@ -17,10 +17,19 @@ pub struct DeclickSource<S: Source<Item = f32>> {
     from: Vec<f32>,
     fade_frames: usize,
     fade_pos: usize,
+    preroll_seek: bool,
 }
 
 impl<S: Source<Item = f32>> DeclickSource<S> {
     pub fn new(source: S) -> Self {
+        Self::build(source, true)
+    }
+
+    pub fn new_streaming(source: S) -> Self {
+        Self::build(source, false)
+    }
+
+    fn build(source: S, preroll_seek: bool) -> Self {
         let channels = source.channels();
         let sample_rate = source.sample_rate();
         let count = channels.get() as usize;
@@ -33,6 +42,7 @@ impl<S: Source<Item = f32>> DeclickSource<S> {
             from: vec![0.0; count],
             fade_frames: frames_in(FADE, sample_rate),
             fade_pos: 0,
+            preroll_seek,
         }
     }
 }
@@ -77,12 +87,16 @@ impl<S: Source<Item = f32>> Source for DeclickSource<S> {
     }
 
     fn try_seek(&mut self, pos: Duration) -> Result<(), SeekError> {
-        let preroll = pos.min(PREROLL);
-        self.source.try_seek(pos - preroll)?;
-        for _ in 0..frames_in(preroll, self.sample_rate) * self.last.len() {
-            if self.source.next().is_none() {
-                break;
+        if self.preroll_seek {
+            let preroll = pos.min(PREROLL);
+            self.source.try_seek(pos - preroll)?;
+            for _ in 0..frames_in(preroll, self.sample_rate) * self.last.len() {
+                if self.source.next().is_none() {
+                    break;
+                }
             }
+        } else {
+            self.source.try_seek(pos)?;
         }
         self.from.copy_from_slice(&self.last);
         self.fade_pos = 0;

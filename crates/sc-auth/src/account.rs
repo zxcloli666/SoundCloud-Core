@@ -143,7 +143,10 @@ impl Auth {
         Ok(view)
     }
 
-    pub async fn update_profile(&self, args: UpdateProfileArgs) -> Result<ProfileEditView, RpcError> {
+    pub async fn update_profile(
+        &self,
+        args: UpdateProfileArgs,
+    ) -> Result<ProfileEditView, RpcError> {
         let body = serde_json::json!({
             "username": args.username,
             "handle": args.handle,

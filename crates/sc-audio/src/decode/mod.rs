@@ -1,7 +1,9 @@
+mod buffered;
 mod cache;
 mod input;
 mod mono16k;
 mod mp4;
+mod mp4_stream;
 mod mpeg;
 mod normalization;
 mod opus;
@@ -13,6 +15,12 @@ mod seek;
 #[cfg(test)]
 mod seek_tests;
 mod sinc;
+mod stream;
+#[cfg(test)]
+mod stream_test_helpers;
+#[cfg(test)]
+mod stream_tests;
+mod stream_worker;
 
 use std::io::Cursor;
 use std::sync::Arc;
@@ -25,14 +33,18 @@ use crate::error::Error;
 use mpeg::is_mpeg_audio;
 use opus::OpusSource;
 
+pub use buffered::StreamHandle;
 pub use cache::AnalysisCache;
+pub(crate) use input::ActiveSource;
 pub use input::Input;
 pub use mono16k::{DecodeMonoError, MONO_16K_RATE, decode_mono_16k, decode_mono_16k_bytes};
-pub use normalization::resolve_gain_checked;
+pub use normalization::{read_cached_gain, resolve_gain_checked};
 pub use opus::is_ogg_opus;
-pub use player::{BuiltPlayer, StartAt, create_player};
+pub(crate) use player::create_player;
+pub use player::{BuiltPlayer, StartAt};
 pub use resample::SourceTracker;
 pub use seek::{InPlaceSeek, SeekControl, TransportState};
+pub use stream::ByteStream;
 
 pub type Bytes = Arc<[u8]>;
 

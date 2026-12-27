@@ -20,6 +20,7 @@ mod ports;
 mod prefs;
 mod progress;
 mod race;
+mod reel;
 mod refusal;
 mod register;
 mod request;
@@ -41,6 +42,8 @@ mod flow_tests;
 #[cfg(test)]
 mod maintenance_tests;
 #[cfg(test)]
+mod reel_tests;
+#[cfg(test)]
 mod state_tests;
 #[cfg(test)]
 mod testing;
@@ -56,6 +59,7 @@ pub use numbering::renumber;
 pub use offline::{CollectionKind, CollectionMeta, OfflineCollection, OfflineView, Place};
 pub use ports::{Decryptor, ExportJob, Transcoder};
 pub use prefs::{AUDIO_CACHE_OFF, CACHE_UNLIMITED, Prefs, StreamMode};
+pub use reel::{AudioStream, LiveTrack, PlaybackSource};
 pub use register::{
     BULK_FINISHED_EVENT, BULK_KEY, DOWNLOAD_PREFIX, Deps, FORGE_KEY, OFFLINE_KEY, SAVED_KEY,
     register,

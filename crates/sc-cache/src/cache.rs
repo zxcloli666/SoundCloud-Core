@@ -17,6 +17,7 @@ use crate::meta::PlaybackQuality;
 use crate::offline::Offline;
 use crate::ports::{Decryptor, Transcoder};
 use crate::prefs::Prefs;
+use crate::reel::open::LiveSlot;
 use crate::refusal::Refusal;
 use crate::roots::Roots;
 use crate::sources::anon::Anon;
@@ -80,6 +81,7 @@ pub struct Inner {
     pub(crate) offline: Offline,
     pub(crate) anon: Anon,
     pub(crate) active: AsyncMutex<HashMap<String, ActiveDownload>>,
+    pub(crate) live: AsyncMutex<HashMap<String, LiveSlot>>,
     pub(crate) preload_slots: Arc<Semaphore>,
     pub(crate) bulk_slots: Arc<Semaphore>,
     pub(crate) background_hq: Arc<Semaphore>,
@@ -154,6 +156,7 @@ impl Cache {
             offline: parts.offline,
             anon,
             active: AsyncMutex::default(),
+            live: AsyncMutex::default(),
             preload_slots: Arc::new(Semaphore::new(MAX_PARALLEL_PRELOADS)),
             bulk_slots: Arc::new(Semaphore::new(MAX_PARALLEL_BULK)),
             background_hq: Arc::new(Semaphore::new(MAX_PARALLEL_BACKGROUND_HQ)),
