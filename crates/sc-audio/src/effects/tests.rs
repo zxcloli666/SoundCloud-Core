@@ -394,7 +394,7 @@ fn pause_lets_reverb_tail_ring_out_without_clicking() {
     }));
     let speed = Arc::new(std::sync::atomic::AtomicU64::new(1.0f64.to_bits()));
     let built = create_player(
-        &bytes,
+        &crate::decode::ActiveSource::Bytes(bytes),
         &mix,
         OutputFormat {
             channels: 2,
@@ -402,13 +402,14 @@ fn pause_lets_reverb_tail_ring_out_without_clicking() {
         },
         speed,
         1.0,
-        1.0,
+        Arc::new(std::sync::atomic::AtomicU32::new(1.0f32.to_bits())),
         false,
         sound,
         crate::analyser::AnalyserBuffer::new(),
         crate::decode::StartAt::Zero,
         false,
         None,
+        Arc::new(std::sync::atomic::AtomicBool::new(false)),
     )
     .unwrap();
 

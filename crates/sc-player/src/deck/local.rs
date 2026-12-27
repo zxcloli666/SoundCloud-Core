@@ -2,9 +2,8 @@ use std::path::PathBuf;
 use std::pin::Pin;
 
 use sc_audio::{Error as AudioError, Input, LoadOptions};
-use sc_cache::TrackCacheEntry;
 
-use super::job::{Fetched, Job, Loaded, Loader, SUPERSEDED};
+use super::job::{Job, Loaded, LoadedMeta, Loader, SUPERSEDED};
 
 pub(crate) const MISSING: &str = "the local file is not on the disk";
 const OFF: &str = "local files are not played by the deck yet";
@@ -46,17 +45,12 @@ impl Loader {
         if let Some(seconds) = duration {
             local.duration(urn, seconds);
         }
-        let entry = TrackCacheEntry {
-            path: path.to_string_lossy().into_owned(),
-            quality: None,
-            source: None,
-            accepted_short: false,
-            pinned: false,
-        };
         Ok(Loaded {
-            fetched: Fetched {
+            meta: LoadedMeta {
                 file: job.file.clone(),
-                entry,
+                quality: None,
+                source: None,
+                accepted_short: false,
                 hit: false,
             },
             duration,

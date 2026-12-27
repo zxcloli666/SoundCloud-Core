@@ -346,11 +346,8 @@ mod tests {
                 .unwrap()
                 .as_nanos()
         ));
-        let net = crate::Net::new(crate::NetConfig::new(
-            &root.join("data"),
-            &root.join("cache"),
-        ))
-        .unwrap();
+        let net =
+            crate::Net::new(crate::NetConfig::new(root.join("data"), root.join("cache"))).unwrap();
         let hops = vec![Hop {
             url: format!("http://{addr}/user-media/avatars/scd_1/abc.jpg"),
             tier: Tier::Relay,

@@ -3,7 +3,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use sc_audio::{Crossfade, Engine, Error as AudioError, Input, LoadOptions};
-use sc_cache::{Cache, CacheWeak, Priority, TrackCacheEntry};
+use sc_cache::{
+    Cache, CacheWeak, DownloadSource, PlaybackQuality, PlaybackSource, TrackCacheEntry,
+};
 use sc_model::Track;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -53,12 +55,20 @@ pub(crate) struct Job {
 
 pub(crate) struct Fetched {
     pub file: Arc<Track>,
-    pub entry: TrackCacheEntry,
+    pub source: PlaybackSource,
+    pub hit: bool,
+}
+
+pub(crate) struct LoadedMeta {
+    pub file: Arc<Track>,
+    pub quality: Option<PlaybackQuality>,
+    pub source: Option<DownloadSource>,
+    pub accepted_short: bool,
     pub hit: bool,
 }
 
 pub(crate) struct Loaded {
-    pub fetched: Fetched,
+    pub meta: LoadedMeta,
     pub duration: Option<f64>,
 }
 
@@ -105,39 +115,78 @@ impl Loader {
         if !self.current(job.epoch) {
             return Err(SUPERSEDED.into());
         }
-        let options = LoadOptions {
-            start_paused: job.paused,
-            cache_key: Some(fetched.file.urn.clone()),
-            crossfade: job.crossfade.filter(|_| fetched.hit),
-        };
-        let loaded = match self.engine.load(path_of(&fetched.entry), options).await {
-            Err(AudioError::Read { .. }) => {
-                tracing::warn!(urn = %fetched.file.urn, "[Deck] cached file vanished, asking the cache again");
-                let entry = self.ensure(&fetched.file).await?;
-                let options = LoadOptions {
-                    start_paused: job.paused,
-                    cache_key: Some(fetched.file.urn.clone()),
-                    crossfade: None,
-                };
-                self.engine.load(path_of(&entry), options).await
-            }
-            loaded => loaded,
-        }
-        .map_err(|error| {
-            if matches!(error, AudioError::Decode(_)) {
-                tracing::warn!(urn = %fetched.file.urn, "[Deck] the cached file does not decode, dropping it");
-                if let Some(cache) = self.cache.upgrade() {
-                    cache.remove_cached(&fetched.file.urn);
-                }
-            }
-            error.to_string()
-        })?;
-        self.start_at(job);
+        let (meta, loaded) = self.load_source(job, fetched).await?;
         self.pass_gate(job).await?;
         Ok(Loaded {
-            fetched,
+            meta,
             duration: loaded.duration,
         })
+    }
+
+    async fn load_source(
+        &self,
+        job: &Job,
+        fetched: Fetched,
+    ) -> Result<(LoadedMeta, sc_audio::Loaded), String> {
+        match fetched.source {
+            PlaybackSource::Cached(entry) => {
+                self.load_cached(job, fetched.file, entry, fetched.hit, true)
+                    .await
+            }
+            PlaybackSource::Live(stream) => self.load_live(job, fetched.file, stream).await,
+        }
+    }
+
+    async fn load_cached(
+        &self,
+        job: &Job,
+        file: Arc<Track>,
+        entry: TrackCacheEntry,
+        hit: bool,
+        allow_retry: bool,
+    ) -> Result<(LoadedMeta, sc_audio::Loaded), String> {
+        let options = LoadOptions {
+            start_paused: job.paused,
+            cache_key: Some(file.urn.clone()),
+            crossfade: job.crossfade.filter(|_| hit),
+        };
+        match self.engine.load(path_of(&entry), options).await {
+            Ok(loaded) => {
+                self.start_at(job);
+                let meta = LoadedMeta {
+                    file,
+                    quality: entry.quality,
+                    source: entry.source,
+                    accepted_short: entry.accepted_short,
+                    hit,
+                };
+                Ok((meta, loaded))
+            }
+            Err(AudioError::Read { .. }) if allow_retry => {
+                tracing::warn!(urn = %file.urn, "[Deck] cached file vanished, asking the cache again");
+                let source = self.open_playback(&file).await?;
+                if !self.current(job.epoch) {
+                    return Err(SUPERSEDED.into());
+                }
+                match source {
+                    PlaybackSource::Cached(entry) => {
+                        Box::pin(self.load_cached(job, file, entry, false, false)).await
+                    }
+                    PlaybackSource::Live(stream) => self.load_live(job, file, stream).await,
+                }
+            }
+            Err(error) => Err(self.decode_error(&file.urn, error)),
+        }
+    }
+
+    pub(crate) fn decode_error(&self, urn: &str, error: AudioError) -> String {
+        if matches!(error, AudioError::Decode(_)) {
+            tracing::warn!(urn = %urn, "[Deck] the cached file does not decode, dropping it");
+            if let Some(cache) = self.cache.upgrade() {
+                cache.remove_cached(urn);
+            }
+        }
+        error.to_string()
     }
 
     pub(crate) fn start_at(&self, job: &Job) {
@@ -161,9 +210,13 @@ impl Loader {
             && pos.is_finite()
             && pos >= 0.0
             && (pos - job.start).abs() >= 0.01
-            && let Err(error) = self.engine.seek(pos)
         {
-            tracing::warn!("[Deck] gated seek to {pos:.1}s failed: {error}");
+            let engine = self.engine.clone();
+            match tokio::task::spawn_blocking(move || engine.seek(pos)).await {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => tracing::warn!("[Deck] gated seek to {pos:.1}s failed: {error}"),
+                Err(error) => tracing::warn!("[Deck] gated seek task failed: {error}"),
+            }
         }
         Ok(())
     }
@@ -174,7 +227,7 @@ impl Loader {
         {
             return Ok(Fetched {
                 file: job.file.clone(),
-                entry,
+                source: PlaybackSource::Cached(entry),
                 hit: true,
             });
         }
@@ -183,22 +236,22 @@ impl Loader {
             Some(race) => self.race(job, race).await,
             None => Ok(Fetched {
                 file: job.file.clone(),
-                entry: self.ensure(&job.file).await?,
+                source: self.open_playback(&job.file).await?,
                 hit: false,
             }),
         }
     }
 
-    pub(crate) async fn ensure(&self, file: &Track) -> Result<TrackCacheEntry, String> {
-        self.spawn_ensure(file)
+    pub(crate) async fn open_playback(&self, file: &Track) -> Result<PlaybackSource, String> {
+        self.spawn_open_playback(file)
             .await
             .map_err(|error| error.to_string())?
     }
 
-    pub(crate) fn spawn_ensure(
+    pub(crate) fn spawn_open_playback(
         &self,
         file: &Track,
-    ) -> tokio::task::JoinHandle<Result<TrackCacheEntry, String>> {
+    ) -> tokio::task::JoinHandle<Result<PlaybackSource, String>> {
         let cache = self.cache.clone();
         let urn = file.urn.clone();
         let ask = ask_of(file);
@@ -206,7 +259,7 @@ impl Loader {
             let Some(cache) = cache.upgrade() else {
                 return Err(SUPERSEDED.into());
             };
-            cache.ensure(&urn, &ask, Priority::Playback).await
+            cache.open_playback(&urn, &ask).await
         })
     }
 }

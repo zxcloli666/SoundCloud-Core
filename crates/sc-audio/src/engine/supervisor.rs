@@ -124,9 +124,17 @@ impl Engine {
                 && !suppressed
                 && !core.ended_notified.swap(true, Ordering::Relaxed)
             {
-                core.emit(Event::Ended {
-                    silence_skipped: false,
-                });
+                if let Some(message) = player
+                    .stream
+                    .as_ref()
+                    .and_then(|stream| stream.take_error())
+                {
+                    core.emit(Event::Error { message });
+                } else {
+                    core.emit(Event::Ended {
+                        silence_skipped: false,
+                    });
+                }
             }
             return Step::Idle;
         }
@@ -165,7 +173,7 @@ impl Engine {
 
         let now = Instant::now();
         let output_ms = (raw * 1000.0) as u64;
-        if player.is_paused() {
+        if player.is_paused() || player.is_buffering() {
             progress.last_pos_ms = output_ms;
             progress.last_at = now;
             return Step::Idle;

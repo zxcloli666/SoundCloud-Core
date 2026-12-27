@@ -2,6 +2,7 @@ use super::Deck;
 use super::copy::length;
 use super::load::Current;
 use super::notice::NoticeKind;
+use super::text::clean_error;
 use crate::autopilot::is_local;
 use crate::types::{AbLoop, Action};
 
@@ -76,5 +77,33 @@ impl Deck {
         self.kit.cache.remove_cached(&urn);
         self.reload((pos - 1.0).max(0.0));
         true
+    }
+
+    pub(crate) fn on_engine_error(&mut self, message: String) {
+        tracing::warn!("[Deck] engine: {message}");
+        if self.loading.is_some() || self.awaiting_engine {
+            return;
+        }
+        let Some(current) = self.current.clone().filter(|current| !current.ended) else {
+            return;
+        };
+        if is_local(&current.track.urn) {
+            return;
+        }
+        self.pos = self.pos.max(self.kit.engine.position());
+        let urn = current.file.urn.clone();
+        if self.healed.insert(urn.clone()) {
+            tracing::warn!(%urn, pos = self.pos, "[Deck] stream failed mid-playback, reloading");
+            self.kit.cache.remove_cached(&urn);
+            self.reload((self.pos - 1.0).max(0.0));
+            return;
+        }
+        if let Some(current) = &mut self.current {
+            current.ended = true;
+        }
+        self.notice(NoticeKind::LoadError, &current.track, clean_error(&message));
+        if !self.skip_unloadable(&current.track, false) {
+            self.kit.player.room_set_playing(false);
+        }
     }
 }

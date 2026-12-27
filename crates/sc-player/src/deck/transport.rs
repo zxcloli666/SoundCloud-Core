@@ -1,5 +1,6 @@
 use std::sync::atomic::Ordering;
 
+use crate::autopilot::is_local;
 use crate::event::{PlayerEvent, TrackStart};
 use crate::types::{AbLoop, PitchMode};
 
@@ -77,6 +78,9 @@ impl Deck {
     fn on_playing(&mut self, playing: bool) {
         if !playing {
             self.kit.engine.pause();
+            if self.loading.is_none() {
+                self.watchdog.disarm();
+            }
             if let Some(report) = self.meter.snapshot() {
                 self.send_listened(report);
             }
@@ -119,19 +123,24 @@ impl Deck {
         self.seek_seq += 1;
         if let Some(loading) = &mut self.loading {
             loading.sought = Some(pos);
+            let urn = loading.plan.track.urn.clone();
+            if record {
+                self.note_seek(&urn, self.pos, pos);
+            }
             return;
         }
         let Some(current) = &self.current else {
             return;
         };
         let seq = current.seq;
+        let current_track = current.track.urn.clone();
+        let current_file = current.file.urn.clone();
         if current.ended || !self.kit.engine.has_track() {
             self.reload(pos);
             return;
         }
         if record {
-            let urn = current.track.urn.clone();
-            self.note_seek(&urn, self.pos, pos);
+            self.note_seek(&current_track, self.pos, pos);
         }
         let at = self.mono_ms();
         self.meter.rebase(pos, at);
@@ -148,8 +157,20 @@ impl Deck {
             .player
             .set_clock_for(pos, playing, at, seq, self.seek_seq);
         if let Err(error) = self.kit.engine.seek(pos) {
+            if !is_local(&current_track) {
+                if self.kit.cache.get_cache_entry(&current_file).is_some() {
+                    tracing::info!(urn = %current_file, pos, "[Deck] reloading cached file to seek");
+                    self.reload(pos);
+                    return;
+                }
+                if let Some(current) = &mut self.current {
+                    current.pending_seek = Some(pos);
+                }
+            }
             tracing::warn!("[Deck] {error}");
             self.sync_clock();
+        } else if let Some(current) = &mut self.current {
+            current.pending_seek = None;
         }
         self.pos = pos;
     }

@@ -59,6 +59,13 @@ impl Deck {
 
     pub(crate) fn on_stuck(&mut self) {
         let Some(loading) = &mut self.loading else {
+            if let Some(current) = self.current.clone()
+                && !current.ended
+                && self.kit.engine.is_buffering()
+            {
+                self.watchdog.disarm();
+                self.skip_unloadable(&current.track, true);
+            }
             return;
         };
         let track = loading.plan.track.clone();

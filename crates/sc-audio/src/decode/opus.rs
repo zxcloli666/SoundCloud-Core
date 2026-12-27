@@ -58,11 +58,24 @@ impl OpusSource<Cursor<Arc<[u8]>>> {
 }
 
 impl<R: std::io::Read + std::io::Seek> OpusSource<R> {
-    fn from_reader(mut reader: R) -> Result<Self, String> {
-        let end_granule = last_granule(&mut reader);
-        reader
-            .rewind()
-            .map_err(|e| format!("OGG read error: {}", e))?;
+    fn from_reader(reader: R) -> Result<Self, String> {
+        Self::from_reader_streaming(reader, None, true)
+    }
+
+    pub(super) fn from_reader_streaming(
+        mut reader: R,
+        expected_duration: Option<Duration>,
+        can_seek_end: bool,
+    ) -> Result<Self, String> {
+        let end_granule = if expected_duration.is_none() && can_seek_end {
+            let granule = last_granule(&mut reader);
+            reader
+                .rewind()
+                .map_err(|e| format!("OGG read error: {}", e))?;
+            granule
+        } else {
+            None
+        };
         let mut reader = ogg::reading::PacketReader::new(reader);
 
         let head_pkt = reader
@@ -95,7 +108,8 @@ impl<R: std::io::Read + std::io::Seek> OpusSource<R> {
         let total_duration = end_granule
             .map(|granule| granule.saturating_sub(pre_skip as u64) as f64 / 48000.0)
             .map(Duration::from_secs_f64)
-            .filter(|duration| !duration.is_zero());
+            .filter(|duration| !duration.is_zero())
+            .or_else(|| expected_duration.filter(|duration| !duration.is_zero()));
 
         Ok(Self {
             reader,

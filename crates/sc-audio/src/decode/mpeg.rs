@@ -6,7 +6,7 @@ const MPEG1_LAYER3_KBPS: [u32; 15] = [
 const MPEG2_LAYER3_KBPS: [u32; 15] = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
 const MPEG1_SAMPLE_RATES: [u32; 3] = [44_100, 48_000, 32_000];
 
-fn audio_start(bytes: &[u8]) -> usize {
+pub(super) fn audio_start(bytes: &[u8]) -> usize {
     match bytes.get(..10) {
         Some(tag) if tag.starts_with(b"ID3") => {
             let size = tag[6..10]

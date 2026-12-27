@@ -32,7 +32,7 @@ pub fn resolve_gain_checked(
     if !keep_going() {
         return Err(Error::Superseded);
     }
-    if let Some(gain) = cache.and_then(read_cached) {
+    if let Some(gain) = cache.and_then(read_cached_gain) {
         return Ok(gain);
     }
     let gain = measure(bytes, &mut keep_going)?;
@@ -45,7 +45,7 @@ pub fn resolve_gain_checked(
     Ok(gain)
 }
 
-fn read_cached(cache: &AnalysisCache) -> Option<f32> {
+pub fn read_cached_gain(cache: &AnalysisCache) -> Option<f32> {
     let raw = cache.read(CACHE_EXTENSION)?;
     let (version, value) = raw.trim().split_once(':')?;
     if version != CACHE_VERSION.to_string() {

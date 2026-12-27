@@ -10,7 +10,7 @@ pub(crate) fn is_valid_audio(prefix: &[u8], total_size: u64) -> bool {
     total_size >= MIN_AUDIO_SIZE && has_audio_magic(prefix)
 }
 
-fn has_audio_magic(prefix: &[u8]) -> bool {
+pub(crate) fn has_audio_magic(prefix: &[u8]) -> bool {
     let mpeg_sync = prefix.len() >= 2 && prefix[0] == 0xff && prefix[1] & 0xe0 == 0xe0;
     prefix.starts_with(b"ID3")
         || mpeg_sync

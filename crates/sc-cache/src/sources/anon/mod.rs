@@ -25,6 +25,11 @@ const FAIL_THRESHOLD: u8 = 3;
 const COOLDOWN_SECS: u64 = 300;
 const CLIENT_ID_MIN_REFRESH: Duration = Duration::from_secs(30);
 
+pub(crate) enum AnonTarget {
+    Progressive(String),
+    Hls(String),
+}
+
 pub(crate) struct Anon {
     net: Net,
     client_id: RwLock<Option<String>>,
@@ -61,6 +66,85 @@ impl Anon {
             self.fail_count.store(0, Ordering::Relaxed);
             tracing::warn!("[SCAnon] circuit open, skipping anon for {COOLDOWN_SECS}s");
         }
+    }
+
+    pub(crate) fn record_live_outcome(&self, ok: bool) {
+        if ok {
+            self.note_success();
+        } else {
+            self.note_failure();
+        }
+    }
+
+    pub(crate) async fn resolve_targets(
+        &self,
+        track_urn: &str,
+    ) -> Result<Option<Vec<AnonTarget>>, String> {
+        if self.in_cooldown() {
+            return Ok(None);
+        }
+        let Some(id) = track_id(track_urn) else {
+            return Ok(None);
+        };
+        let mut budget = ResolveBudget::new();
+        let mut media = match self.media(&mut budget, id, "get track").await {
+            Ok(media) => media,
+            Err(err) => {
+                self.note_failure();
+                return Err(err);
+            }
+        };
+        if media.transcodings.is_empty() {
+            if let Err(err) = budget.spend(self.refresh_client_id()).await {
+                self.note_failure();
+                return Err(err);
+            }
+            media = match self.media(&mut budget, id, "retry get track").await {
+                Ok(media) => media,
+                Err(err) => {
+                    self.note_failure();
+                    return Err(err);
+                }
+            };
+            if media.transcodings.is_empty() {
+                return Ok(None);
+            }
+        }
+        let ranked = ranked_transcodings(&media.transcodings);
+        if ranked.is_empty() {
+            return Ok(None);
+        }
+        let authorization = media.authorization.as_deref();
+        let mut targets = Vec::new();
+        let mut last_error = None;
+        let mut only_resource_gone = true;
+        for transcoding in ranked {
+            let resolve = self.resolve_transcoding_url(&transcoding.url, authorization);
+            match budget.spend(resolve).await {
+                Ok(url) => {
+                    if transcoding.progressive() {
+                        targets.push(AnonTarget::Progressive(url));
+                    } else {
+                        targets.push(AnonTarget::Hls(url));
+                    }
+                }
+                Err(err) => {
+                    only_resource_gone &= looks_like_resource_gone(&err);
+                    last_error = Some(format!("resolve {} failed: {err}", transcoding.label()));
+                    if budget.is_spent() {
+                        break;
+                    }
+                }
+            }
+        }
+        if !targets.is_empty() {
+            return Ok(Some(targets));
+        }
+        if only_resource_gone {
+            return Ok(None);
+        }
+        self.note_failure();
+        Err(last_error.unwrap_or_else(|| "all anon transcodings failed".into()))
     }
 
     pub(crate) async fn get_stream(

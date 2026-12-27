@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use rodio::Source;
@@ -27,6 +27,7 @@ pub struct ResampleSource<S: Source<Item = f32>> {
     same_rate: bool,
     speed_bits: Arc<AtomicU64>,
     tracker: Option<SourceTracker>,
+    buffering: Option<Arc<AtomicBool>>,
     base_secs: f64,
     frames: u64,
     phase: f64,
@@ -47,6 +48,16 @@ impl<S: Source<Item = f32>> ResampleSource<S> {
         format: OutputFormat,
         speed_bits: Arc<AtomicU64>,
         tracker: Option<SourceTracker>,
+    ) -> Self {
+        Self::with_buffering(source, format, speed_bits, tracker, None)
+    }
+
+    pub fn with_buffering(
+        source: S,
+        format: OutputFormat,
+        speed_bits: Arc<AtomicU64>,
+        tracker: Option<SourceTracker>,
+        buffering: Option<Arc<AtomicBool>>,
     ) -> Self {
         let src_ch = source.channels().get() as usize;
         let src_sr_u32 = source.sample_rate().get();
@@ -74,6 +85,7 @@ impl<S: Source<Item = f32>> ResampleSource<S> {
             same_rate,
             speed_bits,
             tracker,
+            buffering,
             base_secs,
             frames: 0,
             phase: 0.0,
@@ -87,6 +99,13 @@ impl<S: Source<Item = f32>> ResampleSource<S> {
             out_ch: 0,
             ended: false,
         }
+    }
+
+    #[inline]
+    fn is_buffering(&self) -> bool {
+        self.buffering
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Acquire))
     }
 
     fn compact(&mut self) {
@@ -105,18 +124,24 @@ impl<S: Source<Item = f32>> ResampleSource<S> {
         self.valid_end = self.valid_end.saturating_sub(shift);
     }
 
-    fn ensure_ahead(&mut self, ahead: usize) {
+    fn ensure_ahead(&mut self, ahead: usize) -> bool {
         if self.center + ahead + 1 > BUF_CAP {
             self.compact();
         }
         let target = self.center + ahead + 1;
         while self.filled < target {
             if !self.src_eof {
+                if self.is_buffering() {
+                    return false;
+                }
                 if let Some(first) = self.source.next() {
                     let idx = self.filled;
                     self.hist[idx] = first;
                     for c in 1..self.src_ch {
                         self.hist[c * BUF_CAP + idx] = self.source.next().unwrap_or(0.0);
+                    }
+                    if self.is_buffering() {
+                        return false;
                     }
                     self.filled += 1;
                     self.valid_end = self.filled;
@@ -130,6 +155,7 @@ impl<S: Source<Item = f32>> ResampleSource<S> {
             }
             self.filled += 1;
         }
+        true
     }
 
     fn publish_pos(&self) {
@@ -145,10 +171,17 @@ impl<S: Source<Item = f32>> ResampleSource<S> {
     }
 
     fn render_next_frame(&mut self) -> bool {
+        if self.is_buffering() {
+            self.out.fill(0.0);
+            return true;
+        }
         let rate = f64::from_bits(self.speed_bits.load(Ordering::Relaxed)).clamp(0.5, 2.0);
         let passthrough = self.same_rate && (rate - 1.0).abs() < 1e-6 && self.phase < 1e-6;
         if passthrough {
-            self.ensure_ahead(0);
+            if !self.ensure_ahead(0) {
+                self.out.fill(0.0);
+                return true;
+            }
             if self.center >= self.valid_end {
                 self.ended = true;
                 return false;
@@ -165,7 +198,10 @@ impl<S: Source<Item = f32>> ResampleSource<S> {
             return true;
         }
 
-        self.ensure_ahead(HALF_TAPS);
+        if !self.ensure_ahead(HALF_TAPS) {
+            self.out.fill(0.0);
+            return true;
+        }
         if self.center >= self.valid_end {
             self.ended = true;
             return false;

@@ -32,18 +32,14 @@ async fn a_cancelled_load_pauses_and_play_loads_the_track_again() {
     assert_eq!(rig.current(), Some(1));
 
     gate.add_permits(8);
-    until("the dropped download still lands in the cache", || {
-        rig.cache.get_cache_entry(&urn(1)).is_some()
-    })
-    .await;
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
     assert!(!rig.engine.has_track());
     assert!(!playing(&rig));
     assert_eq!(rig.deck()["loading"], false);
 
     rig.player.resume();
-    until("track 1 plays from the cache", || rig.playing_file(1)).await;
+    until("track 1 plays again", || rig.playing_file(1)).await;
     assert!(playing(&rig));
-    assert_eq!(rig.server.hits("GET", "/audio/1").len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

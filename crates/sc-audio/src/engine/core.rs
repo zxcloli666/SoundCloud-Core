@@ -1,6 +1,6 @@
 use std::ops::Deref;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
@@ -11,7 +11,7 @@ use tokio::sync::broadcast;
 use crate::analyser::{AnalyserBuffer, Spectrum};
 use crate::clock::AudioClock;
 use crate::crossfade::CrossfadeState;
-use crate::decode::{Bytes, SeekControl};
+use crate::decode::{ActiveSource, SeekControl, StreamHandle};
 use crate::event::Event;
 use crate::master::Master;
 use crate::output::Command;
@@ -30,6 +30,20 @@ pub struct LivePlayer {
     pub player: Player,
     pub seek: SeekControl,
     pub id: u64,
+    pub gain_bits: Arc<AtomicU32>,
+    pub stream: Option<StreamHandle>,
+}
+
+impl LivePlayer {
+    pub fn is_buffering(&self) -> bool {
+        self.stream.as_ref().is_some_and(StreamHandle::is_buffering)
+    }
+
+    pub fn shutdown_stream(&self) {
+        if let Some(stream) = &self.stream {
+            stream.shutdown();
+        }
+    }
 }
 
 impl Deref for LivePlayer {
@@ -59,8 +73,9 @@ pub struct Core {
     pub device_error: Arc<AtomicBool>,
     pub device_reconnected: Arc<AtomicBool>,
     pub load_gen: AtomicU64,
+    pub pending_load_cancel: Mutex<Option<Arc<AtomicBool>>>,
     pub commands: Sender<Command>,
-    pub source_bytes: Mutex<Option<Bytes>>,
+    pub active_source: Mutex<Option<ActiveSource>>,
     pub duration: Mutex<Option<f64>>,
     pub follow_default_output: Arc<AtomicBool>,
     pub active_output: Arc<Mutex<Option<String>>>,
@@ -117,8 +132,9 @@ impl Core {
             device_error: parts.device_error,
             device_reconnected: parts.device_reconnected,
             load_gen: AtomicU64::new(0),
+            pending_load_cancel: Mutex::new(None),
             commands: parts.commands,
-            source_bytes: Mutex::new(None),
+            active_source: Mutex::new(None),
             duration: Mutex::new(None),
             follow_default_output: parts.follow_default_output,
             active_output: parts.active_output,
@@ -141,10 +157,20 @@ impl Core {
     pub fn emit(&self, event: Event) {
         self.events.send(event).ok();
     }
+
+    pub fn cancel_pending_load(&self) {
+        if let Some(cancel) = self.pending_load_cancel.lock().unwrap().take() {
+            cancel.store(true, Ordering::Release);
+        }
+    }
 }
 
 impl Drop for Core {
     fn drop(&mut self) {
+        self.cancel_pending_load();
+        if let Some(player) = self.player.lock().unwrap().take() {
+            player.shutdown_stream();
+        }
         self.commands.send(Command::Shutdown).ok();
     }
 }

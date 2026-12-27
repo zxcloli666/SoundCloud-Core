@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::watch;
 
 use crate::sync::lock;
 
@@ -22,6 +23,9 @@ pub(crate) struct Reply {
     body: Vec<u8>,
     cut_after: Option<usize>,
     stall: Option<(usize, Duration)>,
+    rate_bps: Option<usize>,
+    chunked: bool,
+    gate: Option<watch::Receiver<bool>>,
 }
 
 impl Reply {
@@ -32,6 +36,9 @@ impl Reply {
             body: b"reply".to_vec(),
             cut_after: None,
             stall: None,
+            rate_bps: None,
+            chunked: false,
+            gate: None,
         }
     }
 
@@ -39,6 +46,22 @@ impl Reply {
         Self {
             body,
             ..Self::status(200)
+        }
+    }
+
+    pub(crate) fn range(body: Vec<u8>, hit: &Hit) -> Self {
+        let total = body.len();
+        let range = hit
+            .headers
+            .iter()
+            .find(|(name, _)| name == "range")
+            .and_then(|(_, value)| parse_range(value, total));
+        match range {
+            Some((start, end)) => Self::body(body[start..=end].to_vec())
+                .with_status(206)
+                .header("accept-ranges", "bytes")
+                .header("content-range", &format!("bytes {start}-{end}/{total}")),
+            None => Self::body(body).header("accept-ranges", "bytes"),
         }
     }
 
@@ -73,6 +96,21 @@ impl Reply {
 
     pub(crate) fn stall_after(mut self, bytes: usize, pause: Duration) -> Self {
         self.stall = Some((bytes, pause));
+        self
+    }
+
+    pub(crate) fn rate_bps(mut self, bps: usize) -> Self {
+        self.rate_bps = Some(bps);
+        self
+    }
+
+    pub(crate) fn chunked(mut self) -> Self {
+        self.chunked = true;
+        self
+    }
+
+    pub(crate) fn wait_on(mut self, gate: watch::Receiver<bool>) -> Self {
+        self.gate = Some(gate);
         self
     }
 }
@@ -133,20 +171,40 @@ async fn serve(
     total.fetch_add(1, Ordering::SeqCst);
     lock(&hits).push(hit.clone());
     let reply = answer(&hit);
-    let mut head = format!(
-        "HTTP/1.1 {} X\r\ncontent-length: {}\r\nconnection: close\r\n",
-        reply.status,
-        reply.body.len()
-    );
+    if let Some(mut gate) = reply.gate {
+        while !*gate.borrow_and_update() {
+            if gate.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+    let mut head = if reply.chunked {
+        format!(
+            "HTTP/1.1 {} X\r\ntransfer-encoding: chunked\r\nconnection: close\r\n",
+            reply.status
+        )
+    } else {
+        format!(
+            "HTTP/1.1 {} X\r\ncontent-length: {}\r\nconnection: close\r\n",
+            reply.status,
+            reply.body.len()
+        )
+    };
     for (name, value) in &reply.headers {
         head.push_str(&format!("{name}: {value}\r\n"));
     }
     head.push_str("\r\n");
-    let _ = socket.write_all(head.as_bytes()).await;
+    if socket.write_all(head.as_bytes()).await.is_err() {
+        return;
+    }
+    if reply.chunked {
+        write_chunked(&mut socket, &reply.body, reply.rate_bps).await;
+        let _ = socket.shutdown().await;
+        return;
+    }
     if let Some(bytes) = reply.cut_after {
-        let _ = socket
-            .write_all(&reply.body[..bytes.min(reply.body.len())])
-            .await;
+        let slice = &reply.body[..bytes.min(reply.body.len())];
+        write_paced(&mut socket, slice, reply.rate_bps).await;
         return;
     }
     if let Some((bytes, pause)) = reply.stall {
@@ -154,9 +212,57 @@ async fn serve(
         tokio::time::sleep(pause).await;
         let _ = socket.write_all(&reply.body[bytes..]).await;
     } else {
-        let _ = socket.write_all(&reply.body).await;
+        write_paced(&mut socket, &reply.body, reply.rate_bps).await;
     }
     let _ = socket.shutdown().await;
+}
+
+async fn write_paced(socket: &mut TcpStream, body: &[u8], rate_bps: Option<usize>) {
+    let Some(bps) = rate_bps.filter(|&bps| bps > 0) else {
+        let _ = socket.write_all(body).await;
+        return;
+    };
+    let step = 16 * 1024;
+    for chunk in body.chunks(step) {
+        if socket.write_all(chunk).await.is_err() {
+            return;
+        }
+        let delay = Duration::from_secs_f64(chunk.len() as f64 / bps as f64);
+        tokio::time::sleep(delay).await;
+    }
+}
+
+async fn write_chunked(socket: &mut TcpStream, body: &[u8], rate_bps: Option<usize>) {
+    let step = 16 * 1024;
+    for chunk in body.chunks(step) {
+        let header = format!("{:x}\r\n", chunk.len());
+        if socket.write_all(header.as_bytes()).await.is_err()
+            || socket.write_all(chunk).await.is_err()
+            || socket.write_all(b"\r\n").await.is_err()
+        {
+            return;
+        }
+        if let Some(bps) = rate_bps.filter(|&bps| bps > 0) {
+            let delay = Duration::from_secs_f64(chunk.len() as f64 / bps as f64);
+            tokio::time::sleep(delay).await;
+        }
+    }
+    let _ = socket.write_all(b"0\r\n\r\n").await;
+}
+
+fn parse_range(value: &str, total: usize) -> Option<(usize, usize)> {
+    let span = value.trim().strip_prefix("bytes=")?;
+    let (start, end) = span.split_once('-')?;
+    let start: usize = start.parse().ok()?;
+    if start >= total {
+        return None;
+    }
+    let end = if end.is_empty() {
+        total - 1
+    } else {
+        end.parse::<usize>().ok()?.min(total - 1)
+    };
+    (start <= end).then_some((start, end))
 }
 
 async fn read_hit(socket: &mut TcpStream) -> Option<Hit> {

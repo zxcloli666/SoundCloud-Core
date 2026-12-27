@@ -29,23 +29,22 @@ impl Deck {
 
     fn on_loaded(&mut self, loading: Loading, loaded: Loaded) {
         self.watchdog.reset_streak();
-        let Loaded { fetched, duration } = loaded;
+        let Loaded { meta, duration } = loaded;
         let plan = loading.plan;
-        let file = if fetched.file.urn == loading.file.urn {
+        let file = if meta.file.urn == loading.file.urn {
             loading.file
         } else {
-            fetched.file
+            meta.file
         };
-        let entry = fetched.entry;
         let duration = duration
             .filter(|duration| *duration > 0.0)
             .unwrap_or_else(|| f64::from(super::copy::length(&file)) / 1000.0);
         let player = self.kit.player.clone();
         player.set_duration(plan.seq, duration);
-        player.set_transport(entry.quality.map(quality_of), entry.source.map(source_of));
+        player.set_transport(meta.quality.map(quality_of), meta.source.map(source_of));
         self.kit.cache.mark_played(&file.urn);
         player.0.playing.send_replace(Some(file.urn.clone()));
-        if fetched.hit && !entry.accepted_short {
+        if meta.hit && !meta.accepted_short {
             self.upgrade(&file);
         }
         if let Some(at) = loading.sought
@@ -61,8 +60,10 @@ impl Deck {
             track: plan.track.clone(),
             file: file.clone(),
             duration,
-            accepted_short: entry.accepted_short,
+            accepted_short: meta.accepted_short,
             ended: false,
+            received: loading.received,
+            pending_seek: None,
         });
         let playing = player.read(|state| state.playing);
         if playing {
@@ -97,7 +98,7 @@ impl Deck {
                 );
             }
         }
-        tracing::info!(urn = %plan.track.urn, file = %file.urn, hit = fetched.hit, "[Deck] loaded");
+        tracing::info!(urn = %plan.track.urn, file = %file.urn, hit = meta.hit, "[Deck] loaded");
         self.schedule_preload();
     }
 

@@ -41,7 +41,11 @@ async fn write_committed_meta(target: &Path, meta: &Metadata) {
     write_meta(target, &merged).await;
 }
 
-async fn commit(temp: &Path, target: &Path, meta: &Metadata) -> Result<PathBuf, DownloadError> {
+pub(crate) async fn commit(
+    temp: &Path,
+    target: &Path,
+    meta: &Metadata,
+) -> Result<PathBuf, DownloadError> {
     if holds_audio(target).await {
         drop_temp(temp).await;
         return Ok(target.to_path_buf());

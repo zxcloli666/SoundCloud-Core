@@ -44,6 +44,9 @@ impl Cache {
             tracing::info!("[TrackCache] hit: {urn}");
             return Ok(entry);
         }
+        if let Some(joined) = self.join_live_for_ensure(urn, expected).await {
+            return joined;
+        }
         let mut active = self.active.lock().await;
         if let Some(existing) = active.get(urn) {
             tracing::info!("[TrackCache] coalescing request for {urn}");
@@ -100,7 +103,7 @@ impl Cache {
         downloaded.map(|path| self.current_entry(urn, path))
     }
 
-    async fn join_download(
+    pub(crate) async fn join_download(
         &self,
         urn: &str,
         expected: Option<u64>,

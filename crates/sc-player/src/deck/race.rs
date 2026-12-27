@@ -2,7 +2,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use sc_cache::TrackCacheEntry;
 use sc_model::{StorageState, Track};
 use tokio::sync::Notify;
 use tokio::task::{JoinError, JoinHandle};
@@ -46,7 +45,7 @@ impl Race {
 impl Loader {
     pub(crate) async fn race(&self, job: &Job, race: &Race) -> Result<Fetched, String> {
         let track = &job.track;
-        let mut original = self.spawn_ensure(track);
+        let mut original = self.spawn_open_playback(track);
         let mut copy: Option<CopyTask> = None;
         let mut started = false;
         let mut failure: Option<String> = None;
@@ -55,11 +54,11 @@ impl Loader {
         loop {
             tokio::select! {
                 done = &mut original, if failure.is_none() => match flatten(done) {
-                    Ok(entry) => {
+                    Ok(source) => {
                         if let Some(task) = copy {
                             self.drop_loser(task);
                         }
-                        return Ok(Fetched { file: track.clone(), entry, hit: false });
+                        return Ok(Fetched { file: track.clone(), source, hit: false });
                     }
                     Err(error) => {
                         if no_stream(&error) {
@@ -129,11 +128,11 @@ impl Loader {
                 .cache
                 .upgrade()
                 .is_some_and(|cache| cache.get_cache_entry(&copy.urn).is_some());
-            let entry: TrackCacheEntry = loader.ensure(&copy).await?;
+            let source = loader.open_playback(&copy).await?;
             Ok(Copied {
                 fetched: Fetched {
                     file: copy,
-                    entry,
+                    source,
                     hit: false,
                 },
                 existed,
@@ -144,11 +143,13 @@ impl Loader {
     fn drop_loser(&self, task: CopyTask) {
         let cache = self.cache.clone();
         tokio::spawn(async move {
-            if let Ok(Ok(copied)) = task.await
-                && !copied.existed
-                && let Some(cache) = cache.upgrade()
-            {
-                cache.remove_cached(&copied.fetched.file.urn);
+            if let Ok(Ok(copied)) = task.await {
+                let urn = copied.fetched.file.urn.clone();
+                let existed = copied.existed;
+                drop(copied);
+                if !existed && let Some(cache) = cache.upgrade() {
+                    cache.remove_cached(&urn);
+                }
             }
         });
     }

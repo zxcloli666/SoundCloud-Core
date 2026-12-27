@@ -28,22 +28,30 @@ impl Cache {
         job: &StreamJob<'_>,
         url: &str,
     ) -> Result<PathBuf, DownloadError> {
-        let stream_url = match self.open_stream(url, job.session).await {
-            Err(DownloadError::Fatal(error)) if error.contains(SESSION_NOT_SEEN) => {
-                let session = self.session_token();
-                let Some(session) = session.as_deref().or(job.session) else {
-                    return Err(DownloadError::Fatal(error));
-                };
-                tracing::warn!(
-                    "[TrackCache] {} api did not see the session, asking once more",
-                    job.reporter.urn()
-                );
-                self.open_stream(url, Some(session)).await?
-            }
-            opened => opened?,
-        };
+        let stream_url = self
+            .open_stream_with_retry(url, job.session, job.reporter.urn())
+            .await?;
         let hops = self.net.edge().audio_plan(&stream_url);
         self.download_over(job, &hops, quality_from_url(url)).await
+    }
+
+    pub(crate) async fn open_stream_with_retry(
+        &self,
+        url: &str,
+        session: Option<&str>,
+        urn: &str,
+    ) -> Result<String, DownloadError> {
+        match self.open_stream(url, session).await {
+            Err(DownloadError::Fatal(error)) if error.contains(SESSION_NOT_SEEN) => {
+                let current = self.session_token();
+                let Some(session) = current.as_deref().or(session) else {
+                    return Err(DownloadError::Fatal(error));
+                };
+                tracing::warn!("[TrackCache] {urn} api did not see the session, asking once more");
+                self.open_stream(url, Some(session)).await
+            }
+            opened => opened,
+        }
     }
 
     pub(crate) async fn download_over(

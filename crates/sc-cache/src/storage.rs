@@ -222,21 +222,21 @@ impl Cache {
         }
     }
 
-    fn storage_host_available(&self, host: &str) -> bool {
+    pub(crate) fn storage_host_available(&self, host: &str) -> bool {
         let epoch = self.net.dns().epoch();
         lock(&self.storage_cooldowns)
             .get(host)
             .is_none_or(|cooldown| !cooldown.cooling(now_secs(), epoch))
     }
 
-    fn mark_storage_host_failed(&self, host: &str, dns_epoch: u64) {
+    pub(crate) fn mark_storage_host_failed(&self, host: &str, dns_epoch: u64) {
         lock(&self.storage_cooldowns)
             .entry(host.to_string())
             .or_default()
             .failed(now_secs(), dns_epoch);
     }
 
-    fn mark_storage_host_ok(&self, host: &str) {
+    pub(crate) fn mark_storage_host_ok(&self, host: &str) {
         lock(&self.storage_cooldowns).remove(host);
     }
 }

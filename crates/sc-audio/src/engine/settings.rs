@@ -51,6 +51,14 @@ impl Engine {
         self.core
             .normalization_enabled
             .store(enabled, Ordering::Relaxed);
+        let target = if enabled {
+            *self.core.normalization_gain.lock().unwrap()
+        } else {
+            1.0
+        };
+        if let Some(player) = self.core.player.lock().unwrap().as_ref() {
+            player.gain_bits.store(target.to_bits(), Ordering::Relaxed);
+        }
     }
 
     pub fn set_skip_silence(&self, enabled: bool) {

@@ -14,6 +14,7 @@ mod preload;
 mod race;
 mod run;
 mod sound;
+mod stream;
 pub(crate) mod taste;
 mod text;
 mod transport;

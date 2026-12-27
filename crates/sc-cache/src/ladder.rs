@@ -13,7 +13,7 @@ use crate::race::RaceJob;
 use crate::sources::direct::Candidate;
 use crate::storage::StorageJob;
 
-const HQ_ANON_BACKUP: Duration = Duration::from_secs(15);
+pub(crate) const HQ_ANON_BACKUP: Duration = Duration::from_secs(15);
 const UPPER_TIERS: [PlaybackQuality; 2] = [PlaybackQuality::Uq, PlaybackQuality::Hq];
 
 pub(crate) struct Ladder<'a> {
@@ -52,7 +52,7 @@ pub(crate) fn upper_tiers(wanted: PlaybackQuality, above: PlaybackQuality) -> Ve
         .collect()
 }
 
-fn download_urls_at(urls: &[String], tier: PlaybackQuality) -> Vec<String> {
+pub(crate) fn download_urls_at(urls: &[String], tier: PlaybackQuality) -> Vec<String> {
     match tier {
         PlaybackQuality::Uq => Vec::new(),
         PlaybackQuality::Hq | PlaybackQuality::Sq => {

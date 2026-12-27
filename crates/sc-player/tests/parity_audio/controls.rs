@@ -38,7 +38,8 @@ async fn normalize_volume_setting_toggles_playback_gain_on_a_playing_deck() {
     .await;
 
     drain(&mut reference);
-    let normalized = measure_rms(&mut reference, 10_000, 16_000).await;
+    wait_rms(&mut reference, 4_000, "normalized gain", |v| v > 0.05).await;
+    let normalized = measure_rms(&mut reference, 4_000, 16_000).await;
 
     let mut events = rig.engine.subscribe();
     rig.app
