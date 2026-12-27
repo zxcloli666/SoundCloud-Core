@@ -117,9 +117,7 @@ impl Library {
         };
         let (entries, tracks, has_more, sync) = match self.followed_releases(page_num).await {
             Ok(response) => self.parse_releases_response(response),
-            Err(error) if is_legacy_fallback(&error) => {
-                self.legacy_releases_page(page_num).await?
-            }
+            Err(error) if is_legacy_fallback(&error) => self.legacy_releases_page(page_num).await?,
             Err(error) => return Err(error),
         };
         let heard = if page_num == 0 {
@@ -171,12 +169,7 @@ impl Library {
     fn parse_releases_response(
         &self,
         response: ReleasesResponse,
-    ) -> (
-        Vec<ReleaseEntry>,
-        Vec<Track>,
-        bool,
-        Option<CollectionSync>,
-    ) {
+    ) -> (Vec<ReleaseEntry>, Vec<Track>, bool, Option<CollectionSync>) {
         let mut entries = Vec::with_capacity(response.collection.len());
         let mut tracks = Vec::new();
         let mut seen = HashSet::new();

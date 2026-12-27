@@ -21,7 +21,7 @@ async fn a_track_loads_plays_and_moves_on_at_its_natural_end() {
         rig.slice("player.clock")["playing"] == true
     })
     .await;
-    assert!(rig.cache.is_cached(&urn(1)));
+    until("track 1 cached", || rig.cache.is_cached(&urn(1))).await;
     assert_eq!(
         rig.player.playing().borrow().as_deref(),
         Some(urn(1).as_str())

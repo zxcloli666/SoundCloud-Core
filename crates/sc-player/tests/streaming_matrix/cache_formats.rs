@@ -122,12 +122,19 @@ async fn case_11_fast_track_skip_aborts_slow_orphan_part() {
         .await;
 
     let clean_deadline = Instant::now() + Duration::from_secs(5);
-    while !rig.part_files().is_empty() && Instant::now() < clean_deadline {
+    while rig
+        .part_files()
+        .iter()
+        .any(|name| name.contains("soundcloud_tracks_113"))
+        && Instant::now() < clean_deadline
+    {
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     assert!(
-        rig.part_files().is_empty(),
-        "orphan .part files left behind: {:?} progress={:?} hits={:?}",
+        !rig.part_files()
+            .iter()
+            .any(|name| name.contains("soundcloud_tracks_113")),
+        "orphan .part files for skipped track A left behind: {:?} progress={:?} hits={:?}",
         rig.part_files(),
         rig.slice(&format!("{}{}", sc_cache::DOWNLOAD_PREFIX, urn(113))),
         server.hits()
@@ -137,6 +144,17 @@ async fn case_11_fast_track_skip_aborts_slow_orphan_part() {
         "skipped slow track A should have been aborted, not cached"
     );
 
+    rig.engine.stop();
+    let stop_deadline = Instant::now() + Duration::from_secs(5);
+    while !rig.part_files().is_empty() && Instant::now() < stop_deadline {
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(
+        rig.part_files().is_empty(),
+        "orphan .part files left after stop: {:?}",
+        rig.part_files()
+    );
+
     print_metric(
         "11  fast skip aborts slow .part",
         track_b.len(),
@@ -144,7 +162,6 @@ async fn case_11_fast_track_skip_aborts_slow_orphan_part() {
         full_b,
         "orphan_parts=0 track_a_cached=false",
     );
-    rig.engine.stop();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
