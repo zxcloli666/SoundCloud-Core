@@ -1,5 +1,6 @@
 use sc_api::Call;
 use sc_rpc::RpcError;
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -209,6 +210,17 @@ impl Auth {
             .await
             .map_err(|error| RpcError::new("provider_unlink_failed", error.to_string()))?;
         let _ = self.refresh_account().await;
+        Ok(())
+    }
+
+    pub async fn delete_account(&self) -> Result<(), RpcError> {
+        let _ = self
+            .0
+            .api
+            .call::<IgnoredAny>(Call::delete("/me/account"))
+            .await
+            .map_err(|error| RpcError::new("account_delete_failed", error.to_string()))?;
+        self.clear_session().await;
         Ok(())
     }
 }

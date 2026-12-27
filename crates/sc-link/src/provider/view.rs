@@ -33,6 +33,10 @@ pub struct ConflictPreviewView {
     pub existing_owner_user_id: String,
     pub existing_username: Option<String>,
     pub existing_avatar_url: Option<String>,
+    #[serde(default)]
+    pub action: String,
+    #[serde(default)]
+    pub blockers: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
@@ -80,4 +84,18 @@ pub struct CompleteMergeView {
     pub enqueued_playlists: i64,
     pub enqueued_followings: i64,
     pub enqueued_comments: i64,
+}
+
+#[derive(Clone, Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ResolveConflictArgs {
+    pub login_request_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct ResolveConflictView {
+    pub resolved: bool,
+    pub switched_account: bool,
+    pub username: Option<String>,
 }

@@ -1,5 +1,6 @@
 mod common;
 
+mod account;
 mod legacy;
 mod premium;
 mod recovery;

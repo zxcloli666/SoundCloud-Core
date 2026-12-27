@@ -6,7 +6,9 @@ use ts_rs::TS;
 use crate::intent::LinkIntent;
 use crate::link::Link;
 use crate::login::LoginStart;
-use crate::provider::{CompleteMergeArgs, EnabledProvidersView, StartProviderArgs};
+use crate::provider::{
+    CompleteMergeArgs, EnabledProvidersView, ResolveConflictArgs, StartProviderArgs,
+};
 use crate::qr::QrMode;
 
 #[derive(Clone, Debug, Deserialize, TS)]
@@ -74,6 +76,15 @@ pub(crate) fn register(app: &mut Builder) {
             app.state::<Link>()
                 .provider()
                 .complete_soundcloud_merge(args)
+                .await
+        },
+    )
+    .method(
+        "link.resolve_provider_conflict",
+        |app: App, args: ResolveConflictArgs| async move {
+            app.state::<Link>()
+                .provider()
+                .resolve_provider_conflict(args)
                 .await
         },
     );
