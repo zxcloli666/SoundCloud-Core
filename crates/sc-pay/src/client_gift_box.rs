@@ -23,9 +23,7 @@ fn status_str(status: PayOrderStatus) -> String {
 
 fn to_order_view(payload: OrderPayload) -> GiftBoxOrderView {
     let (action_type, pay_url, qr_mat) = match payload.action {
-        Some(OrderActionPayload::Qr { qr, url }) => {
-            (Some("qr".to_string()), url, qr_matrix(&qr))
-        }
+        Some(OrderActionPayload::Qr { qr, url }) => (Some("qr".to_string()), url, qr_matrix(&qr)),
         Some(OrderActionPayload::Open { url, .. }) => (Some("open".to_string()), Some(url), None),
         Some(OrderActionPayload::Confirm { url, .. }) => {
             (Some("confirm".to_string()), Some(url), None)
@@ -78,7 +76,10 @@ impl PayClient {
             .await
     }
 
-    pub async fn gift_box_inspect(&self, token: &str) -> Result<GiftBoxInspectPayload, ClientError> {
+    pub async fn gift_box_inspect(
+        &self,
+        token: &str,
+    ) -> Result<GiftBoxInspectPayload, ClientError> {
         let path = format!("/api/gift-boxes/inspect/{}", encode_segment(token));
         self.get(&path, false, DEFAULT_TIMEOUT_MS).await
     }
