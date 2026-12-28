@@ -9,6 +9,7 @@ mod login;
 mod parse;
 mod phone;
 mod provider;
+mod provider_channel;
 mod qr;
 mod rpc;
 mod sealed;

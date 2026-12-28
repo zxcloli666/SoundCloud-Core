@@ -2,20 +2,18 @@ use std::sync::Weak;
 use std::time::Duration;
 
 use sc_api::Call;
+use sc_chat::{LoginBegin, LoginTarget};
 use serde::Deserialize;
 
+use super::fail::apply_fail;
+use super::sealed::poll_sealed;
 use super::view::{ConflictPreviewView, MergePreviewView, ProviderPhase};
 use super::{Inner, ProviderAuth};
+use crate::channel::Way;
+use crate::fail::Fail;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(1200);
 const MAX_POLLS: usize = 300;
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct StartWire {
-    url: String,
-    login_request_id: String,
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,23 +55,14 @@ pub(super) async fn run_provider(weak: Weak<Inner>, turn: u64, provider: String,
         return;
     };
     let handle = ProviderAuth(inner);
-    let path = format!("/auth/providers/{provider}/start");
-    let body = serde_json::json!({ "mode": mode });
-    let started = match handle
-        .0
-        .api
-        .call::<StartWire>(Call::post(path).json(&body))
-        .await
-    {
-        Ok(started) => started,
-        Err(error) => {
-            handle.change(turn, |view| {
-                view.phase = ProviderPhase::Failed;
-                view.error = Some(error.to_string());
-            });
+    let begun = match begin(&handle, &provider, &mode).await {
+        Ok(begun) => begun,
+        Err(fail) => {
+            handle.change(turn, |view| apply_fail(view, fail));
             return;
         }
     };
+    let (started, sealed) = begun;
 
     let browser_failed = handle.0.ctx.opener.open_url(&started.url).is_err();
     if !handle.change(turn, |view| {
@@ -81,7 +70,13 @@ pub(super) async fn run_provider(weak: Weak<Inner>, turn: u64, provider: String,
         view.url = Some(started.url.clone());
         view.login_request_id = Some(started.login_request_id.clone());
         view.browser_failed = browser_failed;
+        view.sealed = sealed;
     }) {
+        return;
+    }
+
+    if sealed {
+        poll_sealed(weak, turn, started.login_request_id, mode).await;
         return;
     }
 
@@ -175,5 +170,31 @@ pub(super) async fn run_provider(weak: Weak<Inner>, turn: u64, provider: String,
             view.phase = ProviderPhase::Failed;
             view.error = Some("Sign-in timed out".to_owned());
         });
+    }
+}
+
+async fn begin(
+    handle: &ProviderAuth,
+    provider: &str,
+    mode: &str,
+) -> Result<(LoginBegin, bool), Fail> {
+    let channel = &handle.0.ctx.channel;
+    match mode {
+        "login" => {
+            let way = Way::default();
+            channel
+                .provider_begin(provider, LoginTarget::Fresh, way)
+                .await
+        }
+        "relogin" => {
+            let way = Way {
+                plain: false,
+                sealed_only: true,
+            };
+            channel
+                .provider_begin(provider, LoginTarget::Current, way)
+                .await
+        }
+        _ => Ok((channel.provider_start_plain(provider, mode).await?, false)),
     }
 }

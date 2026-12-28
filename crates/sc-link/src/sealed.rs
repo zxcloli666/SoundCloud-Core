@@ -10,6 +10,10 @@ pub trait Sealed: Send + Sync {
 
     async fn login_poll(&self, id: &str) -> ChatResult<LoginPoll>;
 
+    async fn provider_begin(&self, provider: &str, target: LoginTarget) -> ChatResult<LoginBegin>;
+
+    async fn provider_poll(&self, id: &str) -> ChatResult<LoginPoll>;
+
     async fn link_create(&self, mode: LinkMode) -> ChatResult<LinkCreated>;
 
     async fn link_claim(&self, mode: LinkMode, token: &str) -> ChatResult<LinkClaimed>;
@@ -27,6 +31,14 @@ impl Sealed for Runtime {
 
     async fn login_poll(&self, id: &str) -> ChatResult<LoginPoll> {
         Runtime::login_poll(self, id).await
+    }
+
+    async fn provider_begin(&self, provider: &str, target: LoginTarget) -> ChatResult<LoginBegin> {
+        Runtime::provider_begin(self, provider, target).await
+    }
+
+    async fn provider_poll(&self, id: &str) -> ChatResult<LoginPoll> {
+        Runtime::provider_poll(self, id).await
     }
 
     async fn link_create(&self, mode: LinkMode) -> ChatResult<LinkCreated> {

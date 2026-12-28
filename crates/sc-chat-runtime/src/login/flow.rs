@@ -92,15 +92,19 @@ impl Runtime {
 }
 
 impl Inner {
-    fn current_session(&self) -> ChatResult<String> {
+    pub(super) fn current_session(&self) -> ChatResult<String> {
         self.session.token().ok_or(ChatError::NotReady)
     }
 
-    async fn start(&self, signer: &Signer, call: &Call) -> ChatResult<(Node, InnerAnswer)> {
+    pub(super) async fn start(
+        &self,
+        signer: &Signer,
+        call: &Call,
+    ) -> ChatResult<(Node, InnerAnswer)> {
         self.send(&self.nodes.order(), signer, call).await
     }
 
-    async fn send(
+    pub(super) async fn send(
         &self,
         order: &[Node],
         signer: &Signer,
@@ -112,14 +116,14 @@ impl Inner {
             .await
     }
 
-    async fn following(&self, request_id: &str) -> ChatResult<(Arc<Signer>, Vec<Node>)> {
+    pub(super) async fn following(&self, request_id: &str) -> ChatResult<(Arc<Signer>, Vec<Node>)> {
         match self.lane.held(request_id) {
             Some((signer, node)) => Ok((signer, vec![node])),
             None => Ok((self.swept_signer().await?, self.nodes.order())),
         }
     }
 
-    async fn swept_signer(&self) -> ChatResult<Arc<Signer>> {
+    pub(super) async fn swept_signer(&self) -> ChatResult<Arc<Signer>> {
         let vault = self.vault.clone();
         self.rt
             .spawn_blocking(move || vault.sweep())

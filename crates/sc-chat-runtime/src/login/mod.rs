@@ -3,6 +3,7 @@ mod flow;
 mod lane;
 mod node;
 mod pow;
+mod provider;
 mod wire;
 
 use sc_chat::channel::InnerCall;
@@ -15,6 +16,8 @@ pub(crate) use node::Nodes;
 
 pub(crate) const LOGIN: &str = "/auth/login";
 pub(crate) const LOGIN_STATUS: &str = "/auth/login/status";
+pub(crate) const PROVIDER_START: &str = "/auth/providers/start";
+pub(crate) const PROVIDER_STATUS: &str = "/auth/providers/status";
 pub(crate) const LINK_CREATE: &str = "/auth/link/create";
 pub(crate) const LINK_CLAIM: &str = "/auth/link/claim";
 pub(crate) const LINK_STATUS: &str = "/auth/link/status";

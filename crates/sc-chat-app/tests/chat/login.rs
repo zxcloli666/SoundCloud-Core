@@ -121,3 +121,41 @@ async fn a_chat_login_keeps_its_keychain_refusal_visible() {
     .await;
     assert_eq!(shown["keychain"], "denied");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unknown_login_provider_is_refused() {
+    let rig = Rig::start().await;
+    rig.phase("signed_out").await;
+
+    let error = rig
+        .app
+        .dispatch("chat.login_begin", json!({ "provider": "myspace" }))
+        .await
+        .unwrap_err();
+
+    assert_eq!(format!("{error:?}").contains("bad_provider"), true);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_provider_login_runs_as_a_relogin_and_cancel_clears_it() {
+    let rig = Rig::start().await;
+    rig.phase("signed_out").await;
+
+    rig.call("chat.login_begin", json!({ "provider": " Discord " }))
+        .await;
+    let started: Value = rig
+        .until("login.provider", "relogin started", |view: &Value| {
+            view["mode"] == "relogin" && view["provider"] == "discord"
+        })
+        .await;
+    assert_ne!(started["phase"], "idle");
+
+    rig.call("chat.login_begin", json!({ "provider": "soundcloud" }))
+        .await;
+    rig.until("login.provider", "provider idle", |view: &Value| {
+        view["phase"] == "idle"
+    })
+    .await;
+    rig.call("chat.login_begin", Value::Null).await;
+    rig.call("chat.login_cancel", Value::Null).await;
+}

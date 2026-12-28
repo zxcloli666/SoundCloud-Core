@@ -13,6 +13,9 @@ use sc_link::Sealed;
 pub struct FakeSealed {
     pub begins: Mutex<VecDeque<ChatResult<LoginBegin>>>,
     pub login_polls: Mutex<VecDeque<ChatResult<LoginPoll>>>,
+    pub provider_begins: Mutex<VecDeque<ChatResult<LoginBegin>>>,
+    pub provider_polls: Mutex<VecDeque<ChatResult<LoginPoll>>>,
+    pub providers: Mutex<Vec<(String, LoginTarget)>>,
     pub creates: Mutex<VecDeque<ChatResult<LinkCreated>>>,
     pub claims: Mutex<VecDeque<ChatResult<LinkClaimed>>>,
     pub link_polls: Mutex<VecDeque<ChatResult<LinkPoll>>>,
@@ -37,6 +40,18 @@ impl Sealed for FakeSealed {
 
     async fn login_poll(&self, _id: &str) -> ChatResult<LoginPoll> {
         next(&self.login_polls)
+    }
+
+    async fn provider_begin(&self, provider: &str, target: LoginTarget) -> ChatResult<LoginBegin> {
+        self.providers
+            .lock()
+            .unwrap()
+            .push((provider.to_owned(), target));
+        next(&self.provider_begins)
+    }
+
+    async fn provider_poll(&self, _id: &str) -> ChatResult<LoginPoll> {
+        next(&self.provider_polls)
     }
 
     async fn link_create(&self, _mode: LinkMode) -> ChatResult<LinkCreated> {

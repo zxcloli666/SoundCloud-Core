@@ -10,6 +10,12 @@ pub struct ChatResetArg {
     pub plan: ResetPlan,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ChatLoginBeginArg {
+    #[serde(default)]
+    pub provider: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ChatShowArg {
     pub nav: ChatNav,

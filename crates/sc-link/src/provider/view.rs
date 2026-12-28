@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::fail::KeychainReason;
+use crate::login::LoginError;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum ProviderPhase {
@@ -51,6 +54,10 @@ pub struct ProviderAuthView {
     pub error: Option<String>,
     pub merge: Option<MergePreviewView>,
     pub conflict: Option<ConflictPreviewView>,
+    pub sealed: bool,
+    pub login_error: Option<LoginError>,
+    pub keychain: Option<KeychainReason>,
+    pub callback_slow: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, TS)]
