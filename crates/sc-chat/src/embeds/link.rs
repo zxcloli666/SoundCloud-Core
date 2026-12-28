@@ -1,4 +1,4 @@
-use crate::contracts::EMBED_ARTWORK_HOST_SUFFIX;
+use crate::contracts::{EMBED_ARTWORK_HOST_SUFFIX, EMBED_STORAGE_HOSTS};
 
 pub const URL_MAX: usize = 512;
 
@@ -17,7 +17,8 @@ pub fn artwork(raw: Option<&str>) -> Option<String> {
     let trusted = host == ARTWORK_HOST
         || host
             .strip_suffix(EMBED_ARTWORK_HOST_SUFFIX)
-            .is_some_and(|rest| !rest.is_empty());
+            .is_some_and(|rest| !rest.is_empty())
+        || EMBED_STORAGE_HOSTS.contains(&host);
     trusted.then(|| url.to_owned())
 }
 

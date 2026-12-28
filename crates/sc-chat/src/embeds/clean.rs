@@ -4,7 +4,8 @@ pub const URN_MAX: usize = 128;
 pub const SECRET_MAX: usize = 64;
 pub const ROOM_CODE_LEN: usize = 6;
 
-const URN_PREFIX: &str = "soundcloud:";
+const SOUNDCLOUD_URN_PREFIX: &str = "soundcloud:";
+const NATIVE_USER_URN_PREFIX: &str = "scd:users:scd_";
 const ROOM_CODE_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 pub fn text(raw: &str, max: usize) -> String {
@@ -28,12 +29,19 @@ fn is_bidi_control(c: char) -> bool {
 
 pub fn urn(raw: &str) -> Option<String> {
     let urn = raw.trim();
-    let safe = urn.len() <= URN_MAX
-        && urn.len() > URN_PREFIX.len()
-        && urn.starts_with(URN_PREFIX)
-        && urn
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'-' | b'_' | b'.'));
+    if urn.len() > URN_MAX {
+        return None;
+    }
+    let safe = if let Some(rest) = urn.strip_prefix(SOUNDCLOUD_URN_PREFIX) {
+        !rest.is_empty()
+            && rest
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'-' | b'_' | b'.'))
+    } else if let Some(digits) = urn.strip_prefix(NATIVE_USER_URN_PREFIX) {
+        !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+    } else {
+        false
+    };
     safe.then(|| urn.to_owned())
 }
 
