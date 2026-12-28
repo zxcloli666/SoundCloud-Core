@@ -222,16 +222,7 @@ impl Rooms {
 
     pub(crate) fn self_id(&self) -> Option<String> {
         let profile = self.0.auth.session().user?;
-        if profile.user.id > 0 {
-            return Some(profile.user.id.to_string());
-        }
-        profile
-            .user
-            .urn
-            .rsplit(':')
-            .next()
-            .filter(|part| !part.is_empty())
-            .map(str::to_owned)
+        profile_bare_id(&profile)
     }
 
     pub(crate) async fn wait_for_profile(
@@ -283,3 +274,20 @@ impl Rooms {
         }
     }
 }
+
+pub(crate) fn profile_bare_id(profile: &sc_model::UserProfile) -> Option<String> {
+    if let Some(part) = profile
+        .user
+        .urn
+        .rsplit(':')
+        .next()
+        .filter(|part| !part.is_empty())
+    {
+        return Some(part.to_owned());
+    }
+    (profile.user.id > 0).then(|| profile.user.id.to_string())
+}
+
+#[cfg(test)]
+#[path = "session_tests.rs"]
+mod tests;

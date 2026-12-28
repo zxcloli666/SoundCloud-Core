@@ -30,16 +30,26 @@ pub struct ChatTyping {
 
 impl ChatUser {
     fn of(user: &UserRef, blocked: &BTreeSet<UserId>, mutual: bool) -> Self {
-        let numeric = !user.id.is_empty() && user.id.chars().all(|c| c.is_ascii_digit());
         Self {
             id: user.id.clone(),
             name: user.name.clone(),
             avatar: user.avatar_url.clone(),
-            sc_urn: numeric.then(|| format!("soundcloud:users:{}", user.id)),
+            sc_urn: user_urn(&user.id),
             blocked: blocked.contains(&user.id),
             mutual,
         }
     }
+}
+
+fn user_urn(id: &str) -> Option<String> {
+    if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
+        return Some(format!("soundcloud:users:{id}"));
+    }
+    let digits = id.strip_prefix("scd_")?;
+    if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Some(format!("scd:users:{id}"));
+    }
+    None
 }
 
 impl Chat {
@@ -210,3 +220,7 @@ impl Chat {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "people_tests.rs"]
+mod tests;
