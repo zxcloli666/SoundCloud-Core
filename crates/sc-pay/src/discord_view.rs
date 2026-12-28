@@ -4,7 +4,7 @@ use ts_rs::TS;
 
 use crate::types::PayDiscordLink;
 
-pub const DISCORD_COMMAND: &str = "/sc-link";
+pub const DISCORD_COMMAND: &str = "";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct PayDiscordView {

@@ -101,7 +101,7 @@ async fn discord_is_unlinked_linked_and_translated() {
     let (_dir, rig) = start(Sub::free()).await;
     let view: PayDiscordView = rig.slice(DISCORD_KEY);
     assert!(!view.linked);
-    assert_eq!(view.command, "/sc-link");
+    assert_eq!(view.command, "");
 
     let mut linked = Sub::star(START_SECS + 25 * DAY, None);
     linked.discord = json!({

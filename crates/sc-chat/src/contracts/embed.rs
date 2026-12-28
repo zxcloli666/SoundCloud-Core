@@ -4,6 +4,7 @@ use super::ids::{Millis, Seq, UserId};
 
 pub const EMBED_BYTES_MAX: usize = 3 * 1024;
 pub const EMBED_ARTWORK_HOST_SUFFIX: &str = ".sndcdn.com";
+pub const EMBED_STORAGE_HOSTS: [&str; 2] = ["storage.scnative.dev", "storage-star.scnative.dev"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]

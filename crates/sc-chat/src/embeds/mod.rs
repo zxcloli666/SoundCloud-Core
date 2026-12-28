@@ -1,5 +1,7 @@
 pub(crate) mod clean;
 mod link;
+#[cfg(test)]
+mod tests;
 pub mod wire;
 
 use crate::contracts::{
