@@ -1,11 +1,11 @@
 use sc_app::{App, Builder};
 use sc_chat::{ChatPhase, ConvId, ConversationPatch, CreateConversation, MyPatch};
-use sc_link::{Link, LoginStart};
+use sc_link::{Link, LoginStart, StartProviderArgs};
 use sc_rpc::RpcError;
 
 use crate::args::{
-    ChatConvArg, ChatFilterArg, ChatMuteArg, ChatRemoveArg, ChatResetArg, ChatShowArg,
-    ChatUpdateArg,
+    ChatConvArg, ChatFilterArg, ChatLoginBeginArg, ChatMuteArg, ChatRemoveArg, ChatResetArg,
+    ChatShowArg, ChatUpdateArg,
 };
 use crate::chat::Chat;
 use crate::error::rpc_error;
@@ -31,9 +31,12 @@ fn register_life(app: &mut Builder) {
         app.state::<Chat>().reset_keys(args.plan).await
     })
     .method("chat.logout", |app: App, _: ()| async move {
-        let login = app.state::<Link>().login();
-        if login.view().sealed {
-            login.cancel();
+        let link = app.state::<Link>();
+        if link.login().view().sealed {
+            link.login().cancel();
+        }
+        if relogin_running(&link) && link.provider().view().sealed {
+            link.provider().cancel();
         }
         app.state::<Chat>().logout().await
     })
@@ -43,20 +46,58 @@ fn register_life(app: &mut Builder) {
     });
 }
 
+const PROVIDERS: [&str; 4] = ["discord", "telegram", "google", "apple"];
+
+fn relogin_running(link: &Link) -> bool {
+    link.provider().view().mode.as_deref() == Some("relogin")
+}
+
 fn register_login(app: &mut Builder) {
-    app.method("chat.login_begin", |app: App, _: ()| async move {
-        let chat = app.state::<Chat>();
-        if chat.0.status.borrow().chat.phase == ChatPhase::BoundOther {
-            chat.0.runtime.log_out().await.map_err(rpc_error)?;
-        }
-        app.state::<Link>().login().start(LoginStart {
-            plain: false,
-            sealed_only: true,
-        });
-        Done::Ok(())
-    })
+    app.method(
+        "chat.login_begin",
+        |app: App, args: Option<ChatLoginBeginArg>| async move {
+            let chat = app.state::<Chat>();
+            let link = app.state::<Link>();
+            let provider = args
+                .and_then(|arg| arg.provider)
+                .map(|name| name.trim().to_ascii_lowercase())
+                .filter(|name| !name.is_empty());
+            if let Some(name) = provider.as_deref()
+                && name != "soundcloud"
+                && !PROVIDERS.contains(&name)
+            {
+                return Err(RpcError::new("bad_provider", "unknown sign-in provider"));
+            }
+            if chat.0.status.borrow().chat.phase == ChatPhase::BoundOther {
+                chat.0.runtime.log_out().await.map_err(rpc_error)?;
+            }
+            match provider {
+                Some(name) if name != "soundcloud" => {
+                    link.login().cancel();
+                    link.provider().start(StartProviderArgs {
+                        provider: name,
+                        mode: Some("relogin".to_owned()),
+                    });
+                }
+                _ => {
+                    if relogin_running(&link) {
+                        link.provider().cancel();
+                    }
+                    link.login().start(LoginStart {
+                        plain: false,
+                        sealed_only: true,
+                    });
+                }
+            }
+            Done::Ok(())
+        },
+    )
     .method("chat.login_cancel", |app: App, _: ()| async move {
-        app.state::<Link>().login().cancel();
+        let link = app.state::<Link>();
+        link.login().cancel();
+        if relogin_running(&link) {
+            link.provider().cancel();
+        }
         Done::Ok(())
     });
 }

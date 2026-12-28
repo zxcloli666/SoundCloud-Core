@@ -1,4 +1,6 @@
+mod fail;
 mod run;
+mod sealed;
 mod view;
 
 use std::sync::{Arc, Mutex};
@@ -113,6 +115,10 @@ impl ProviderAuth {
         });
     }
 
+    pub fn view(&self) -> ProviderAuthView {
+        locked(&self.0.state).view.clone()
+    }
+
     pub fn connect_soundcloud(&self) {
         self.start(StartProviderArgs {
             provider: "soundcloud".to_owned(),
@@ -133,9 +139,14 @@ impl ProviderAuth {
 
     pub fn cancel(&self) {
         let mut state = locked(&self.0.state);
+        let sealed = state.view.sealed;
         state.turn += 1;
         state.view = ProviderAuthView::default();
         self.show(&state);
+        drop(state);
+        if sealed {
+            self.0.ctx.channel.cancel();
+        }
     }
 
     pub async fn complete_soundcloud_merge(

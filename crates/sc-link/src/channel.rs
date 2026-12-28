@@ -23,8 +23,8 @@ pub(crate) struct Way {
 
 #[derive(Clone)]
 pub(crate) struct Channel {
-    api: Api,
-    sealed: Option<Arc<dyn Sealed>>,
+    pub(crate) api: Api,
+    pub(crate) sealed: Option<Arc<dyn Sealed>>,
 }
 
 #[derive(Deserialize)]
