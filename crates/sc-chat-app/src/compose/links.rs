@@ -63,6 +63,22 @@ fn link_in(token: &str) -> Option<ChatLink> {
             loading: false,
         });
     }
+    if let Some(at) = lower.find("scd:users:scd_") {
+        let prefix = "scd:users:scd_";
+        let digits: String = token[at + prefix.len()..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        if !digits.is_empty() {
+            let urn = format!("{prefix}{digits}");
+            return Some(ChatLink {
+                url: urn.clone(),
+                urn: Some(urn),
+                embed: None,
+                loading: false,
+            });
+        }
+    }
     URN_KINDS.iter().find_map(|kind| {
         let at = lower.find(kind)?;
         let digits: String = token[at + kind.len()..]
@@ -151,4 +167,24 @@ fn start_of(lower: &str, host: usize) -> usize {
         .take_while(|(_, c)| c.is_ascii_alphanumeric() || matches!(c, '-' | '.'))
         .last()
         .map_or(host, |(at, _)| at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::find_links;
+
+    #[test]
+    fn finds_soundcloud_and_native_user_urns() {
+        let links = find_links("check soundcloud:users:1053353218 and scd:users:scd_797234056932213!");
+        let urns: Vec<_> = links.iter().filter_map(|l| l.urn.as_deref()).collect();
+        assert_eq!(
+            urns,
+            vec!["soundcloud:users:1053353218", "scd:users:scd_797234056932213"]
+        );
+    }
+
+    #[test]
+    fn ignores_native_user_urn_without_digits() {
+        assert!(find_links("scd:users:scd_ scd:users:scd_abc").is_empty());
+    }
 }

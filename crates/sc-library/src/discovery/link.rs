@@ -82,6 +82,12 @@ pub fn find_soundcloud_link(text: &str) -> Option<SoundCloudLink> {
 }
 
 pub fn link_route(urn: &str) -> Option<String> {
+    if let Some(digits) = urn.strip_prefix("scd:users:scd_") {
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        return Some(format!("/user/{}", segment(urn)));
+    }
     let rest = urn.strip_prefix("soundcloud:")?;
     let (kind, id) = rest.split_once(':')?;
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
@@ -142,6 +148,12 @@ fn outcome_for_urn(urn: String) -> LinkOutcome {
 
 fn parse_bare_urn(raw: &str) -> Option<String> {
     let lower = raw.to_ascii_lowercase();
+    if let Some(digits) = lower.strip_prefix("scd:users:scd_") {
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        return Some(format!("scd:users:scd_{digits}"));
+    }
     let rest = lower.strip_prefix("soundcloud:")?;
     let (kind, id) = rest.split_once(':')?;
     urn_of(kind, id)

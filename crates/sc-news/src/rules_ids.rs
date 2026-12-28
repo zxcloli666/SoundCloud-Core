@@ -90,8 +90,13 @@ pub fn is_playlist_urn(s: &str) -> bool {
 }
 
 pub fn is_user_urn(s: &str) -> bool {
-    s.strip_prefix("soundcloud:users:")
-        .is_some_and(is_positive_digits)
+    if let Some(rest) = s.strip_prefix("soundcloud:users:") {
+        return is_positive_digits(rest);
+    }
+    if let Some(rest) = s.strip_prefix("scd:users:scd_") {
+        return is_positive_digits(rest);
+    }
+    false
 }
 
 pub fn is_entity_id(s: &str) -> bool {
@@ -137,4 +142,34 @@ fn is_lower_hex(b: u8) -> bool {
 fn is_positive_digits(s: &str) -> bool {
     let bytes = s.as_bytes();
     !bytes.is_empty() && bytes[0] != b'0' && bytes.iter().all(|b| b.is_ascii_digit())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_user_urn;
+
+    #[test]
+    fn user_urn_accepts_soundcloud_and_native_ids() {
+        assert!(is_user_urn("soundcloud:users:1053353218"));
+        assert!(is_user_urn("scd:users:scd_797234056932213"));
+    }
+
+    #[test]
+    fn user_urn_rejects_malformed_ids() {
+        for bad in [
+            "",
+            "soundcloud:users:",
+            "soundcloud:users:0",
+            "soundcloud:users:01",
+            "soundcloud:users:scd_1",
+            "scd:users:",
+            "scd:users:797234056932213",
+            "scd:users:scd_",
+            "scd:users:scd_0",
+            "scd:users:scd_01",
+            "scd:users:scd_abc",
+        ] {
+            assert!(!is_user_urn(bad), "{bad:?}");
+        }
+    }
 }

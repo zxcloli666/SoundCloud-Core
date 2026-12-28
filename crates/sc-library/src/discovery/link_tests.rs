@@ -20,6 +20,17 @@ fn parses_bare_urns_and_routes() {
         link_route("soundcloud:users:9"),
         Some("/user/soundcloud%3Ausers%3A9".into())
     );
+    assert_eq!(
+        find_soundcloud_link(" scd:users:scd_797234056932213 "),
+        Some(SoundCloudLink::Urn {
+            urn: "scd:users:scd_797234056932213".into()
+        })
+    );
+    assert_eq!(
+        link_route("scd:users:scd_797234056932213"),
+        Some("/user/scd%3Ausers%3Ascd_797234056932213".into())
+    );
+    assert_eq!(link_route("scd:users:scd_"), None);
     assert_eq!(link_route("soundcloud:comments:9"), None);
 }
 
