@@ -228,6 +228,8 @@ pub struct ShopOrderResult {
     pub opening: Option<ShopCaseOpeningView>,
     #[serde(default)]
     pub submission: Option<ShopCustomTagSubmission>,
+    #[serde(default)]
+    pub gift_box: Option<crate::gift_box_types::GiftBoxPublicView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

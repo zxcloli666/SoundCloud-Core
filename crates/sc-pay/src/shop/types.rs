@@ -68,6 +68,7 @@ pub enum ShopProductKind {
     TagSku,
     TagCase,
     CustomTagSlot,
+    GiftBox,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]

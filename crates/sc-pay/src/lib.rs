@@ -11,6 +11,7 @@ mod chooser_items;
 mod chooser_ops;
 mod client;
 mod client_api;
+mod client_gift_box;
 mod client_offer;
 mod client_shop;
 mod clock;
@@ -23,6 +24,7 @@ mod driver;
 mod error;
 mod failure_map;
 mod format;
+mod gift_box_types;
 mod link_views;
 mod listen;
 mod lossy;
@@ -96,6 +98,11 @@ pub use error::{
 pub use format::{
     charge_amount, days_until, pass_date, pass_serial, per_month, per_person, plan_price, price_in,
     qr_matrix, short_date,
+};
+pub use gift_box_types::{
+    GiftBoxCatalogPayload, GiftBoxCheckoutBody, GiftBoxClaimBody, GiftBoxClaimResult,
+    GiftBoxInspectPayload, GiftBoxMineResponse, GiftBoxOrderView, GiftBoxPlanOption,
+    GiftBoxPublicView, GiftBoxReplacementTag, GiftBoxTagOption, GiftBoxTagView, GiftBoxTheme,
 };
 pub use link_views::{
     PayBindsView, PayCardField, PayCardLinkPhase, PayCardLinkView, PayCardWorkerPhase,
