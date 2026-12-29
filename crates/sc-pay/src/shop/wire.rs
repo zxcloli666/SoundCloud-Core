@@ -31,6 +31,8 @@ pub struct ShopTagSku {
     #[ts(type = "number | null")]
     pub price_xtr: Option<i64>,
     #[serde(default)]
+    pub star_bonus_days: u32,
+    #[serde(default)]
     #[ts(type = "number | null")]
     pub starts_at: Option<i64>,
     #[serde(default)]
@@ -89,6 +91,8 @@ pub struct ShopTagCase {
     #[serde(default)]
     #[ts(type = "number | null")]
     pub price_xtr: Option<i64>,
+    #[serde(default)]
+    pub star_bonus_days: u32,
     pub odds_mode: TagCaseOddsMode,
     #[serde(default)]
     pub tier_odds: Option<TierOdds>,
@@ -151,6 +155,8 @@ pub struct ShopCustomTagConfig {
     #[serde(default)]
     #[ts(type = "number | null")]
     pub price_xtr: Option<i64>,
+    #[serde(default)]
+    pub star_bonus_days: u32,
     #[serde(default)]
     pub max_attempts: u32,
     #[serde(default)]
@@ -230,6 +236,8 @@ pub struct ShopOrderResult {
     pub submission: Option<ShopCustomTagSubmission>,
     #[serde(default)]
     pub gift_box: Option<crate::gift_box_types::GiftBoxPublicView>,
+    #[serde(default)]
+    pub bonus_star_days: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

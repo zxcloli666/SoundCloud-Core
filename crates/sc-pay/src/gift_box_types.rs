@@ -51,6 +51,8 @@ pub struct GiftBoxTagOption {
     #[ts(type = "number")]
     pub price_xtr: i64,
     #[serde(default)]
+    pub star_bonus_days: u32,
+    #[serde(default)]
     pub collections: Vec<String>,
 }
 
@@ -99,6 +101,8 @@ pub struct GiftBoxPublicView {
     pub granted_tag: Option<GiftBoxTagView>,
     #[serde(default)]
     pub compensation_days: i32,
+    #[serde(default)]
+    pub bonus_star_days: u32,
     #[serde(default)]
     #[ts(type = "number")]
     pub created_at: i64,
@@ -167,6 +171,8 @@ pub struct GiftBoxClaimResult {
     pub granted_days: i32,
     #[serde(default)]
     pub compensation_days: i32,
+    #[serde(default)]
+    pub bonus_star_days: u32,
     #[serde(default)]
     pub granted_tag: Option<GiftBoxTagView>,
     #[serde(default)]
