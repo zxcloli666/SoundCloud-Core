@@ -1,0 +1,8 @@
+[bindings.kotlin]
+package_name = "dev.scnative.mobile"
+cdylib_name = "sc_mobile_ffi"
+
+[bindings.swift]
+module_name = "ScMobile"
+ffi_module_name = "ScMobileFFI"
+ffi_module_filename = "ScMobileFFI"

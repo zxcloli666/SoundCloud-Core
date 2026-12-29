@@ -12,7 +12,7 @@ use crate::bases::Bases;
 use crate::cache::{Cache, CacheWeak, Parts};
 use crate::maintenance;
 use crate::offline::{self, Offline};
-use crate::ports::{Decryptor, Transcoder};
+use crate::ports::{CencDecryptor, Decryptor, Transcoder};
 use crate::prefs::Prefs;
 use crate::roots::Roots;
 use crate::rpc::register_methods;
@@ -76,7 +76,7 @@ pub fn register(app: &mut Builder, deps: Deps) -> Result<Cache, sc_store::Error>
         api: deps.api,
         bases: deps.bases,
         transcoder: deps.transcoder,
-        decryptor: deps.decryptor,
+        decryptor: deps.decryptor.or_else(|| Some(Arc::new(CencDecryptor))),
         prefs: deps.prefs,
         playing: deps.playing,
         saved,

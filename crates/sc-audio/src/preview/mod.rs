@@ -59,9 +59,13 @@ impl Preview {
 
         let mixer = core.mixer.lock().unwrap().clone();
         let format = OutputFormat::unpack(core.output_format.load(Ordering::Relaxed));
-        let sound = Sound {
-            eq: core.sound.lock().unwrap().eq.clone(),
-            ..Sound::new()
+        let sound = {
+            let current = core.sound.lock().unwrap();
+            Sound {
+                eq: current.eq.clone(),
+                eq_gen: current.eq_gen.clone(),
+                ..Sound::new()
+            }
         };
         let target = (request.volume as f32).clamp(0.0, 2.0);
         let fade_in_ms = request.fade_in_ms.max(request.crossfade_ms);
@@ -106,6 +110,8 @@ impl Preview {
         }
         player.play();
         preview.start(player, &request, initial, target, started_ms);
+        drop(preview);
+        core.wake_supervisor();
         Ok(started_ms)
     }
 

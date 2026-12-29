@@ -1,0 +1,234 @@
+name: Mobile FFI
+
+on:
+  push:
+    branches: [main]
+    tags: ["sc-mobile-ffi-v*"]
+    paths: &mobile_paths
+      - "crates/sc-audio-diag/**"
+      - "crates/sc-dsp/**"
+      - "crates/sc-sound/**"
+      - "crates/sc-cenc/**"
+      - "crates/sc-byte-stream/**"
+      - "crates/sc-stream/**"
+      - "crates/sc-mobile-ffi/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".cargo/**"
+      - ".github/actions/target-cache/**"
+      - ".github/workflows/mobile-ffi.yml"
+      - "scripts/ci-*.sh"
+  pull_request:
+    branches: [main]
+    paths: *mobile_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ffi-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CRATE: crates/sc-mobile-ffi
+
+jobs:
+  android:
+    name: Android AAR (${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: lite
+            max_bytes: 2621440
+          - profile: media
+            max_bytes: 5767168
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Toolchain
+        run: bash scripts/ci-toolchain.sh && rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+      - name: Restore targets
+        uses: ./.github/actions/target-cache
+        with:
+          mode: restore
+          name: mobile-ffi-android-${{ matrix.profile }}
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk@4.1.2
+
+      - name: Android NDK
+        run: |
+          echo "ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}" >> "$GITHUB_ENV"
+
+      - name: Native libraries
+        id: libs
+        run: >
+          cargo ndk --platform 24 -t arm64-v8a -t armeabi-v7a -t x86_64
+          -o "$CRATE/android/src/main/jniLibs"
+          build -p sc-mobile-ffi --lib --profile mobile-release
+          --no-default-features --features "${{ matrix.profile }}"
+          --locked --message-format=json-render-diagnostics > "$RUNNER_TEMP/build.json"
+
+      - name: Kotlin bindings
+        id: bindings
+        run: >
+          cargo run -p sc-mobile-ffi --no-default-features --features bindgen
+          --release --locked --message-format=json-render-diagnostics --bin uniffi-bindgen --
+          generate --library target/aarch64-linux-android/mobile-release/libsc_mobile_ffi.so
+          --language kotlin --no-format --out-dir "$CRATE/android/src/main/kotlin" >> "$RUNNER_TEMP/build.json"
+
+      - name: Strip jniLibs
+        run: |
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" \
+            --strip-unneeded "$CRATE"/android/src/main/jniLibs/*/*.so
+
+      - name: Check arm64-v8a size budget
+        env:
+          MAX_BYTES: ${{ matrix.max_bytes }}
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          so="$CRATE/android/src/main/jniLibs/arm64-v8a/libsc_mobile_ffi.so"
+          size=$(stat -c%s "$so")
+          mib=$(awk "BEGIN { printf \"%.2f\", $size / 1048576 }")
+          max_mib=$(awk "BEGIN { printf \"%.2f\", $MAX_BYTES / 1048576 }")
+          echo "libsc_mobile_ffi.so ($PROFILE, arm64-v8a): $size bytes ($mib MiB, limit $max_mib MiB)"
+          if [ "$size" -gt "$MAX_BYTES" ]; then
+            echo "::error::libsc_mobile_ffi.so ($PROFILE) exceeds budget: $size > $MAX_BYTES bytes"
+            exit 1
+          fi
+
+      - name: Stamp
+        if: always()
+        env:
+          BUILD: ${{ (steps.libs.outcome == 'success' && steps.bindings.outcome == 'success') && 'success' || 'failure' }}
+        run: bash scripts/ci-mtime.sh stamp "$BUILD"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.14.3"
+
+      - name: AAR
+        run: gradle -p "$CRATE/android" assembleRelease
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sc-mobile-android-${{ matrix.profile }}
+          path: ${{ env.CRATE }}/android/build/outputs/aar/sc-mobile-release.aar
+          if-no-files-found: error
+
+      - name: Save targets
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.libs.outcome == 'success' && steps.bindings.outcome == 'success' }}
+        uses: ./.github/actions/target-cache
+        with:
+          mode: save
+          name: mobile-ffi-android-${{ matrix.profile }}
+
+  ios:
+    name: iOS XCFramework (${{ matrix.profile }})
+    runs-on: macos-26-intel
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [lite, media]
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+      STAGE: ios-out
+      PACKAGE: ios-out/ScMobile
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Toolchain
+        run: bash scripts/ci-toolchain.sh && rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+
+      - name: Restore targets
+        uses: ./.github/actions/target-cache
+        with:
+          mode: restore
+          name: mobile-ffi-ios-${{ matrix.profile }}-x64
+
+      - name: Static libraries
+        id: libs
+        run: |
+          : > "$RUNNER_TEMP/build.json"
+          for target in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
+            cargo build -p sc-mobile-ffi --lib --profile mobile-release \
+              --no-default-features --features "${{ matrix.profile }}" \
+              --locked --target "$target" --message-format=json-render-diagnostics >> "$RUNNER_TEMP/build.json"
+          done
+
+      - name: Swift bindings
+        id: bindings
+        run: >
+          cargo run -p sc-mobile-ffi --no-default-features --features bindgen
+          --release --locked --message-format=json-render-diagnostics --bin uniffi-bindgen --
+          generate --library target/aarch64-apple-ios/mobile-release/libsc_mobile_ffi.a
+          --language swift --no-format --out-dir "$STAGE/swift" >> "$RUNNER_TEMP/build.json"
+
+      - name: Stamp
+        if: always()
+        env:
+          BUILD: ${{ (steps.libs.outcome == 'success' && steps.bindings.outcome == 'success') && 'success' || 'failure' }}
+        run: bash scripts/ci-mtime.sh stamp "$BUILD"
+
+      - name: XCFramework
+        run: |
+          mkdir -p "$STAGE/headers" "$STAGE/simulator" "$PACKAGE/Sources/ScMobile"
+          cp "$STAGE/swift/ScMobileFFI.h" "$STAGE/headers/"
+          cp "$CRATE/include/sc_dsp_abi.h" "$STAGE/headers/"
+          awk '
+            /^[[:space:]]*}[[:space:]]*$/ && !inserted {
+              print "    header \"sc_dsp_abi.h\""
+              inserted = 1
+            }
+            { print }
+            END { if (!inserted) exit 1 }
+          ' "$STAGE/swift/ScMobileFFI.modulemap" > "$STAGE/headers/module.modulemap"
+          lipo -create \
+            target/aarch64-apple-ios-sim/mobile-release/libsc_mobile_ffi.a \
+            target/x86_64-apple-ios/mobile-release/libsc_mobile_ffi.a \
+            -output "$STAGE/simulator/libsc_mobile_ffi.a"
+          xcodebuild -create-xcframework \
+            -library target/aarch64-apple-ios/mobile-release/libsc_mobile_ffi.a -headers "$STAGE/headers" \
+            -library "$STAGE/simulator/libsc_mobile_ffi.a" -headers "$STAGE/headers" \
+            -output "$PACKAGE/ScMobileFFI.xcframework"
+          cp "$STAGE/swift/ScMobile.swift" "$PACKAGE/Sources/ScMobile/"
+          cp "$CRATE/ios/Package.swift" "$PACKAGE/"
+
+      - name: Swift package builds for iOS
+        working-directory: ${{ env.PACKAGE }}
+        run: xcodebuild build -scheme ScMobile -destination "generic/platform=iOS Simulator" -quiet
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sc-mobile-ios-${{ matrix.profile }}
+          path: |
+            ${{ env.PACKAGE }}/Package.swift
+            ${{ env.PACKAGE }}/Sources
+            ${{ env.PACKAGE }}/ScMobileFFI.xcframework
+          if-no-files-found: error
+
+      - name: Save targets
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.libs.outcome == 'success' && steps.bindings.outcome == 'success' }}
+        uses: ./.github/actions/target-cache
+        with:
+          mode: save
+          name: mobile-ffi-ios-${{ matrix.profile }}-x64

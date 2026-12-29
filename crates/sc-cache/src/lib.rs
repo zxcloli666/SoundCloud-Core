@@ -57,7 +57,7 @@ pub use cache::{Cache, CacheEvent, CacheWeak};
 pub use meta::{DownloadSource, PlaybackQuality};
 pub use numbering::renumber;
 pub use offline::{CollectionKind, CollectionMeta, OfflineCollection, OfflineView, Place};
-pub use ports::{Decryptor, ExportJob, Transcoder};
+pub use ports::{BuiltInDecryptor, CencDecryptor, Decryptor, ExportJob, Transcoder};
 pub use prefs::{AUDIO_CACHE_OFF, CACHE_UNLIMITED, Prefs, StreamMode};
 pub use reel::{AudioStream, LiveTrack, PlaybackSource};
 pub use register::{

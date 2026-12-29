@@ -1,7 +1,5 @@
-use sc_player::PitchMode;
-
 use crate::fx::{EffectPreset, Fx, FxPatch};
-use crate::speed::Speed;
+use crate::speed::{PitchMode, Speed};
 
 fn live(rate: f64, pitch: f64, pitch_mode: PitchMode) -> Speed {
     Speed {

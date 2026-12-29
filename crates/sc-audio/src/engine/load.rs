@@ -58,7 +58,15 @@ impl Engine {
         start_at: StartAt,
     ) -> Result<Loaded, Error> {
         let core = &self.core;
+        let started = std::time::Instant::now();
         let generation = core.load_gen.fetch_add(1, Ordering::Relaxed) + 1;
+        core.trace
+            .push(sc_audio_diag::TraceKind::LoadStart, generation, 0);
+        tracing::debug!(
+            generation,
+            start_paused = options.start_paused,
+            "audio load started"
+        );
         core.cancel_pending_load();
         let source = input.resolve().await?;
         self.ensure_current(generation)?;
@@ -133,6 +141,12 @@ impl Engine {
             }
         }
 
+        let elapsed_ms = started.elapsed().as_millis() as u64;
+        core.stats.set_load_ms(elapsed_ms);
+        core.trace
+            .push(sc_audio_diag::TraceKind::LoadDone, generation, elapsed_ms);
+        core.wake_supervisor();
+        tracing::debug!(generation, elapsed_ms, ?duration, "audio load completed");
         core.emit(Event::Loaded { duration });
         if !options.start_paused {
             core.emit(Event::Playing);

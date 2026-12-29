@@ -233,3 +233,61 @@ async fn rate_limit_429_and_408_requeue_while_400_drops() {
     wait_until(|| attempts.load(Ordering::SeqCst) >= 4 && rig.diag.queue_len() == 0).await;
     assert_eq!(rig.server.count("/diag/events"), 4);
 }
+
+#[tokio::test]
+async fn send_report_includes_attached_audio_snapshot_and_trace() {
+    let seen = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let captured = seen.clone();
+    let rig = build_rig(
+        move |hit| match hit.path.as_str() {
+            "/diag/bundles" => {
+                let bundle: Bundle = serde_json::from_str(&hit.body).unwrap();
+                assert_eq!(bundle.check(), Ok(()));
+                *captured.lock().unwrap() = bundle.log_tail;
+                Reply::json(
+                    201,
+                    r#"{"code":"SCD-AUDIO123","expires":"2026-12-31T00:00:00Z"}"#,
+                )
+            }
+            _ => Reply::json(200, "{}"),
+        },
+        RigOptions::default(),
+    )
+    .await;
+
+    let stats = Arc::new(sc_audio_diag::AudioStats::new());
+    stats.set_source_format(sc_audio_diag::CodecKind::Mp3, 44_100, 2);
+    stats.set_output_format(48_000, 2, 21_333);
+    stats.record_callback(512, 240, 0.25, 0.25, 0.0, 0);
+    let trace = Arc::new(sc_audio_diag::AudioTraceRing::new(16));
+    trace.push(sc_audio_diag::TraceKind::LoadStart, 1, 0);
+    trace.push(sc_audio_diag::TraceKind::LoadDone, 1, 42);
+
+    rig.diag.attach_audio(stats, trace);
+    assert_eq!(
+        rig.diag.audio_snapshot().unwrap().codec,
+        sc_audio_diag::CodecKind::Mp3
+    );
+    assert_eq!(rig.diag.audio_trace().len(), 2);
+
+    let out: Value = rig
+        .app
+        .dispatch("diag.send_report", json!({ "trigger": "manual" }))
+        .await
+        .unwrap();
+    let result: DiagReportResult = serde_json::from_value(out).unwrap();
+    assert_eq!(
+        result,
+        DiagReportResult::Code {
+            code: "SCD-AUDIO123".into()
+        }
+    );
+
+    let lines = seen.lock().unwrap();
+    assert!(lines.iter().any(|l| l.starts_with("[AUDIO] codec=mp3")));
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("[AUDIO_TRACE]") && l.contains("load_done(1,42)"))
+    );
+}

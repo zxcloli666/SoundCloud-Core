@@ -9,6 +9,7 @@ description = "Core user settings, validation, sc-store persistence and legacy s
 [dependencies]
 sc-app = { version = "0.1.0", path = "../sc-app" }
 sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
+sc-sound = { version = "0.1.0", path = "../sc-sound", features = ["ts-types"] }
 sc-store = { version = "0.1.0", path = "../sc-store" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"

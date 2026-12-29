@@ -111,9 +111,12 @@ pub(crate) async fn send_report(
         log_path: Some(handle.0.log_sink.path().to_path_buf()),
     };
     let errors = handle.errors_snapshot();
-    let bytes = tokio::task::spawn_blocking(move || bundle::build(inputs, attempts, errors))
-        .await
-        .map_err(|error| error.to_string())?;
+    let audio_lines = handle.audio_log_lines();
+    let bytes = tokio::task::spawn_blocking(move || {
+        bundle::build_with_audio(inputs, attempts, errors, audio_lines)
+    })
+    .await
+    .map_err(|error| error.to_string())?;
     let body = String::from_utf8(bytes.clone()).map_err(|error| error.to_string())?;
     let mut call = Call::post("/diag/bundles")
         .quiet()

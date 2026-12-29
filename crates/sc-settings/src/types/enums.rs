@@ -1,8 +1,6 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use ts_rs::TS;
 
-use super::codec::{de_eq_gains, de_opt_finite_f64};
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
@@ -217,13 +215,4 @@ pub enum YmImportOrder {
     Oldest,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-pub struct EqCustomPreset {
-    pub id: String,
-    pub name: String,
-    #[serde(deserialize_with = "de_eq_gains")]
-    pub gains: [f64; 10],
-    #[serde(default, deserialize_with = "de_opt_finite_f64")]
-    pub preamp: Option<f64>,
-}
+pub use sc_sound::EqCustomPreset;

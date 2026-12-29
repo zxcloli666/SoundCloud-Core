@@ -39,6 +39,10 @@ fn step_for(volume: f32, fade_ms: u64) -> f32 {
 }
 
 impl PreviewState {
+    pub fn is_active(&self) -> bool {
+        self.player.is_some() || self.outgoing.is_some()
+    }
+
     pub fn generation(&self) -> u64 {
         self.generation
     }

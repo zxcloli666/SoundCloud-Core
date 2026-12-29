@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use sc_api::Api;
 use sc_app::{Bus, Slice};
+use sc_audio_diag::{AudioSnapshot, AudioStats, AudioTraceRing, TraceEntry};
 use sc_auth::Auth;
 use sc_cache::Cache;
 use sc_diag::diag::{App as WireApp, ErrorEntry, MAX_SHORT_CHARS, Session, TriggerKind};
@@ -14,6 +15,7 @@ use tokio::runtime::Handle;
 use tokio::sync::{Mutex as AsyncMutex, Notify};
 use tokio::task::AbortHandle;
 
+use crate::audio::AudioSlot;
 use crate::config::{AppMeta, DiagConfig, DiagDeps};
 use crate::errors::{ErrorInput, ErrorRing, entry_of, opens_debug};
 use crate::flush;
@@ -39,6 +41,7 @@ pub(crate) struct Inner {
     pub(crate) settings: SettingsHandle,
     pub(crate) netcheck: Option<NetCheck>,
     pub(crate) slice: Option<Slice<DiagInfo>>,
+    pub(crate) audio: AudioSlot,
     pub(crate) errors: ErrorRing,
     pub(crate) queue: Mutex<Queue>,
     pub(crate) last_saved_file: Mutex<Option<PathBuf>>,
@@ -99,6 +102,7 @@ impl DiagHandle {
             settings: deps.settings,
             netcheck: deps.netcheck,
             slice,
+            audio: AudioSlot::new(),
             errors,
             queue: Mutex::new(queue),
             last_saved_file: Mutex::new(None),
@@ -221,6 +225,22 @@ impl DiagHandle {
 
     pub fn errors_snapshot(&self) -> Vec<ErrorEntry> {
         self.0.errors.all()
+    }
+
+    pub fn attach_audio(&self, stats: Arc<AudioStats>, trace: Arc<AudioTraceRing>) {
+        self.0.audio.attach(stats, trace);
+    }
+
+    pub fn audio_snapshot(&self) -> Option<AudioSnapshot> {
+        self.0.audio.snapshot()
+    }
+
+    pub fn audio_trace(&self) -> Vec<TraceEntry> {
+        self.0.audio.trace()
+    }
+
+    pub(crate) fn audio_log_lines(&self) -> Vec<String> {
+        self.0.audio.log_lines()
     }
 
     pub fn queue_len(&self) -> usize {

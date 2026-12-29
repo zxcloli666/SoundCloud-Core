@@ -45,3 +45,23 @@ opt-level = 3
 
 [profile.dev.package.num-complex]
 opt-level = 3
+
+[profile.mobile-release]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = "debuginfo"
+panic = "abort"
+
+[profile.mobile-release.package.sc-dsp]
+opt-level = 3
+
+[profile.mobile-release.package.rustfft]
+opt-level = 3
+
+[profile.mobile-release.package.biquad]
+opt-level = 3
+
+[profile.mobile-release.package.signalsmith-stretch]
+opt-level = 3

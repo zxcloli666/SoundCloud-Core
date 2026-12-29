@@ -18,7 +18,7 @@ use sc_library::{Deps as LibraryDeps, Timing as LibraryTiming};
 use sc_netcheck::NetCheckConfig;
 use sc_player::Timing as PlayerTiming;
 use sc_scrobble::{Endpoints as ScrobbleEndpoints, ScrobbleConfig};
-use sc_sound::Parts as SoundParts;
+use sc_sound_app::Parts as SoundParts;
 use sc_store::Store;
 use serde::Serialize;
 use tokio::sync::watch;
@@ -80,7 +80,7 @@ pub async fn full_app(root: &Path) -> App {
         cache_dir: None,
         silent: true,
     });
-    sc_sound::register(
+    sc_sound_app::register(
         &mut builder,
         &store,
         SoundParts {

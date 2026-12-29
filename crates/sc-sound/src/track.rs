@@ -34,26 +34,26 @@ pub struct Tracks {
 }
 
 impl Tracks {
-    pub(crate) fn current(&self) -> Option<&TrackSound> {
+    pub fn current(&self) -> Option<&TrackSound> {
         let active = self.active.as_ref()?;
         self.overrides.get(&active.urn)
     }
 
-    pub(crate) fn current_mut(&mut self) -> Option<&mut TrackSound> {
+    pub fn current_mut(&mut self) -> Option<&mut TrackSound> {
         let active = self.active.as_ref()?;
         let sound = self.overrides.get_mut(&active.urn)?;
         sound.used_at = now_ms();
         Some(sound)
     }
 
-    pub(crate) fn keep(&mut self, urn: &str, sound: TrackSound) {
+    pub fn keep(&mut self, urn: &str, sound: TrackSound) {
         let used_at = now_ms().max(sound.used_at);
         self.overrides
             .insert(urn.to_owned(), TrackSound { used_at, ..sound });
         self.trim(urn);
     }
 
-    pub(crate) fn trim(&mut self, kept: &str) {
+    pub fn trim(&mut self, kept: &str) {
         let extra = self.overrides.len().saturating_sub(TRACK_SOUND_CAP);
         if extra == 0 {
             return;
@@ -71,7 +71,7 @@ impl Tracks {
     }
 }
 
-pub(crate) fn now_ms() -> u64 {
+pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as u64)

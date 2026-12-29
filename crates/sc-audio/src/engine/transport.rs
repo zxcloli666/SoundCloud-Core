@@ -20,6 +20,7 @@ impl Engine {
             player.play();
         }
         crossfade::set_paused(core, false);
+        core.wake_supervisor();
         if self.has_track() {
             core.emit(Event::Playing);
         }
@@ -62,9 +63,23 @@ impl Engine {
     }
 
     pub fn seek(&self, position: f64) -> Result<(), Error> {
+        let started = std::time::Instant::now();
+        self.core.trace.push(
+            sc_audio_diag::TraceKind::SeekStart,
+            (position.max(0.0) * 1000.0) as u64,
+            0,
+        );
         self.suppress_ended();
         crossfade::finish(&self.core);
         self.seek_to(position)?;
+        let elapsed_ms = started.elapsed().as_millis() as u64;
+        self.core.stats.record_seek_ms(elapsed_ms);
+        self.core.trace.push(
+            sc_audio_diag::TraceKind::SeekDone,
+            (position.max(0.0) * 1000.0) as u64,
+            elapsed_ms,
+        );
+        tracing::debug!(position, elapsed_ms, "audio seek completed");
         self.core.emit(Event::Seeked { position });
         Ok(())
     }

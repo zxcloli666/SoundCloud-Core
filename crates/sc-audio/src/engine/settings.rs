@@ -20,12 +20,22 @@ impl Engine {
         self.core
             .speed_bits
             .store(value.to_bits(), Ordering::Relaxed);
+        self.core.trace.push(
+            sc_audio_diag::TraceKind::SpeedUpdated,
+            (value * 1000.0) as u64,
+            0,
+        );
     }
 
     pub fn set_pitch(&self, ratio: f64) {
         let value = ratio.clamp(0.25, 4.0) as f32;
         let sound = self.core.sound.lock().unwrap();
         sound.pitch.store(value.to_bits(), Ordering::Relaxed);
+        self.core.trace.push(
+            sc_audio_diag::TraceKind::PitchUpdated,
+            (value * 1000.0) as u64,
+            0,
+        );
     }
 
     pub fn set_eq(&self, enabled: bool, gains: &[f64], preamp: Option<f64>) {
@@ -37,10 +47,19 @@ impl Engine {
             params.gains = gains;
             params.preamp = preamp;
         }
+        sound.bump_eq();
+        self.core
+            .trace
+            .push(sc_audio_diag::TraceKind::EqUpdated, u64::from(enabled), 0);
     }
 
     pub fn set_effects(&self, settings: Settings) {
         self.core.sound.lock().unwrap().effects.set(settings);
+        self.core.trace.push(
+            sc_audio_diag::TraceKind::FxUpdated,
+            (settings.reverb * 100.0) as u64,
+            u64::from(settings.eight_d),
+        );
     }
 
     pub fn set_premium(&self, premium: bool) {

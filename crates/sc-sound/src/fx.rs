@@ -1,11 +1,10 @@
-use sc_audio::effects::Settings as EngineFx;
-use sc_player::PitchMode;
+use sc_dsp::FxSettings;
 use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 
-use crate::speed::Speed;
+use crate::speed::{PitchMode, Speed};
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts-types", derive(ts_rs::TS))]
 pub struct Range {
     pub min: f64,
     pub max: f64,
@@ -50,7 +49,8 @@ pub const BASS_DB_RANGE: Range = Range {
     step: 0.5,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-types", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum ReverbSpace {
     Room,
@@ -58,7 +58,8 @@ pub enum ReverbSpace {
     Air,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts-types", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub struct ReverbPreset {
     pub id: ReverbSpace,
@@ -88,7 +89,8 @@ pub const REVERB_PRESETS: [ReverbPreset; 3] = [
     },
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-types", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum EffectPreset {
     #[default]
@@ -112,9 +114,10 @@ pub const EFFECT_PRESETS: [EffectPreset; 6] = [
     EffectPreset::Custom,
 ];
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
+#[cfg_attr(feature = "ts-types", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
-#[ts(optional_fields)]
+#[cfg_attr(feature = "ts-types", ts(optional_fields))]
 pub struct FxPatch {
     pub reverb: Option<f64>,
     pub room: Option<f64>,
@@ -202,13 +205,13 @@ impl EffectPreset {
         }
     }
 
-    pub(crate) fn needs_premium(self) -> bool {
+    pub fn needs_premium(self) -> bool {
         self != Self::Off
     }
 }
 
 impl Fx {
-    pub(crate) fn select(self, preset: EffectPreset, live: Speed) -> (Fx, Option<Speed>) {
+    pub fn select(self, preset: EffectPreset, live: Speed) -> (Fx, Option<Speed>) {
         let restore = self.restore.unwrap_or(live);
         match preset {
             EffectPreset::Off => {
@@ -249,7 +252,7 @@ impl Fx {
         }
     }
 
-    pub(crate) fn toggled(self, live: Speed) -> (Fx, Option<Speed>) {
+    pub fn toggled(self, live: Speed) -> (Fx, Option<Speed>) {
         if self.enabled {
             let fx = Fx {
                 enabled: false,
@@ -265,7 +268,7 @@ impl Fx {
         self.select(preset, live)
     }
 
-    pub(crate) fn manual(self, patch: FxPatch, live: Speed) -> Fx {
+    pub fn manual(self, patch: FxPatch, live: Speed) -> Fx {
         Fx {
             enabled: true,
             preset: EffectPreset::Custom,
@@ -274,7 +277,7 @@ impl Fx {
         }
     }
 
-    pub(crate) fn patched(self, patch: FxPatch) -> Fx {
+    pub fn patched(self, patch: FxPatch) -> Fx {
         Fx {
             reverb: within(patch.reverb, self.reverb, REVERB_RANGE),
             room: within(patch.room, self.room, ROOM_RANGE),
@@ -286,9 +289,9 @@ impl Fx {
         }
     }
 
-    pub(crate) fn engine(self) -> EngineFx {
+    pub fn engine(self) -> FxSettings {
         let on = self.enabled;
-        EngineFx {
+        FxSettings {
             reverb: if on { self.reverb as f32 } else { 0.0 },
             room: self.room as f32,
             warmth: self.warmth as f32,

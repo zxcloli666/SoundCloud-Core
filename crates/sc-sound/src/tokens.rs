@@ -1,11 +1,11 @@
 use serde::Serialize;
-use ts_rs::TS;
 
 use crate::fx::EffectPreset;
 
 const NEAR: f64 = 0.001;
 
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts-types", derive(ts_rs::TS))]
 #[serde(tag = "id", rename_all = "snake_case")]
 pub enum SoundToken {
     Fx { preset: EffectPreset },

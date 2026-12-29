@@ -1,21 +1,21 @@
-use sc_settings::{
-    EQ_CUSTOM_PRESET_LIMIT, EQ_FREQUENCIES, EQ_MAX_GAIN, EQ_MIN_GAIN, EQ_PREAMP_MAX, EQ_PREAMP_MIN,
-    EQ_PRESET_NAME_MAX,
-};
 use serde::Serialize;
-use ts_rs::TS;
 
 use crate::curve::{CURVE_HEIGHT, CURVE_WIDTH, GAIN_STEP};
 use crate::fx::{
     BASS_DB_RANGE, EFFECT_PRESETS, EIGHT_D_HZ_RANGE, EffectPreset, Fx, REVERB_PRESETS,
     REVERB_RANGE, ROOM_RANGE, Range, ReverbPreset, WARMTH_RANGE,
 };
+use crate::presets::{
+    EQ_CUSTOM_PRESET_LIMIT, EQ_FREQUENCIES, EQ_MAX_GAIN, EQ_MIN_GAIN, EQ_PREAMP_MAX, EQ_PREAMP_MIN,
+    EQ_PRESET_NAME_MAX,
+};
 
 pub const CATALOG_KEY: &str = "sound.catalog";
 
 const PREAMP_STEP: f64 = 0.5;
 
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts-types", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub struct SoundCatalog {
     pub effects: Vec<EffectScene>,
@@ -24,7 +24,8 @@ pub struct SoundCatalog {
     pub eq: EqBounds,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts-types", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub struct EffectScene {
     pub preset: EffectPreset,
@@ -37,7 +38,8 @@ pub struct EffectScene {
     pub bass_db: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts-types", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub struct FxRanges {
     pub reverb: Range,
@@ -47,14 +49,16 @@ pub struct FxRanges {
     pub bass_db: Range,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts-types", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub struct EqBand {
     pub hz: u32,
     pub label: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts-types", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub struct EqBounds {
     pub bands: Vec<EqBand>,

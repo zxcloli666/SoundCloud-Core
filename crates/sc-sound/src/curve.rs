@@ -1,8 +1,8 @@
 use std::fmt::Write;
 
-use sc_settings::{EQ_BAND_COUNT, EQ_MAX_GAIN, EQ_MIN_GAIN};
 use serde::Serialize;
-use ts_rs::TS;
+
+use crate::presets::{EQ_BAND_COUNT, EQ_MAX_GAIN, EQ_MIN_GAIN};
 
 pub const GAIN_STEP: f64 = 0.5;
 pub const CURVE_WIDTH: f64 = 400.0;
@@ -10,7 +10,8 @@ pub const CURVE_HEIGHT: f64 = 100.0;
 
 const BANDS: f64 = EQ_BAND_COUNT as f64;
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts-types", derive(ts_rs::TS))]
 pub struct Point {
     pub x: f64,
     pub y: f64,
