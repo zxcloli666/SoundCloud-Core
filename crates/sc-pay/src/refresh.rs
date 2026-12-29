@@ -51,6 +51,7 @@ impl Pay {
                     st.plans.plans = data.plans;
                     st.plans.shared = data.shared;
                     st.plans.methods = ordered_methods(&data.methods);
+                    st.plans.promo = data.promo;
                 }
                 self.publish_plans();
                 self.publish_chooser();

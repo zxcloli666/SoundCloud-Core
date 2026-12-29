@@ -15,6 +15,7 @@ impl Pay {
             plans: &st.plans.plans,
             shared: &st.plans.shared,
             methods: &st.plans.methods,
+            promo: st.plans.promo.as_ref(),
             binds: &st.binds.methods,
             binds_loaded: st.binds.loaded,
             trial: if st.subscription.premium {

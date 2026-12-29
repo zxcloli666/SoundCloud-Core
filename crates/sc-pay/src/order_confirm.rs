@@ -99,6 +99,8 @@ pub(crate) fn order_summary(order: &OrderPayload) -> PayOrderSummary {
         product_kind: order.product_kind,
         product_ref: order.product_ref.clone(),
         shop_result: order.shop_result.clone(),
+        promo_discount_pct: order.promo_discount_pct,
+        promo_bonus: order.promo_bonus.clone(),
     }
 }
 

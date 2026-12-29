@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::promo::PayPlanBonusTag;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(rename_all = "snake_case")]
@@ -161,6 +163,12 @@ pub struct PayPlan {
     pub period_days: i64,
     pub savings_pct: u32,
     pub price: PayPrice,
+    #[serde(default)]
+    pub list_price: Option<PayPrice>,
+    #[serde(default)]
+    pub promo_discount_pct: u32,
+    #[serde(default)]
+    pub bonus_tag: Option<PayPlanBonusTag>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

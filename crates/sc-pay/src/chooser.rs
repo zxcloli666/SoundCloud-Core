@@ -3,8 +3,9 @@ use crate::chooser_items::{
     resolve_trial_method, resolved_plan_id, trial_amount, trial_currency, trial_terms_for,
 };
 use crate::error::{PayOrderFailure, PayTrialRefusal};
-use crate::format::{charge_amount, plan_price, price_in};
+use crate::format::{charge_amount, price_in};
 use crate::methods::{self, RouteContext};
+use crate::promo::{PayPromo, PromoPricing};
 use crate::shared_types::{
     PayBindState, PayBindView, PayOfferTerms, PayRefBonus, PaySharedPreview,
 };
@@ -89,6 +90,7 @@ pub struct ChooserEnv<'a> {
     pub plans: &'a [PayPlan],
     pub shared: &'a [PaySharedTier],
     pub methods: &'a [PayMethod],
+    pub promo: Option<&'a PayPromo>,
     pub binds: &'a [PayBindView],
     pub binds_loaded: bool,
     pub trial: Option<&'a PayTrialOffer>,
@@ -133,22 +135,17 @@ pub fn derive_chooser(state: &ChooserState, env: &ChooserEnv<'_>) -> PayChooserV
         .method_id
         .and_then(|id| usable_methods.iter().copied().find(|m| m.id == id));
     let forced_renew = offer.is_some_and(|o| o.requires_bind);
-    let route = picked.map(|m| {
-        let pref = if forced_renew {
-            Some(true)
-        } else {
-            state.renew_pref
-        };
-        methods::choose_route(m, pref, &ctx)
-    });
+    let renew_pref = if forced_renew {
+        Some(true)
+    } else {
+        state.renew_pref
+    };
+    let route = picked.map(|m| methods::choose_route(m, renew_pref, &ctx));
     let currency = route
         .as_ref()
         .map(|r| methods::currency_of(Some(r)))
         .or_else(|| offer.map(|o| o.currency))
         .unwrap_or(PayCurrency::RUB);
-    let amount_text = selected_plan
-        .map(|p| plan_price(p, currency))
-        .unwrap_or_default();
     let recurring = route.as_ref().is_some_and(|r| r.recurring);
     let via_bind = route
         .as_ref()
@@ -178,8 +175,20 @@ pub fn derive_chooser(state: &ChooserState, env: &ChooserEnv<'_>) -> PayChooserV
         && !state.paying
         && !(via_bind && bind_state.is_none());
 
-    let plans = build_plan_items(&plan_list, plan_id.as_deref(), currency, offer);
-    let tiers = build_tiers(state.tier, plan_id.as_deref(), currency, offer, env);
+    let pricing = PromoPricing {
+        promo: env.promo,
+        offer,
+        is_gift: state.is_gift(),
+        is_shared: state.tier.is_shared(),
+        picked,
+        renew_pref,
+    };
+    let plans = build_plan_items(&plan_list, plan_id.as_deref(), currency, &pricing);
+    let selected_item = plans.iter().find(|item| item.selected);
+    let amount_text = selected_item
+        .map(|item| item.price_text.clone())
+        .unwrap_or_default();
+    let tiers = build_tiers(state.tier, plan_id.as_deref(), currency, &pricing, env);
     let method_options = usable_methods
         .iter()
         .map(|m| PayMethodOption {
@@ -233,7 +242,17 @@ pub fn derive_chooser(state: &ChooserState, env: &ChooserEnv<'_>) -> PayChooserV
         next_renew_at: recurring.then(|| next_renewal(env.now_secs, period_days, env.tz_offset)),
         ref_days,
         amount_text: amount_text.clone(),
+        list_amount_text: selected_item.and_then(|item| item.list_price_text.clone()),
+        promo_discount_pct: selected_item.map_or(0, |item| item.promo_discount_pct),
+        bonus_tag: selected_item.and_then(|item| item.bonus_tag.clone()),
         currency,
+    };
+    let promo = if offer.is_none() {
+        env.promo
+            .filter(|p| !state.is_gift() || p.applies_to_gifts)
+            .cloned()
+    } else {
+        None
     };
 
     let format_offer_price = |price: &PayPrice| {
@@ -291,6 +310,7 @@ pub fn derive_chooser(state: &ChooserState, env: &ChooserEnv<'_>) -> PayChooserV
         offer_renews_text,
         offer_grant_days: offer.map_or(0, |o| o.grant_days),
         continue_until: state.continue_until,
+        promo,
         receipt,
     }
 }

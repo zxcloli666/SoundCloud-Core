@@ -1,5 +1,6 @@
 use crate::chooser::{ChooserEnv, ChooserState};
 use crate::format::{charge_amount, per_month, per_person, plan_price, price_in};
+use crate::promo::{PromoPricing, m1_list_rub};
 use crate::shared_types::{PayOfferTerms, PayTrialMethodTerms};
 use crate::status::PayTrialOffer;
 use crate::types::{PayCurrency, PayMethodId, PayPlan, PayStep, PayTierId};
@@ -55,6 +56,9 @@ pub(crate) fn effective_plans(state: &ChooserState, env: &ChooserEnv<'_>) -> Vec
             period_days: plan.period_days,
             savings_pct: 0,
             price: offer.price.clone(),
+            list_price: None,
+            promo_discount_pct: 0,
+            bonus_tag: None,
         })
         .collect()
 }
@@ -79,25 +83,44 @@ pub(crate) fn build_plan_items(
     plan_list: &[PayPlan],
     selected_id: Option<&str>,
     currency: PayCurrency,
-    offer: Option<&PayOfferTerms>,
+    pricing: &PromoPricing<'_>,
 ) -> Vec<PayPlanItem> {
+    let base_m1_rub = m1_list_rub(plan_list);
     plan_list
         .iter()
         .map(|plan| {
-            let list_price_text = offer.and_then(|o| o.list_price.as_ref()).map(|lp| {
+            let effective = pricing.effective_plan(plan, base_m1_rub);
+            let list_price = match pricing.offer {
+                Some(o) => o.list_price.as_ref(),
+                None if effective.promo_discount_pct > 0 => effective.list_price.as_ref(),
+                None => None,
+            };
+            let list_price_text = list_price.map(|lp| {
                 let (amt, cur) = price_in(lp, currency);
                 charge_amount(amt, cur)
             });
+            let promo_discount_pct = if pricing.offer.is_some() {
+                0
+            } else {
+                effective.promo_discount_pct
+            };
+            let bonus_tag = if pricing.offer.is_some() || pricing.is_gift {
+                None
+            } else {
+                effective.bonus_tag.clone()
+            };
             PayPlanItem {
-                id: plan.id.clone(),
-                months: plan.months,
-                period_days: plan.period_days,
-                savings_pct: plan.savings_pct,
-                price_text: plan_price(plan, currency),
+                id: effective.id.clone(),
+                months: effective.months,
+                period_days: effective.period_days,
+                savings_pct: effective.savings_pct,
+                price_text: plan_price(&effective, currency),
                 list_price_text,
-                per_month_text: (offer.is_none() && plan.months > 1)
-                    .then(|| per_month(plan, currency)),
-                selected: selected_id == Some(plan.id.as_str()),
+                per_month_text: (pricing.offer.is_none() && effective.months > 1)
+                    .then(|| per_month(&effective, currency)),
+                selected: selected_id == Some(effective.id.as_str()),
+                promo_discount_pct,
+                bonus_tag,
             }
         })
         .collect()
@@ -107,25 +130,29 @@ pub(crate) fn build_tiers(
     current: PayTierId,
     plan_id: Option<&str>,
     currency: PayCurrency,
-    offer: Option<&PayOfferTerms>,
+    pricing: &PromoPricing<'_>,
     env: &ChooserEnv<'_>,
 ) -> Vec<PayTierOption> {
     let solo_plan = plan_id.and_then(|id| env.plans.iter().find(|p| p.id == id));
-    let effective_solo = solo_plan.map(|p| match offer {
+    let solo_m1_rub = m1_list_rub(env.plans);
+    let effective_solo = solo_plan.map(|p| match pricing.offer {
         Some(o) => PayPlan {
             price: o.price.clone(),
             ..p.clone()
         },
-        None => p.clone(),
+        None => pricing.effective_plan(p, solo_m1_rub),
     });
     let solo_each = effective_solo
         .as_ref()
         .map(|p| plan_price(p, currency))
         .unwrap_or_default();
-    let solo_was = offer.and_then(|o| o.list_price.as_ref()).map(|lp| {
-        let (amt, cur) = price_in(lp, currency);
-        charge_amount(amt, cur)
-    });
+    let solo_was = pricing
+        .offer
+        .and_then(|o| o.list_price.as_ref())
+        .map(|lp| {
+            let (amt, cur) = price_in(lp, currency);
+            charge_amount(amt, cur)
+        });
     let mut out = vec![PayTierOption {
         id: PayTierId::Solo,
         people: 1,
@@ -192,7 +219,9 @@ pub(crate) fn trial_amount(method: Option<PayMethodId>, env: &ChooserEnv<'_>) ->
     let Some(plan) = env.plans.iter().find(|p| p.id == TRIAL_PLAN_ID) else {
         return String::new();
     };
-    plan_price(plan, trial_currency(method, env))
+    let price = plan.list_price.as_ref().unwrap_or(&plan.price);
+    let (amount, shown) = price_in(price, trial_currency(method, env));
+    charge_amount(amount, shown)
 }
 
 pub(crate) fn is_buying(step: PayStep, link_for_checkout: bool, link_trial: bool) -> bool {

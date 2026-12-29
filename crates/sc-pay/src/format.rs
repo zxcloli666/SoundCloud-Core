@@ -138,6 +138,9 @@ mod tests {
                 usd: 399,
                 xtr: Some(199),
             },
+            list_price: None,
+            promo_discount_pct: 0,
+            bonus_tag: None,
         };
         let duo = PayPlan {
             id: "m1".into(),
@@ -149,6 +152,9 @@ mod tests {
                 usd: 599,
                 xtr: Some(299),
             },
+            list_price: None,
+            promo_discount_pct: 0,
+            bonus_tag: None,
         };
         assert_eq!(plan_price(&solo, PayCurrency::RUB), "299 ₽");
         assert_eq!(plan_price(&solo, PayCurrency::USD), "$3.99");

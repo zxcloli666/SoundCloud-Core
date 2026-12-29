@@ -42,6 +42,7 @@ mod partner;
 mod peaks;
 mod profile;
 mod profiles_flow;
+mod promo;
 mod publish;
 mod redact;
 mod redeem;
@@ -117,6 +118,7 @@ pub use partner::{
     PayPartnerChoiceArgs, PayStagePendingRefArgs, PendingPartnerRef, normalize_partner_slug,
 };
 pub use profile::{PayArtistView, PayLoadState, PayProfileView};
+pub use promo::{PayLocalizedText, PayOrderPromoBonus, PayPlanBonusTag, PayPromo};
 pub use rpc_args::{
     PayAskTrialArgs, PayAuraArgs, PayCardRetryArgs, PayCardSubmitArgs, PayCodeArgs,
     PayContinueArgs, PayHexArgs, PayIdArgs, PayKeyArgs, PayLinkStartArgs, PayMethodArgs,

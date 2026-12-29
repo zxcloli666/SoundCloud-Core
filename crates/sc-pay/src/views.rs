@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::error::{PayOrderFailure, PayTrialRefusal};
+use crate::promo::{PayOrderPromoBonus, PayPlanBonusTag, PayPromo};
 use crate::shared_types::{PayBindState, PayQrMatrix, PayRefBonus, PaySharedPreview, PayTrialMode};
 use crate::shop::{ShopOrderResult, ShopProductKind};
 use crate::status::{PayStarStatus, PayTrialOffer};
@@ -22,6 +23,7 @@ pub struct PayPlansView {
     pub plans: Vec<PayPlan>,
     pub shared: Vec<PaySharedTier>,
     pub methods: Vec<PayMethod>,
+    pub promo: Option<PayPromo>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -35,6 +37,8 @@ pub struct PayPlanItem {
     pub list_price_text: Option<String>,
     pub per_month_text: Option<String>,
     pub selected: bool,
+    pub promo_discount_pct: u32,
+    pub bonus_tag: Option<PayPlanBonusTag>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -70,6 +74,9 @@ pub struct PayReceiptView {
     #[ts(type = "number")]
     pub ref_days: i64,
     pub amount_text: String,
+    pub list_amount_text: Option<String>,
+    pub promo_discount_pct: u32,
+    pub bonus_tag: Option<PayPlanBonusTag>,
     pub currency: PayCurrency,
 }
 
@@ -120,6 +127,7 @@ pub struct PayChooserView {
     pub offer_grant_days: i64,
     #[ts(type = "number | null")]
     pub continue_until: Option<i64>,
+    pub promo: Option<PayPromo>,
     pub receipt: PayReceiptView,
 }
 
@@ -200,6 +208,8 @@ pub struct PayOrderSummary {
     pub product_kind: Option<ShopProductKind>,
     pub product_ref: Option<String>,
     pub shop_result: Option<ShopOrderResult>,
+    pub promo_discount_pct: Option<u32>,
+    pub promo_bonus: Option<PayOrderPromoBonus>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]

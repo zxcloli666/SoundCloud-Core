@@ -97,6 +97,10 @@ async fn typescript_exports_pay_without_duplicate_type_names() {
         "PayText",
         "PayProfileView",
         "PayArtistView",
+        "PayLocalizedText",
+        "PayPromo",
+        "PayPlanBonusTag",
+        "PayOrderPromoBonus",
     ] {
         assert!(ts.contains(marker), "missing {marker} in generated TS");
     }

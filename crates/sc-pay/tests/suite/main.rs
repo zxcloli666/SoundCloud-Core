@@ -16,6 +16,8 @@ mod order_script;
 mod partner_bonus;
 mod partner_pending;
 mod plans_chooser;
+mod promo;
+mod promo_eligibility;
 mod sbp_link;
 mod server_shapes;
 mod shared_growth;

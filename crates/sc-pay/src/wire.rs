@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::lossy;
+use crate::promo::{PayOrderPromoBonus, PayPromo};
 use crate::shared_types::{
     PayBindView, PayGift, PaySharedMembership, PaySharedOwner, PaySharedRole, PayTrialActive,
     PayTrialGrant, PayTrialMethodTerms,
@@ -20,6 +21,8 @@ pub struct PlansPayload {
     pub shared: Vec<PaySharedTier>,
     #[serde(deserialize_with = "lossy::list")]
     pub methods: Vec<PayMethod>,
+    #[serde(default)]
+    pub promo: Option<PayPromo>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -72,6 +75,10 @@ pub struct OrderPayload {
     pub product_ref: Option<String>,
     #[serde(default)]
     pub shop_result: Option<ShopOrderResult>,
+    #[serde(default)]
+    pub promo_discount_pct: Option<u32>,
+    #[serde(default)]
+    pub promo_bonus: Option<PayOrderPromoBonus>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
