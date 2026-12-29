@@ -68,12 +68,16 @@ pub(super) async fn run_prefetch(
             if let Some(trace) = &shared.trace {
                 trace.push(TraceKind::HlsSegment, next_write as u64, data.len() as u64);
             }
+            next_write += 1;
+            let is_last = next_write == segments.len();
             {
                 let mut state = shared.state.lock().unwrap();
                 state.written = written;
+                if is_last {
+                    state.finished = true;
+                }
             }
             shared.ready.notify_all();
-            next_write += 1;
         }
 
         while next_spawn < segments.len() && tasks.len() + ready_buf.len() < concurrency {

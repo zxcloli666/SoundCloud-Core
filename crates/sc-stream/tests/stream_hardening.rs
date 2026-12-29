@@ -133,18 +133,20 @@ async fn hls_records_single_rebuffer_per_segment_wait() {
     let m3u8 = b"#EXTM3U\n#EXTINF:2.0,\ns0.ts\n#EXTINF:2.0,\ns1.ts\n#EXT-X-ENDLIST\n".to_vec();
     let s0 = vec![0xaa; 1024];
     let s1 = vec![0xbb; 1024];
+    let (release_tx, release_rx) = tokio::sync::watch::channel(false);
     let fetcher = Arc::new(FnFetcher(
         move |url: String, _range: Option<(u64, Option<u64>)>| {
             let m3u8 = m3u8.clone();
             let s0 = s0.clone();
             let s1 = s1.clone();
+            let mut release_rx = release_rx.clone();
             async move {
                 if url.ends_with(".m3u8") {
                     Ok(FetchedChunk::full(Bytes::from(m3u8)))
                 } else if url.ends_with("s0.ts") {
                     Ok(FetchedChunk::full(Bytes::from(s0)))
                 } else {
-                    tokio::time::sleep(Duration::from_millis(140)).await;
+                    let _ = release_rx.wait_for(|&go| go).await;
                     Ok(FetchedChunk::full(Bytes::from(s1)))
                 }
             }
@@ -168,7 +170,7 @@ async fn hls_records_single_rebuffer_per_segment_wait() {
     );
 
     let reader: Arc<dyn ByteStream> = stream.clone();
-    let data = tokio::task::spawn_blocking(move || {
+    let read_task = tokio::task::spawn_blocking(move || {
         let cancel = AtomicBool::new(false);
         let mut out = Vec::new();
         let mut off = 0u64;
@@ -182,9 +184,21 @@ async fn hls_records_single_rebuffer_per_segment_wait() {
             off += n as u64;
         }
         out
+    });
+
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while stats.snapshot().rebuffer_count == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
     })
     .await
-    .unwrap();
+    .expect("reader did not enter rebuffer wait");
+
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    assert_eq!(stats.snapshot().rebuffer_count, 1);
+
+    let _ = release_tx.send(true);
+    let data = read_task.await.unwrap();
 
     assert_eq!(data.len(), 2048);
     assert_eq!(stats.snapshot().rebuffer_count, 1);
