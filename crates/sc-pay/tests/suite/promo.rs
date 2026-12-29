@@ -51,9 +51,11 @@ async fn plans_without_promo_deserialize_with_empty_promo_fields() {
     let plans: PayPlansView = rig.slice(PLANS_KEY);
     assert!(plans.loaded);
     assert_eq!(plans.promo, None);
-    assert!(plans.plans.iter().all(|p| {
-        p.list_price.is_none() && p.promo_discount_pct == 0 && p.bonus_tag.is_none()
-    }));
+    assert!(
+        plans.plans.iter().all(|p| {
+            p.list_price.is_none() && p.promo_discount_pct == 0 && p.bonus_tag.is_none()
+        })
+    );
 
     let chooser: PayChooserView = rig.slice(CHOOSER_KEY);
     assert_eq!(chooser.promo, None);
@@ -274,13 +276,8 @@ async fn order_promo_bonus_deserializes_tag_and_fallback_days_variants() {
     let fallback_rig = Rig::start(
         |hit| match route(hit) {
             "/api/checkout" => {
-                let mut order = order_payload(
-                    "ord-promo-fb",
-                    "granted",
-                    "crypto_tg",
-                    Value::Null,
-                    None,
-                );
+                let mut order =
+                    order_payload("ord-promo-fb", "granted", "crypto_tg", Value::Null, None);
                 order["promo_discount_pct"] = json!(25);
                 order["promo_bonus"] = json!({
                     "kind": "fallback_days",

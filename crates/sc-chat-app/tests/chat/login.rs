@@ -133,7 +133,7 @@ async fn an_unknown_login_provider_is_refused() {
         .await
         .unwrap_err();
 
-    assert_eq!(format!("{error:?}").contains("bad_provider"), true);
+    assert!(format!("{error:?}").contains("bad_provider"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

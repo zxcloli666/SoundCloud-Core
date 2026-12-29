@@ -146,13 +146,10 @@ pub(crate) fn build_tiers(
         .as_ref()
         .map(|p| plan_price(p, currency))
         .unwrap_or_default();
-    let solo_was = pricing
-        .offer
-        .and_then(|o| o.list_price.as_ref())
-        .map(|lp| {
-            let (amt, cur) = price_in(lp, currency);
-            charge_amount(amt, cur)
-        });
+    let solo_was = pricing.offer.and_then(|o| o.list_price.as_ref()).map(|lp| {
+        let (amt, cur) = price_in(lp, currency);
+        charge_amount(amt, cur)
+    });
     let mut out = vec![PayTierOption {
         id: PayTierId::Solo,
         people: 1,

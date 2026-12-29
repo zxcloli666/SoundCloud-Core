@@ -68,7 +68,10 @@ async fn gift_without_applies_to_gifts_uses_full_list_price_and_trial_uses_list_
     let self_view: PayChooserView = rig.slice(CHOOSER_KEY);
     assert_eq!(self_view.trial_amount_text, "299 ₽");
     assert_eq!(self_view.amount_text, "1990 ₽");
-    assert_eq!(self_view.receipt.list_amount_text.as_deref(), Some("2489 ₽"));
+    assert_eq!(
+        self_view.receipt.list_amount_text.as_deref(),
+        Some("2489 ₽")
+    );
 
     rig.call("pay.set_recipient", json!({ "recipient": "gift" }))
         .await;
@@ -159,7 +162,10 @@ async fn recurring_m1_on_stars_or_non_recurring_promo_uses_list_price_while_once
     assert!(!stars_once.recurring);
     assert_eq!(stars_once.amount_text, "179 ★");
     assert_eq!(stars_once.receipt.amount_text, "179 ★");
-    assert_eq!(stars_once.receipt.list_amount_text.as_deref(), Some("199 ★"));
+    assert_eq!(
+        stars_once.receipt.list_amount_text.as_deref(),
+        Some("199 ★")
+    );
     assert_eq!(stars_once.receipt.promo_discount_pct, 10);
 
     rig.call("pay.set_renew", json!({ "renew": true })).await;

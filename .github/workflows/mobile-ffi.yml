@@ -167,6 +167,9 @@ jobs:
 
       - name: Static libraries
         id: libs
+        env:
+          BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim: --target=arm64-apple-ios-simulator
+          BINDGEN_EXTRA_CLANG_ARGS_x86_64_apple_ios: --target=x86_64-apple-ios-simulator
         run: |
           : > "$RUNNER_TEMP/build.json"
           for target in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
