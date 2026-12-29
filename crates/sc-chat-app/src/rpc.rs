@@ -35,7 +35,7 @@ fn register_life(app: &mut Builder) {
         if link.login().view().sealed {
             link.login().cancel();
         }
-        if relogin_running(&link) && link.provider().view().sealed {
+        if relogin_running(link) && link.provider().view().sealed {
             link.provider().cancel();
         }
         app.state::<Chat>().logout().await
@@ -80,7 +80,7 @@ fn register_login(app: &mut Builder) {
                     });
                 }
                 _ => {
-                    if relogin_running(&link) {
+                    if relogin_running(link) {
                         link.provider().cancel();
                     }
                     link.login().start(LoginStart {
@@ -95,7 +95,7 @@ fn register_login(app: &mut Builder) {
     .method("chat.login_cancel", |app: App, _: ()| async move {
         let link = app.state::<Link>();
         link.login().cancel();
-        if relogin_running(&link) {
+        if relogin_running(link) {
             link.provider().cancel();
         }
         Done::Ok(())

@@ -1,3 +1,4 @@
+pub mod audio;
 pub mod boot;
 pub mod bundle;
 mod config;

@@ -86,6 +86,15 @@ pub fn log_tail(path: &Path) -> Vec<String> {
 }
 
 pub fn build(inputs: Inputs, attempts: Vec<Attempt>, errors: Vec<ErrorEntry>) -> Vec<u8> {
+    build_with_audio(inputs, attempts, errors, Vec::new())
+}
+
+pub fn build_with_audio(
+    inputs: Inputs,
+    attempts: Vec<Attempt>,
+    errors: Vec<ErrorEntry>,
+    audio_lines: Vec<String>,
+) -> Vec<u8> {
     let error = (inputs.trigger == TriggerKind::Render)
         .then(|| {
             errors
@@ -94,6 +103,19 @@ pub fn build(inputs: Inputs, attempts: Vec<Attempt>, errors: Vec<ErrorEntry>) ->
         })
         .flatten()
         .map(|index| index as u32);
+    let mut tail = inputs.log_path.as_deref().map(log_tail).unwrap_or_default();
+    if !audio_lines.is_empty() {
+        let extra: Vec<String> = audio_lines
+            .into_iter()
+            .take(MAX_LOG_LINES)
+            .map(|line| cut(&redact(&line), MAX_LOG_LINE_CHARS))
+            .collect();
+        let keep = MAX_LOG_LINES.saturating_sub(extra.len());
+        if tail.len() > keep {
+            tail.drain(..tail.len() - keep);
+        }
+        tail.extend(extra);
+    }
     let mut bundle = Bundle {
         kind: BUNDLE_KIND.to_string(),
         v: BUNDLE_VERSION,
@@ -109,7 +131,7 @@ pub fn build(inputs: Inputs, attempts: Vec<Attempt>, errors: Vec<ErrorEntry>) ->
         netcheck: inputs
             .netcheck
             .map(|text| cut(&redact(&text), MAX_NETCHECK_CHARS)),
-        log_tail: inputs.log_path.as_deref().map(log_tail).unwrap_or_default(),
+        log_tail: tail,
     };
     trim_to_cap(&mut bundle)
 }

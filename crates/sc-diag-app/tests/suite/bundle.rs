@@ -9,7 +9,8 @@ use sc_net::{Attempt, Role, Tier};
 use serde_json::Value;
 use tempfile::TempDir;
 
-use sc_diag_app::bundle::{Inputs, LOG_READ_BYTES, build, log_tail};
+use sc_diag_app::audio;
+use sc_diag_app::bundle::{Inputs, LOG_READ_BYTES, build, build_with_audio, log_tail};
 use sc_diag_app::errors::{ErrorInput, entry_of};
 
 fn sample_inputs() -> Inputs {
@@ -204,4 +205,56 @@ fn every_hop_label_passes_contract_check() {
         let bytes = build(sample_inputs(), vec![each], Vec::new());
         assert_eq!(parsed(&bytes).check(), Ok(()), "{host}");
     }
+}
+
+#[test]
+fn audio_summary_and_trace_fit_contract_even_when_log_tail_is_full() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("desktop.log");
+    let log_lines: Vec<String> = (0..200)
+        .map(|i| format!("[2026-12-02 10:00:00] [WARN] line_{i}"))
+        .collect();
+    std::fs::write(&path, log_lines.join("\n")).unwrap();
+
+    let stats = sc_audio_diag::AudioStats::new();
+    stats.set_source_format(sc_audio_diag::CodecKind::Aac, 44_100, 2);
+    stats.set_output_format(48_000, 2, 21_333);
+    stats.set_stages(
+        sc_audio_diag::StageMask(sc_audio_diag::StageMask::EQ | sc_audio_diag::StageMask::LIMITER),
+        false,
+    );
+    stats.record_callback(1024, 310, 0.5, 0.25, -1.0, 0);
+    stats.set_ttfa_ms(85);
+
+    let ring = sc_audio_diag::AudioTraceRing::new(16);
+    ring.push(sc_audio_diag::TraceKind::LoadStart, 0, 0);
+    ring.push(sc_audio_diag::TraceKind::FormatDetected, 44_100, 2);
+    ring.push(sc_audio_diag::TraceKind::SeekDone, 12_000, 14);
+
+    let audio_lines = audio::format_lines(Some(&stats.snapshot()), &ring.dump());
+    assert!(
+        audio_lines
+            .iter()
+            .any(|l| l.starts_with("[AUDIO] codec=aac"))
+    );
+    assert!(audio_lines.iter().any(|l| l.starts_with("[AUDIO_TRACE]")));
+
+    let mut inputs = sample_inputs();
+    inputs.log_path = Some(path);
+    let bytes = build_with_audio(inputs, Vec::new(), Vec::new(), audio_lines);
+    let bundle = parsed(&bytes);
+    assert_eq!(bundle.check(), Ok(()));
+    assert_eq!(bundle.log_tail.len(), MAX_LOG_LINES);
+    assert!(
+        bundle
+            .log_tail
+            .iter()
+            .any(|l| l.contains("[AUDIO] codec=aac") && l.contains("stages=eq,limiter"))
+    );
+    assert!(
+        bundle
+            .log_tail
+            .iter()
+            .any(|l| l.contains("[AUDIO_TRACE]") && l.contains("seek_done(12000,14)"))
+    );
 }

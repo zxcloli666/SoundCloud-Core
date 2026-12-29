@@ -9,6 +9,7 @@ description = "Diagnostics runtime for the SoundCloud apps: rotating redacted lo
 [dependencies]
 sc-api = { version = "0.1.0", path = "../sc-api" }
 sc-app = { version = "0.1.0", path = "../sc-app" }
+sc-audio-diag = { version = "0.1.0", path = "../sc-audio-diag" }
 sc-auth = { version = "0.1.0", path = "../sc-auth" }
 sc-cache = { version = "0.1.0", path = "../sc-cache" }
 sc-diag = { version = "0.1.0", path = "../sc-diag" }

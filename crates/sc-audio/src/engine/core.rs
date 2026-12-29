@@ -2,10 +2,11 @@ use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 
 use rodio::Player;
 use rodio::mixer::Mixer;
+use sc_audio_diag::{AudioStats, AudioTraceRing, WavTap};
 use tokio::sync::broadcast;
 
 use crate::analyser::{AnalyserBuffer, Spectrum};
@@ -92,6 +93,10 @@ pub struct Core {
     pub cache_dir: Option<PathBuf>,
     pub silent: bool,
     pub simulated: Mutex<Option<Simulated>>,
+    pub stats: Arc<AudioStats>,
+    pub trace: Arc<AudioTraceRing>,
+    pub wav_tap: Arc<WavTap>,
+    pub wake: Arc<(Mutex<bool>, Condvar)>,
 }
 
 pub struct Parts {
@@ -108,6 +113,10 @@ pub struct Parts {
     pub output_format: Arc<AtomicU64>,
     pub cache_dir: Option<PathBuf>,
     pub silent: bool,
+    pub stats: Arc<AudioStats>,
+    pub trace: Arc<AudioTraceRing>,
+    pub wav_tap: Arc<WavTap>,
+    pub wake: Arc<(Mutex<bool>, Condvar)>,
 }
 
 impl Core {
@@ -151,6 +160,18 @@ impl Core {
             cache_dir: parts.cache_dir,
             silent: parts.silent,
             simulated: Mutex::new(None),
+            stats: parts.stats,
+            trace: parts.trace,
+            wav_tap: parts.wav_tap,
+            wake: parts.wake,
+        }
+    }
+
+    pub fn wake_supervisor(&self) {
+        let (lock, cvar) = &*self.wake;
+        if let Ok(mut woken) = lock.lock() {
+            *woken = true;
+            cvar.notify_one();
         }
     }
 
@@ -172,5 +193,6 @@ impl Drop for Core {
             player.shutdown_stream();
         }
         self.commands.send(Command::Shutdown).ok();
+        self.wake_supervisor();
     }
 }

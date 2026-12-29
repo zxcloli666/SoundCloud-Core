@@ -46,7 +46,7 @@ sc-player = { path = "../sc-player" }
 sc-rpc = { path = "../sc-rpc" }
 sc-scrobble = { path = "../sc-scrobble" }
 sc-settings = { path = "../sc-settings" }
-sc-sound = { path = "../sc-sound" }
+sc-sound-app = { path = "../sc-sound-app" }
 sc-store = { path = "../sc-store" }
 tempfile = "3.27.0"
 tokio = { version = "1", features = ["rt", "macros", "time", "net", "io-util", "sync"] }

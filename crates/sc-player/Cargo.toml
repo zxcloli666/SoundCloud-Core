@@ -16,6 +16,7 @@ sc-model = { version = "0.1.0", path = "../sc-model" }
 sc-rpc = { version = "0.1.0", path = "../sc-rpc" }
 sc-scrobble = { version = "0.1.0", path = "../sc-scrobble" }
 sc-settings = { version = "0.1.0", path = "../sc-settings" }
+sc-sound = { version = "0.1.0", path = "../sc-sound", features = ["ts-types"] }
 sc-store = { version = "0.1.0", path = "../sc-store" }
 bytes = "1.12.1"
 fastrand = "2.5.0"

@@ -49,13 +49,7 @@ pub struct QueueContext {
     pub id: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-pub enum PitchMode {
-    #[default]
-    Auto,
-    Manual,
-}
+pub use sc_sound::PitchMode;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]

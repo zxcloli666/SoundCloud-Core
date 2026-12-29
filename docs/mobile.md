@@ -4,7 +4,10 @@ How an Android or iOS app builds on SoundCloud Core today: which crates to pick,
 
 ## What exists today vs planned
 
-- **Available now for mobile**: [`sc-chat-ffi`](../crates/sc-chat-ffi/README.md) ships Android AAR (`dev.scnative.chat`) and iOS XCFramework (`ScChat`) UniFFI packages wrapping `sc-chat` and `sc-chat-runtime` (see [chat-mobile.md](chat-mobile.md)). [`sc-recognize-ffi`](../crates/sc-recognize-ffi) ships UniFFI bindings (`dev.scnative.recognize` / `ScRecognize`) for hybrid audio recognition over `sc-audio-fp` (see [recognize-mobile.md](recognize-mobile.md)).
+- **Available now for mobile**:
+  - [`sc-mobile-ffi`](../crates/sc-mobile-ffi) is the unified modular UniFFI 0.32 + zero-copy C ABI library for Android (`dev.scnative.mobile`) and iOS (`ScMobile`) with `lite` and `media` feature profiles (see the `sc-mobile-ffi` section below).
+  - [`sc-chat-ffi`](../crates/sc-chat-ffi/README.md) ships Android AAR (`dev.scnative.chat`) and iOS XCFramework (`ScChat`) UniFFI packages wrapping `sc-chat` and `sc-chat-runtime` (see [chat-mobile.md](chat-mobile.md)).
+  - [`sc-recognize-ffi`](../crates/sc-recognize-ffi) ships UniFFI bindings (`dev.scnative.recognize` / `ScRecognize`) for hybrid audio recognition over `sc-audio-fp` (see [recognize-mobile.md](recognize-mobile.md)).
 - **Platform-neutral Rust crates**: every crate under `crates/` is CI-checked for Android (`aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android`, API 24) and iOS (`aarch64-apple-ios`, `aarch64-apple-ios-sim`). Note that `sc-audio` uses `audiopus`, so real Android/iOS builds must provide a target-compiled `libopus` (CI points `OPUS_LIB_DIR` at an empty directory for `cargo check`).
 - **Planned (`sc-app-ffi`)**: step 7 of the rewrite plan adds a UniFFI wrapper over `sc-app` (following the `sc-chat-ffi` pattern) so Kotlin and Swift apps can embed the full Core kit without writing a custom Rust FFI crate. Until `sc-app-ffi` lands, a mobile app that wants the full kit builds a thin Rust crate that composes `sc-app` and bridges `Feed` + `dispatch` to Kotlin/Swift.
 
@@ -14,7 +17,7 @@ Every Core crate is opt-in ("as a constructor"). Minimal playback + library stac
 
 - **Foundation**: [`sc-model`](../crates/sc-model/README.md), [`sc-store`](../crates/sc-store/README.md), [`sc-settings`](../crates/sc-settings/README.md), [`sc-i18n`](../crates/sc-i18n/README.md), [`sc-rpc`](../crates/sc-rpc/README.md), [`sc-app`](../crates/sc-app/README.md).
 - **Networking & auth**: [`sc-fingerprint`](../crates/sc-fingerprint/README.md), [`sc-net`](../crates/sc-net/README.md), [`sc-api`](../crates/sc-api/README.md), [`sc-auth`](../crates/sc-auth/README.md), optional [`sc-netcheck`](../crates/sc-netcheck/README.md).
-- **Audio, cache & library**: [`sc-audio`](../crates/sc-audio/README.md), [`sc-audio-fp`](../crates/sc-audio-fp), [`sc-recognize`](../crates/sc-recognize), [`sc-recognize-ffi`](../crates/sc-recognize-ffi), [`sc-cache`](../crates/sc-cache/README.md), [`sc-player`](../crates/sc-player/README.md), [`sc-sound`](../crates/sc-sound/README.md), [`sc-library`](../crates/sc-library/README.md), optional [`sc-lyrics`](../crates/sc-lyrics/README.md), [`sc-palette`](../crates/sc-palette/README.md), [`sc-waveform`](../crates/sc-waveform/README.md), [`sc-video`](../crates/sc-video/README.md), [`sc-local`](../crates/sc-local/README.md), [`sc-scrobble`](../crates/sc-scrobble/README.md).
+- **Audio, cache & library**: [`sc-audio`](../crates/sc-audio/README.md), [`sc-audio-fp`](../crates/sc-audio-fp), [`sc-recognize`](../crates/sc-recognize), [`sc-recognize-ffi`](../crates/sc-recognize-ffi), [`sc-cache`](../crates/sc-cache/README.md), [`sc-player`](../crates/sc-player/README.md), [`sc-sound`](../crates/sc-sound/README.md) (pure domain logic), [`sc-sound-app`](../crates/sc-sound-app/README.md) (`sc-app` integration), [`sc-library`](../crates/sc-library/README.md), optional [`sc-lyrics`](../crates/sc-lyrics/README.md), [`sc-palette`](../crates/sc-palette/README.md), [`sc-waveform`](../crates/sc-waveform/README.md), [`sc-video`](../crates/sc-video/README.md), [`sc-local`](../crates/sc-local/README.md), [`sc-scrobble`](../crates/sc-scrobble/README.md).
 - **Social, commerce & utilities**: [`sc-notify`](../crates/sc-notify/README.md), [`sc-chat-wire`](../crates/sc-chat-wire/README.md), [`sc-chat`](../crates/sc-chat/README.md), [`sc-chat-media`](../crates/sc-chat-media/README.md), [`sc-chat-runtime`](../crates/sc-chat-runtime/README.md), [`sc-chat-app`](../crates/sc-chat-app/README.md), [`sc-link`](../crates/sc-link/README.md), [`sc-rooms`](../crates/sc-rooms/README.md), [`sc-import`](../crates/sc-import/README.md), [`sc-pay-card`](../crates/sc-pay-card/README.md), [`sc-pay`](../crates/sc-pay/README.md), [`sc-app-icon`](../crates/sc-app-icon/README.md), [`sc-news`](../crates/sc-news/README.md), [`sc-diag`](../crates/sc-diag/README.md), [`sc-diag-app`](../crates/sc-diag-app/README.md).
 
 ## Module registration order
@@ -48,7 +51,7 @@ Derived from Desktop `host/src/modules.rs` and `host/src/playback.rs`. Steps mar
    - `sc_player::bind(&mut builder, &player, Parts { engine, cache, auth, scrobbler, local, pace })` (phase 2: deck, output, preview, spectrum).
    - `sc_video::register(&mut builder, sc_video::Deps::new(net, player, settings))` (optional).
    - `sc_waveform::register(&mut builder, net)` (optional).
-   - `sc_sound::register(&mut builder, &store, Parts { player, settings, engine, auth })`.
+   - `sc_sound_app::register(&mut builder, &store, Parts { player, settings, engine, auth })` (wraps pure `sc-sound` with `sc-app` slices, store docs, and reactive engine sync; apps without `sc-app` use `sc-sound` directly).
    - `sc_library::register(&mut builder, deps)`.
    - `sc_lyrics::register(&mut builder, &store, parts)` (optional).
 5. **Diagnostics, import & payments**:
@@ -149,3 +152,52 @@ Keep `window.state` separate from `"app"` visibility: `window.state` is for main
 - Rooms sync and OS media controls / lock-screen metadata
 
 When `app.set_surface("app", true)` is called again, each gated module reconciles once against live playback state and publishes only what changed.
+
+## Unified mobile library (`sc-mobile-ffi`)
+
+`crates/sc-mobile-ffi` packages mobile-ready audio, sound shaping, decryption, and streaming into one native binary (`libsc_mobile_ffi.so` / `ScMobileFFI.xcframework`) compiled with `[profile.mobile-release]` (`opt-level = "z"`, fat LTO, `panic = "abort"`, with `opt-level = 3` overrides for `sc-dsp`, `rustfft`, `biquad`, and `signalsmith-stretch` so hot DSP loops keep full NEON auto-vectorization).
+
+### Feature profiles
+
+- **`lite`** (default, arm64-v8a budget `<= 2.5 MiB`): `dsp-eq`, `dsp-fx`, `dsp-limiter`, `sound`, `diag`. Zero `tokio`, `cpal`, `rodio`, `symphonia`, `audiopus`, `wreq`, `btls`, `sc-store`, or `ts-rs`. Built for native ExoPlayer / `AVAudioEngine` apps that want shared SoundCloud EQ, reverb, 8D, bass, presets, per-track sound, and real-time diagnostics.
+- **`media`** (arm64-v8a budget `<= 5.5 MiB`): everything in `lite`, plus `dsp-pitch`, `dsp-resample`, `dsp-analyser`, `cenc` (`MobileCencSession`, `decrypt_hls_aes128`), and `stream` (`MobileDiskCache`, `MobileSegmentFetcher`, `parse_hls_manifest_json`).
+- Chat and audio recognition remain separate packages for now: [`sc-chat-ffi`](../crates/sc-chat-ffi/README.md) and [`sc-recognize-ffi`](../crates/sc-recognize-ffi).
+
+### Native audio integration
+
+UniFFI handles control-plane calls (`MobileSound`, `MobileDsp` parameter updates, snapshots), while the audio render thread calls two zero-copy C ABI symbols (declared in `crates/sc-mobile-ffi/include/sc_dsp_abi.h`) directly without copying PCM through JNA or Swift `Data`:
+
+- `sc_dsp_is_bypassed(handle: u64) -> u8`: lock-free atomic check returning `1` when EQ, FX, gain, pitch, analyser, and reverb/limiter tails are idle.
+- `sc_dsp_process_interleaved_f32(handle: u64, ptr: *mut f32, frames: u32, channels: u16) -> i32`: non-blocking in-place interleaved `f32` processing returning `0` on success (`-1` invalid/unaligned pointer or args, `-2` size overflow, `-3` unknown handle, `-4` poisoned lock, `-5` channel mismatch, `-6` caught panic, `-7` lock contention).
+
+#### Android (ExoPlayer `AudioProcessor` + Hardware Audio Offload)
+
+1. Hold `MobileSound` and `MobileDsp(sampleRate, channels)` on the player controller. Call `sound.applyToDsp(dsp)` whenever EQ, FX, track, or STAR status changes.
+2. When `sc_dsp_is_bypassed(dsp.rawHandle()) == 1`, disable the custom `AudioProcessor` (`isActive() == false`) so Media3 / ExoPlayer can route compressed streams directly to Hardware Audio Offload (DSP chip) with zero CPU wakeups.
+3. When active, implement a Media3 `BaseAudioProcessor` requesting `C.ENCODING_PCM_FLOAT`, pass the direct `ByteBuffer` pointer (`GetDirectBufferAddress` via a 10-line JNI shim or `Native.getDirectBufferPointer`) straight into `sc_dsp_process_interleaved_f32`, and keep `MobileDsp` alive until the processor releases.
+
+#### iOS (`AVAudioEngine`)
+
+The iOS XCFramework exports `sc_dsp_abi.h` inside `ScMobileFFI`'s `module.modulemap`, so Swift can call both C symbols directly after `import ScMobileFFI`:
+
+```swift
+import ScMobile
+import ScMobileFFI
+
+let handle = dsp.rawHandle()
+if sc_dsp_is_bypassed(handle) == 0 {
+    let rc = sc_dsp_process_interleaved_f32(handle, floatPtr, frameCount, channels)
+    if rc != 0 { /* handle non-zero status without blocking render */ }
+}
+```
+
+1. Attach an `AVAudioSourceNode` or render tap on `AVAudioEngine` (or an `MTAudioProcessingTap` for `AVPlayer`) operating on float PCM.
+2. Interleave or pass the audio buffer pointer into `sc_dsp_process_interleaved_f32` on the real-time render callback (no Swift allocations, no UniFFI marshaling).
+3. When `sc_dsp_is_bypassed(handle) == 1`, bypass the node or skip processing directly so the render callback stays a no-op.
+
+### Real-time debugging and telemetry
+
+- **Logcat and `os_log` bridge**: call `init_mobile_logging(level, sink)` at app startup. Rust `tracing` events and panics (with file, line, column, and payload instead of a silent `SIGABRT`) forward to `MobileLogSink.on_log(level, target, message)`, where Android writes to `android.util.Log` and iOS writes to `OSLog`. Call `set_mobile_log_level(level)` at runtime to raise or silence verbosity without restarting.
+- **Lock-free metrics (`AudioStats`)**: `dsp.debug_snapshot_json()` returns live callback counts, processed frames, last/max callback microseconds, peak dB L/R, limiter gain reduction, clip count, active stage mask, and bypass state without blocking the audio thread.
+- **Event timeline (`AudioTraceRing`)**: `dsp.dump_trace_json()` exports the ring buffer of timestamped DSP transitions (`bypass_changed`, `eq_updated`, `fx_updated`, `pitch_updated`, `xrun`, `rebuffer`, `cenc_error`).
+- **Pre/post PCM capture (`WavTap`)**: `dsp.start_pre_wav_tap(path, max_secs)` and `dsp.start_post_wav_tap(path, max_secs)` write 32-bit IEEE float `.wav` files before and after DSP processing; `dsp.stop_wav_taps()` finalizes headers for offline comparison.

@@ -1,21 +1,23 @@
-use sc_audio::eq::{self, EqFormat};
-use sc_rpc::RpcError;
-use sc_settings::EQ_BAND_COUNT;
+use sc_dsp::eq::{self, EqFormat};
 use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 
-use crate::sound::Sound;
+use crate::presets::EQ_BAND_COUNT;
 
 pub const NO_FILTERS: &str = "no_filters";
+pub const EQ_OPEN_EXTENSIONS: [&str; 2] = ["txt", "peace"];
+pub const EQ_SAVE_EXTENSIONS: [&str; 1] = ["txt"];
+pub const EQ_FILE_MAX: u64 = 1024 * 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "ts-types", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum EqFileFormat {
     Apo,
     Graphic,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts-types", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub struct EqImported {
     pub gains: [f64; EQ_BAND_COUNT],
@@ -25,26 +27,29 @@ pub struct EqImported {
     pub deviation: f64,
 }
 
-impl Sound {
-    pub fn import_eq(&self, text: &str) -> Result<EqImported, RpcError> {
-        let found =
-            eq::import(text).map_err(|error| RpcError::new(NO_FILTERS, error.to_string()))?;
-        self.edit_eq(|current, _| Ok(current.imported(found.gains, found.preamp)))?;
-        Ok(EqImported {
-            gains: found.gains,
-            preamp: found.preamp,
-            used: found.used,
-            skipped: found.skipped,
-            deviation: found.deviation,
-        })
-    }
+pub fn auto_preamp(gains: &[f64]) -> f64 {
+    eq::auto_preamp(gains)
+}
 
-    pub fn export_eq(&self, format: EqFileFormat) -> String {
-        let current = self.eq();
-        let format = match format {
-            EqFileFormat::Apo => EqFormat::Apo,
-            EqFileFormat::Graphic => EqFormat::Graphic,
-        };
-        eq::export(&current.gains, current.preamp, format)
-    }
+pub fn decode_eq_bytes(bytes: &[u8]) -> String {
+    eq::decode(bytes)
+}
+
+pub fn import_eq_text(text: &str) -> Result<EqImported, String> {
+    let found = eq::import(text)?;
+    Ok(EqImported {
+        gains: found.gains,
+        preamp: found.preamp,
+        used: found.used,
+        skipped: found.skipped,
+        deviation: found.deviation,
+    })
+}
+
+pub fn export_eq_text(gains: &[f64], preamp: Option<f64>, format: EqFileFormat) -> String {
+    let format = match format {
+        EqFileFormat::Apo => EqFormat::Apo,
+        EqFileFormat::Graphic => EqFormat::Graphic,
+    };
+    eq::export(gains, preamp, format)
 }

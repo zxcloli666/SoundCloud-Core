@@ -10,6 +10,7 @@ description = "Track cache of the SoundCloud apps: api, direct and anon download
 sc-api = { version = "0.1.0", path = "../sc-api" }
 sc-app = { version = "0.1.0", path = "../sc-app" }
 sc-auth = { version = "0.1.0", path = "../sc-auth" }
+sc-cenc = { version = "0.1.0", path = "../sc-cenc" }
 sc-model = { version = "0.1.0", path = "../sc-model" }
 sc-net = { version = "0.1.0", path = "../sc-net" }
 sc-rpc = { version = "0.1.0", path = "../sc-rpc" }

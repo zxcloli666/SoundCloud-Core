@@ -28,3 +28,14 @@ pub trait Transcoder: Send + Sync {
 pub trait Decryptor: Send + Sync {
     fn decrypt_segment(&self, segment: &[u8], key: &[u8; 16]) -> Result<Vec<u8>, String>;
 }
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct CencDecryptor;
+
+pub type BuiltInDecryptor = CencDecryptor;
+
+impl Decryptor for CencDecryptor {
+    fn decrypt_segment(&self, segment: &[u8], key: &[u8; 16]) -> Result<Vec<u8>, String> {
+        sc_cenc::decrypt_cenc_segment(segment, key).map_err(|err| err.to_string())
+    }
+}

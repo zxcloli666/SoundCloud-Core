@@ -175,11 +175,15 @@ mod tests {
 
     #[test]
     fn finds_soundcloud_and_native_user_urns() {
-        let links = find_links("check soundcloud:users:1053353218 and scd:users:scd_797234056932213!");
+        let links =
+            find_links("check soundcloud:users:1053353218 and scd:users:scd_797234056932213!");
         let urns: Vec<_> = links.iter().filter_map(|l| l.urn.as_deref()).collect();
         assert_eq!(
             urns,
-            vec!["soundcloud:users:1053353218", "scd:users:scd_797234056932213"]
+            vec![
+                "soundcloud:users:1053353218",
+                "scd:users:scd_797234056932213"
+            ]
         );
     }
 
