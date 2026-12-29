@@ -55,10 +55,11 @@ impl Channel {
                 return;
             }
             if !owns_pending && state.pending.is_some() {
-                state.live = None;
+                let active = state.live.take();
                 state.owner = None;
-                drop(state);
-                self.0.engine.preview().stop(args.fade_ms, 0);
+                if let Some(live) = active {
+                    self.0.engine.preview().stop(args.fade_ms, live.epoch);
+                }
                 self.show_idle();
                 return;
             }
@@ -72,9 +73,9 @@ impl Channel {
             Some(PlayerPreviewKind::Hover) => None,
             _ => state.paused_main.take(),
         };
-        drop(state);
         self.0.engine.preview().stop(args.fade_ms, 0);
         self.show_idle();
+        drop(state);
         match moment_pause {
             Some((urn, _)) => self.resume_main(&urn),
             None => self.settle_main(epoch),
@@ -113,7 +114,7 @@ impl Channel {
                 return;
             };
             let mut state = channel.state();
-            if state.epoch != epoch || state.live.is_some() {
+            if state.epoch != epoch || state.live.is_some() || state.pending.is_some() {
                 return;
             }
             let Some((urn, _)) = state.paused_main.take() else {
@@ -162,19 +163,21 @@ impl Channel {
         state.pending = None;
         state.live = None;
         state.owner = None;
-        drop(state);
         self.0.engine.preview().stop(HANDOFF_FADE_MS, 0);
         self.show_idle();
     }
 
     fn main_started(&self) {
         let mut state = self.state();
+        if !self.0.player.now().playing {
+            return;
+        }
         state.paused_main = None;
+        if let Some((epoch, _)) = state.pending.take() {
+            state.epoch += 1;
+            self.0.engine.preview().stop(0, epoch);
+        }
         let Some(live) = state.live.as_ref() else {
-            if matches!(state.pending, Some((_, PlayerPreviewKind::Hover))) {
-                state.epoch += 1;
-                state.pending = None;
-            }
             return;
         };
         match live.kind {
@@ -183,14 +186,11 @@ impl Channel {
                 self.show_live(live, PlayerPreviewPhase::Paused, self.position());
             }
             PlayerPreviewKind::Hover => {
+                let generation = live.epoch;
                 state.epoch += 1;
-                if matches!(state.pending, Some((_, PlayerPreviewKind::Hover))) {
-                    state.pending = None;
-                }
                 state.live = None;
                 state.owner = None;
-                drop(state);
-                self.0.engine.preview().stop(0, 0);
+                self.0.engine.preview().stop(0, generation);
                 self.show_idle();
             }
         }
@@ -211,10 +211,12 @@ impl Channel {
         if live.kind == PlayerPreviewKind::Hover {
             state.owner = None;
         }
-        state.epoch += 1;
+        if state.pending.is_none() {
+            state.epoch += 1;
+        }
         let epoch = state.epoch;
-        drop(state);
         self.show_idle();
+        drop(state);
         self.0.ended.emit(&PlayerPreviewEnded {
             urn: live.urn,
             kind: live.kind,

@@ -18,6 +18,7 @@ pub type StartGate =
     Arc<dyn Fn(String) -> Pin<Box<dyn Future<Output = Option<f64>> + Send>> + Send + Sync>;
 
 pub(crate) struct Inputs {
+    pub profile: Arc<crate::wave::Profile>,
     pub director: Option<Director>,
     pub disliked: HashSet<String>,
     pub liked: HashSet<String>,
@@ -32,6 +33,7 @@ pub(crate) struct Inputs {
 impl Default for Inputs {
     fn default() -> Self {
         Self {
+            profile: Default::default(),
             director: None,
             disliked: HashSet::new(),
             liked: HashSet::new(),
@@ -43,6 +45,11 @@ impl Default for Inputs {
             rate_nudge: 1.0,
         }
     }
+}
+
+fn contains_alias(set: &HashSet<String>, track: &Track) -> bool {
+    sc_model::track_id(&track.urn).is_some_and(|id| set.contains(id))
+        || sc_model::canonical_track_urn(&track.urn).is_some_and(|id| set.contains(&id))
 }
 
 impl Inputs {
@@ -58,12 +65,14 @@ impl Inputs {
         self.skip_reason(track).is_some()
     }
 
-    pub fn shown(&self, track: &Track) -> bool {
-        !self.hidden.as_ref().is_some_and(|hidden| hidden(track))
-    }
-
     pub fn shown_wave(&self, track: &Track, hide_liked: bool) -> bool {
-        self.shown(track) && (!hide_liked || !self.liked.contains(&track.urn))
+        !self.skips(track)
+            && !contains_alias(&self.disliked, track)
+            && (!hide_liked
+                || !(self.liked.contains(&track.urn)
+                    || contains_alias(&self.liked, track)
+                    || track.user_favorite == Some(true)
+                    || track.user_superlike == Some(true)))
     }
 }
 
@@ -78,11 +87,15 @@ impl Player {
     }
 
     pub fn set_disliked(&self, urns: HashSet<String>) {
-        self.inputs().disliked = urns;
+        let mut inputs = self.inputs();
+        Arc::make_mut(&mut inputs.profile).retain_reactions(&urns, false);
+        inputs.disliked = urns;
     }
 
     pub fn set_liked(&self, urns: HashSet<String>) {
-        self.inputs().liked = urns;
+        let mut inputs = self.inputs();
+        Arc::make_mut(&mut inputs.profile).retain_reactions(&urns, true);
+        inputs.liked = urns;
     }
 
     pub fn set_hidden(&self, hidden: Option<TrackFilter>) {

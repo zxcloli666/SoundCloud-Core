@@ -11,7 +11,7 @@ impl Player {
             return;
         }
         let similar_seed = match &context {
-            Some(context) if context.kind == QueueContextKind::Similar => {
+            Some(context) if context.kind == QueueContextKind::Similar && context.id.is_none() => {
                 let seed = self.read(|state| state.current_urn().and_then(canonical_track_urn));
                 if seed.is_none() {
                     return;
@@ -21,6 +21,7 @@ impl Player {
             _ => None,
         };
         self.change(|state| {
+            self.cancel_advance();
             state.queue.context = context.clone();
             state.queue.touch();
         });
@@ -56,59 +57,83 @@ impl Player {
         let playlist = context.id.clone();
         let source = match (context.kind, shuffle, playlist) {
             (QueueContextKind::Likes, true, _) => {
-                self.arm_all_likes();
+                self.arm_all(All::Likes);
                 return;
             }
             (QueueContextKind::Likes, false, _) => {
                 Some(Source::pages(LIKES_PATH.to_owned(), LIKES_PAGE, loaded))
             }
             (QueueContextKind::Playlist, true, Some(urn)) => {
-                Some(Source::shuffled(All::Playlist(urn)))
+                self.arm_all(All::Playlist(urn));
+                return;
             }
             (QueueContextKind::Playlist, false, Some(urn)) => {
                 Some(Source::pages(playlist_path(&urn), PLAYLIST_PAGE, loaded))
             }
-            (QueueContextKind::Superlikes, true, _) => Some(Source::shuffled(All::Superlikes)),
+            (QueueContextKind::Superlikes, true, _) => {
+                self.arm_all(All::Superlikes);
+                return;
+            }
             (QueueContextKind::Superlikes, false, _) => Some(Source::superlikes(loaded)),
             _ => None,
         };
         self.set_source(source);
     }
 
-    fn arm_all_likes(&self) {
-        let Some(source) = self.set_source(Some(Source::shuffled(All::Likes))) else {
+    fn arm_all(&self, collection: All) {
+        let Some(source) = self.set_source(Some(Source::shuffled(collection))) else {
             return;
         };
         let player = self.clone();
-        self.0.runtime.spawn(async move {
-            match everything(&player, &All::Likes).await {
-                Ok(all) if player.is_source(&source) => {
-                    let rest = player.unqueued(all);
-                    player.add(rest, None);
+        let session = self.pilot().session;
+        let handle = self.0.runtime.spawn(async move {
+            let mut active = source.lock().await;
+            let Source::Shuffled { all, buffer, .. } = &mut *active else {
+                return;
+            };
+            if buffer.is_some() || !player.is_source(&source) {
+                return;
+            }
+            match everything(&player, all).await {
+                Ok(all) if player.allowed(Action::Control) && player.is_source(&source) => {
+                    player.append_candidates(all, Some(&source), session, "");
+                    *buffer = Some(Vec::new());
                     player.drop_source(&source);
                 }
                 Ok(_) => {}
                 Err(error) => {
-                    tracing::debug!(%error, "[Player] all likes failed, staying lazy");
+                    tracing::debug!(%error, "[Player] shuffled collection failed, staying lazy");
                 }
             }
         });
+        self.remember_preload(session, handle.abort_handle());
     }
 
     fn arm_similar(&self, seed: String) {
-        let Some(source) = self.set_source(Some(Source::wave(seed))) else {
+        let Some(source) = self.set_source(Some(Source::wave(seed.clone()))) else {
             return;
         };
         let player = self.clone();
-        self.0.runtime.spawn(async move {
-            match player.next_page(&source).await {
+        let session = self.pilot().session;
+        let handle = self.0.runtime.spawn(async move {
+            let mut cursor = source.lock().await;
+            match cursor.next(&player).await {
                 Ok(first) if player.is_source(&source) => {
-                    let fresh = player.unqueued(first);
-                    player.add(fresh, None);
+                    player.append_candidates(first, Some(&source), session, &seed);
                 }
                 Ok(_) => {}
                 Err(error) => tracing::debug!(%error, "[Player] first similar page failed"),
             }
         });
+        self.remember_preload(session, handle.abort_handle());
+    }
+
+    fn remember_preload(&self, session: u64, job: tokio::task::AbortHandle) {
+        let mut pilot = self.pilot();
+        if pilot.session == session {
+            pilot.preload = Some(job);
+        } else {
+            job.abort();
+        }
     }
 }

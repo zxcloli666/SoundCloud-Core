@@ -1,13 +1,12 @@
-use sc_chat::embeds::validate;
-use sc_chat::{ClientId, ConvId, EMBEDS_MAX, Embed, MessageRef, RichText, SendInput, Seq};
+use sc_chat::{ConvId, EMBEDS_MAX, RichText, SendInput, Seq};
 use sc_rpc::RpcError;
 use uuid::Uuid;
 
 use super::ComposeMode;
+use super::draft::Submission;
 use super::rich::compose_rich;
 use super::text::closed;
 use crate::actions::is_public_staff;
-use crate::args_thread::ChatShareResult;
 use crate::chat::Chat;
 use crate::error::rpc_error;
 use crate::public::NEWCOMER_WINDOW_MS;
@@ -20,27 +19,29 @@ enum Ask {
 
 impl Chat {
     pub(crate) async fn compose_send(&self, conv: ConvId) -> Result<(), RpcError> {
-        let view = self.compose_view(&self.state(), conv).ok_or_else(closed)?;
-        if !view.can_send {
-            let code = view
-                .hint
-                .and_then(|hint| serde_json::to_value(hint).ok())
-                .and_then(|value| value.as_str().map(str::to_owned))
-                .unwrap_or_else(|| "empty".to_owned());
-            return Err(RpcError::new(code, "the message can not be sent now"));
-        }
-        let embeds_max = self
-            .0
-            .status
-            .borrow()
-            .config
-            .as_ref()
-            .map_or(EMBEDS_MAX, |c| c.limits.embeds_max as usize);
-        let ask = {
+        let (ask, version, post) = {
             let state = self.state();
-            let compose = &state.threads.get(&conv).ok_or_else(closed)?.compose;
+            let view = self.compose_view(&state, conv).ok_or_else(closed)?;
+            if !view.can_send {
+                let code = view
+                    .hint
+                    .and_then(|hint| serde_json::to_value(hint).ok())
+                    .and_then(|value| value.as_str().map(str::to_owned))
+                    .unwrap_or_else(|| "empty".to_owned());
+                return Err(RpcError::new(code, "the message can not be sent now"));
+            }
+            let embeds_max = self
+                .0
+                .status
+                .borrow()
+                .config
+                .as_ref()
+                .map_or(EMBEDS_MAX, |c| c.limits.embeds_max as usize);
+            let thread = state.threads.get(&conv).ok_or_else(closed)?;
+            let compose = &thread.compose;
+            let post = compose.try_post()?;
             let rich = compose_rich(&compose.text, &compose.picks);
-            match (compose.mode, compose.target_seq) {
+            let ask = match (compose.mode, compose.target_seq) {
                 (ComposeMode::Edit, Some(_)) if compose.edit_original.as_ref() == Some(&rich) => {
                     Ask::EditUnchanged
                 }
@@ -56,14 +57,27 @@ impl Chat {
                     },
                     compose.album.filter(|_| !compose.attached.is_empty()),
                 ),
-            }
+            };
+            (
+                ask,
+                Submission::capture(thread.opened, compose, state.user.clone()),
+                post,
+            )
         };
         match ask {
-            Ask::Send(input, album) => self.send_post(conv, input, album).await,
-            Ask::Edit(seq, rich) => self.send_edit(conv, seq, rich).await,
+            Ask::Send(input, album) => self.send_post(conv, input, album, version, post).await,
+            Ask::Edit(seq, rich) => self.send_edit(conv, seq, rich, version).await,
             Ask::EditUnchanged => {
-                if let Some(thread) = self.state().threads.get_mut(&conv) {
-                    thread.compose.finish_edit();
+                {
+                    let mut state = self.state();
+                    let crate::chat::State { user, threads, .. } = &mut *state;
+                    if let Some(thread) = threads.get_mut(&conv)
+                        && thread.opened == version.opened
+                        && version.belongs_to(&thread.compose, user.as_deref())
+                        && version.current(&thread.compose)
+                    {
+                        thread.compose.finish_edit();
+                    }
                 }
                 self.publish_compose(conv);
                 Ok(())
@@ -76,32 +90,47 @@ impl Chat {
         conv: ConvId,
         input: SendInput,
         album: Option<Uuid>,
+        version: Submission,
+        post: tokio::sync::OwnedMutexGuard<()>,
     ) -> Result<(), RpcError> {
         self.reattach(conv).await?;
-        let sent = match album {
-            Some(album) => {
-                let res = self.0.media.uploads().send_album(input, album).await;
-                if res.is_ok() {
-                    self.mark_album_posted(album);
-                }
-                res
+        {
+            let state = self.state();
+            let thread = state.threads.get(&conv).ok_or_else(closed)?;
+            if thread.opened != version.opened
+                || !version.belongs_to(&thread.compose, state.user.as_deref())
+                || !version.current(&thread.compose)
+            {
+                return Err(RpcError::new("changed", "the draft has changed"));
             }
+        }
+        let sent = match album {
+            Some(album) => self.0.media.uploads().send_album(input, album).await,
             None => self.0.runtime.send(input).await,
         };
         let message = sent.map_err(rpc_error)?;
         let now = self.0.clock.now_ms();
         {
             let mut state = self.state();
-            let (slow, staff) = state
-                .threads
-                .get(&conv)
-                .and_then(|thread| thread.summary.as_ref())
-                .map_or((0, false), |summary| {
-                    (
-                        i64::from(summary.slow_mode_s) * 1_000,
-                        is_public_staff(summary),
-                    )
-                });
+            let crate::chat::State { user, threads, .. } = &mut *state;
+            let Some(thread) = threads.get_mut(&conv) else {
+                return Ok(());
+            };
+            if !version.posted(&mut thread.compose, user.as_deref(), album) {
+                return Ok(());
+            }
+            if thread.window.find(message.client_id).is_none() {
+                thread.window.absorb_live(vec![message]);
+            }
+            let (slow, staff) = thread.summary.as_ref().map_or((0, false), |summary| {
+                (
+                    i64::from(summary.slow_mode_s) * 1_000,
+                    is_public_staff(summary),
+                )
+            });
+            if let Some(album) = album {
+                self.mark_album_posted(&mut state, album);
+            }
             if let Some(room) = state.public_room.as_mut().filter(|room| room.id == conv) {
                 if !staff && slow > 0 {
                     room.next_send_at = Some(now + slow);
@@ -110,33 +139,22 @@ impl Chat {
                     room.newcomer_until = Some(now + NEWCOMER_WINDOW_MS);
                 }
             }
-            if let Some(thread) = state.threads.get_mut(&conv) {
-                if thread.window.find(message.client_id).is_none() {
-                    thread.window.absorb_live(vec![message]);
-                }
-                let compose = &mut thread.compose;
-                compose.mode = ComposeMode::New;
-                compose.target = None;
-                compose.target_seq = None;
-                compose.replace(String::new(), Vec::new());
-                compose.saved = String::new();
-                compose.turn += 1;
-                compose.attached_embeds.clear();
-                compose.album = None;
-                compose.attached.clear();
-                compose.skipped.clear();
-            }
         }
         self.arm_public(conv);
-        if let Err(error) = self.0.runtime.save_draft(conv, None).await {
-            tracing::info!(%error, "chat draft was not cleared");
-        }
+        drop(post);
+        self.flush_draft(conv).await;
         self.0.refresh.notify_one();
         self.settle_thread(conv).await;
         Ok(())
     }
 
-    async fn send_edit(&self, conv: ConvId, seq: Seq, rich: RichText) -> Result<(), RpcError> {
+    async fn send_edit(
+        &self,
+        conv: ConvId,
+        seq: Seq,
+        rich: RichText,
+        version: Submission,
+    ) -> Result<(), RpcError> {
         let queued = self
             .0
             .runtime
@@ -145,7 +163,12 @@ impl Chat {
             .map_err(rpc_error)?;
         {
             let mut state = self.state();
-            if let Some(thread) = state.threads.get_mut(&conv) {
+            let crate::chat::State { user, threads, .. } = &mut *state;
+            if let Some(thread) = threads.get_mut(&conv)
+                && version.belongs_to(&thread.compose, user.as_deref())
+                && thread.opened == version.opened
+                && version.current(&thread.compose)
+            {
                 thread.stamp += 1;
                 thread.compose.item = Some(queued.client_id);
                 thread.compose.failed = false;
@@ -153,110 +176,5 @@ impl Chat {
         }
         self.settle_thread(conv).await;
         Ok(())
-    }
-
-    pub(crate) async fn forward(
-        &self,
-        from: ConvId,
-        ids: Vec<ClientId>,
-        to: ConvId,
-    ) -> Result<(), RpcError> {
-        let seqs: Vec<Seq> = {
-            let state = self.state();
-            let thread = state.threads.get(&from).ok_or_else(closed)?;
-            ids.iter()
-                .filter_map(|id| thread.window.find(*id).and_then(|message| message.seq))
-                .collect()
-        };
-        if seqs.is_empty() {
-            return Err(RpcError::new("invalid", "nothing to forward"));
-        }
-        for seq in seqs {
-            let input = SendInput {
-                conversation_id: to,
-                client_id: Some(Uuid::new_v4()),
-                text: RichText {
-                    text: String::new(),
-                    spans: Vec::new(),
-                },
-                reply_to: None,
-                embeds: Vec::new(),
-                forward: Some(MessageRef {
-                    conversation_id: from,
-                    seq,
-                }),
-            };
-            let message = self.0.runtime.send(input).await.map_err(rpc_error)?;
-            let open = {
-                let mut state = self.state();
-                state
-                    .threads
-                    .get_mut(&to)
-                    .map(|thread| {
-                        if thread.window.find(message.client_id).is_none() {
-                            thread.window.absorb_live(vec![message]);
-                        }
-                    })
-                    .is_some()
-            };
-            if open {
-                self.settle_thread(to).await;
-            }
-        }
-        Ok(())
-    }
-
-    pub(crate) async fn share_embed(
-        &self,
-        convs: Vec<ConvId>,
-        embed: Embed,
-        comment: Option<String>,
-    ) -> Result<ChatShareResult, RpcError> {
-        let valid =
-            validate(&embed).map_err(|_| RpcError::new("invalid", "the embed is not valid"))?;
-        let text = comment
-            .as_deref()
-            .map(|c| compose_rich(c, &[]))
-            .unwrap_or(RichText {
-                text: String::new(),
-                spans: Vec::new(),
-            });
-        let mut sent = Vec::new();
-        let mut failed = Vec::new();
-        for conv in convs {
-            let input = SendInput {
-                conversation_id: conv,
-                client_id: Some(Uuid::new_v4()),
-                text: text.clone(),
-                reply_to: None,
-                embeds: vec![valid.clone()],
-                forward: None,
-            };
-            match self.0.runtime.send(input).await {
-                Ok(message) => {
-                    sent.push(conv);
-                    let open = {
-                        let mut state = self.state();
-                        state
-                            .threads
-                            .get_mut(&conv)
-                            .map(|thread| {
-                                if thread.window.find(message.client_id).is_none() {
-                                    thread.window.absorb_live(vec![message]);
-                                }
-                            })
-                            .is_some()
-                    };
-                    if open {
-                        self.settle_thread(conv).await;
-                    }
-                }
-                Err(_) => failed.push(conv),
-            }
-        }
-        if !sent.is_empty() {
-            self.0.refresh.notify_one();
-        }
-        Ok(ChatShareResult { sent, failed })
     }
 }

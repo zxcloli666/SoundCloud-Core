@@ -21,6 +21,22 @@ impl Library {
         job: &Job,
     ) -> Option<Result<Vec<Page>, ApiError>> {
         let (mut at, count) = match job.load {
+            Load::RefreshStation(station) => {
+                let library = weak.upgrade().map(Library)?;
+                return Some(
+                    library
+                        .next_home_station(&job.plan, station)
+                        .await
+                        .map(|p| vec![p]),
+                );
+            }
+            Load::RefreshWave => {
+                let library = weak.upgrade().map(Library)?;
+                if let Some(result) = library.next_home_wave().await {
+                    return Some(result.map(|page| vec![page]));
+                }
+                (None, 1)
+            }
             Load::More => (job.next.clone(), 1),
             Load::First => (None, job.plan.all.unwrap_or(1)),
             Load::Refresh => (None, job.plan.all.unwrap_or(job.pages.max(1))),

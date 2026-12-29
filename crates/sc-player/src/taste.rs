@@ -77,6 +77,21 @@ impl Player {
     }
 
     pub fn note_taste(&self, note: TasteNote) {
+        let track = self.read(|state| {
+            state
+                .current
+                .iter()
+                .chain(state.queue.tracks.iter())
+                .find(|t| t.urn == note.urn)
+                .cloned()
+        });
+        self.note_track_taste(note, track.as_deref());
+    }
+
+    pub fn note_track_taste(&self, note: TasteNote, track: Option<&sc_model::Track>) {
+        if let Some(track) = track.filter(|t| t.urn == note.urn) {
+            std::sync::Arc::make_mut(&mut self.inputs().profile).record(&note, track);
+        }
         let _ = self.0.notes.send(note);
     }
 

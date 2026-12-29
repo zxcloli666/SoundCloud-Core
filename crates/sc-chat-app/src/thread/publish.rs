@@ -56,11 +56,14 @@ impl Chat {
     pub(crate) fn unpublish_thread(&self, conv: ConvId) {
         let key = conv.to_string();
         let prefix = format!("{conv}:");
+        let mut state = self.state();
+        if state.threads.contains_key(&conv) {
+            return;
+        }
         let slices = &self.0.slices;
         slices.threads.remove(&key);
         slices.compose.remove(&key);
         slices.members.remove(&key);
-        let mut state = self.state();
         if !state.backdrops.rooms.contains_key(&conv) {
             slices.backdrops.remove(&key);
         }

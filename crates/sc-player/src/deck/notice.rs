@@ -41,6 +41,10 @@ pub struct PlayerNotice {
 impl Deck {
     pub(crate) fn notice(&self, kind: NoticeKind, track: &Track, detail: Option<String>) {
         tracing::info!(?kind, urn = %track.urn, "[Deck] notice");
+        if matches!(kind, NoticeKind::NoStream | NoticeKind::FileDamaged) {
+            std::sync::Arc::make_mut(&mut self.kit.player.inputs().profile)
+                .unavailable(track.urn.clone());
+        }
         self.notices.emit(&PlayerNotice {
             kind,
             urn: track.urn.clone(),

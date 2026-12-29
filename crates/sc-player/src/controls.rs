@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use sc_model::Track;
 
+use crate::autopilot::Advance;
 use crate::clock::now_ms;
 use crate::event::{EndReason, PlayerEvent, QueueEnded, TrackSkipped};
 use crate::player::Player;
-use crate::queue::Tracks;
+use crate::queue::{Queue, Tracks};
 use crate::sound::restarts_on_prev;
 use crate::state::State;
 use crate::types::{Action, QueueContext, RepeatMode};
@@ -18,18 +19,32 @@ enum Then {
 
 impl Player {
     pub fn play(&self, track: Track, queue: Option<Vec<Track>>, context: Option<QueueContext>) {
+        self.begin_queue(context, |state| {
+            let track = Arc::new(track);
+            match queue {
+                Some(list) => state.start(track, list.into_iter().map(Arc::new).collect()),
+                None => state.append_and_jump(track),
+            }
+        });
+    }
+
+    pub fn play_shelf(&self, track: Track, tracks: Vec<Track>, context: Option<QueueContext>) {
+        self.begin_queue(context, |queue| {
+            queue.start_shelf(Arc::new(track), tracks.into_iter().map(Arc::new).collect())
+        });
+    }
+
+    fn begin_queue(
+        &self,
+        context: Option<QueueContext>,
+        start: impl FnOnce(&mut Queue) -> Arc<Track>,
+    ) {
         if !self.allowed(Action::Play) {
             return;
         }
         self.reset_pilot();
-        let track = Arc::new(track);
         self.change(|state| {
-            let current = match queue {
-                Some(list) => state
-                    .queue
-                    .start(track, list.into_iter().map(Arc::new).collect()),
-                None => state.queue.append_and_jump(track),
-            };
+            let current = start(&mut state.queue);
             state.begin(current, 0.0);
         });
         if context.is_some() {
@@ -69,20 +84,23 @@ impl Player {
     }
 
     pub fn pause(&self) {
-        if self.allowed(Action::Control) {
-            self.change(|state| state.playing = false);
-        }
+        self.set_playing(Some(false));
     }
 
     pub fn resume(&self) {
-        if self.allowed(Action::Control) {
-            self.change(|state| state.playing = state.current.is_some());
-        }
+        self.set_playing(Some(true));
     }
 
     pub fn toggle(&self) {
+        self.set_playing(None);
+    }
+
+    fn set_playing(&self, playing: Option<bool>) {
         if self.allowed(Action::Control) {
-            self.change(|state| state.playing = state.current.is_some() && !state.playing);
+            self.change(|state| {
+                self.cancel_advance();
+                state.playing = state.current.is_some() && playing.unwrap_or(!state.playing);
+            });
         }
     }
 
@@ -135,6 +153,7 @@ impl Player {
             return;
         }
         let before = state.marks();
+        self.cancel_advance();
         state.seek_seq += 1;
         state.clock.place(pos, now_ms());
         self.publish(&mut state, &before);
@@ -142,20 +161,25 @@ impl Player {
     }
 
     pub(crate) fn step(&self, natural: bool) {
-        let then = self.change(|state| {
+        let ended = self.change(|state| {
             if natural
                 && state.queue.repeat == RepeatMode::One
                 && let Some(track) = state.current.clone()
             {
                 state.begin(track, 0.0);
-                return Then::Nothing;
+                return None;
             }
-            self.forward(state)
+            match self.forward(state) {
+                Then::Nothing => None,
+                Then::Pilot(seed) => {
+                    self.autopilot(seed);
+                    None
+                }
+                Then::Ended(reason) => Some(reason),
+            }
         });
-        match then {
-            Then::Nothing => {}
-            Then::Pilot(seed) => self.autopilot(seed),
-            Then::Ended(reason) => self.ended(reason),
+        if let Some(reason) = ended {
+            self.ended(reason);
         }
     }
 
@@ -186,8 +210,23 @@ impl Player {
         }
     }
 
-    pub(crate) fn step_on(&self) -> bool {
-        match self.change(|state| self.forward(state)) {
+    pub(crate) fn has_next(&self, state: &State) -> bool {
+        let inputs = self.inputs();
+        state
+            .queue
+            .tracks
+            .iter()
+            .skip(state.queue.next_slot().unwrap_or(0))
+            .any(|track| !inputs.skips(track))
+    }
+
+    pub(crate) fn step_on(&self, seed: &Track, advance: Advance) -> bool {
+        match self.change(|state| {
+            if !self.pending(state, seed, advance) || self.inputs().director.is_some() {
+                return Then::Nothing;
+            }
+            self.forward(state)
+        }) {
             Then::Nothing => true,
             Then::Pilot(_) => false,
             Then::Ended(reason) => {
@@ -197,9 +236,20 @@ impl Player {
         }
     }
 
-    pub(crate) fn stop(&self, reason: EndReason) {
-        self.change(|state| state.playing = false);
-        self.ended(reason);
+    pub(crate) fn stop(&self, seed: &Track, advance: Advance, reason: EndReason) {
+        let stopped = self.change(|state| {
+            if !self.pending(state, seed, advance) || self.inputs().director.is_some() {
+                return false;
+            }
+            if self.has_next(state) && matches!(self.forward(state), Then::Nothing) {
+                return false;
+            }
+            state.playing = false;
+            true
+        });
+        if stopped {
+            self.ended(reason);
+        }
     }
 
     fn ended(&self, reason: EndReason) {

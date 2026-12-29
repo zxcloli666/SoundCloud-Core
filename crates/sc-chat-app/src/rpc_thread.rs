@@ -23,8 +23,7 @@ fn register_thread(app: &mut Builder) {
         app.state::<Chat>().open_thread(args.conv).await
     })
     .method("chat.close", |app: App, args: ChatConvArg| async move {
-        app.state::<Chat>().close_thread(args.conv).await;
-        Done::Ok(())
+        app.state::<Chat>().close_thread(args.conv).await
     })
     .method("chat.load_before", |app: App, args: ChatConvArg| async move {
         app.state::<Chat>().load_before(args.conv).await

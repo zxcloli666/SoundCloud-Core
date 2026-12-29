@@ -15,7 +15,7 @@ impl Chat {
             };
             let found = thread.window.by_seq(seq).map(|message| message.client_id);
             thread.anchor = found;
-            found.map(|_| ()).ok_or(thread.turn)
+            found.map(|_| ()).ok_or(thread.opened)
         };
         let turn = match found {
             Ok(()) => {
@@ -28,11 +28,13 @@ impl Chat {
             self.detach_to_latest(conv, turn).await?;
         }
         for _ in 0..JUMP_PAGES {
-            let oldest = self
-                .state()
-                .threads
-                .get(&conv)
-                .and_then(|t| t.window.oldest());
+            let oldest = {
+                let state = self.state();
+                let Some(thread) = state.threads.get(&conv).filter(|t| t.opened == turn) else {
+                    return Ok(());
+                };
+                thread.window.oldest()
+            };
             if oldest.is_some_and(|oldest| oldest <= seq) {
                 break;
             }
@@ -50,7 +52,7 @@ impl Chat {
                 .await
                 .map_err(rpc_error)?;
             let mut state = self.state();
-            if !state.threads.get(&conv).is_some_and(|t| t.turn == turn) {
+            if !state.threads.get(&conv).is_some_and(|t| t.opened == turn) {
                 return Ok(());
             }
             note_webhook_media(&mut state.media, conv, &page.messages);
@@ -66,7 +68,7 @@ impl Chat {
         }
         {
             let mut state = self.state();
-            if let Some(thread) = state.threads.get_mut(&conv).filter(|t| t.turn == turn) {
+            if let Some(thread) = state.threads.get_mut(&conv).filter(|t| t.opened == turn) {
                 let target = thread
                     .window
                     .messages
@@ -87,7 +89,7 @@ impl Chat {
     async fn detach_to_latest(&self, conv: ConvId, turn: u64) -> Result<(), RpcError> {
         let latest = self.0.runtime.open(conv).await.map_err(rpc_error)?;
         let mut state = self.state();
-        if state.threads.get(&conv).is_some_and(|t| t.turn == turn) {
+        if state.threads.get(&conv).is_some_and(|t| t.opened == turn) {
             note_webhook_media(&mut state.media, conv, &latest.messages);
             if let Some(thread) = state.threads.get_mut(&conv) {
                 thread.window = Window::default();
@@ -102,7 +104,7 @@ impl Chat {
         let turn = {
             let state = self.state();
             match state.threads.get(&conv) {
-                Some(thread) if thread.window.more_after => thread.turn,
+                Some(thread) if thread.window.more_after => thread.opened,
                 _ => return Ok(()),
             }
         };

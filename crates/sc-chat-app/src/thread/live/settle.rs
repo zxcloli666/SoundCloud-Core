@@ -5,8 +5,8 @@ use crate::chat::Chat;
 impl Chat {
     pub(crate) async fn settle_thread(&self, conv: ConvId) {
         loop {
-            let (missing, seen) = match self.state().threads.get(&conv) {
-                Some(thread) => (thread.missing_quotes(), thread.stamp),
+            let (missing, seen, opened) = match self.state().threads.get(&conv) {
+                Some(thread) => (thread.missing_quotes(), thread.stamp, thread.opened),
                 None => return,
             };
             let runtime = &self.0.runtime;
@@ -24,6 +24,9 @@ impl Chat {
                 let Some(thread) = state.threads.get_mut(&conv) else {
                     return;
                 };
+                if thread.opened != opened {
+                    return;
+                }
                 if thread.stamp != seen {
                     continue;
                 }

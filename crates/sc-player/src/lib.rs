@@ -27,6 +27,7 @@ mod taste;
 mod telemetry;
 mod types;
 mod view;
+mod wave;
 
 #[cfg(test)]
 mod fixtures;
@@ -104,6 +105,7 @@ pub fn register(
     let inner = Inner {
         now: app.slice(NOW_KEY, view::PlayerNow::of(&state)),
         queue: app.slice(QUEUE_KEY, view::PlayerQueue::of(&state)),
+        queue_changed: watch::Sender::new(None),
         clock: app.slice(CLOCK_KEY, initial_clock),
         sleep: app.slice(SLEEP_KEY, view::PlayerSleep::default()),
         ended: app.event(ENDED_EVENT),

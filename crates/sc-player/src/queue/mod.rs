@@ -23,6 +23,7 @@ pub(crate) struct Queue {
     pub repeat: RepeatMode,
     pub cursor: Option<Cursor>,
     pub rev: u64,
+    pub reordered: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,7 +42,15 @@ pub(crate) struct Cleared {
 }
 
 impl Queue {
-    pub fn start(&mut self, track: Arc<Track>, mut list: Tracks) -> Arc<Track> {
+    pub fn start(&mut self, track: Arc<Track>, list: Tracks) -> Arc<Track> {
+        self.start_from(track, list, false)
+    }
+
+    pub fn start_shelf(&mut self, track: Arc<Track>, list: Tracks) -> Arc<Track> {
+        self.start_from(track, list, true)
+    }
+
+    fn start_from(&mut self, track: Arc<Track>, mut list: Tracks, keep_prefix: bool) -> Arc<Track> {
         let at = match list.iter().position(|item| item.urn == track.urn) {
             Some(at) => at,
             None => {
@@ -50,14 +59,20 @@ impl Queue {
             }
         };
         self.original = self.shuffle.then(|| list.clone());
-        if self.shuffle {
+        if self.shuffle && !keep_prefix {
             self.tracks = shuffled_after(list, at);
             self.index = Some(0);
         } else {
+            if self.shuffle
+                && let Some(upcoming) = list.get_mut(at + 1..)
+            {
+                fastrand::shuffle(upcoming);
+            }
             self.tracks = list;
             self.index = Some(at);
         }
         self.detached = false;
+        self.reordered = false;
         self.origins.clear();
         self.context = None;
         self.cursor = None;
@@ -94,6 +109,7 @@ impl Queue {
             }
         }
         self.detached = false;
+        self.reordered = true;
         self.cursor = None;
         self.touch();
     }

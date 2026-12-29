@@ -54,23 +54,33 @@ impl Deck {
             return;
         };
         let listened_ms = self.meter.listened_ms();
+        let actual = (current.duration > 0.0)
+            .then(|| (listened_ms as f64 / (current.duration * 1000.0)).min(1.0));
+        if self.forward_seek == Some(current.seq)
+            && actual.is_some_and(|share| share < LATE_SKIP_SHARE)
+        {
+            self.record(TasteKind::Skip, &current.track.urn, actual);
+            return;
+        }
         if listened_ms
             < full_play_threshold_ms(current.duration, self.kit.player.short_track_min_ms())
         {
             return;
         }
-        let share = if complete {
-            Some(1.0)
-        } else {
-            (current.duration > 0.0)
-                .then(|| ((listened_ms as f64 / 1000.0) / current.duration).min(1.0))
-        };
+        let share = if complete { Some(1.0) } else { actual };
         self.record(TasteKind::FullPlay, &current.track.urn, share);
     }
 
     pub(crate) fn note_seek(&mut self, urn: &str, from: f64, to: f64) {
         if is_local(urn) || !from.is_finite() || !to.is_finite() {
             return;
+        }
+        if to > from + 1.0 {
+            self.forward_seek = self
+                .current
+                .as_ref()
+                .map(|current| current.seq)
+                .or_else(|| self.loading.as_ref().map(|loading| loading.plan.seq));
         }
         if self.seek.as_ref().is_some_and(|seek| seek.urn != urn) {
             self.flush_seek();

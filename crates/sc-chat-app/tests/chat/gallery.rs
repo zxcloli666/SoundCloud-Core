@@ -70,3 +70,34 @@ async fn the_gallery_pages_back_and_takes_new_photos_on_top() {
     rig.absent(&format!("chat_media:{}", picture(71)), "its pictures go")
         .await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn deletion_during_gallery_paging_is_not_resurrected() {
+    let base = prepare_image(&png()).unwrap().attachment;
+    let rig = Rig::seeded(peer_seed()).await;
+    let conv = id(1);
+    let photos = (80..=140).map(|seq| photo(seq, &base)).collect();
+    rig.deliver(2, vec![entry_of(conv, 140, photos)]).await;
+    rig.open(conv).await;
+    rig.call("chat.load_before", json!({"conv": conv})).await;
+    rig.call("chat.gallery_open", json!({"conv":conv})).await;
+    let key = format!("chat_gallery:{conv}");
+    let (gate, release) = crate::support::delayed(json!({"messages":[], "more":false}));
+    let taken = rig.script("GET", &rig.messages(conv), gate);
+    let remove = async {
+        rig.taken(taken).await;
+        rig.call(
+            "chat.delete",
+            json!({"conv":conv, "client_ids":[crate::support::client(80)],"for_all":false}),
+        )
+        .await;
+        release.send(()).unwrap();
+    };
+    tokio::join!(rig.call("chat.gallery_more", json!({"conv":conv})), remove);
+    let gallery: Value = rig.slice(&key).unwrap();
+    assert_eq!(
+        ids(&gallery),
+        (81..=140).rev().map(picture).collect::<Vec<_>>()
+    );
+    assert_eq!(gallery["stalled"], false);
+}

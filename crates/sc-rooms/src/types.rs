@@ -16,7 +16,7 @@ pub const NOTICE_EVENT: &str = "rooms.notice";
 
 pub const FREE_CAPACITY: usize = 10;
 pub const FREE_MODS_MAX: usize = 3;
-pub const STAR_CAPACITY: usize = 25;
+pub const STAR_CAPACITY: usize = 30;
 pub const STAR_MODS_MAX: usize = 8;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]

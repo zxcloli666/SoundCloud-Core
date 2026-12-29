@@ -32,6 +32,10 @@ impl Player {
         wave_weak(&self.downgrade(), ask).await
     }
 
+    pub async fn try_wave(&self, ask: WaveAsk) -> Result<WaveBatch, ApiError> {
+        request(&self.downgrade(), ask).await
+    }
+
     pub async fn related(&self, urn: &str, limit: usize) -> Result<Vec<Track>, ApiError> {
         fetch::related(&self.0.api, urn, limit).await
     }
@@ -42,25 +46,38 @@ impl Player {
 }
 
 pub(crate) async fn wave_weak(weak: &PlayerWeak, ask: WaveAsk) -> WaveBatch {
+    request(weak, ask).await.unwrap_or_default()
+}
+
+async fn request(weak: &PlayerWeak, ask: WaveAsk) -> Result<WaveBatch, ApiError> {
     let Some((writes, wait)) = weak
         .upgrade()
         .map(|player| (player.0.taste.subscribe(), player.0.timing.taste_wait))
     else {
-        return WaveBatch::default();
+        return Err(ApiError::Decode("wave cancelled".into()));
     };
     wait_taste(writes, wait).await;
     let Some((api, pref_snapshot)) = weak
         .upgrade()
         .map(|player| (player.0.api.clone(), prefs(&player.0.app_store)))
     else {
-        return WaveBatch::default();
+        return Err(ApiError::Decode("wave cancelled".into()));
     };
-    let batch = fetch::wave(&api, &ask, &pref_snapshot).await;
+    let Ok(batch) = tokio::time::timeout(
+        std::time::Duration::from_secs(14),
+        fetch::wave(&api, &ask, &pref_snapshot),
+    )
+    .await
+    else {
+        tracing::debug!("[Player] wave deadline exceeded");
+        return Err(ApiError::Decode("wave cancelled".into()));
+    };
     let Some(player) = weak.upgrade() else {
-        return WaveBatch::default();
+        return Err(ApiError::Decode("wave cancelled".into()));
     };
-    WaveBatch {
+    let batch = batch?;
+    Ok(WaveBatch {
         tracks: player.shown_wave(batch.tracks, pref_snapshot.soundwave_hide_liked),
         cursor: batch.cursor,
-    }
+    })
 }

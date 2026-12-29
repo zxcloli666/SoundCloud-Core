@@ -44,6 +44,7 @@ async fn seeking_to_end_does_not_emit_full_play() {
     .await;
     rig.player.taste_landed().await;
     assert!(rig.events("full_play").is_empty());
+    assert_eq!(rig.events("skip").len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

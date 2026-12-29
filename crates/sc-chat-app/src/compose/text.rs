@@ -1,14 +1,14 @@
 use std::collections::HashSet;
 
 use sc_chat::sc_chat_wire::msg::is_webhook_user;
-use sc_chat::{ConvId, ConversationKind, TEXT_MAX, UserId, UserRef};
+use sc_chat::{ConvId, ConversationKind, UserId, UserRef};
 use sc_rpc::RpcError;
 
 use super::links::find_links;
 use super::mention::{ChatMention, candidates, people, query_at};
-use super::rich::{MentionPick, compose_rich};
-use super::{ChatCompose, ComposeMode, Gates};
-use crate::chat::{Chat, State};
+use super::rich::MentionPick;
+
+use crate::chat::Chat;
 
 const DRAFT_MS: u64 = 800;
 const LINKS_MS: u64 = 350;
@@ -132,58 +132,6 @@ impl Chat {
         Ok(())
     }
 
-    pub(crate) fn compose_view(&self, state: &State, conv: ConvId) -> Option<ChatCompose> {
-        let now = self.0.clock.now_ms();
-        let (paused, blocked, text_max) = {
-            let status = self.0.status.borrow();
-            let text_max = status
-                .config
-                .as_ref()
-                .map_or(TEXT_MAX as u32, |c| c.limits.text_max);
-            (status.chat.send_paused, status.blocked.clone(), text_max)
-        };
-        let thread = state.threads.get(&conv)?;
-        let public = state.public_room.as_ref().filter(|room| room.id == conv);
-        let room_muted_until = state
-            .room_gates
-            .get(&conv)
-            .and_then(|gate| gate.muted_until);
-        let (attach_gate, attach_max, attach_left, attach_full, room_host) =
-            self.compose_attach_state(state, conv);
-        Some(thread.compose.view(&Gates {
-            summary: thread.summary.as_ref(),
-            paused,
-            blocked: &blocked,
-            public,
-            room_muted_until,
-            text_max,
-            now,
-            attach_gate,
-            attach_max,
-            attach_left,
-            attach_full,
-            room_host,
-        }))
-    }
-
-    pub(crate) fn publish_compose(&self, conv: ConvId) {
-        if !self.drawing() {
-            return;
-        }
-        let state = self.state();
-        let Some(view) = self.compose_view(&state, conv) else {
-            return;
-        };
-        let family = &self.0.slices.compose;
-        let key = conv.to_string();
-        if family
-            .read(&key, |current| *current != view)
-            .unwrap_or(true)
-        {
-            family.set(&key, view);
-        }
-    }
-
     pub(crate) fn compose_changed(&self, conv: ConvId) {
         let turn = {
             let mut state = self.state();
@@ -197,6 +145,7 @@ impl Chat {
     }
 
     fn arm_compose(&self, conv: ConvId, turn: u64) {
+        let opened = self.state().threads.get(&conv).map(|t| t.opened);
         for (wait, links) in [(LINKS_MS, true), (DRAFT_MS, false)] {
             let weak = self.weak();
             let clock = self.0.clock.clone();
@@ -206,7 +155,12 @@ impl Chat {
                     return;
                 };
                 let chat = Chat(inner);
-                let current = chat.state().threads.get(&conv).map(|t| t.compose.turn);
+                let current = chat
+                    .state()
+                    .threads
+                    .get(&conv)
+                    .filter(|t| Some(t.opened) == opened)
+                    .map(|t| t.compose.turn);
                 if current != Some(turn) {
                     return;
                 }
@@ -243,25 +197,6 @@ impl Chat {
         }
         self.publish_compose(conv);
         self.resolve_links(conv);
-    }
-
-    pub(crate) async fn flush_draft(&self, conv: ConvId) {
-        let draft = {
-            let mut state = self.state();
-            let Some(thread) = state.threads.get_mut(&conv) else {
-                return;
-            };
-            let compose = &mut thread.compose;
-            if compose.mode == ComposeMode::Edit || compose.text == compose.saved {
-                return;
-            }
-            compose.saved = compose.text.clone();
-            compose_rich(&compose.text, &compose.picks)
-        };
-        match self.0.runtime.save_draft(conv, Some(draft)).await {
-            Ok(()) => self.0.refresh.notify_one(),
-            Err(error) => tracing::info!(%error, "chat draft was not saved"),
-        }
     }
 
     fn send_typing(&self, conv: ConvId) {

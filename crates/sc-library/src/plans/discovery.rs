@@ -71,23 +71,25 @@ impl ListKey {
                     (_, StripKind::Users) => User,
                     (_, StripKind::Playlists) => Playlist,
                 };
+                let size = if *kind == StripKind::Playlists {
+                    SEARCH_PAGE
+                } else {
+                    STRIP
+                };
                 let plan = match (source, kind) {
                     (SearchSource::Catalog, _) => of(
                         format!("/search/db/{}", word(kind)),
-                        First(STRIP),
+                        First(size),
                         item,
                         Some(SEARCH_STALE),
                     ),
-                    (SearchSource::Soundcloud, StripKind::Users | StripKind::Playlists) => of(
-                        format!("/{}", word(kind)),
-                        First(STRIP),
-                        item,
-                        Some(SEARCH_STALE),
-                    ),
-                    (SearchSource::Soundcloud, StripKind::Albums) => {
+                    (SearchSource::Soundcloud, StripKind::Users) => {
+                        of("/users".into(), First(size), item, Some(SEARCH_STALE))
+                    }
+                    (SearchSource::Soundcloud, StripKind::Albums | StripKind::Playlists) => {
                         let mut plan =
-                            of("/playlists".into(), First(STRIP), item, Some(SEARCH_STALE));
-                        plan.query.push(("kind", "albums".into()));
+                            of("/playlists".into(), First(size), item, Some(SEARCH_STALE));
+                        plan.query.push(("kind", word(kind)));
                         plan
                     }
                     (SearchSource::Soundcloud, _) => return of(String::new(), Idle, item, None),

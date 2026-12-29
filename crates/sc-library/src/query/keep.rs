@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::entities::Entities;
@@ -11,7 +11,7 @@ use crate::view::ListView;
 
 pub(crate) struct Keep {
     matcher: Arc<Matcher>,
-    liked: Option<HashSet<String>>,
+    excluded: Option<HashMap<String, bool>>,
     likes: bool,
 }
 
@@ -25,12 +25,14 @@ impl Library {
                 .0
                 .settings
                 .read(|settings| settings.soundwave_hide_liked);
-        let liked = hide_liked.then(|| {
+        let excluded = key.tasteful().then(|| {
             self.marks()
                 .flags
                 .iter()
-                .filter(|(_, flags)| flags.liked || flags.superliked)
-                .map(|(urn, _)| urn.clone())
+                .filter(|(_, flags)| {
+                    flags.disliked || (hide_liked && (flags.liked || flags.superliked))
+                })
+                .map(|(urn, flags)| (urn.clone(), hide_liked && !flags.disliked))
                 .collect()
         });
         let likes = self
@@ -42,7 +44,7 @@ impl Library {
             .is_some_and(|count| count > 0);
         Some(Keep {
             matcher: lock(&self.0.matcher).clone(),
-            liked,
+            excluded,
             likes,
         })
     }
@@ -62,8 +64,12 @@ impl Library {
 }
 
 impl Keep {
-    fn keeps(&self, urn: &str, entities: &Entities) -> bool {
-        if self.liked.as_ref().is_some_and(|liked| liked.contains(urn)) {
+    pub(crate) fn keeps(&self, urn: &str, entities: &Entities) -> bool {
+        if self
+            .excluded
+            .as_ref()
+            .is_some_and(|liked| liked.contains_key(urn))
+        {
             return false;
         }
         entities
@@ -76,7 +82,15 @@ impl Keep {
         let Some(PageData::Clusters { clusters, .. }) = &mut view.page else {
             return;
         };
-        let raw = !clusters.is_empty();
+        let mut ids = clusters
+            .iter()
+            .flat_map(|cluster| &cluster.tracks)
+            .peekable();
+        let all_liked = ids.peek().is_some()
+            && self
+                .excluded
+                .as_ref()
+                .is_some_and(|excluded| ids.all(|id| excluded.get(id) == Some(&true)));
         for cluster in clusters.iter_mut() {
             cluster.tracks.retain(|urn| self.keeps(urn, entities));
             let tracks: HashSet<&String> = cluster.tracks.iter().collect();
@@ -88,7 +102,7 @@ impl Keep {
         let trouble = match () {
             _ if !clusters.is_empty() || query.loaded_at.is_none() => None,
             _ if query.error.is_some() => Some(WaveTrouble::Error),
-            _ if raw => Some(WaveTrouble::AllLiked),
+            _ if all_liked => Some(WaveTrouble::AllLiked),
             _ if self.likes => Some(WaveTrouble::Building),
             _ => Some(WaveTrouble::Cold),
         };

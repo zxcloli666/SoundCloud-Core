@@ -65,6 +65,19 @@ impl Library {
         }
     }
 
+    pub fn refresh_home_station(&self, station: crate::pages::ClusterId) -> bool {
+        let load = if station == crate::pages::ClusterId::Wave {
+            Load::RefreshWave
+        } else {
+            Load::RefreshStation(station)
+        };
+        self.try_start(&ListKey::HomeWave, load)
+    }
+
+    pub fn refresh_home_wave(&self) {
+        self.start(&ListKey::HomeWave, Load::RefreshWave);
+    }
+
     pub fn refresh(&self, key: &ListKey) {
         if self.queries().map.contains_key(key) {
             self.start(key, Load::Refresh);
@@ -154,15 +167,19 @@ impl Library {
     }
 
     pub(crate) fn start(&self, key: &ListKey, load: Load) {
+        self.try_start(key, load);
+    }
+
+    fn try_start(&self, key: &ListKey, load: Load) -> bool {
         if !self.0.auth.logged_in() {
             self.publish(key);
-            return;
+            return false;
         }
         let generation = self.generation();
         {
             let mut queries = self.queries();
             let Some(query) = queries.map.get_mut(key) else {
-                return;
+                return false;
             };
             let load = if query.loaded_at.is_none() {
                 Load::First
@@ -171,7 +188,7 @@ impl Library {
             };
             if let Some(run) = &query.run {
                 if run.load != Load::More || load == Load::More {
-                    return;
+                    return false;
                 }
                 run.task.abort();
             }
@@ -197,5 +214,6 @@ impl Library {
             });
         }
         self.publish(key);
+        true
     }
 }

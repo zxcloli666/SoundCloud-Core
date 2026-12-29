@@ -1,9 +1,11 @@
+mod tick;
 use std::collections::{HashMap, HashSet};
 
 use sc_api::Call;
-use sc_player::{TasteKind, TasteNote, WaveSeed};
+use sc_player::{TasteKind, TasteNote};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use tokio::sync::watch;
 use ts_rs::TS;
 
 use crate::keys::ListKey;
@@ -11,7 +13,7 @@ use crate::library::{Library, lock};
 use crate::pages::ClusterId;
 
 pub(super) const VISIBLE: usize = 5;
-const MIN_TAIL: usize = 4;
+
 const LATE_SKIP_SHARE: f64 = 0.7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -28,46 +30,77 @@ pub(crate) struct Waves {
 }
 
 pub(super) struct Session {
-    pub(super) seed: WaveSeed,
+    pub(super) generation: watch::Sender<u64>,
     pub(super) owned: HashSet<String>,
     decided: HashMap<String, bool>,
     pub(super) negatives: u32,
     pub(super) positives: u32,
     pub(super) cursor: String,
-    latched: bool,
+    pub(super) latched: bool,
+    pub(super) refresh: Option<(Vec<String>, String)>,
+    pub(super) recent: std::collections::VecDeque<String>,
     pub(super) fetching: bool,
-    last: Option<Snapshot>,
+    pub(super) last: Option<Snapshot>,
+}
+
+impl Session {
+    fn new() -> Self {
+        Self {
+            generation: watch::Sender::new(0),
+            owned: HashSet::new(),
+            decided: HashMap::new(),
+            negatives: 0,
+            positives: 0,
+            cursor: String::new(),
+            latched: false,
+            refresh: None,
+            recent: Default::default(),
+            fetching: false,
+            last: None,
+        }
+    }
+
+    fn remember(&mut self, tracks: &[String]) {
+        for id in tracks {
+            self.recent.push_front(id.clone());
+        }
+        self.recent.truncate(100);
+    }
+    fn invalidate(&mut self) {
+        self.generation.send_modify(|g| *g = g.wrapping_add(1));
+        self.fetching = false;
+        self.last = None;
+    }
 }
 
 #[derive(Clone, PartialEq)]
-struct Snapshot {
+pub(super) struct Snapshot {
+    revision: u64,
     track: Option<String>,
     index: Option<usize>,
     len: usize,
     playing: bool,
+    playable: bool,
 }
 
 impl Library {
-    pub(super) fn start_session(&self, key: &ListKey, wave: &[String], cursor: String) {
-        let Some(seed) = key.wave_seed() else {
+    pub(crate) fn start_session(&self, key: &ListKey, wave: &[String], cursor: String) {
+        let Some(_) = key.wave_seed() else {
             return;
         };
         let mut waves = lock(&self.0.waves);
         let session = waves
             .sessions
             .entry(key.clone())
-            .or_insert_with(|| Session {
-                seed,
-                owned: HashSet::new(),
-                decided: HashMap::new(),
-                negatives: 0,
-                positives: 0,
-                cursor: String::new(),
-                latched: false,
-                fetching: false,
-                last: None,
-            });
-        session.owned.extend(wave.iter().cloned());
+            .or_insert_with(Session::new);
+        session.remember(wave);
+        if session.latched {
+            session.refresh = Some((wave.to_vec(), cursor));
+            return;
+        }
+        session.invalidate();
+        session.owned = wave.iter().cloned().collect();
+        session.refresh = None;
         session.decided.clear();
         session.negatives = 0;
         session.positives = 0;
@@ -98,41 +131,77 @@ impl Library {
                     continue;
                 }
                 session.fetching = true;
-                keys.push(key.clone());
+                keys.push((key.clone(), session.generation.subscribe()));
             }
         }
-        for key in keys {
+        for (key, generation) in keys {
             let library = self.clone();
             self.0
                 .runtime
-                .spawn(async move { library.steer(key, false).await });
+                .spawn(async move { library.steer(key, None, generation).await });
+        }
+    }
+
+    pub(crate) fn accept_home_refresh(&self, tracks: &[String], cursor: &str) {
+        let mut waves = lock(&self.0.waves);
+        if let Some(session) = waves.sessions.get_mut(&ListKey::HomeWave) {
+            session.remember(tracks);
+            session.refresh = Some((tracks.to_vec(), cursor.to_owned()));
         }
     }
 
     pub(crate) fn latch_session(&self, key: &ListKey) {
-        if let Some(session) = lock(&self.0.waves).sessions.get_mut(key) {
-            session.latched = true;
+        for (other, session) in &mut lock(&self.0.waves).sessions {
+            if other == key || session.latched {
+                session.invalidate();
+                session.latched = other == key;
+                if session.latched
+                    && let Some((tracks, cursor)) = session.refresh.take()
+                {
+                    session.cursor = cursor;
+                    session.owned = tracks.into_iter().collect();
+                    session.decided.clear();
+                    session.negatives = 0;
+                    session.positives = 0;
+                }
+            }
         }
-    }
-
-    pub(crate) fn drop_sessions(&self, keep: impl Fn(&ListKey) -> bool) {
-        lock(&self.0.waves).sessions.retain(|key, _| keep(key));
     }
 
     pub(crate) fn forget_waves(&self) {
         *lock(&self.0.waves) = Waves::default();
+        self.0.player.reset_wave_profile();
     }
 
     pub fn cluster_feedback(&self, cluster: ClusterId, urn: Option<&str>, kind: ClusterFeedback) {
         if let Some(urn) = urn {
-            lock(&self.0.waves)
-                .clusters
-                .insert(urn.to_string(), cluster);
+            let mut waves = lock(&self.0.waves);
+            if waves.clusters.len() >= 256 {
+                waves.clusters.clear();
+            }
+            waves.clusters.insert(urn.to_string(), cluster);
         }
         let body = json!({ "clusterId": cluster.wire(), "type": kind });
         self.0
             .player
             .send_taste(Call::post("/recommendations/feedback").json(&body).quiet());
+    }
+
+    pub(crate) fn invalidate_wave(&self) {
+        let active = {
+            let mut waves = lock(&self.0.waves);
+            if let Some(session) = waves.sessions.get_mut(&ListKey::HomeWave) {
+                session.invalidate();
+                session.latched
+            } else {
+                false
+            }
+        };
+        if active {
+            self.wave_anchors();
+            self.0.player.rerank_home_wave();
+            self.wave_tick();
+        }
     }
 
     pub(crate) fn note_outcome(&self, note: &TasteNote) {
@@ -145,8 +214,16 @@ impl Library {
         let cluster = {
             let mut waves = lock(&self.0.waves);
             if negative || positive {
-                for session in waves.sessions.values_mut() {
-                    if !session.owned.contains(&note.urn)
+                for (key, session) in &mut waves.sessions {
+                    let explicit_home = *key == ListKey::HomeWave
+                        && matches!(
+                            note.kind,
+                            TasteKind::Like | TasteKind::Superlike | TasteKind::Dislike
+                        );
+                    if (!session.latched
+                        && !explicit_home
+                        && !matches!(key, ListKey::Moments { .. }))
+                        || !session.owned.contains(&note.urn)
                         || session.decided.get(&note.urn) == Some(&positive)
                     {
                         continue;
@@ -161,6 +238,9 @@ impl Library {
             }
             waves.clusters.get(&note.urn).copied()
         };
+        if negative || positive {
+            self.invalidate_wave();
+        }
         if let (TasteKind::FullPlay, Some(cluster)) = (note.kind, cluster) {
             self.cluster_feedback(cluster, None, ClusterFeedback::Complete);
         }
@@ -171,72 +251,14 @@ impl Library {
             self.republish_feeds();
         }
     }
+}
 
-    pub(crate) fn wave_tick(&self) {
-        let queue = self.0.player.queue();
-        let now = self.0.player.now();
-        let snapshot = Snapshot {
-            track: now.track.clone(),
-            index: queue.index,
-            len: queue.tracks.len(),
-            playing: now.playing,
-        };
-        let index = queue.index.unwrap_or(0);
-        let mut tails = Vec::new();
-        let mut steer = Vec::new();
-        {
-            let mut waves = lock(&self.0.waves);
-            for (key, session) in waves.sessions.iter_mut() {
-                let last = session.last.replace(snapshot.clone());
-                if last.as_ref() == Some(&snapshot) {
-                    continue;
-                }
-                let owned = &session.owned;
-                if !queue.tracks.iter().all(|urn| owned.contains(urn)) {
-                    session.latched = false;
-                }
-                let before = last.and_then(|last| last.track);
-                let on_wave = now.track.as_ref().is_some_and(|urn| owned.contains(urn));
-                let left_wave = before.as_ref().is_some_and(|urn| owned.contains(urn));
-                let ahead = queue
-                    .tracks
-                    .iter()
-                    .skip(index + 1)
-                    .filter(|urn| owned.contains(*urn))
-                    .count();
-                let remaining = queue.tracks.len().saturating_sub(index + 1);
-                let refill = session.latched
-                    && on_wave
-                    && ahead <= MIN_TAIL
-                    && (now.playing || remaining == 0);
-                let ping = before != now.track && (on_wave || left_wave);
-                if !refill {
-                    let tail: Vec<String> = queue
-                        .tracks
-                        .iter()
-                        .skip(index)
-                        .filter(|urn| owned.contains(*urn))
-                        .cloned()
-                        .collect();
-                    if tail.len() >= VISIBLE && session.latched {
-                        tails.push((key.clone(), tail));
-                    }
-                }
-                if session.fetching || (!refill && !ping) {
-                    continue;
-                }
-                session.fetching = true;
-                steer.push((key.clone(), refill));
-            }
-        }
-        for (key, tail) in tails {
-            self.show_tail(&key, tail);
-        }
-        for (key, refill) in steer {
-            let library = self.clone();
-            self.0
-                .runtime
-                .spawn(async move { library.steer(key, refill).await });
-        }
+impl Waves {
+    pub(crate) fn sweep(&mut self, live: &HashMap<ListKey, crate::query::Query>) {
+        self.sessions
+            .retain(|key, session| session.latched || live.contains_key(key));
     }
 }
+
+#[cfg(test)]
+mod tests;

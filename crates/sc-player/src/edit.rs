@@ -26,6 +26,45 @@ impl Player {
         self.change(|state| state.queue.add(wrap(tracks), origin));
     }
 
+    pub fn wave_snapshot(&self) -> (u64, crate::PlayerQueue, crate::PlayerNow, bool) {
+        self.read(|s| {
+            (
+                s.queue.rev,
+                crate::PlayerQueue::of(s),
+                crate::PlayerNow::of(s),
+                self.has_next(s),
+            )
+        })
+    }
+
+    pub fn begin_wave_refill(&self, revision: u64) {
+        self.read(|s| {
+            if s.queue.rev == revision {
+                self.0.queue_changed.send_replace(None);
+            }
+        });
+    }
+
+    pub fn queue_revision(&self) -> u64 {
+        self.read(|state| state.queue.rev)
+    }
+
+    pub fn append_wave_if_current(&self, revision: u64, tracks: Vec<Track>) -> bool {
+        if !self.allowed(Action::Control) {
+            return false;
+        }
+        self.change(|state| {
+            if state.queue.rev != revision {
+                return false;
+            }
+            if tracks.is_empty() {
+                self.0.queue_changed.send_replace(Some(revision));
+            }
+            state.queue.add(wrap(tracks), None);
+            true
+        })
+    }
+
     pub fn add_next(&self, tracks: Vec<Track>) {
         if !self.allowed(Action::Control) {
             return;
@@ -55,10 +94,36 @@ impl Player {
     }
 
     pub fn move_track(&self, from: usize, to: usize) {
+        self.move_with_origin(from, to, None);
+    }
+
+    pub(crate) fn move_with_origin(
+        &self,
+        from: usize,
+        to: usize,
+        moved: Option<crate::args::PlayerOrigin>,
+    ) -> bool {
         if !self.allowed(Action::Control) {
-            return;
+            return moved.is_none();
         }
-        self.change(|state| state.queue.move_track(from, to));
+        self.change(|state| {
+            let q = &mut state.queue;
+            if moved.as_ref().is_some_and(|target| {
+                let first = q
+                    .index
+                    .map_or(0, |i| i.saturating_add(usize::from(!q.detached)));
+                from < first || to < first || q.tracks.get(from).is_none_or(|t| t.urn != target.urn)
+            }) {
+                return false;
+            }
+            if !q.move_track(from, to) {
+                return moved.is_none();
+            }
+            if let Some(target) = moved {
+                q.set_origin(&target.urn, target.origin);
+            }
+            true
+        })
     }
 
     pub fn clear(&self) -> usize {

@@ -63,7 +63,7 @@ impl Chat {
         let Some(gallery) = state.galleries.get_mut(&conv).filter(|g| g.turn == turn) else {
             return;
         };
-        gallery.view.loading = false;
+        let gone = gallery.finish_page();
         let found = match found {
             Ok(found) => found,
             Err(error) => {
@@ -74,6 +74,7 @@ impl Chat {
             }
         };
         let had_before = gallery.view.items.len();
+        let advanced = found.cursor != cursor && found.cursor.is_some();
         gallery.cursor = found.cursor.or(gallery.cursor);
         gallery.floor = found.floor.or(gallery.floor);
         gallery.view.more = found.more;
@@ -86,6 +87,9 @@ impl Chat {
             let Some(seq) = message.seq else {
                 continue;
             };
+            if gone.contains(&seq) {
+                continue;
+            }
             let count = message.attachments.len() as u32;
             for (pos, attachment) in message.attachments.iter().enumerate() {
                 if !gallery
@@ -101,12 +105,15 @@ impl Chat {
                 attachments.push(attachment.clone());
             }
         }
-        gallery.view.stalled =
-            gallery.loaded && gallery.view.more && gallery.view.items.len() == had_before;
+        gallery.view.stalled = gallery.loaded
+            && !advanced
+            && gallery.view.more
+            && gallery.view.items.len() == had_before;
         if !gallery.loaded {
             gallery.loaded = true;
             gallery.view.loaded = true;
-            for batch in std::mem::take(&mut gallery.pending) {
+            for mut batch in std::mem::take(&mut gallery.pending) {
+                batch.retain(|m| m.seq.is_none_or(|seq| !gone.contains(&seq)));
                 attachments.extend(apply_gallery_live(conv, gallery, &batch));
             }
         }
@@ -178,6 +185,7 @@ impl Chat {
         let Some(gallery) = state.galleries.get_mut(&conv) else {
             return;
         };
+        let removed = gallery.remove_deleted(messages);
         if !gallery.loaded {
             if gallery.view.loading {
                 gallery.pending.push(messages.to_vec());
@@ -185,7 +193,7 @@ impl Chat {
             return;
         }
         let attachments = apply_gallery_live(conv, gallery, messages);
-        if attachments.is_empty() {
+        if attachments.is_empty() && !removed {
             return;
         }
         self.publish_pictures(state, conv, &attachments);
@@ -206,16 +214,7 @@ impl Chat {
             let Some(gallery) = state.galleries.get_mut(&msg.conversation_id) else {
                 continue;
             };
-            let before = gallery.view.items.len();
-            gallery.view.items.retain(|item| item.seq != msg.seq);
-            if gallery.view.items.len() != before {
-                gallery.view.ids = gallery.view.items.iter().map(|i| i.id).collect();
-                gallery.seen = gallery
-                    .view
-                    .items
-                    .iter()
-                    .map(|i| (i.client_id, i.id))
-                    .collect();
+            if gallery.remove_seq(msg.seq) {
                 touched.push(msg.conversation_id);
             }
         }
@@ -224,15 +223,6 @@ impl Chat {
         for conv in touched {
             self.publish_gallery(state, conv);
         }
-    }
-
-    pub(crate) fn gallery_close(&self, conv: ConvId) {
-        let mut state = self.state();
-        if state.galleries.remove(&conv).is_none() {
-            return;
-        }
-        self.0.slices.galleries.remove(&conv.to_string());
-        self.drop_pictures(&mut state, conv);
     }
 
     pub(crate) fn publish_gallery_for(&self, conv: ConvId) {

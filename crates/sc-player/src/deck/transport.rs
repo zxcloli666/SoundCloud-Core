@@ -135,12 +135,13 @@ impl Deck {
         let seq = current.seq;
         let current_track = current.track.urn.clone();
         let current_file = current.file.urn.clone();
-        if current.ended || !self.kit.engine.has_track() {
-            self.reload(pos);
-            return;
-        }
+        let reload = current.ended || !self.kit.engine.has_track();
         if record {
             self.note_seek(&current_track, self.pos, pos);
+        }
+        if reload {
+            self.reload(pos);
+            return;
         }
         let at = self.mono_ms();
         self.meter.rebase(pos, at);
