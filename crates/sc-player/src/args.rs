@@ -135,3 +135,25 @@ pub struct PlayerAbNudge {
 pub struct PlayerTrack {
     pub track: Track,
 }
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct PlayerTrimSet {
+    #[serde(default)]
+    #[ts(optional)]
+    pub urn: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub start_ms: Option<u32>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub end_ms: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct PlayerTrimClear {
+    #[serde(default)]
+    #[ts(optional)]
+    pub urn: Option<String>,
+}

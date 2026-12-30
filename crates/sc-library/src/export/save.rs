@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use sc_cache::{ExportFormat, ExportTags};
+use sc_cache::{ExportEffects, ExportFormat, ExportTags};
 use sc_model::Track;
 use sc_rpc::RpcError;
 use serde::Serialize;
@@ -42,6 +42,15 @@ impl Library {
     }
 
     pub async fn save_track(&self, urn: &str, dest: &Path) -> Result<(), RpcError> {
+        self.save_track_with_effects(urn, dest, None).await
+    }
+
+    pub async fn save_track_with_effects(
+        &self,
+        urn: &str,
+        dest: &Path,
+        effects: Option<ExportEffects>,
+    ) -> Result<(), RpcError> {
         let track = self
             .track_for_save(urn)
             .ok_or_else(|| RpcError::new("unknown_track", format!("no track {urn}")))?;
@@ -53,12 +62,13 @@ impl Library {
         };
         self.0
             .cache
-            .export_track(
+            .export_track_with_effects(
                 self.cache_request(&track),
                 dest,
                 cover_source(&track),
                 ExportFormat::M4a,
                 &tags,
+                effects,
             )
             .await
             .map_err(|error| RpcError::new("save_failed", error))

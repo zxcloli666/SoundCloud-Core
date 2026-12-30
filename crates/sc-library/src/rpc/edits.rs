@@ -4,8 +4,8 @@ use sc_rpc::RpcError;
 use crate::args::{
     LibraryAura, LibraryComment, LibraryCommentDelete, LibraryCommentUndo, LibraryCover,
     LibraryDropCopies, LibraryPlaylistArrange, LibraryPlaylistCreate, LibraryPlaylistDetails,
-    LibraryPlaylistMove, LibraryPlaylistOrder, LibraryPlaylistTrack, LibrarySharing, LibraryText,
-    LibraryTrackDetails, LibraryUrn,
+    LibraryPlaylistMove, LibraryPlaylistOrder, LibraryPlaylistTrack, LibraryPlaylistTracks,
+    LibrarySharing, LibraryText, LibraryTrackDetails, LibraryUrn,
 };
 use crate::edits::Visibility;
 use crate::edits::duplicates::DuplicateGroup;
@@ -36,6 +36,18 @@ pub(super) fn register_playlists(app: &mut Builder) {
                 .unwrap_or_else(|| library.default_playlist_place());
             library
                 .add_to_playlist(&args.playlist, &args.track, place)
+                .await
+        },
+    )
+    .method(
+        "library.playlist_add_many",
+        |app: App, args: LibraryPlaylistTracks| async move {
+            let library = app.state::<Library>();
+            let place = args
+                .place
+                .unwrap_or_else(|| library.default_playlist_place());
+            library
+                .add_tracks_to_playlist(&args.playlist, &args.tracks, place)
                 .await
         },
     )

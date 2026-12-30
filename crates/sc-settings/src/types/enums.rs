@@ -15,10 +15,11 @@ pub enum Language {
     Uk,
     De,
     Ar,
+    Zh,
 }
 
 impl Language {
-    pub const ALL: [Language; 10] = [
+    pub const ALL: [Language; 11] = [
         Language::En,
         Language::Ru,
         Language::Tr,
@@ -29,6 +30,7 @@ impl Language {
         Language::Uk,
         Language::De,
         Language::Ar,
+        Language::Zh,
     ];
 
     pub fn parse_lossy(raw: &str) -> Self {
@@ -44,6 +46,7 @@ impl Language {
             "uk" => Self::Uk,
             "de" => Self::De,
             "ar" => Self::Ar,
+            "zh" => Self::Zh,
             _ => Self::En,
         }
     }
@@ -60,6 +63,7 @@ impl Language {
             Self::Uk => "uk",
             Self::De => "de",
             Self::Ar => "ar",
+            Self::Zh => "zh",
         }
     }
 }

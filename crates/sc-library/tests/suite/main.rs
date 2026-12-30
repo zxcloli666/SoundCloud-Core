@@ -29,6 +29,7 @@ mod status;
 mod track_page;
 mod track_play;
 mod tracks;
+mod triage_round;
 mod unlike_demote;
 mod voice;
 mod wave_history;

@@ -42,14 +42,14 @@ async fn the_artist_page_splits_into_its_tracks_and_its_document() {
     let rig = rig(Script::default()
         .on("/artists/a1", [ok(&artist.to_string())])
         .on(
-            "/artists/a1/tracks?role=featured&sort=recent&limit=200",
+            "/artists/a1/tracks?limit=200&page=0&role=featured&sort=recent",
             [paged(
                 vec![track_json(3), track_json(4)],
                 false,
                 Value::Null,
             )],
         )
-        .on("/artists/a1/covers?limit=80", [page([5], false)])
+        .on("/artists/a1/covers?limit=80&page=0", [page([5], false)])
         .on("/artists/a1/albums", [ok(&albums.to_string())])
         .on("/artists/a1/star", [ok(&star.to_string())]))
     .await;

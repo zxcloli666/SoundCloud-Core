@@ -31,8 +31,15 @@ pub struct LivePlayer {
     pub player: Player,
     pub seek: SeekControl,
     pub id: u64,
+    pub speed_bits: Arc<AtomicU64>,
     pub gain_bits: Arc<AtomicU32>,
     pub stream: Option<StreamHandle>,
+}
+
+#[derive(Clone)]
+pub struct StagedCrossfade {
+    pub sound: Sound,
+    pub speed_bits: Arc<AtomicU64>,
 }
 
 impl LivePlayer {
@@ -64,6 +71,7 @@ pub struct Core {
     pub output_format: Arc<AtomicU64>,
     pub mixer: Arc<Mutex<Mixer>>,
     pub sound: Mutex<Sound>,
+    pub staged_crossfade: Mutex<Option<StagedCrossfade>>,
     pub normalization_enabled: AtomicBool,
     pub normalization_gain: Mutex<f32>,
     pub volume: Mutex<f32>,
@@ -131,6 +139,7 @@ impl Core {
             output_format: parts.output_format,
             mixer: parts.mixer,
             sound: Mutex::new(Sound::new()),
+            staged_crossfade: Mutex::new(None),
             normalization_enabled: AtomicBool::new(true),
             normalization_gain: Mutex::new(1.0),
             volume: Mutex::new(0.25),

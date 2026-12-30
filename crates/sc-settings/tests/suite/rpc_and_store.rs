@@ -105,6 +105,13 @@ async fn patch_validates_clamps_and_normalizes_all_field_kinds() {
             "soundwave_genres": ["rock", " rock ", ""],
             "soundwave_hide_liked": true,
             "soundwave_hide_listened": false,
+            "soundwave_no_remixes": true,
+            "track_trims": {
+                "soundcloud:tracks:1": { "start_ms": 5000, "end_ms": 45000 },
+                "soundcloud:tracks:2": { "start_ms": 5000, "end_ms": 5050 },
+                "soundcloud:tracks:3": { "start_ms": 0 }
+            },
+            "liked_catalog_albums": [" alb-1 ", "alb-2", "alb-1", ""],
             "blocked_keywords": ["  Sped   Up ", "sped up", ""],
             "lyrics_visualizer": true,
             "lyrics_highlight": "line",
@@ -142,6 +149,16 @@ async fn patch_validates_clamps_and_normalizes_all_field_kinds() {
     assert_eq!(patched.search_playback, SearchPlayback::Similar);
     assert_eq!(patched.soundwave_languages, vec!["ru", "en"]);
     assert_eq!(patched.soundwave_genres, vec!["rock"]);
+    assert!(patched.soundwave_no_remixes);
+    assert_eq!(patched.track_trims.len(), 1);
+    assert_eq!(
+        patched.track_trims.get("soundcloud:tracks:1"),
+        Some(&sc_settings::TrackTrim {
+            start_ms: Some(5000),
+            end_ms: Some(45000),
+        })
+    );
+    assert_eq!(patched.liked_catalog_albums, vec!["alb-1", "alb-2"]);
     assert_eq!(patched.blocked_keywords, vec!["Sped Up"]);
     assert_eq!(patched.lyrics_highlight, LyricsHighlight::Line);
     assert!(!patched.video_enabled);
@@ -530,6 +547,8 @@ async fn system_locale_sets_language_only_when_unset() {
         ("uk-UA", Language::Uk),
         ("de-DE", Language::De),
         ("ar-SA", Language::Ar),
+        ("zh-CN", Language::Zh),
+        ("zh_Hans", Language::Zh),
         ("ja-JP", Language::En),
     ] {
         let dir = tempdir().unwrap();

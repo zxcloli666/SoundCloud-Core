@@ -161,13 +161,6 @@ pub(crate) async fn page(
                 ..Page::of(Vec::new(), None, None)
             })
         }
-        Paging::Collection => {
-            let body: Paged = api.call(Call::get(&plan.path)).await?;
-            Ok(Page {
-                sync: body.sync,
-                ..Page::of(parse_all(plan.kind, body.collection), None, None)
-            })
-        }
         Paging::Single => single(api, key, plan).await,
         Paging::Catalog(size, most) => {
             let (cursor, done) = match at {

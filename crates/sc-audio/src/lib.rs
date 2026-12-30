@@ -27,7 +27,7 @@ pub use clock::ClockSample;
 pub use crossfade::{Crossfade, Curve};
 pub use decode::{
     ByteStream, DecodeMonoError, FileByteStream, Input, MONO_16K_RATE, StartAt, decode_mono_16k,
-    decode_mono_16k_bytes, is_ogg_opus,
+    decode_mono_16k_bytes, decode_mono_16k_head, decode_mono_16k_head_bytes, is_ogg_opus,
 };
 pub use engine::{Engine, EngineConfig, LoadOptions, Loaded};
 pub use error::Error;

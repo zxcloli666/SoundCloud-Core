@@ -73,6 +73,44 @@ impl Deck {
         }
         self.scrobble_playback();
         self.check_crossfade();
+        self.check_trim_end();
+    }
+
+    fn check_trim_end(&mut self) {
+        let Some(current) = self
+            .current
+            .as_ref()
+            .filter(|current| !current.ended)
+            .cloned()
+        else {
+            return;
+        };
+        let player = self.kit.player.clone();
+        if player.has_start_gate() {
+            return;
+        }
+        let (playing, ab_active, repeat) =
+            player.read(|state| (state.playing, state.ab_loop.is_some(), state.queue.repeat));
+        if !playing || ab_active {
+            return;
+        }
+        let Some(trim) =
+            super::trim::resolve_trim(&self.settings, false, &current.track.urn, current.duration)
+        else {
+            return;
+        };
+        let Some(end) = trim.end else {
+            return;
+        };
+        if self.pos < end {
+            return;
+        }
+        if repeat == crate::types::RepeatMode::One {
+            player.seek(trim.start);
+            return;
+        }
+        self.kit.engine.pause();
+        self.on_ended(true);
     }
 
     pub(crate) fn mono_ms(&self) -> u64 {

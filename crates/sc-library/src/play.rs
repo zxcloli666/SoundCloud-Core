@@ -10,7 +10,7 @@ use sc_player::{QueueContext, QueueContextKind};
 use sc_settings::{SearchPlayback, TrackSort};
 use tokio::time::Instant;
 
-use crate::discovery::filter::{genre_matches, query_terms, track_matches};
+use crate::discovery::filter::{genres_match, query_terms, track_matches};
 use crate::keys::ListKey;
 use crate::kinds::SearchMode;
 use crate::library::Library;
@@ -28,24 +28,52 @@ impl Library {
         start: Option<&str>,
         shuffle: bool,
     ) -> bool {
-        self.play_with(key, query, genre, start, shuffle, false)
+        let genres: Vec<String> = genre
+            .map(str::trim)
+            .filter(|g| !g.is_empty())
+            .map(str::to_owned)
+            .into_iter()
+            .collect();
+        self.play_with(key, query, &genres, start, shuffle, false)
+            .await
+    }
+
+    pub async fn play_filtered_genres(
+        &self,
+        key: &ListKey,
+        query: Option<&str>,
+        genres: &[String],
+        start: Option<&str>,
+        shuffle: bool,
+    ) -> bool {
+        self.play_with(key, query, genres, start, shuffle, false)
             .await
     }
 
     pub async fn play_ordered(&self, key: &ListKey, genre: Option<&str>) -> bool {
-        self.play_with(key, None, genre, None, false, true).await
+        let genres: Vec<String> = genre
+            .map(str::trim)
+            .filter(|g| !g.is_empty())
+            .map(str::to_owned)
+            .into_iter()
+            .collect();
+        self.play_with(key, None, &genres, None, false, true).await
     }
 
     async fn play_with(
         &self,
         key: &ListKey,
         query: Option<&str>,
-        genre: Option<&str>,
+        genres: &[String],
         start: Option<&str>,
         shuffle: bool,
         clear_shuffle: bool,
     ) -> bool {
-        let mut rows = self.rows_of(key).await;
+        let mut rows = if *key == ListKey::Likes && shuffle && start.is_none() {
+            self.rows_for_likes_shuffle().await
+        } else {
+            self.rows_of(key).await
+        };
         if key.feed() {
             let keep = self.feed_filter(key);
             rows.retain(|(_, t)| {
@@ -53,9 +81,14 @@ impl Library {
                     .is_none_or(|filter| filter.keeps(&t.urn, &self.0.entities))
             });
         }
-        let genre_val = genre.map(str::trim).filter(|g| !g.is_empty());
-        if let Some(want) = genre_val {
-            rows.retain(|(_, track)| genre_matches(track.genre.as_deref(), want));
+        let active_genres: Vec<String> = genres
+            .iter()
+            .map(|g| g.trim())
+            .filter(|g| !g.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if !active_genres.is_empty() {
+            rows.retain(|(_, track)| genres_match(track.genre.as_deref(), &active_genres));
         }
         let terms = query.map(query_terms).unwrap_or_default();
         if !terms.is_empty() {
@@ -93,7 +126,7 @@ impl Library {
             player.play(picked.clone(), Some(vec![picked]), context);
             return true;
         }
-        let filtered = genre_val.is_some() || !terms.is_empty();
+        let filtered = !active_genres.is_empty() || !terms.is_empty();
         let context = if filtered { None } else { self.context_of(key) };
         if !filtered && crate::discovery::play::wave_context(key).is_some() {
             self.latch_session(key);
@@ -104,6 +137,51 @@ impl Library {
             player.play(picked, Some(tracks), context);
         }
         true
+    }
+
+    async fn rows_for_likes_shuffle(&self) -> Vec<(String, Track)> {
+        let incomplete = self
+            .queries()
+            .map
+            .get(&ListKey::Likes)
+            .is_none_or(|query| query.items.is_empty() || query.next.is_some());
+        if !incomplete {
+            return self.rows_of(&ListKey::Likes).await;
+        }
+        if let Some(liked) = self.cached_all_liked().await
+            && !liked.tracks.is_empty()
+        {
+            return liked
+                .tracks
+                .iter()
+                .map(|track| (track.urn.clone(), track.clone()))
+                .collect();
+        }
+        let current = self.list_tracks(&ListKey::Likes);
+        let offline = self.0.cache.offline_liked_tracks();
+        if offline.len() > current.len() {
+            let items: Vec<crate::items::Item> = offline
+                .iter()
+                .map(|track| {
+                    let stored = self.0.entities.put_track(track);
+                    crate::items::Item::Track(Box::new(stored))
+                })
+                .collect();
+            let page = crate::fetch::Page::of(items, None, None);
+            self.seed(&ListKey::Likes, crate::query::Load::More, &[page]);
+            return offline
+                .into_iter()
+                .map(|track| (track.urn.clone(), track))
+                .collect();
+        }
+        match self.all_liked().await {
+            Ok(liked) if !liked.tracks.is_empty() => liked
+                .tracks
+                .iter()
+                .map(|track| (track.urn.clone(), track.clone()))
+                .collect(),
+            _ => self.rows_of(&ListKey::Likes).await,
+        }
     }
 
     pub async fn play_history_shelf(&self, start: &str) -> bool {

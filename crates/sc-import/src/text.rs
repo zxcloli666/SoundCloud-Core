@@ -35,7 +35,7 @@ pub fn plural_suffix(lang: Lang, count: usize) -> &'static str {
                 "other"
             }
         }
-        Lang::Ko => "other",
+        Lang::Ko | Lang::Zh => "other",
         Lang::En | Lang::Tr | Lang::De => {
             if count == 1 {
                 "one"
@@ -114,9 +114,10 @@ impl ImportFailureCode {
 
     pub const fn hint_key(self, kind: Option<ImportKind>) -> &'static str {
         match (self, kind) {
-            (Self::SourceNotFound, Some(ImportKind::Spotify)) => {
-                "import.hint_source_not_found_spotify"
-            }
+            (
+                Self::SourceNotFound,
+                Some(ImportKind::Spotify | ImportKind::SpotifyLikes | ImportKind::SpotifyPlaylist),
+            ) => "import.hint_source_not_found_spotify",
             (
                 Self::SourceNotFound,
                 Some(ImportKind::Yandex | ImportKind::YmLikes | ImportKind::YmPlaylist),

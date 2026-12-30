@@ -325,6 +325,7 @@ fn language_tag(lang: Lang) -> &'static str {
         Lang::Uk => "uk-UA",
         Lang::De => "de-DE",
         Lang::Ar => "ar-SA",
+        Lang::Zh => "zh-CN",
     }
 }
 

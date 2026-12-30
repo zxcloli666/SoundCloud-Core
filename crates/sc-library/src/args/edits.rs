@@ -26,6 +26,16 @@ pub struct LibraryPlaylistTrack {
     pub place: Option<PlaylistPlace>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct LibraryPlaylistTracks {
+    pub playlist: String,
+    pub tracks: Vec<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub place: Option<PlaylistPlace>,
+}
+
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibraryPlaylistOrder {

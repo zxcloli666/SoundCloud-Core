@@ -4,8 +4,10 @@ mod engine;
 mod failure;
 mod http;
 pub mod legacy;
+mod library_types;
 mod matcher;
 mod matcher_finder;
+mod request_types;
 mod rpc;
 mod save;
 mod source;
@@ -14,6 +16,7 @@ mod stored_session;
 mod sync_append;
 mod sync_plan;
 mod sync_run;
+mod sync_tokens;
 mod sync_types;
 mod text;
 mod types;
@@ -39,12 +42,13 @@ use crate::stored::StoredImport;
 use crate::stored_session::StoredSessionDoc;
 
 pub use args::{
-    ImportDetectArg, ImportFindTracksArg, ImportIdArg, ImportSetMatchArg, ImportSyncEnableArg,
-    ImportSyncReconnectArg, ImportTextArg, ImportYmLibraryArg,
+    ImportDetectArg, ImportFindTracksArg, ImportIdArg, ImportSetMatchArg, ImportSpotifyLibraryArg,
+    ImportSyncEnableArg, ImportSyncReconnectArg, ImportTextArg, ImportVkLibraryArg,
+    ImportYmLibraryArg,
 };
 pub use config::{
-    Clock, DEFAULT_SPOTIFY, DEFAULT_YANDEX, DEFAULT_YOUTUBE, Endpoints, LEGACY_ACCOUNT,
-    MemoryVault, SystemClock, Timing, TokenVault,
+    Clock, DEFAULT_SPOTIFY, DEFAULT_SPOTIFY_API, DEFAULT_VK, DEFAULT_YANDEX, DEFAULT_YOUTUBE,
+    Endpoints, LEGACY_ACCOUNT, MemoryVault, SystemClock, Timing, TokenVault,
 };
 pub use engine::{
     CHUNK_FAMILY, HISTORY_KEY, Import, MISSED_KEY, NOTICE_EVENT, STATE_KEY, SYNC_KEY,
@@ -52,6 +56,8 @@ pub use engine::{
 pub use failure::{ImportFailure, ImportFailureAction, ImportFailureCode};
 pub use matcher::CHUNK_SIZE;
 pub use matcher_finder::finder_query;
+pub use source::spotify_api::clean_token as clean_spotify_token;
+pub use source::vk::clean_token as clean_vk_token;
 pub use source::ym::clean_token;
 pub use source::{ExtList, ExtTrack, Source, detect};
 pub use sync_plan::{
@@ -67,7 +73,8 @@ pub use types::{
     DestinationMode, ImportDestination, ImportDestinationPatch, ImportFilePreview, ImportKind,
     ImportPendingCreate, ImportPendingState, ImportPhase, ImportPlaylist, ImportPrefill,
     ImportProgress, ImportRequest, ImportResult, ImportRow, ImportRowChunk, ImportSourceKind,
-    ImportStage, ImportState, ImportTab, TextPreview, YmLibrary, YmPlaylistInfo,
+    ImportStage, ImportState, ImportTab, SpotifyLibrary, SpotifyPlaylistInfo, TextPreview,
+    VkLibrary, VkPlaylistInfo, YmLibrary, YmPlaylistInfo,
 };
 
 const DOC_NAME: &str = "import";

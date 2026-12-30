@@ -42,6 +42,7 @@ async fn the_wave_asks_with_the_soundwave_settings() {
         "soundwave_genres": ["techno"],
         "soundwave_hide_listened": false,
         "soundwave_hide_liked": true,
+        "soundwave_no_remixes": true,
     }))
     .await;
     rig.player.play(track(1), None, None);
@@ -52,6 +53,7 @@ async fn the_wave_asks_with_the_soundwave_settings() {
     assert!(asked.contains("genres=techno"), "{asked}");
     assert!(asked.contains("hide_listened=0"), "{asked}");
     assert!(asked.contains("hide_liked=1"), "{asked}");
+    assert!(asked.contains("no_remixes=true"), "{asked}");
 }
 
 #[tokio::test]

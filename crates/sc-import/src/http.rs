@@ -43,6 +43,28 @@ pub(crate) async fn post_json(
     send(net, "POST", url, headers, Some(encoded), cancel).await
 }
 
+pub(crate) async fn post_form(
+    net: &Net,
+    url: String,
+    headers: Vec<(String, String)>,
+    fields: &[(&str, &str)],
+    cancel: &AtomicBool,
+) -> Result<Reply, String> {
+    let mut headers = headers;
+    headers.push((
+        "content-type".to_string(),
+        "application/x-www-form-urlencoded".to_string(),
+    ));
+    let body = {
+        let mut encoder = url::form_urlencoded::Serializer::new(String::new());
+        for (key, value) in fields {
+            encoder.append_pair(key, value);
+        }
+        encoder.finish()
+    };
+    send(net, "POST", url, headers, Some(body), cancel).await
+}
+
 async fn send(
     net: &Net,
     method: &str,

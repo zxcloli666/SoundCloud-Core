@@ -34,6 +34,7 @@ impl Library {
             genres: settings.soundwave_genres.clone(),
             hide_listened: settings.soundwave_hide_listened,
             hide_liked: settings.soundwave_hide_liked,
+            no_remixes: settings.soundwave_no_remixes,
         });
         let before = lock(&self.0.taste_prefs).replace(prefs.clone());
         let Some(before) = before.filter(|before| *before != prefs) else {
@@ -42,7 +43,8 @@ impl Library {
         let refetch = before.languages != prefs.languages
             || before.genres != prefs.genres
             || before.hide_listened != prefs.hide_listened
-            || before.hide_liked != prefs.hide_liked;
+            || before.hide_liked != prefs.hide_liked
+            || before.no_remixes != prefs.no_remixes;
         if refetch {
             self.invalidate_wave();
             let keys: Vec<ListKey> = self

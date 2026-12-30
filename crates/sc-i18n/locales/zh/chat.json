@@ -1,0 +1,20 @@
+{
+  "new_message": "新消息",
+  "kicked": "你已被移出",
+  "removed": "你已被移出聊天",
+  "banned": "你已被封禁",
+  "muted": "你已被禁言",
+  "host": "你现在是房主",
+  "chat": "聊天",
+  "group": "群组",
+  "public": "公开聊天",
+  "room": "房间",
+  "track": "曲目：{title}",
+  "playlist": "歌单：{title}",
+  "profile": "主页：{title}",
+  "photo": "图片",
+  "photos": "{count} 张图片",
+  "room_invite": "房间邀请",
+  "device_title": "聊天有新设备登录",
+  "device_body": "{device}。是你本人吗？"
+}

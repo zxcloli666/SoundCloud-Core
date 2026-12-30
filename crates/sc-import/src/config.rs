@@ -3,22 +3,28 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const DEFAULT_SPOTIFY: &str = "https://open.spotify.com";
+pub const DEFAULT_SPOTIFY_API: &str = "https://api.spotify.com/v1";
 pub const DEFAULT_YANDEX: &str = "https://api.music.yandex.net";
 pub const DEFAULT_YOUTUBE: &str = "https://www.youtube.com";
+pub const DEFAULT_VK: &str = "https://api.vk.com/method";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Endpoints {
     pub spotify: String,
+    pub spotify_api: String,
     pub yandex: String,
     pub youtube: String,
+    pub vk: String,
 }
 
 impl Default for Endpoints {
     fn default() -> Self {
         Self {
             spotify: DEFAULT_SPOTIFY.to_string(),
+            spotify_api: DEFAULT_SPOTIFY_API.to_string(),
             yandex: DEFAULT_YANDEX.to_string(),
             youtube: DEFAULT_YOUTUBE.to_string(),
+            vk: DEFAULT_VK.to_string(),
         }
     }
 }
@@ -34,6 +40,7 @@ pub struct Timing {
     pub match_retry_max: Duration,
     pub spotify_retry_pause: Duration,
     pub ym_retry_pause: Duration,
+    pub vk_retry_pause: Duration,
     pub conflict_retry_pause: Duration,
     pub session_persist_delay: Duration,
     pub pending_ttl: Duration,
@@ -52,6 +59,7 @@ impl Default for Timing {
             match_retry_max: Duration::from_secs(30),
             spotify_retry_pause: Duration::from_millis(600),
             ym_retry_pause: Duration::from_millis(500),
+            vk_retry_pause: Duration::from_millis(500),
             conflict_retry_pause: Duration::from_secs(5),
             session_persist_delay: Duration::from_millis(400),
             pending_ttl: Duration::from_secs(24 * 60 * 60),

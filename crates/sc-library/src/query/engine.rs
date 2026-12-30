@@ -9,6 +9,7 @@ use crate::query::{Load, Query, Run};
 impl Library {
     pub fn open(&self, key: ListKey) -> String {
         let key = key.normal();
+        let mut hydrated_tracks = Vec::new();
         let load = {
             let mut queries = self.queries();
             let query = queries
@@ -17,8 +18,32 @@ impl Library {
                 .or_insert_with(|| Query::new(key.clone()));
             query.watchers += 1;
             query.idle_since = None;
+            if key == ListKey::Likes && query.loaded_at.is_none() && query.items.is_empty() {
+                let offline = self.0.cache.offline_liked_tracks();
+                if !offline.is_empty() {
+                    query.items = offline.iter().map(|track| track.urn.clone()).collect();
+                    query.updated_at = self
+                        .0
+                        .cache
+                        .offline_view()
+                        .updated_at
+                        .unwrap_or_else(crate::library::now_ms);
+                    hydrated_tracks = offline;
+                }
+            }
             query.wants()
         };
+        if !hydrated_tracks.is_empty() {
+            let items: Vec<crate::items::Item> = hydrated_tracks
+                .into_iter()
+                .map(|track| {
+                    let stored = self.0.entities.put_track(&track);
+                    crate::items::Item::Track(Box::new(stored))
+                })
+                .collect();
+            let page = crate::fetch::Page::of(items, None, None);
+            self.seed(&ListKey::Likes, Load::More, &[page]);
+        }
         match load {
             Some(load) => self.start(&key, load),
             None => {

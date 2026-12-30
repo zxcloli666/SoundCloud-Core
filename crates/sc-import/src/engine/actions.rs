@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 
 use sc_app::{FileFilter, OpenSpec, PickKind, PickText};
 use sc_model::{Track, canonical_track_urn};
@@ -12,14 +12,13 @@ use crate::failure::ImportFailureCode;
 use crate::matcher::CHUNK_SIZE;
 use crate::matcher_finder::find_tracks;
 use crate::source::text::preview;
-use crate::source::ym::{Ym, clean_token};
 use crate::source::{Source, detect};
 use crate::sync_plan::syncable;
 use crate::sync_types::ImportNotice;
 use crate::text::{list_files_label, pick_list_title};
 use crate::types::{
     ImportDestinationPatch, ImportFilePreview, ImportPhase, ImportPrefill, ImportRequest,
-    ImportRowChunk, ImportSourceKind, TextPreview, YmLibrary,
+    ImportRowChunk, ImportSourceKind, TextPreview,
 };
 
 const MAX_LIST_FILE_BYTES: u64 = 2 * 1024 * 1024;
@@ -165,42 +164,6 @@ impl Import {
         if let Some(request) = request {
             self.launch(state, request);
         }
-    }
-
-    pub async fn ym_library(&self, token: Option<String>) -> Result<YmLibrary, RpcError> {
-        let (epoch, remembered) = {
-            let state = self.lock();
-            (state.epoch, state.session_ym_token.clone())
-        };
-        let stored = match remembered {
-            Some(token) => Some(token),
-            None => self.vault_token().await,
-        };
-        let resolved = token
-            .as_deref()
-            .map(clean_token)
-            .filter(|t| !t.is_empty())
-            .or(stored)
-            .ok_or_else(|| RpcError::new("ym_token_invalid", "missing yandex music token"))?;
-        let cancel = AtomicBool::new(false);
-        let lib = Ym {
-            net: &self.0.net,
-            base: &self.0.endpoints.yandex,
-            retry_pause: self.0.timing.ym_retry_pause,
-            token: Some(&resolved),
-            cancel: &cancel,
-        }
-        .library()
-        .await
-        .map_err(|failure| {
-            tracing::warn!(code = ?failure.code, detail = %failure.detail, "[Import] ym library failed");
-            RpcError::new(code_str(failure.code), failure.detail)
-        })?;
-        let mut state = self.lock();
-        if state.epoch == epoch {
-            state.session_ym_token = Some(resolved);
-        }
-        Ok(lib)
     }
 
     pub async fn find_tracks(&self, query: &str) -> Result<Vec<Track>, RpcError> {

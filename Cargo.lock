@@ -3840,6 +3840,7 @@ dependencies = [
  "bytes",
  "sc-api",
  "sc-app",
+ "sc-audio",
  "sc-audio-fp",
  "sc-auth",
  "sc-i18n",

@@ -182,14 +182,16 @@ impl Library {
     }
 
     pub(crate) fn taste_query(&self, call: Call, home: bool) -> Call {
-        let (languages, genres, hide_listened, hide_liked) = self.0.settings.read(|settings| {
-            (
-                joined(&settings.soundwave_languages),
-                joined(&settings.soundwave_genres),
-                settings.soundwave_hide_listened,
-                settings.soundwave_hide_liked,
-            )
-        });
+        let (languages, genres, hide_listened, hide_liked, no_remixes) =
+            self.0.settings.read(|settings| {
+                (
+                    joined(&settings.soundwave_languages),
+                    joined(&settings.soundwave_genres),
+                    settings.soundwave_hide_listened,
+                    settings.soundwave_hide_liked,
+                    settings.soundwave_no_remixes,
+                )
+            });
         let mut call = call;
         if home && !languages.is_empty() {
             call = call.query("languages", languages);
@@ -197,8 +199,13 @@ impl Library {
         if home && !genres.is_empty() {
             call = call.query("genres", genres);
         }
-        call.query("hide_listened", if hide_listened { "1" } else { "0" })
-            .query("hide_liked", if hide_liked { "1" } else { "0" })
+        call = call
+            .query("hide_listened", if hide_listened { "1" } else { "0" })
+            .query("hide_liked", if hide_liked { "1" } else { "0" });
+        if no_remixes {
+            call = call.query("no_remixes", "true");
+        }
+        call
     }
 }
 

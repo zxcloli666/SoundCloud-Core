@@ -7,7 +7,7 @@ use crate::cache::Cache;
 use crate::ports::ExportJob;
 use crate::request::Request;
 use crate::sync::lock;
-use crate::types::{ExportFormat, ExportOutcome, ExportTags};
+use crate::types::{ExportEffects, ExportFormat, ExportOptions, ExportOutcome, ExportTags};
 
 const MAX_COVER_BYTES: usize = 8 * 1024 * 1024;
 const CLEAN_WAIT_STEPS: u32 = 150;
@@ -108,6 +108,20 @@ impl Cache {
         format: ExportFormat,
         tags: &ExportTags,
     ) -> Result<(), String> {
+        self.export_track_with_effects(req, dest, cover_url, format, tags, None)
+            .await
+    }
+
+    pub async fn export_track_with_effects(
+        &self,
+        req: Request,
+        dest: &Path,
+        cover_url: Option<String>,
+        format: ExportFormat,
+        tags: &ExportTags,
+        effects: Option<ExportEffects>,
+    ) -> Result<(), String> {
+        let effects = effects.and_then(ExportEffects::normalized);
         let urn = req.urn.clone();
         let _hold = self.hold_for_export(&urn);
         let entry = self.ensure_cached(req).await?;
@@ -128,6 +142,7 @@ impl Cache {
                     dest: dest.to_path_buf(),
                     format,
                     tags: tags.clone(),
+                    effects,
                 };
                 return match transcoder.export(job(cover.clone())).await {
                     Err(error) if cover.is_some() => {
@@ -141,6 +156,11 @@ impl Cache {
             }
         }
 
+        if effects.is_some() {
+            return Err(
+                "Cannot export with speed/pitch effects: audio transcoder is unavailable".into(),
+            );
+        }
         if format == ExportFormat::Mp3 {
             return Err("Cannot export to mp3: audio transcoder is unavailable".into());
         }
@@ -163,6 +183,27 @@ impl Cache {
         format: ExportFormat,
         tags: &ExportTags,
     ) -> Result<ExportOutcome, String> {
+        self.export_to_dir_with_options(
+            req,
+            dir,
+            file_name,
+            ExportOptions {
+                cover_url,
+                format,
+                tags: tags.clone(),
+                effects: None,
+            },
+        )
+        .await
+    }
+
+    pub async fn export_to_dir_with_options(
+        &self,
+        req: Request,
+        dir: &Path,
+        file_name: &str,
+        options: ExportOptions,
+    ) -> Result<ExportOutcome, String> {
         let name =
             plain_file_name(file_name).ok_or_else(|| format!("bad file name: {file_name}"))?;
         tokio::fs::create_dir_all(dir)
@@ -180,8 +221,15 @@ impl Cache {
                 skipped: true,
             });
         }
-        self.export_track(req, &dest, cover_url, format, tags)
-            .await?;
+        self.export_track_with_effects(
+            req,
+            &dest,
+            options.cover_url,
+            options.format,
+            &options.tags,
+            options.effects,
+        )
+        .await?;
         Ok(ExportOutcome {
             path,
             skipped: false,

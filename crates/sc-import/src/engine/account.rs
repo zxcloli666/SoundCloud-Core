@@ -138,6 +138,8 @@ impl Import {
             state.reset_run();
             state.last_request = None;
             state.session_ym_token = None;
+            state.session_spotify_token = None;
+            state.session_vk_token = None;
             state.sync_running = None;
             state.sync_enabling = None;
             state.ym_connected = token.is_some();

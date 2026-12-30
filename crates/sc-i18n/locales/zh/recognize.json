@@ -1,0 +1,11 @@
+{
+  "permission_denied": "麦克风或系统音频权限已关闭",
+  "unavailable": "此设备不支持音频捕获",
+  "no_device": "未找到音频输入设备",
+  "no_audio": "未检测到声音，请检查音量或音源",
+  "rate_limited": "识别请求过多，请稍后再试",
+  "unauthorized": "登录后即可识别曲目",
+  "network_error": "无法连接识别服务器",
+  "failed": "无法识别该曲目",
+  "no_match": "未找到匹配的曲目"
+}

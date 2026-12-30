@@ -40,7 +40,10 @@ pub use cache::AnalysisCache;
 pub use file_stream::FileByteStream;
 pub(crate) use input::ActiveSource;
 pub use input::Input;
-pub use mono16k::{DecodeMonoError, MONO_16K_RATE, decode_mono_16k, decode_mono_16k_bytes};
+pub use mono16k::{
+    DecodeMonoError, MONO_16K_RATE, decode_mono_16k, decode_mono_16k_bytes, decode_mono_16k_head,
+    decode_mono_16k_head_bytes,
+};
 pub use normalization::{read_cached_gain, resolve_gain_checked};
 #[cfg(feature = "decode-opus")]
 pub use opus::is_ogg_opus;

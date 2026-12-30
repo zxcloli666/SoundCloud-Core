@@ -55,7 +55,8 @@ pub use ab::AB_MIN_GAP;
 pub use args::{
     PlayerAbCycle, PlayerAbNudge, PlayerAdd, PlayerContext, PlayerIndex, PlayerMove, PlayerOrigin,
     PlayerPitch, PlayerPitchMode, PlayerPlay, PlayerPlayAt, PlayerRate, PlayerRepeat, PlayerSeek,
-    PlayerShuffle, PlayerSleepStart, PlayerTrack, PlayerTracks, PlayerVolume,
+    PlayerShuffle, PlayerSleepStart, PlayerTrack, PlayerTracks, PlayerTrimClear, PlayerTrimSet,
+    PlayerVolume,
 };
 pub use deck::{
     DECK_KEY, LocalFiles, NOTICE_EVENT, NoticeKind, Pace, Parts, PlayerDeck, PlayerNotice, bind,

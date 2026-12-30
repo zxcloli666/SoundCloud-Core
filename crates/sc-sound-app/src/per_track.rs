@@ -53,7 +53,12 @@ impl Sound {
             if moved {
                 self.sync_track(state);
             } else {
-                capture(state);
+                let actual = speed_of(&self.0.player.now());
+                if state.live.speed == actual {
+                    capture(state);
+                } else {
+                    state.live.speed = actual;
+                }
             }
         });
     }
@@ -66,6 +71,7 @@ impl Sound {
         let Some((urn, sound)) = found else {
             if let Some(active) = state.tracks.active.take() {
                 apply_speed(active.baseline, &self.0.player);
+                state.live.speed = active.baseline;
             }
             return;
         };
@@ -74,7 +80,9 @@ impl Sound {
             .active
             .as_ref()
             .map_or(state.live.speed, |active| active.baseline);
-        apply_speed(sound.speed, &self.0.player);
+        let speed = sound.speed;
+        apply_speed(speed, &self.0.player);
+        state.live.speed = speed;
         state.tracks.keep(&urn, sound);
         state.tracks.active = Some(Active { urn, baseline });
     }

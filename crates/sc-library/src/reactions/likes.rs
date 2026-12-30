@@ -151,6 +151,16 @@ impl Library {
         });
     }
 
+    pub(crate) async fn cached_all_liked(&self) -> Option<LikedTracks> {
+        let owner = self.me()?;
+        let epoch = self.0.likes_epoch.load(Ordering::SeqCst);
+        let cache = self.0.all_likes.lock().await;
+        cache
+            .as_ref()
+            .filter(|known| known.owner == owner && known.epoch == epoch)
+            .map(|known| known.liked.clone())
+    }
+
     pub async fn all_liked(&self) -> Result<LikedTracks, ApiError> {
         let Some(owner) = self.me() else {
             return Ok(LikedTracks::default());
@@ -173,11 +183,19 @@ impl Library {
         let mut at = None;
         loop {
             let page = self.page(&ListKey::Likes, &plan, at.as_ref()).await?;
+            self.seed(
+                &ListKey::Likes,
+                crate::query::Load::More,
+                std::slice::from_ref(&page),
+            );
             let fresh: Vec<Track> = page
                 .items
                 .into_iter()
                 .filter_map(|item| match item {
-                    Item::Track(track) => seen.insert(track.urn.clone()).then_some(*track),
+                    Item::Track(track) => {
+                        let stored = self.0.entities.put_track(&track);
+                        seen.insert(stored.urn.clone()).then_some(stored)
+                    }
                     _ => None,
                 })
                 .collect();

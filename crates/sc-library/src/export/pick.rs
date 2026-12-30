@@ -1,5 +1,5 @@
 use sc_app::{FileFilter, OpenSpec, PickKind, PickText, SaveSpec};
-use sc_cache::ExportFormat;
+use sc_cache::{ExportEffects, ExportFormat};
 use sc_rpc::RpcError;
 
 use crate::export::SaveNames;
@@ -12,6 +12,7 @@ impl Library {
         key: ListKey,
         title: &str,
         format: ExportFormat,
+        effects: Option<ExportEffects>,
         text: PickText,
     ) -> Result<bool, RpcError> {
         if self.export_running() {
@@ -26,12 +27,59 @@ impl Library {
         let Some(root) = self.0.picker.open(spec).await?.into_iter().next() else {
             return Ok(false);
         };
-        Ok(self.export_collection(key, title, format, &root))
+        Ok(self.export_collection_with_effects(key, title, format, &root, effects))
+    }
+
+    pub async fn export_tracks_pick(
+        &self,
+        scope: &str,
+        title: &str,
+        urns: Vec<String>,
+        format: ExportFormat,
+        effects: Option<ExportEffects>,
+        text: PickText,
+    ) -> Result<bool, RpcError> {
+        if self.export_running() {
+            return Ok(false);
+        }
+        let spec = OpenSpec {
+            kind: PickKind::Folder,
+            title: text.title,
+            filter: None,
+            directory: None,
+        };
+        let Some(root) = self.0.picker.open(spec).await?.into_iter().next() else {
+            return Ok(false);
+        };
+        Ok(self.export_tracks(scope, title, urns, format, &root, effects))
+    }
+
+    pub async fn export_cached_pick(
+        &self,
+        title: &str,
+        format: ExportFormat,
+        effects: Option<ExportEffects>,
+        text: PickText,
+    ) -> Result<bool, RpcError> {
+        if self.export_running() {
+            return Ok(false);
+        }
+        let spec = OpenSpec {
+            kind: PickKind::Folder,
+            title: text.title,
+            filter: None,
+            directory: None,
+        };
+        let Some(root) = self.0.picker.open(spec).await?.into_iter().next() else {
+            return Ok(false);
+        };
+        Ok(self.export_cached(title, format, &root, effects))
     }
 
     pub async fn save_track_pick(
         &self,
         urn: &str,
+        effects: Option<ExportEffects>,
         text: PickText,
     ) -> Result<Option<String>, RpcError> {
         let names = self.names_for_save(urn)?;
@@ -45,7 +93,7 @@ impl Library {
         let Some(dest) = self.0.picker.save(spec).await? else {
             return Ok(None);
         };
-        self.save_track(urn, &dest).await?;
+        self.save_track_with_effects(urn, &dest, effects).await?;
         Ok(Some(dest.to_string_lossy().into_owned()))
     }
 

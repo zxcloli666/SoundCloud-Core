@@ -386,6 +386,115 @@ async fn permission_denied_sets_error_and_resumes_player() {
     assert!(player.now().playing);
 }
 
+fn make_wav_16k(seconds: f32) -> Vec<u8> {
+    let sample_rate: u32 = 16_000;
+    let total = (seconds * sample_rate as f32) as usize;
+    let data_bytes = (total * 2) as u32;
+    let mut out = Vec::with_capacity(44 + data_bytes as usize);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&sample_rate.to_le_bytes());
+    out.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_bytes.to_le_bytes());
+    for i in 0..total {
+        let t = i as f32 / sample_rate as f32;
+        let v = (2.0 * std::f32::consts::PI * 440.0 * t).sin() * 0.4;
+        let s = (v * i16::MAX as f32) as i16;
+        out.extend_from_slice(&s.to_le_bytes());
+    }
+    out
+}
+
+#[tokio::test]
+async fn start_file_decodes_audio_matches_and_records_history() {
+    let server = queued_server(vec![Reply::json(
+        200,
+        r#"{
+            "status": "matched",
+            "match": {
+                "title": "File Song",
+                "artist": "Local Artist",
+                "source": "local",
+                "confidence": 0.92
+            }
+        }"#,
+    )])
+    .await;
+    let (dir, app, _player, recognize) =
+        setup_app(&server, Arc::new(NoCapturePort), fast_timing()).await;
+    let audio_path = dir.path().join("clip.wav");
+    std::fs::write(&audio_path, make_wav_16k(2.0)).unwrap();
+
+    app.dispatch(
+        "recognize.start_file",
+        json!({ "path": audio_path.to_string_lossy() }),
+    )
+    .await
+    .unwrap();
+
+    wait_for_phase(&recognize, RecognizePhase::Matched).await;
+    let state = recognize.state();
+    assert_eq!(state.source, CaptureSource::File);
+    assert_eq!(
+        state.result.as_ref().map(|m| m.title.as_str()),
+        Some("File Song")
+    );
+    assert_eq!(recognize.history().items.len(), 1);
+    assert_eq!(
+        recognize.history().items[0].capture_source,
+        CaptureSource::File
+    );
+}
+
+#[tokio::test]
+async fn start_file_missing_path_reports_decode_error() {
+    let server = queued_server(Vec::new()).await;
+    let (_dir, app, _player, recognize) =
+        setup_app(&server, Arc::new(NoCapturePort), fast_timing()).await;
+
+    app.dispatch(
+        "recognize.start_file",
+        json!({ "path": "/nonexistent/recognize-missing.wav" }),
+    )
+    .await
+    .unwrap();
+
+    wait_for_phase(&recognize, RecognizePhase::Error).await;
+    assert_eq!(
+        recognize.state().error_code.as_deref(),
+        Some("file_decode_failed")
+    );
+}
+
+#[tokio::test]
+async fn start_file_short_clip_reports_network_error_on_server_failure() {
+    let server = queued_server(vec![Reply::json(500, r#"{"error":"internal"}"#)]).await;
+    let (dir, app, _player, recognize) =
+        setup_app(&server, Arc::new(NoCapturePort), fast_timing()).await;
+    let audio_path = dir.path().join("short.wav");
+    std::fs::write(&audio_path, make_wav_16k(2.0)).unwrap();
+
+    app.dispatch(
+        "recognize.start_file",
+        json!({ "path": audio_path.to_string_lossy() }),
+    )
+    .await
+    .unwrap();
+
+    wait_for_phase(&recognize, RecognizePhase::Error).await;
+    assert_eq!(
+        recognize.state().error_code.as_deref(),
+        Some("network_error")
+    );
+}
+
 #[test]
 fn ts_types_export_cleanly() {
     let cfg = ts_rs::Config::default();
@@ -393,6 +502,7 @@ fn ts_types_export_cleanly() {
     let _ = RecognizeHistory::decl(&cfg);
     let _ = RecognizeNotice::decl(&cfg);
     let _ = RecognizeStartArgs::decl(&cfg);
+    let _ = RecognizeFileArgs::decl(&cfg);
     let _ = RecognizeHistoryRemoveArgs::decl(&cfg);
     let _ = RecognizeOpenSettingsArgs::decl(&cfg);
 }

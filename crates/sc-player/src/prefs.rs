@@ -9,6 +9,7 @@ pub(crate) struct Prefs {
     pub soundwave_genres: Vec<String>,
     pub soundwave_hide_liked: bool,
     pub soundwave_hide_listened: bool,
+    pub soundwave_no_remixes: bool,
 }
 
 impl Default for Prefs {
@@ -19,6 +20,7 @@ impl Default for Prefs {
             soundwave_genres: Vec::new(),
             soundwave_hide_liked: false,
             soundwave_hide_listened: true,
+            soundwave_no_remixes: false,
         }
     }
 }

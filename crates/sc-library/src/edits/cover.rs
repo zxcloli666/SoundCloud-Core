@@ -89,13 +89,36 @@ impl Library {
             .json(&json!({ "image_data": image }))
             .silent(&QUIET)
             .timeout(UPLOAD_TIMEOUT);
-        let result = self.write(call).await;
+        let result: Result<Option<serde_json::Value>, ApiError> = self.0.api.call(call).await;
+        if result.is_ok() {
+            self.note_write(&format!("/playlists/{}/artwork", segment(playlist)));
+        }
         let mut edits = self.edits();
         let Some(job) = edits.covers.get_mut(playlist).filter(|job| job.seq == seq) else {
             return Ok(());
         };
         match result {
-            Ok(()) => {
+            Ok(body) => {
+                let immediate = body
+                    .as_ref()
+                    .and_then(|value| value.get("artwork_url").and_then(|v| v.as_str()))
+                    .map(str::trim)
+                    .filter(|url| !url.is_empty())
+                    .map(str::to_owned);
+                if let Some(artwork_url) = immediate {
+                    edits.covers.remove(playlist);
+                    drop(edits);
+                    self.0.entities.update_playlist(playlist, |entity| {
+                        entity.artwork_url = Some(artwork_url);
+                    });
+                    self.0.covers.remove(playlist);
+                    self.invalidate(|key| match key {
+                        ListKey::Playlist { urn } => urn == playlist,
+                        ListKey::MyPlaylists | ListKey::UserPlaylists { .. } => true,
+                        _ => false,
+                    });
+                    return Ok(());
+                }
                 job.look = Some(self.look_for_cover(playlist.to_string(), seq));
                 drop(edits);
                 self.cover_phase(playlist, CoverPhase::Syncing, None);

@@ -4,7 +4,8 @@ use sc_rpc::RpcError;
 use crate::args::{
     PlayerAbCycle, PlayerAbNudge, PlayerAdd, PlayerContext, PlayerIndex, PlayerMove, PlayerOrigin,
     PlayerPitch, PlayerPitchMode, PlayerPlay, PlayerPlayAt, PlayerRate, PlayerRepeat, PlayerSeek,
-    PlayerShuffle, PlayerSleepStart, PlayerTrack, PlayerTracks, PlayerVolume,
+    PlayerShuffle, PlayerSleepStart, PlayerTrack, PlayerTracks, PlayerTrimClear, PlayerTrimSet,
+    PlayerVolume,
 };
 use crate::player::Player;
 use crate::sleep::SLEEP_MOST;
@@ -155,7 +156,60 @@ fn register_sound(app: &mut Builder) {
     .method("player.ab_clear", |app: App, _: ()| async move {
         app.state::<Player>().ab_clear();
         Done::Ok(())
-    });
+    })
+    .method(
+        "player.set_trim",
+        |app: App, args: PlayerTrimSet| async move {
+            let urn = args
+                .urn
+                .as_deref()
+                .map(str::trim)
+                .filter(|urn| !urn.is_empty())
+                .map(str::to_owned)
+                .or_else(|| app.state::<Player>().now().track)
+                .ok_or_else(|| RpcError::new(RpcError::BAD_ARGS, "no track to trim"))?;
+            let trim = sc_settings::TrackTrim {
+                start_ms: args.start_ms,
+                end_ms: args.end_ms,
+            }
+            .normalized();
+            app.state::<sc_settings::SettingsHandle>()
+                .update(|settings| {
+                    match trim {
+                        Some(clean) => {
+                            settings.track_trims.insert(urn.clone(), clean);
+                        }
+                        None => {
+                            settings.track_trims.remove(&urn);
+                        }
+                    }
+                    Ok(())
+                })
+                .map_err(|err| RpcError::new(RpcError::BAD_ARGS, err))?;
+            Result::<Option<sc_settings::TrackTrim>, RpcError>::Ok(trim)
+        },
+    )
+    .method(
+        "player.clear_trim",
+        |app: App, args: Option<PlayerTrimClear>| async move {
+            let urn = args
+                .and_then(|args| args.urn)
+                .as_deref()
+                .map(str::trim)
+                .filter(|urn| !urn.is_empty())
+                .map(str::to_owned)
+                .or_else(|| app.state::<Player>().now().track);
+            if let Some(urn) = urn {
+                app.state::<sc_settings::SettingsHandle>()
+                    .update(|settings| {
+                        settings.track_trims.remove(&urn);
+                        Ok(())
+                    })
+                    .map_err(|err| RpcError::new(RpcError::BAD_ARGS, err))?;
+            }
+            Done::Ok(())
+        },
+    );
 }
 
 fn register_queue(app: &mut Builder) {
