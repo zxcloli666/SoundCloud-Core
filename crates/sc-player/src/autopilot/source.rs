@@ -1,3 +1,6 @@
+use std::collections::HashSet;
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use sc_api::ApiError;
 use sc_model::Track;
 
@@ -14,10 +17,12 @@ pub(crate) enum Source {
         path: String,
         size: usize,
         page: usize,
+        seen: HashSet<u64>,
         done: bool,
     },
     Superlikes {
         link: Option<String>,
+        visited: HashSet<String>,
     },
     Shuffled {
         all: All,
@@ -43,6 +48,7 @@ impl Source {
             path,
             size,
             page: loaded / size,
+            seen: HashSet::new(),
             done: false,
         }
     }
@@ -50,6 +56,7 @@ impl Source {
     pub fn superlikes(loaded: usize) -> Self {
         Source::Superlikes {
             link: Some(fetch::superlikes_link(loaded, LIKES_PAGE)),
+            visited: HashSet::new(),
         }
     }
 
@@ -76,6 +83,7 @@ impl Source {
                 path,
                 size,
                 page,
+                seen,
                 done,
             } => {
                 if *done {
@@ -83,15 +91,20 @@ impl Source {
                 }
                 let (batch, more) = fetch::page(api, path, *size, *page).await?;
                 *page += 1;
-                *done = !more || batch.is_empty();
+                let mut fingerprint = DefaultHasher::new();
+                for track in &batch {
+                    track.urn.hash(&mut fingerprint);
+                }
+                *done = !more || batch.is_empty() || !seen.insert(fingerprint.finish());
                 Ok(batch)
             }
-            Source::Superlikes { link } => {
+            Source::Superlikes { link, visited } => {
                 let Some(current) = link.clone() else {
                     return Ok(Vec::new());
                 };
                 let (batch, next) = fetch::superlikes(api, &current).await?;
-                *link = next;
+                visited.insert(current);
+                *link = next.filter(|url| !visited.contains(url));
                 Ok(batch)
             }
             Source::Shuffled { all, buffer, pos } => {
@@ -121,8 +134,8 @@ impl Source {
                     moments: false,
                 };
                 let batch = player.wave(ask).await;
-                *cursor = Some(batch.cursor).filter(|cursor| !cursor.is_empty());
-                *done = cursor.is_none();
+                *done = batch.cursor.is_empty() || cursor.as_ref() == Some(&batch.cursor);
+                *cursor = Some(batch.cursor);
                 Ok(batch.tracks)
             }
         }

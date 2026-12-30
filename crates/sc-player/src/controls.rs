@@ -1,40 +1,70 @@
+mod step;
+
 use std::sync::Arc;
 
-use sc_model::Track;
+use sc_model::{Track, canonical_track_urn};
 
 use crate::clock::now_ms;
-use crate::event::{EndReason, PlayerEvent, QueueEnded, TrackSkipped};
+use crate::event::PlayerEvent;
 use crate::player::Player;
-use crate::queue::Tracks;
+use crate::queue::Queue;
 use crate::sound::restarts_on_prev;
-use crate::state::State;
-use crate::types::{Action, QueueContext, RepeatMode};
-
-enum Then {
-    Nothing,
-    Pilot(Arc<Track>),
-    Ended(EndReason),
-}
+use crate::types::{Action, QueueContext, QueueContextKind};
 
 impl Player {
     pub fn play(&self, track: Track, queue: Option<Vec<Track>>, context: Option<QueueContext>) {
+        self.begin_queue(context, |state| {
+            let track = Arc::new(track);
+            match queue {
+                Some(list) => state.start(track, list.into_iter().map(Arc::new).collect()),
+                None => state.append_and_jump(track),
+            }
+        });
+    }
+
+    pub fn play_shelf(&self, track: Track, tracks: Vec<Track>, context: Option<QueueContext>) {
+        self.begin_queue(context, |queue| {
+            queue.start_shelf(Arc::new(track), tracks.into_iter().map(Arc::new).collect())
+        });
+    }
+
+    fn begin_queue(
+        &self,
+        context: Option<QueueContext>,
+        start: impl FnOnce(&mut Queue) -> Arc<Track>,
+    ) {
         if !self.allowed(Action::Play) {
             return;
         }
+        let apply_context = context.is_some() && self.allowed(Action::Control);
         self.reset_pilot();
-        let track = Arc::new(track);
         self.change(|state| {
-            let current = match queue {
-                Some(list) => state
-                    .queue
-                    .start(track, list.into_iter().map(Arc::new).collect()),
-                None => state.queue.append_and_jump(track),
-            };
+            let current = start(&mut state.queue);
             state.begin(current, 0.0);
+            if !apply_context {
+                return;
+            }
+            let (applied, similar_seed) = match &context {
+                Some(ctx) if ctx.kind == QueueContextKind::Similar && ctx.id.is_none() => {
+                    let seed = state.current_urn().and_then(canonical_track_urn);
+                    if seed.is_some() {
+                        (context.clone(), seed)
+                    } else {
+                        (None, None)
+                    }
+                }
+                other => (other.clone(), None),
+            };
+            if let Some(ctx) = applied {
+                state.queue.context = Some(ctx.clone());
+                self.arm_loaded(
+                    &ctx,
+                    similar_seed,
+                    state.queue.shuffle,
+                    state.queue.tracks.len(),
+                );
+            }
         });
-        if context.is_some() {
-            self.set_context(context);
-        }
     }
 
     pub fn play_at(&self, track: Track, at: f64) {
@@ -69,20 +99,23 @@ impl Player {
     }
 
     pub fn pause(&self) {
-        if self.allowed(Action::Control) {
-            self.change(|state| state.playing = false);
-        }
+        self.set_playing(Some(false));
     }
 
     pub fn resume(&self) {
-        if self.allowed(Action::Control) {
-            self.change(|state| state.playing = state.current.is_some());
-        }
+        self.set_playing(Some(true));
     }
 
     pub fn toggle(&self) {
+        self.set_playing(None);
+    }
+
+    fn set_playing(&self, playing: Option<bool>) {
         if self.allowed(Action::Control) {
-            self.change(|state| state.playing = state.current.is_some() && !state.playing);
+            self.change(|state| {
+                self.cancel_advance();
+                state.playing = state.current.is_some() && playing.unwrap_or(!state.playing);
+            });
         }
     }
 
@@ -135,92 +168,10 @@ impl Player {
             return;
         }
         let before = state.marks();
+        self.cancel_advance();
         state.seek_seq += 1;
         state.clock.place(pos, now_ms());
         self.publish(&mut state, &before);
         self.emit(PlayerEvent::Seek(pos));
-    }
-
-    pub(crate) fn step(&self, natural: bool) {
-        let then = self.change(|state| {
-            if natural
-                && state.queue.repeat == RepeatMode::One
-                && let Some(track) = state.current.clone()
-            {
-                state.begin(track, 0.0);
-                return Then::Nothing;
-            }
-            self.forward(state)
-        });
-        match then {
-            Then::Nothing => {}
-            Then::Pilot(seed) => self.autopilot(seed),
-            Then::Ended(reason) => self.ended(reason),
-        }
-    }
-
-    fn forward(&self, state: &mut State) -> Then {
-        let wrap = state.queue.repeat == RepeatMode::All;
-        let (found, skipped) = {
-            let inputs = self.inputs();
-            state.queue.forward(wrap, &|track| inputs.skips(track))
-        };
-        self.announce_skipped(&skipped);
-        if let Some(at) = found {
-            let track = state.queue.tracks[at].clone();
-            state.queue.jump(at);
-            state.begin(track, 0.0);
-            return Then::Nothing;
-        }
-        let seed = state
-            .current
-            .clone()
-            .or_else(|| state.queue.tracks.last().cloned());
-        match seed {
-            None => Then::Nothing,
-            Some(_) if wrap => {
-                state.playing = false;
-                Then::Ended(EndReason::Stopped)
-            }
-            Some(seed) => Then::Pilot(seed),
-        }
-    }
-
-    pub(crate) fn step_on(&self) -> bool {
-        match self.change(|state| self.forward(state)) {
-            Then::Nothing => true,
-            Then::Pilot(_) => false,
-            Then::Ended(reason) => {
-                self.ended(reason);
-                true
-            }
-        }
-    }
-
-    pub(crate) fn stop(&self, reason: EndReason) {
-        self.change(|state| state.playing = false);
-        self.ended(reason);
-    }
-
-    fn ended(&self, reason: EndReason) {
-        tracing::debug!(?reason, "[Player] queue ended");
-        self.emit(PlayerEvent::Ended(reason));
-        self.0.ended.emit(&QueueEnded { reason });
-    }
-
-    fn announce_skipped(&self, skipped: &Tracks) {
-        if skipped.is_empty() {
-            return;
-        }
-        let inputs = self.inputs();
-        for track in skipped {
-            if let Some(reason) = inputs.skip_reason(track) {
-                self.0.skipped.emit(&TrackSkipped {
-                    urn: track.urn.clone(),
-                    title: track.title.clone(),
-                    reason,
-                });
-            }
-        }
     }
 }

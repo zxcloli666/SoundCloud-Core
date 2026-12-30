@@ -255,31 +255,4 @@ async fn a_context_page_of_skipped_tracks_pulls_the_next_one() {
     assert_eq!(rig.hits(LIKES), 2);
 }
 
-#[tokio::test]
-async fn the_top_up_and_the_autopilot_share_the_context_pages() {
-    let slow = page([3, 4], true).after(Duration::from_millis(100));
-    let script = Script::default().on(LIKES, [slow, page([5, 6], false)]);
-    let timing = Timing {
-        top_up_delay: Duration::from_millis(10),
-        ..timing()
-    };
-    let rig = rig_with(script, timing).await;
-    rig.player.play(
-        track(2),
-        Some(tracks(1..=2)),
-        context(QueueContextKind::Likes),
-    );
-    rig.player.advance();
-    settle("both pages", || rig.player.tracks().len() == 6).await;
-    assert_eq!(ids(&rig.player.tracks()), vec![1, 2, 3, 4, 5, 6]);
-    assert_eq!(current(&rig.player), Some(3));
-    let pages: Vec<String> = rig
-        .server
-        .hits()
-        .iter()
-        .map(|hit| hit.path.clone())
-        .collect();
-    assert_eq!(pages.len(), 2);
-    assert!(pages[0].contains("page=0"), "{pages:?}");
-    assert!(pages[1].contains("page=1"), "{pages:?}");
-}
+mod pagination;

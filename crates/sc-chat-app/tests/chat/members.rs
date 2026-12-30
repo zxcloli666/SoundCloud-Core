@@ -136,3 +136,63 @@ async fn members_and_roles_follow_the_server() {
     assert_eq!(listed(&members), [pair(ME, "owner"), pair(PEER, "admin")]);
     assert_eq!(rig.server.calls_to("DELETE", &gone).len(), 1);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn late_invites_and_members_cannot_replace_the_reopened_thread() {
+    let band = ConversationSummary {
+        role: MemberRole::Owner,
+        ..group(1, "Band")
+    };
+    let rig = Rig::seeded(Seed {
+        convs: vec![band],
+        ..Seed::default()
+    })
+    .await;
+    let conv = id(1);
+    let members = format!("/chat/conversations/{conv}/members");
+    let invites = format!("/chat/conversations/{conv}/invites");
+    let key = format!("chat_members:{conv}");
+    let owner = json!([member(ME, "owner")]);
+    rig.server.json("GET", &members, owner.clone());
+    rig.open(conv).await;
+    rig.until(&key, "the owner loads", |view: &Value| {
+        listed(view).len() == 1
+    })
+    .await;
+    for (method, path, body, rpc, args) in [
+        (
+            "POST",
+            &invites,
+            json!({"token":"old-invite", "conversation_id":conv, "expires_at":90000000,"uses_left":null}),
+            "chat.invite_create",
+            json!({"conv":conv,"options":{"expires_in_s":null,"uses":null}}),
+        ),
+        (
+            "GET",
+            &members,
+            json!([member(ME, "owner"), member(PEER, "member")]),
+            "chat.public_people",
+            json!({"conv":conv}),
+        ),
+    ] {
+        let (gate, release) = crate::support::delayed(body);
+        let taken = rig.script(method, path, gate);
+        rig.server.json("GET", &members, owner.clone());
+        let reopen = async {
+            rig.taken(taken).await;
+            rig.call("chat.close", json!({"conv":conv})).await;
+            rig.open(conv).await;
+            release.send(()).unwrap();
+        };
+        tokio::join!(rig.call(rpc, args), reopen);
+        let view: Value = rig
+            .until(&key, "fresh members", |view: &Value| {
+                !listed(view).is_empty()
+            })
+            .await;
+        assert_eq!(listed(&view), [pair(ME, "owner")]);
+        assert_eq!(view["invites"], json!([]));
+    }
+}
+
+mod races;

@@ -43,8 +43,26 @@ fn rich_track(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn likes_and_playlists_come_out_sorted_and_resort_once_without_flicker() {
+    let mut first = rich_track(
+        1,
+        "Track 10",
+        "Account",
+        300_000,
+        50,
+        10,
+        Some("2022-01-01"),
+    );
+    first["enrichment"] = json!({
+        "state": "done",
+        "upload_kind": "original",
+        "availability": "indexed",
+        "primary_artist": {
+            "id": "artist-1", "name": "Zed", "source": "mb", "confidence": 0.9, "verified": true
+        },
+        "participants": [],
+    });
     let tracks = vec![
-        rich_track(1, "Track 10", "Zed", 300_000, 50, 10, Some("2022-01-01")),
+        first,
         rich_track(2, "Track 2", "Alpha", 120_000, 500, 90, Some("2025-06-01")),
         rich_track(3, "Cafe", "Beta", 200_000, 200, 40, None),
     ];
@@ -204,4 +222,35 @@ async fn filter_matches_across_artist_and_title_and_keeps_sort_order() {
         rig.library.filter(&key, "alpha"),
         vec![urn(3), urn(2), urn(1)]
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn title_and_duration_ties_use_clean_display_metadata() {
+    let tracks = vec![
+        rich_track(1, "Alpha - Zebra", "Alpha", 90_000, 1, 1, None),
+        rich_track(2, "Zulu - Écho 10", "Zulu", 100_000, 1, 1, None),
+        rich_track(
+            3,
+            "Zulu - Echo 2 [Official Audio]",
+            "Zulu",
+            100_000,
+            1,
+            1,
+            None,
+        ),
+    ];
+    let rig = rig(Script::default().on(LIKES_FIRST, [paged(tracks, false, Value::Null)])).await;
+    rig.sign_in().await;
+    rig.call("settings.patch", json!({ "likes_sort": "title" }))
+        .await;
+    open(&rig, json!({ "list": "likes" })).await;
+    loaded(&rig, "likes", 3).await;
+    assert_eq!(rig.items("likes"), [urn(3), urn(2), urn(1)]);
+    rig.call("settings.patch", json!({ "likes_sort": "duration" }))
+        .await;
+    settle("resorted by duration", || {
+        rig.items("likes") == [urn(1), urn(3), urn(2)]
+    })
+    .await;
+    assert_eq!(rig.items("likes"), [urn(1), urn(3), urn(2)]);
 }

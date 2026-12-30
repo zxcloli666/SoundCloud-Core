@@ -92,6 +92,9 @@ pub struct PlayerOrigin {
 pub struct PlayerMove {
     pub from: usize,
     pub to: usize,
+    #[serde(default)]
+    #[ts(optional)]
+    pub moved: Option<PlayerOrigin>,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]

@@ -1,3 +1,5 @@
+mod announce;
+
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
@@ -11,7 +13,7 @@ use tokio::task::AbortHandle;
 
 use crate::autopilot::Pilot;
 use crate::clock::now_ms;
-use crate::event::{PlayerEvent, QueueEnded, TrackSkipped, TrackStart};
+use crate::event::{PlayerEvent, QueueEnded, TrackSkipped};
 use crate::inputs::Inputs;
 use crate::state::{Marks, State};
 use crate::stored::Stored;
@@ -50,6 +52,7 @@ pub(crate) struct Inner {
     pub pilot: Mutex<Pilot>,
     pub now: Slice<PlayerNow>,
     pub queue: Slice<PlayerQueue>,
+    pub queue_changed: watch::Sender<Option<u64>>,
     pub clock: Slice<PlayerClock>,
     pub sleep: Slice<PlayerSleep>,
     pub ended: Event<QueueEnded>,
@@ -167,6 +170,9 @@ impl Player {
 
     pub(crate) fn publish(&self, state: &mut State, before: &Marks) {
         let now = now_ms();
+        if before.play_seq != state.play_seq || before.playing != state.playing {
+            self.cancel_advance();
+        }
         let rate_changed = (before.effective_rate - state.effective_rate()).abs() > 1e-6;
         if before.playing != state.playing || rate_changed {
             let pos = state.clock.position(before.playing, before.clock_rate, now);
@@ -183,6 +189,7 @@ impl Player {
         };
         if before.rev != state.queue.rev || !same_current {
             self.0.queue.set(PlayerQueue::of(state));
+            self.0.queue_changed.send_replace(None);
             self.schedule_top_up();
         }
         let view = PlayerNow::of(state);
@@ -214,44 +221,6 @@ impl Player {
         let stored = Stored::of(state);
         if self.0.doc.read(|known| *known != stored) {
             self.0.doc.set(stored);
-        }
-    }
-
-    fn announce(&self, state: &mut State, before: &Marks) {
-        let restored = std::mem::take(&mut state.restored);
-        match &state.current {
-            Some(track) if before.play_seq != state.play_seq => {
-                self.emit(PlayerEvent::Track(TrackStart {
-                    track: track.clone(),
-                    play_seq: state.play_seq,
-                    start: state.start,
-                    playing: state.playing,
-                    fresh: !restored,
-                }));
-            }
-            None if before.current.is_some() => {
-                self.emit(PlayerEvent::Clear);
-            }
-            _ if before.playing != state.playing => {
-                self.emit(PlayerEvent::Playing(state.playing));
-            }
-            _ => {}
-        }
-        if before.volume != state.volume {
-            self.emit(PlayerEvent::Volume(state.volume));
-        }
-        if before.fade != state.fade {
-            self.emit(PlayerEvent::Fade(state.fade));
-        }
-        let pitch = state.pitch_effective();
-        if before.rate != state.rate || before.pitch != pitch {
-            self.emit(PlayerEvent::Speed {
-                rate: state.rate,
-                pitch,
-            });
-        }
-        if before.ab_loop != state.ab_loop {
-            self.emit(PlayerEvent::AbLoop(state.ab_loop));
         }
     }
 }

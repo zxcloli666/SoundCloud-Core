@@ -72,7 +72,7 @@ pub use preview::{
     PlayerPreviewPause, PlayerPreviewPhase, PlayerPreviewPlay, PlayerPreviewStarted,
     PlayerPreviewStop, PlayerPreviewVolume,
 };
-pub use recommend::{WaveAsk, WaveBatch, WaveSeed};
+pub use recommend::{WaveAsk, WaveBatch, WaveSeed, WaveSnapshot};
 pub use room::SavedQueue;
 pub use sleep::SLEEP_MOST;
 pub use sound::{
@@ -104,6 +104,7 @@ pub fn register(
     let inner = Inner {
         now: app.slice(NOW_KEY, view::PlayerNow::of(&state)),
         queue: app.slice(QUEUE_KEY, view::PlayerQueue::of(&state)),
+        queue_changed: watch::Sender::new(None),
         clock: app.slice(CLOCK_KEY, initial_clock),
         sleep: app.slice(SLEEP_KEY, view::PlayerSleep::default()),
         ended: app.event(ENDED_EVENT),

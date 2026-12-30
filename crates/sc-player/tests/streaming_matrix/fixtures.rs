@@ -44,8 +44,9 @@ fn find_ffmpeg() -> Option<PathBuf> {
         .map(|_| PathBuf::from("ffmpeg"))
 }
 
-fn run_ffmpeg(ffmpeg: &Path, args: &[&str]) -> bool {
+fn run_ffmpeg(ffmpeg: &Path, dir: &Path, args: &[&str]) -> bool {
     Command::new(ffmpeg)
+        .current_dir(dir)
         .args(args)
         .output()
         .ok()
@@ -81,6 +82,7 @@ fn build_with_ffmpeg(ffmpeg: &Path) -> Option<AudioFixtures> {
 
     let ok_fast = run_ffmpeg(
         ffmpeg,
+        &hls_dir,
         &[
             "-y",
             "-hide_banner",
@@ -103,6 +105,7 @@ fn build_with_ffmpeg(ffmpeg: &Path) -> Option<AudioFixtures> {
     );
     let ok_end = run_ffmpeg(
         ffmpeg,
+        &hls_dir,
         &[
             "-y",
             "-hide_banner",
@@ -123,6 +126,7 @@ fn build_with_ffmpeg(ffmpeg: &Path) -> Option<AudioFixtures> {
     );
     let ok_mp3 = run_ffmpeg(
         ffmpeg,
+        &hls_dir,
         &[
             "-y",
             "-hide_banner",
@@ -143,6 +147,7 @@ fn build_with_ffmpeg(ffmpeg: &Path) -> Option<AudioFixtures> {
     );
     let ok_opus = run_ffmpeg(
         ffmpeg,
+        &hls_dir,
         &[
             "-y",
             "-hide_banner",
@@ -163,6 +168,7 @@ fn build_with_ffmpeg(ffmpeg: &Path) -> Option<AudioFixtures> {
     );
     let ok_hls = run_ffmpeg(
         ffmpeg,
+        &hls_dir,
         &[
             "-y",
             "-hide_banner",

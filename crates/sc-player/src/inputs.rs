@@ -45,6 +45,11 @@ impl Default for Inputs {
     }
 }
 
+fn contains_alias(set: &HashSet<String>, track: &Track) -> bool {
+    sc_model::track_id(&track.urn).is_some_and(|id| set.contains(id))
+        || sc_model::canonical_track_urn(&track.urn).is_some_and(|id| set.contains(&id))
+}
+
 impl Inputs {
     pub fn skip_reason(&self, track: &Track) -> Option<SkipReason> {
         if self.disliked.contains(&track.urn) {
@@ -58,12 +63,14 @@ impl Inputs {
         self.skip_reason(track).is_some()
     }
 
-    pub fn shown(&self, track: &Track) -> bool {
-        !self.hidden.as_ref().is_some_and(|hidden| hidden(track))
-    }
-
     pub fn shown_wave(&self, track: &Track, hide_liked: bool) -> bool {
-        self.shown(track) && (!hide_liked || !self.liked.contains(&track.urn))
+        !self.skips(track)
+            && !contains_alias(&self.disliked, track)
+            && (!hide_liked
+                || !(self.liked.contains(&track.urn)
+                    || contains_alias(&self.liked, track)
+                    || track.user_favorite == Some(true)
+                    || track.user_superlike == Some(true)))
     }
 }
 

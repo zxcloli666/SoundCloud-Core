@@ -102,11 +102,13 @@ impl Queue {
         let track = self.tracks.remove(from);
         self.tracks.insert(to, track);
         self.index = self.index.map(|index| {
-            if index == from {
+            if !self.detached && index == from {
                 to
             } else if from < index && to >= index {
                 index - 1
-            } else if from > index && to <= index {
+            } else if (from > index && to <= index && !self.detached)
+                || (from >= index && to < index && self.detached)
+            {
                 index + 1
             } else {
                 index

@@ -55,10 +55,36 @@ impl Player {
     }
 
     pub fn move_track(&self, from: usize, to: usize) {
+        self.move_with_origin(from, to, None);
+    }
+
+    pub(crate) fn move_with_origin(
+        &self,
+        from: usize,
+        to: usize,
+        moved: Option<crate::args::PlayerOrigin>,
+    ) -> bool {
         if !self.allowed(Action::Control) {
-            return;
+            return moved.is_none();
         }
-        self.change(|state| state.queue.move_track(from, to));
+        self.change(|state| {
+            let q = &mut state.queue;
+            if moved.as_ref().is_some_and(|target| {
+                let first = q
+                    .index
+                    .map_or(0, |i| i.saturating_add(usize::from(!q.detached)));
+                from < first || to < first || q.tracks.get(from).is_none_or(|t| t.urn != target.urn)
+            }) {
+                return false;
+            }
+            if !q.move_track(from, to) {
+                return moved.is_none();
+            }
+            if let Some(target) = moved {
+                q.set_origin(&target.urn, target.origin);
+            }
+            true
+        })
     }
 
     pub fn clear(&self) -> usize {

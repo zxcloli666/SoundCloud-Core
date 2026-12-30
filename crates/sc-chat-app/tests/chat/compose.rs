@@ -92,3 +92,26 @@ async fn the_composer_mentions_replies_and_keeps_a_draft() {
     })
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn immediate_close_and_reopen_keeps_only_the_unsent_draft() {
+    let rig = Rig::talking(3).await;
+    let conv = id(1);
+    rig.open(conv).await;
+    write(&rig, conv, "unsent").await;
+    rig.call("chat.close", json!({"conv": conv})).await;
+    rig.open(conv).await;
+    rig.compose_until(conv, "draft restored", |compose| {
+        compose["text"] == "unsent"
+    })
+    .await;
+    let ack = rig.script("POST", &rig.messages(conv), acked(4));
+    rig.call("chat.compose_send", json!({"conv": conv})).await;
+    rig.landed(ack).await;
+    rig.call("chat.close", json!({"conv": conv})).await;
+    rig.open(conv).await;
+    rig.compose_until(conv, "posted draft removed", |compose| {
+        compose["text"] == ""
+    })
+    .await;
+}

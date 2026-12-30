@@ -248,3 +248,5 @@ async fn history_shelf_and_likes_play_in_ui_order_with_flagged_tracks() {
     assert_eq!(q["tracks"], json!([urn(5), urn(6), urn(7), urn(8)]));
     assert_eq!(q["index"], 3);
 }
+
+mod refresh;

@@ -62,7 +62,12 @@ impl Library {
             };
             shelf.tracks.clone()
         };
-        self.play_urns(urns, start, crate::discovery::feed::TERRITORY_CAP)
+        self.play_urns(
+            &ListKey::DiscoverFeed,
+            urns,
+            start,
+            crate::discovery::feed::TERRITORY_CAP,
+        )
     }
 
     pub fn play_list_slice(&self, key: &ListKey, start: Option<&str>, limit: usize) -> bool {
@@ -73,12 +78,23 @@ impl Library {
             .get(&key)
             .map(|query| query.items.clone())
             .unwrap_or_default();
-        self.play_urns(urns, start, limit)
+        self.play_urns(&key, urns, start, limit)
     }
 
-    fn play_urns(&self, urns: Vec<String>, start: Option<&str>, limit: usize) -> bool {
+    fn play_urns(
+        &self,
+        key: &ListKey,
+        urns: Vec<String>,
+        start: Option<&str>,
+        limit: usize,
+    ) -> bool {
+        let keep = self.feed_filter(key);
         let tracks: Vec<Track> = urns
             .into_iter()
+            .filter(|urn| {
+                keep.as_ref()
+                    .is_none_or(|filter| filter.keeps(urn, &self.0.entities))
+            })
             .filter_map(|urn| self.0.entities.track(&urn))
             .take(limit)
             .collect();
@@ -89,7 +105,7 @@ impl Library {
         let Some(first) = first else {
             return false;
         };
-        self.0.player.play(first, Some(tracks), None);
+        self.0.player.play_shelf(first, tracks, None);
         true
     }
 }

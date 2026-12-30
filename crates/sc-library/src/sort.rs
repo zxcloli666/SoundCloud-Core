@@ -38,16 +38,24 @@ pub(crate) fn sort_urns(urns: &mut [String], sort: TrackSort, entities: &Entitie
         urns.reverse();
         return;
     }
+    if matches!(
+        sort,
+        TrackSort::Artist | TrackSort::Title | TrackSort::Duration
+    ) {
+        sort_display(urns, entities, sort);
+        return;
+    }
     let mut rows: Vec<(usize, String, Option<Track>)> = urns
         .iter()
         .enumerate()
         .map(|(index, urn)| (index, urn.clone(), entities.track(urn)))
         .collect();
     match sort {
-        TrackSort::Default | TrackSort::Reverse => {}
-        TrackSort::Title => rows.sort_by(cmp_title),
-        TrackSort::Artist => rows.sort_by(cmp_artist),
-        TrackSort::Duration => rows.sort_by(cmp_duration),
+        TrackSort::Default
+        | TrackSort::Reverse
+        | TrackSort::Artist
+        | TrackSort::Title
+        | TrackSort::Duration => {}
         TrackSort::Released => sort_metric_desc(&mut rows, released_ms),
         TrackSort::Plays => sort_metric_desc(&mut rows, |t| t.playback_count.map(i64::from)),
         TrackSort::Likes => sort_metric_desc(&mut rows, |t| {
@@ -86,38 +94,43 @@ fn sort_metric_desc(
     });
 }
 
-fn cmp_title(a: &(usize, String, Option<Track>), b: &(usize, String, Option<Track>)) -> Ordering {
-    cmp_tracks(a, b, |ta, tb| cmp_natural(&ta.title, &tb.title))
-}
-
-fn cmp_artist(a: &(usize, String, Option<Track>), b: &(usize, String, Option<Track>)) -> Ordering {
-    cmp_tracks(a, b, |ta, tb| {
-        cmp_natural(&ta.user.username, &tb.user.username)
-            .then_with(|| cmp_natural(&ta.title, &tb.title))
+fn display_key(display: &str, fallback: &str) -> String {
+    let clean = display.trim();
+    fold_base(if clean.is_empty() {
+        fallback.trim()
+    } else {
+        clean
     })
 }
 
-fn cmp_duration(
-    a: &(usize, String, Option<Track>),
-    b: &(usize, String, Option<Track>),
-) -> Ordering {
-    cmp_tracks(a, b, |ta, tb| {
-        ta.duration
-            .cmp(&tb.duration)
-            .then_with(|| cmp_natural(&ta.title, &tb.title))
-    })
-}
-
-fn cmp_tracks(
-    (idx_a, _, a): &(usize, String, Option<Track>),
-    (idx_b, _, b): &(usize, String, Option<Track>),
-    cmp: impl FnOnce(&Track, &Track) -> Ordering,
-) -> Ordering {
-    match (a, b) {
-        (Some(ta), Some(tb)) => cmp(ta, tb).then_with(|| idx_a.cmp(idx_b)),
+fn sort_display(urns: &mut [String], entities: &Entities, sort: TrackSort) {
+    let mut rows: Vec<_> = urns
+        .iter()
+        .map(|urn| {
+            let keys = entities.tracks.read(urn, |entity| {
+                let artist = (sort == TrackSort::Artist)
+                    .then(|| display_key(&entity.display.artist_line, &entity.track.user.username));
+                let title = display_key(&entity.display.title, &entity.track.title);
+                (artist, title, entity.track.duration)
+            });
+            (urn.clone(), keys)
+        })
+        .collect();
+    rows.sort_by(|(_, a), (_, b)| match (a, b) {
+        (Some((artist_a, title_a, duration_a)), Some((artist_b, title_b, duration_b))) => {
+            let primary = match (artist_a, artist_b) {
+                (Some(a), Some(b)) => cmp_folded(a, b),
+                _ if sort == TrackSort::Duration => duration_a.cmp(duration_b),
+                _ => Ordering::Equal,
+            };
+            primary.then_with(|| cmp_folded(title_a, title_b))
+        }
         (Some(_), None) => Ordering::Less,
         (None, Some(_)) => Ordering::Greater,
-        (None, None) => idx_a.cmp(idx_b),
+        (None, None) => Ordering::Equal,
+    });
+    for (slot, (urn, _)) in urns.iter_mut().zip(rows) {
+        *slot = urn;
     }
 }
 
@@ -154,34 +167,35 @@ fn parse_date_ms(text: &str) -> Option<i64> {
     (ms != 0).then_some(ms)
 }
 
-fn cmp_natural(a: &str, b: &str) -> Ordering {
-    let fa = fold_base(a);
-    let fb = fold_base(b);
-    let mut ia = fa.chars().peekable();
-    let mut ib = fb.chars().peekable();
-    loop {
-        match (ia.peek().copied(), ib.peek().copied()) {
-            (None, None) => return Ordering::Equal,
-            (None, Some(_)) => return Ordering::Less,
-            (Some(_), None) => return Ordering::Greater,
-            (Some(ca), Some(cb)) if ca.is_ascii_digit() && cb.is_ascii_digit() => {
-                let da = take_digits(&mut ia);
-                let db = take_digits(&mut ib);
-                let ord = cmp_digits(&da, &db);
-                if ord != Ordering::Equal {
-                    return ord;
-                }
+fn cmp_folded(mut a: &str, mut b: &str) -> Ordering {
+    while !a.is_empty() && !b.is_empty() {
+        let first = a.as_bytes()[0];
+        let second = b.as_bytes()[0];
+        if first.is_ascii_digit() && second.is_ascii_digit() {
+            let (left, rest_a) = split_number(a);
+            let (right, rest_b) = split_number(b);
+            let order = cmp_digits(left, right);
+            if order != Ordering::Equal {
+                return order;
             }
-            (Some(ca), Some(cb)) => {
-                ia.next();
-                ib.next();
-                let ord = ca.cmp(&cb);
-                if ord != Ordering::Equal {
-                    return ord;
-                }
+            a = rest_a;
+            b = rest_b;
+        } else {
+            let mut left = a.chars();
+            let mut right = b.chars();
+            let order = left.next().cmp(&right.next());
+            if order != Ordering::Equal {
+                return order;
             }
+            a = left.as_str();
+            b = right.as_str();
         }
     }
+    a.len().cmp(&b.len())
+}
+
+fn split_number(value: &str) -> (&str, &str) {
+    value.split_at(value.bytes().take_while(u8::is_ascii_digit).count())
 }
 
 fn fold_base(text: &str) -> String {
@@ -189,18 +203,6 @@ fn fold_base(text: &str) -> String {
         .filter(|c| !is_combining_mark(*c))
         .flat_map(char::to_lowercase)
         .collect()
-}
-
-fn take_digits(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
-    let mut out = String::new();
-    while let Some(&c) = chars.peek() {
-        if !c.is_ascii_digit() {
-            break;
-        }
-        out.push(c);
-        chars.next();
-    }
-    out
 }
 
 fn cmp_digits(a: &str, b: &str) -> Ordering {
@@ -213,23 +215,4 @@ fn cmp_digits(a: &str, b: &str) -> Ordering {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn natural_order_handles_numbers_case_and_accents() {
-        assert_eq!(cmp_natural("Track 2", "Track 10"), Ordering::Less);
-        assert_eq!(cmp_natural("Café", "cafe"), Ordering::Equal);
-        assert_eq!(cmp_natural("beta", "Alpha"), Ordering::Greater);
-    }
-
-    #[test]
-    fn date_parser_handles_iso_sc_and_date_only_formats() {
-        assert!(parse_date_ms("2024-05-28T12:00:00Z").is_some());
-        assert!(parse_date_ms("2024/05/28 12:00:00 +0000").is_some());
-        assert!(parse_date_ms("2024-05-28").is_some());
-        assert_eq!(parse_date_ms(""), None);
-        assert_eq!(parse_date_ms("bad"), None);
-        assert!(parse_date_ms("2024-05-28").unwrap() > parse_date_ms("2023-01-01").unwrap());
-    }
-}
+mod tests;

@@ -18,7 +18,7 @@ impl Library {
                 self.0.lists.remove(&key.id());
                 anchors.remove(&key.id());
             }
-            self.drop_sessions(|key| !dead.contains(key));
+            lock(&self.0.waves).sweep(map);
             dead.len()
         };
         let live = self.referenced();

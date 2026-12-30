@@ -40,7 +40,7 @@ pub use full_app::full_app;
 pub use http::{Answer, serve};
 pub use origin::Origin;
 pub use ports::{Badges, Opened};
-pub use steps::{config, device_view};
+pub use steps::{config, delayed, device_view};
 pub use vault::TestVault;
 pub use views::{peer_seed, rows, seqs, text};
 

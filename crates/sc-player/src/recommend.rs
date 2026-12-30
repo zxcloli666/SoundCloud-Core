@@ -1,3 +1,6 @@
+use std::sync::Arc;
+use std::time::Duration;
+
 use sc_api::ApiError;
 use sc_model::Track;
 
@@ -5,6 +8,8 @@ use crate::autopilot::fetch;
 use crate::player::{Player, PlayerWeak};
 use crate::prefs::prefs;
 use crate::taste::wait_taste;
+use crate::types::Action;
+use crate::view::{PlayerNow, PlayerQueue};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum WaveSeed {
@@ -27,9 +32,21 @@ pub struct WaveBatch {
     pub cursor: String,
 }
 
+pub struct WaveSnapshot {
+    pub revision: u64,
+    pub queue: PlayerQueue,
+    pub now: PlayerNow,
+    pub playable: bool,
+    pub advancing: bool,
+}
+
 impl Player {
     pub async fn wave(&self, ask: WaveAsk) -> WaveBatch {
         wave_weak(&self.downgrade(), ask).await
+    }
+
+    pub async fn try_wave(&self, ask: WaveAsk) -> Result<WaveBatch, ApiError> {
+        request(&self.downgrade(), ask).await
     }
 
     pub async fn related(&self, urn: &str, limit: usize) -> Result<Vec<Track>, ApiError> {
@@ -39,28 +56,81 @@ impl Player {
     pub async fn tracks_by_urns(&self, urns: Vec<String>) -> Vec<Track> {
         fetch::by_urns(&self.0.api, urns).await
     }
+
+    pub fn wave_snapshot(&self) -> WaveSnapshot {
+        self.read(|s| WaveSnapshot {
+            revision: s.queue.rev,
+            queue: PlayerQueue::of(s),
+            now: PlayerNow::of(s),
+            playable: self.has_next(s),
+            advancing: self.advancing(),
+        })
+    }
+
+    pub fn begin_wave_refill(&self, revision: u64) {
+        self.read(|s| {
+            if s.queue.rev == revision {
+                self.0.queue_changed.send_replace(None);
+            }
+        });
+    }
+
+    pub fn queue_revision(&self) -> u64 {
+        self.read(|state| state.queue.rev)
+    }
+
+    pub fn append_wave_if_current(&self, revision: u64, tracks: Vec<Track>) -> bool {
+        if !self.allowed(Action::Control) {
+            return false;
+        }
+        self.change(|state| {
+            if state.queue.rev != revision {
+                return false;
+            }
+            if tracks.is_empty() {
+                self.0.queue_changed.send_replace(Some(revision));
+            }
+            state
+                .queue
+                .add(tracks.into_iter().map(Arc::new).collect(), None);
+            true
+        })
+    }
 }
 
 pub(crate) async fn wave_weak(weak: &PlayerWeak, ask: WaveAsk) -> WaveBatch {
+    request(weak, ask).await.unwrap_or_default()
+}
+
+async fn request(weak: &PlayerWeak, ask: WaveAsk) -> Result<WaveBatch, ApiError> {
     let Some((writes, wait)) = weak
         .upgrade()
         .map(|player| (player.0.taste.subscribe(), player.0.timing.taste_wait))
     else {
-        return WaveBatch::default();
+        return Err(ApiError::Decode("wave cancelled".into()));
     };
     wait_taste(writes, wait).await;
     let Some((api, pref_snapshot)) = weak
         .upgrade()
         .map(|player| (player.0.api.clone(), prefs(&player.0.app_store)))
     else {
-        return WaveBatch::default();
+        return Err(ApiError::Decode("wave cancelled".into()));
     };
-    let batch = fetch::wave(&api, &ask, &pref_snapshot).await;
+    let Ok(batch) = tokio::time::timeout(
+        Duration::from_secs(14),
+        fetch::wave(&api, &ask, &pref_snapshot),
+    )
+    .await
+    else {
+        tracing::debug!("[Player] wave deadline exceeded");
+        return Err(ApiError::Decode("wave cancelled".into()));
+    };
     let Some(player) = weak.upgrade() else {
-        return WaveBatch::default();
+        return Err(ApiError::Decode("wave cancelled".into()));
     };
-    WaveBatch {
+    let batch = batch?;
+    Ok(WaveBatch {
         tracks: player.shown_wave(batch.tracks, pref_snapshot.soundwave_hide_liked),
         cursor: batch.cursor,
-    }
+    })
 }

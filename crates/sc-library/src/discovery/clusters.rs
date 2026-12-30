@@ -55,14 +55,36 @@ struct WireNeighbor {
 
 impl Library {
     pub(super) async fn clusters_page(&self, key: &ListKey, plan: &Plan) -> Result<Page, ApiError> {
-        let call = self.taste_query(Call::get(&plan.path), *key == ListKey::HomeWave);
+        self.clusters_page_with_session(key, plan, true).await
+    }
+
+    pub(super) async fn clusters_page_with_session(
+        &self,
+        key: &ListKey,
+        plan: &Plan,
+        start: bool,
+    ) -> Result<Page, ApiError> {
+        let generation = self.generation();
+        let home = *key == ListKey::HomeWave;
+        let call = self.taste_query(Call::get(&plan.path), home);
+        let call = if start { call } else { call.query("limit", 28) };
         let answer: Answer = self.0.api.call(call).await?;
-        let known: Vec<(ClusterId, Wire)> = answer
+        let mut known: Vec<(ClusterId, Wire)> = answer
             .clusters
             .into_iter()
             .filter_map(|wire| Some((ClusterId::from_wire(&wire.id)?, wire)))
             .collect();
-        if !known.iter().any(|(_, wire)| !urns_of(wire).is_empty()) {
+        if home && start && !known.iter().any(|(id, _)| *id == ClusterId::Wave) {
+            known.push((ClusterId::Wave, Wire::default()));
+        }
+        if !known.iter().any(|(id, wire)| {
+            *id == ClusterId::Wave
+                || !urns_of(wire).is_empty()
+                || wire
+                    .tracks
+                    .as_ref()
+                    .is_some_and(|tracks| !tracks.is_empty())
+        }) {
             return Ok(Page::of(Vec::new(), None, clusters_doc(Vec::new())));
         }
         let wanted: Vec<String> = known
@@ -78,6 +100,9 @@ impl Library {
             .into_iter()
             .map(|track| (track.urn.clone(), track))
             .collect();
+        if generation != self.generation() {
+            return Err(ApiError::Decode("recommendations changed".into()));
+        }
         let mut clusters = Vec::new();
         let mut loaded = HashSet::new();
         for (id, wire) in known {
@@ -88,7 +113,7 @@ impl Library {
                     .filter_map(|urn| fetched.get(urn).cloned())
                     .collect(),
             };
-            if tracks.is_empty() {
+            if tracks.is_empty() && id != ClusterId::Wave {
                 continue;
             }
             for track in &tracks {
@@ -96,7 +121,7 @@ impl Library {
             }
             clusters.push((id, tracks, wire.neighbors, wire.cursor));
         }
-        if loaded.is_empty() {
+        if loaded.is_empty() && !clusters.iter().any(|(id, _, _, _)| *id == ClusterId::Wave) {
             return Err(ApiError::Decode(format!(
                 "no tracks could be loaded for {}",
                 plan.path
@@ -111,12 +136,15 @@ impl Library {
                     .into_iter()
                     .filter_map(|neighbor| {
                         let track_urn = urn_of(&neighbor.track_id)?;
-                        loaded.contains(&track_urn).then_some(ClusterNeighbor {
-                            artist_id: neighbor.artist_id,
-                            artist_name: neighbor.artist_name,
-                            avatar_url: neighbor.avatar_url,
-                            track_urn,
-                        })
+                        tracks
+                            .iter()
+                            .any(|t| t.urn == track_urn)
+                            .then_some(ClusterNeighbor {
+                                artist_id: neighbor.artist_id,
+                                artist_name: neighbor.artist_name,
+                                avatar_url: neighbor.avatar_url,
+                                track_urn,
+                            })
                     })
                     .collect(),
                 cursor: cursor.filter(|cursor| !cursor.is_empty()),
@@ -129,16 +157,27 @@ impl Library {
         let (wave, cursor) = shown
             .iter()
             .find(|cluster| cluster.id == ClusterId::Wave)
-            .or_else(|| shown.iter().find(|cluster| cluster.neighbors.is_empty()))
+            .or_else(|| {
+                shown
+                    .iter()
+                    .find(|cluster| !home && cluster.neighbors.is_empty())
+            })
             .map(|cluster| (cluster.tracks.clone(), cluster.cursor.clone()))
             .unwrap_or_default();
         let tracks: Vec<Track> = wave
             .iter()
             .filter_map(|urn| self.0.entities.track(urn))
             .collect();
+        if !start {
+            return Ok(Page::of(tracks_of(tracks), None, clusters_doc(shown)));
+        }
         let (tracks, cursor) = self.fill_wave(key, tracks, cursor).await;
         let urns: Vec<String> = tracks.iter().map(|track| track.urn.clone()).collect();
-        self.start_session(key, &urns, cursor);
+        if let Some(cluster) = shown.iter_mut().find(|c| c.id == ClusterId::Wave) {
+            cluster.tracks.clone_from(&urns);
+            cluster.cursor = (!cursor.is_empty()).then(|| cursor.clone());
+        }
+        shown.retain(|c| !c.tracks.is_empty());
         Ok(Page::of(tracks_of(tracks), None, clusters_doc(shown)))
     }
 

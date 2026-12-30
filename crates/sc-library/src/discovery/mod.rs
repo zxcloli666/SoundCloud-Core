@@ -7,6 +7,7 @@ pub(crate) mod link;
 pub(crate) mod moments;
 pub(crate) mod play;
 mod play_shelf;
+mod refresh;
 pub(crate) mod releases;
 pub(crate) mod releases_model;
 pub(crate) mod releases_notify;

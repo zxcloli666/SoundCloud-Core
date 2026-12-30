@@ -39,6 +39,12 @@ impl Drop for Pending<'_> {
         let mut state = self.channel.state();
         if matches!(state.pending, Some((epoch, _)) if epoch == self.epoch) {
             state.pending = None;
+            let resume = state.paused_main.is_some() && state.live.is_none();
+            drop(state);
+            self.channel.0.engine.preview().stop(0, self.epoch);
+            if resume {
+                self.channel.settle_main(self.epoch);
+            }
         }
     }
 }
@@ -57,7 +63,7 @@ impl Channel {
             epoch,
         };
         let path = self.source(&urn, &args, epoch).await?;
-        self.take_main(kind);
+        self.take_main(kind, epoch)?;
 
         let end_ms = match (args.end_ms, kind) {
             (None, PlayerPreviewKind::Hover) => Some(args.start_ms + HOVER_WINDOW_MS),
@@ -77,11 +83,16 @@ impl Channel {
             report: true,
         };
         let engine = self.0.engine.preview();
-        let started = match engine.play(Input::Path(path.into()), request).await {
+        let track = (kind == PlayerPreviewKind::Moment).then_some(urn.as_str());
+        let started = match engine
+            .play_with_volume(Input::Path(path.into()), request, track, || {
+                self.volume(kind)
+            })
+            .await
+        {
             Ok(started) => started,
             Err(error) => {
                 tracing::warn!("[Preview] {urn}: {error}");
-                self.settle_main(epoch);
                 return Err(refused("preview_failed", &error.to_string()));
             }
         };
@@ -98,6 +109,7 @@ impl Channel {
             epoch,
             end_ms: end_ms.filter(|end| *end > started),
         };
+        engine.set_volume(self.volume(kind));
         state.pinned_volume = false;
         if matches!(state.pending, Some((pending_epoch, _)) if pending_epoch == epoch) {
             state.pending = None;
@@ -162,17 +174,21 @@ impl Channel {
         Ok(entry.path)
     }
 
-    fn take_main(&self, kind: PlayerPreviewKind) {
+    fn take_main(&self, kind: PlayerPreviewKind, epoch: u64) -> Result<(), RpcError> {
+        let mut state = self.state();
+        if state.epoch != epoch {
+            return Err(superseded());
+        }
         let player = &self.0.player;
         let now = player.now();
         let Some(urn) = now.track.filter(|_| now.playing) else {
-            return;
+            return Ok(());
         };
         player.pause();
-        let mut state = self.state();
         if state.paused_main.is_none() {
             state.paused_main = Some((urn, kind));
         }
+        Ok(())
     }
 
     pub(super) fn volume(&self, kind: PlayerPreviewKind) -> f64 {

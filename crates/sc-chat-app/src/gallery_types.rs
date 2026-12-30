@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 
-use sc_chat::{ChatError, ClientId, ConvId, Message, MessageAttachment, Millis, Seq, UserId};
+use sc_chat::{
+    ChatError, ClientId, ConvId, Message, MessageAttachment, MessageBody, Millis, Seq, UserId,
+};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -14,6 +16,7 @@ pub(crate) struct Gallery {
     pub(crate) top: Option<Seq>,
     pub(crate) loaded: bool,
     pub(crate) pending: Vec<Vec<Message>>,
+    pub(crate) pending_gone: HashSet<Seq>,
     pub(crate) turn: u64,
 }
 
@@ -80,7 +83,11 @@ pub(crate) fn apply_gallery_live(
     let top = gallery.top;
     let mut fresh: Vec<&Message> = messages
         .iter()
-        .filter(|message| !message.attachments.is_empty() && !message.local_only)
+        .filter(|message| {
+            message.body != MessageBody::Deleted
+                && !message.attachments.is_empty()
+                && !message.local_only
+        })
         .filter(|message| {
             message
                 .seq
@@ -117,4 +124,75 @@ pub(crate) fn apply_gallery_live(
     gallery.view.ids.splice(0..0, new_ids);
     gallery.view.items.splice(0..0, new_items);
     attachments
+}
+
+impl crate::chat::Chat {
+    pub(crate) fn gallery_close(&self, conv: ConvId) {
+        let mut state = self.state();
+        if state.galleries.remove(&conv).is_none() {
+            return;
+        }
+        self.0.slices.galleries.remove(&conv.to_string());
+        self.drop_pictures(&mut state, conv);
+    }
+}
+
+impl Gallery {
+    pub(crate) fn remove_deleted(&mut self, messages: &[Message]) -> bool {
+        let mut removed = false;
+        for message in messages {
+            if message.body == MessageBody::Deleted
+                && let Some(seq) = message.seq
+            {
+                removed |= self.remove_seq(seq);
+            }
+        }
+        removed
+    }
+
+    pub(crate) fn remove_seq(&mut self, seq: Seq) -> bool {
+        self.note_gone(seq);
+        let before = self.view.items.len();
+        self.view.items.retain(|item| item.seq != seq);
+        if self.view.items.len() == before {
+            return false;
+        }
+        self.view.ids = self.view.items.iter().map(|item| item.id).collect();
+        self.seen = self
+            .view
+            .items
+            .iter()
+            .map(|item| (item.client_id, item.id))
+            .collect();
+        true
+    }
+
+    pub(crate) fn note_gone(&mut self, seq: Seq) {
+        if self.view.loading {
+            self.pending_gone.insert(seq);
+        }
+    }
+
+    pub(crate) fn finish_page(&mut self) -> HashSet<Seq> {
+        self.view.loading = false;
+        std::mem::take(&mut self.pending_gone)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deletions_are_recorded_only_for_the_in_flight_page() {
+        let mut gallery = Gallery::default();
+        gallery.note_gone(1);
+        gallery.view.loading = true;
+        gallery.note_gone(2);
+        gallery.note_gone(2);
+        let gone = gallery.finish_page();
+        assert_eq!(gone, HashSet::from([2]));
+        assert!(!gallery.view.loading);
+        assert!(gallery.finish_page().is_empty());
+    }
 }
