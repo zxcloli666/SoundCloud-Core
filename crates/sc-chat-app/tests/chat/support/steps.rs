@@ -39,3 +39,18 @@ pub fn config(enabled: bool) -> Value {
 pub fn device_view() -> Value {
     device(DEVICE, START_MS, true, true)
 }
+
+pub fn delayed(body: Value) -> (sc_chat::testkit::Step, std::sync::mpsc::Sender<()>) {
+    use sc_chat::testkit::Step;
+    let (release, receiver) = std::sync::mpsc::channel();
+    let receiver = std::sync::Mutex::new(receiver);
+    let gate = Step::Run(
+        Box::new(move || {
+            tokio::task::block_in_place(|| {
+                receiver.lock().unwrap().recv_timeout(super::WAIT).unwrap()
+            });
+        }),
+        Box::new(Step::Json(200, body)),
+    );
+    (gate, release)
+}

@@ -44,6 +44,7 @@ impl Library {
             || before.hide_listened != prefs.hide_listened
             || before.hide_liked != prefs.hide_liked;
         if refetch {
+            self.invalidate_wave();
             let keys: Vec<ListKey> = self
                 .queries()
                 .map
@@ -72,6 +73,7 @@ impl Library {
         };
         if changed {
             self.refilter();
+            self.invalidate_wave();
             self.republish_feeds();
         }
     }

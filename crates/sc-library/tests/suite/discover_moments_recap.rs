@@ -197,6 +197,12 @@ async fn play_vibe_territory_plays_only_its_loaded_tracks_in_order() {
     let queue = get(&rig.app, "player.queue").unwrap();
     assert_eq!(queue["tracks"], json!([urn(71), urn(72), urn(73)]));
     assert_eq!(get(&rig.app, "player.now").unwrap()["track"], urn(73));
+    rig.player.set_shuffle(true);
+    assert!(library.play_list_slice(&key, Some(&urn(73)), 24));
+    let queue = get(&rig.app, "player.queue").unwrap();
+    assert_eq!(queue["shuffle"], true);
+    assert_eq!(queue["tracks"], json!([urn(71), urn(72), urn(73)]));
+    assert_eq!(queue["index"], 2);
 }
 
 #[tokio::test]

@@ -1,29 +1,19 @@
 #[path = "play_collection.rs"]
 mod collection;
+#[path = "play_rows.rs"]
+mod rows;
 
 use std::collections::HashSet;
 
-use sc_model::{Track, TrackAvailability, track_id};
+use sc_model::{Track, TrackAvailability};
 use sc_player::{QueueContext, QueueContextKind};
 use sc_settings::{SearchPlayback, TrackSort};
-use serde_json::json;
 use tokio::time::Instant;
 
 use crate::discovery::filter::{genre_matches, query_terms, track_matches};
 use crate::keys::ListKey;
 use crate::kinds::SearchMode;
 use crate::library::Library;
-use crate::pages::PageData;
-use crate::sort::sort_urns;
-
-struct Stub<'a> {
-    urn: &'a str,
-    title: &'a str,
-    artist: &'a str,
-    artist_urn: Option<&'a str>,
-    artwork: Option<&'a str>,
-    duration: u64,
-}
 
 impl Library {
     pub async fn play(&self, key: &ListKey, start: Option<&str>, shuffle: bool) -> bool {
@@ -56,6 +46,13 @@ impl Library {
         clear_shuffle: bool,
     ) -> bool {
         let mut rows = self.rows_of(key).await;
+        if key.feed() {
+            let keep = self.feed_filter(key);
+            rows.retain(|(_, t)| {
+                keep.as_ref()
+                    .is_none_or(|filter| filter.keeps(&t.urn, &self.0.entities))
+            });
+        }
         let genre_val = genre.map(str::trim).filter(|g| !g.is_empty());
         if let Some(want) = genre_val {
             rows.retain(|(_, track)| genre_matches(track.genre.as_deref(), want));
@@ -75,6 +72,9 @@ impl Library {
             return false;
         };
         let tracks: Vec<Track> = rows.into_iter().map(|(_, track)| track).collect();
+        let Some(picked) = tracks.get(at).cloned() else {
+            return false;
+        };
         let player = &self.0.player;
         if shuffle {
             player.set_shuffle(true);
@@ -82,12 +82,10 @@ impl Library {
             player.set_shuffle(false);
         }
         if *key == ListKey::Dislikes && start.is_some() {
-            let picked = tracks[at].clone();
             player.play(picked.clone(), Some(vec![picked]), None);
             return true;
         }
         if self.search_similar(key) {
-            let picked = tracks[at].clone();
             let context = Some(QueueContext {
                 kind: QueueContextKind::Similar,
                 id: None,
@@ -100,7 +98,11 @@ impl Library {
         if !filtered && crate::discovery::play::wave_context(key).is_some() {
             self.latch_session(key);
         }
-        player.play(tracks[at].clone(), Some(tracks), context);
+        if key.feed() && start.is_some() && !shuffle {
+            player.play_shelf(picked, tracks, context);
+        } else {
+            player.play(picked, Some(tracks), context);
+        }
         true
     }
 
@@ -116,7 +118,7 @@ impl Library {
         let Some(first) = tracks.iter().find(|track| track.urn == start).cloned() else {
             return false;
         };
-        self.0.player.play(first, Some(tracks), None);
+        self.0.player.play_shelf(first, tracks, None);
         true
     }
 
@@ -215,74 +217,6 @@ impl Library {
             _ => return crate::discovery::play::wave_context(key),
         };
         Some(QueueContext { kind, id })
-    }
-
-    fn list_tracks(&self, key: &ListKey) -> Vec<(String, Track)> {
-        let (mut items, page) = self
-            .queries()
-            .map
-            .get(key)
-            .map(|query| (query.items.clone(), query.page.clone()))
-            .unwrap_or_default();
-        sort_urns(&mut items, self.sort_for(key), &self.0.entities);
-        match (key, page) {
-            (ListKey::History, _) => items
-                .iter()
-                .filter_map(|id| {
-                    let entry = self.0.entities.history.get(id)?;
-                    let track = self.known_or(&Stub {
-                        urn: &entry.track_urn,
-                        title: &entry.title,
-                        artist: &entry.artist_name,
-                        artist_urn: entry.artist_urn.as_deref(),
-                        artwork: entry.artwork_url.as_deref(),
-                        duration: entry.duration,
-                    })?;
-                    Some((id.clone(), track))
-                })
-                .collect(),
-            (ListKey::Stats { .. }, Some(PageData::Stats { stats })) => stats
-                .top_tracks
-                .iter()
-                .filter_map(|top| {
-                    let track = self.known_or(&Stub {
-                        urn: &top.track_urn,
-                        title: &top.title,
-                        artist: &top.artist_name,
-                        artist_urn: top.artist_urn.as_deref(),
-                        artwork: top.artwork_url.as_deref(),
-                        duration: top.duration,
-                    })?;
-                    Some((top.track_urn.clone(), track))
-                })
-                .collect(),
-            _ => items
-                .iter()
-                .filter_map(|urn| Some((urn.clone(), self.0.entities.track(urn)?)))
-                .collect(),
-        }
-    }
-
-    fn known_or(&self, stub: &Stub) -> Option<Track> {
-        if let Some(track) = self.0.entities.track(stub.urn) {
-            return Some(track);
-        }
-        let id = track_id(stub.urn)
-            .and_then(|id| id.parse::<i64>().ok())
-            .unwrap_or_default();
-        let value = json!({
-            "id": id,
-            "urn": stub.urn,
-            "title": stub.title,
-            "duration": stub.duration,
-            "artwork_url": stub.artwork,
-            "user": {
-                "id": 0,
-                "urn": stub.artist_urn.unwrap_or_default(),
-                "username": stub.artist,
-            },
-        });
-        serde_json::from_value(value).ok()
     }
 }
 

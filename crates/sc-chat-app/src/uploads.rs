@@ -136,27 +136,17 @@ impl Chat {
         }
     }
 
-    pub(crate) fn mark_album_posted(&self, album: Uuid) {
-        let changed: Vec<(String, ChatUpload)> = {
-            let mut state = self.state();
-            state.posted_albums.insert(album);
-            let mut out = Vec::new();
-            for upload in state.uploads.values_mut() {
-                if upload.album == album && upload.staged {
-                    upload.staged = false;
-                    out.push((upload.id.to_string(), upload.clone()));
-                }
-            }
-            out
-        };
-        if self.drawing() {
-            let family = &self.0.slices.uploads;
-            for (key, view) in changed {
-                if family
-                    .read(&key, |current| *current != view)
-                    .unwrap_or(true)
-                {
-                    family.set(&key, view);
+    pub(crate) fn mark_album_posted(&self, state: &mut crate::chat::State, album: Uuid) {
+        state.posted_albums.insert(album);
+        let drawing = self.drawing();
+        for upload in state.uploads.values_mut() {
+            if upload.album == album && upload.staged {
+                upload.staged = false;
+                if drawing {
+                    self.0
+                        .slices
+                        .uploads
+                        .set(&upload.id.to_string(), upload.clone());
                 }
             }
         }

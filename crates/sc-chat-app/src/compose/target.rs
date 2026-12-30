@@ -16,6 +16,7 @@ impl Chat {
         {
             let mut state = self.state();
             let thread = state.threads.get_mut(&conv).ok_or_else(closed)?;
+            let _post = thread.compose.try_post()?;
             let seq = match target {
                 Some(target) => {
                     let seq = thread.window.find(target).and_then(|message| message.seq);
@@ -51,6 +52,7 @@ impl Chat {
         let dropped = {
             let mut state = self.state();
             let thread = state.threads.get_mut(&conv).ok_or_else(closed)?;
+            let _post = thread.compose.try_post()?;
             match target {
                 Some(target) => {
                     let active = thread

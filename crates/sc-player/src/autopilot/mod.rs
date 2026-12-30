@@ -1,4 +1,5 @@
 mod arm;
+mod continuation;
 pub(crate) mod fetch;
 mod source;
 mod top_up;
@@ -6,142 +7,128 @@ mod top_up;
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use sc_api::ApiError;
 use sc_model::Track;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::task::AbortHandle;
 
-use crate::event::EndReason;
-use crate::player::{Player, PlayerWeak};
-use crate::prefs::prefs;
-use crate::recommend::{WaveAsk, WaveSeed, wave_weak};
-use crate::types::QueueOrigin;
+use crate::player::Player;
+use crate::state::State;
+use crate::types::{QueueContextKind, QueueOrigin};
+use continuation::{continuation, continue_from};
 
 pub(crate) use fetch::segment;
 pub(crate) use source::Source;
 
 const LOCAL_PREFIX: &str = "local:tracks:";
-const WAVE_LIMIT: usize = 20;
-const RELATED_LIMIT: usize = 20;
 
 pub(crate) type Shared = Arc<AsyncMutex<Source>>;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Advance {
+    session: u64,
+    id: u64,
+}
 
 #[derive(Default)]
 pub(crate) struct Pilot {
     pub session: u64,
     pub source: Option<Shared>,
-    pub in_flight: Option<u64>,
+    in_flight: Option<Advance>,
+    next_id: u64,
     pub topping: Option<String>,
     pub timer: Option<AbortHandle>,
+    pub preload: Option<AbortHandle>,
 }
 
 impl Player {
+    fn library_wave(&self) -> bool {
+        self.read(|s| {
+            s.queue.context.as_ref().is_some_and(|c| {
+                matches!(
+                    c.kind,
+                    QueueContextKind::Wave | QueueContextKind::ArtistWave
+                ) || (c.kind == QueueContextKind::Similar && c.id.is_some())
+            })
+        })
+    }
+
+    pub(crate) fn advancing(&self) -> bool {
+        self.pilot().in_flight.is_some()
+    }
+
     pub(crate) fn reset_pilot(&self) {
         let mut pilot = self.pilot();
+        if let Some(preload) = pilot.preload.take() {
+            preload.abort();
+        }
         pilot.session += 1;
         pilot.source = None;
         pilot.topping = None;
+    }
+
+    pub(crate) fn cancel_advance(&self) {
+        if self.pilot().in_flight.take().is_some() {
+            self.0.queue_changed.send_modify(|_| {});
+        }
     }
 
     pub(crate) fn autopilot(&self, seed: Arc<Track>) {
         if self.inputs().director.is_some() {
             return;
         }
-        let session = {
+        let advance = {
             let mut pilot = self.pilot();
-            if pilot.in_flight == Some(pilot.session) {
+            if pilot
+                .in_flight
+                .is_some_and(|active| active.session == pilot.session)
+            {
                 tracing::debug!("[Player] autopilot already in flight");
                 return;
             }
-            pilot.in_flight = Some(pilot.session);
-            pilot.session
+            pilot.next_id += 1;
+            let advance = Advance {
+                session: pilot.session,
+                id: pilot.next_id,
+            };
+            pilot.in_flight = Some(advance);
+            advance
         };
         let weak = self.downgrade();
         self.0.runtime.spawn(async move {
-            let ended = continue_from(&weak, &seed, session).await;
+            let ended = continue_from(&weak, &seed, advance).await;
             let Some(player) = weak.upgrade() else {
                 return;
             };
-            {
-                let mut pilot = player.pilot();
-                if pilot.in_flight == Some(session) {
-                    pilot.in_flight = None;
-                }
-            }
             if let Some(reason) = ended {
-                player.stop(reason);
+                player.stop(&seed, advance, reason);
+            }
+            let mut pilot = player.pilot();
+            if pilot.in_flight == Some(advance) {
+                pilot.in_flight = None;
             }
         });
     }
 
-    async fn play_context(&self, seed: &Arc<Track>, session: u64) -> bool {
-        let Some(source) = self.pilot().source.clone() else {
-            return false;
-        };
-        loop {
-            let batch = match self.pull(&source, seed, session).await {
-                Ok(batch) => batch,
-                Err(_) if self.stale(seed, session) => return false,
-                Err(error) => {
-                    tracing::debug!(%error, "[Player] context source failed, wave next");
-                    self.drop_source(&source);
-                    return false;
-                }
-            };
-            if !self.is_source(&source) {
-                return false;
-            }
-            if batch.is_empty() {
-                tracing::debug!("[Player] context source is over, wave next");
-                self.drop_source(&source);
-                return false;
-            }
-            let fresh = self.unqueued(batch);
-            let added = !fresh.is_empty();
-            self.add(fresh, None);
-            if self.stale(seed, session) {
-                return false;
-            }
-            if added && self.step_on() {
-                return true;
-            }
-        }
+    pub(crate) fn pending(&self, state: &State, seed: &Track, advance: Advance) -> bool {
+        let pilot = self.pilot();
+        pilot.in_flight == Some(advance)
+            && pilot.session == advance.session
+            && state.current_urn() == Some(seed.urn.as_str())
     }
 
-    async fn pull(
-        &self,
-        source: &Shared,
-        seed: &Arc<Track>,
-        session: u64,
-    ) -> Result<Vec<Track>, ApiError> {
-        for delay in self.0.timing.source_retries.clone() {
-            match self.next_page(source).await {
-                Ok(batch) => return Ok(batch),
-                Err(error) if self.stale(seed, session) => return Err(error),
-                Err(error) => {
-                    tracing::debug!(%error, ?delay, "[Player] context source failed, retry");
-                    tokio::time::sleep(delay).await;
-                    if self.stale(seed, session) {
-                        return Err(error);
-                    }
-                }
-            }
-        }
-        self.next_page(source).await
-    }
-
-    pub(crate) async fn next_page(&self, source: &Shared) -> Result<Vec<Track>, ApiError> {
-        source.lock().await.next(self).await
-    }
-
-    fn stale(&self, seed: &Track, session: u64) -> bool {
-        let live = self.pilot().session;
-        live != session || self.read(|state| state.current_urn() != Some(seed.urn.as_str()))
+    pub(super) fn stale(&self, seed: &Track, advance: Advance) -> bool {
+        self.read(|state| !self.pending(state, seed, advance))
     }
 
     pub(crate) fn set_source(&self, source: Option<Source>) -> Option<Shared> {
         let shared = source.map(|source| Arc::new(AsyncMutex::new(source)));
-        self.pilot().source = shared.clone();
+        let mut pilot = self.pilot();
+        if let Some(preload) = pilot.preload.take() {
+            preload.abort();
+        }
+        pilot.session += 1;
+        pilot.topping = None;
+        pilot.source = shared.clone();
         shared
     }
 
@@ -176,6 +163,40 @@ impl Player {
             .collect()
     }
 
+    fn append_candidates(
+        &self,
+        tracks: Vec<Track>,
+        source: Option<&Shared>,
+        session: u64,
+        seed: &str,
+    ) -> bool {
+        if self.inputs().director.is_some() {
+            return false;
+        }
+        self.change(|state| {
+            let pilot = self.pilot();
+            if pilot.session != session
+                || match source {
+                    Some(active) => !holds(&pilot, active),
+                    None => state.current_urn() != Some(seed),
+                }
+            {
+                return false;
+            }
+            let mut ids: HashSet<_> = state.queue.tracks.iter().map(|t| t.urn.clone()).collect();
+            let fresh: Vec<_> = tracks
+                .into_iter()
+                .filter(|t| ids.insert(t.urn.clone()))
+                .map(Arc::new)
+                .collect();
+            let added = !fresh.is_empty();
+            state
+                .queue
+                .add(fresh, source.is_none().then_some(QueueOrigin::Auto));
+            added
+        })
+    }
+
     pub(crate) fn shown_wave(&self, tracks: Vec<Track>, hide_liked: bool) -> Vec<Track> {
         let inputs = self.inputs();
         tracks
@@ -194,69 +215,4 @@ fn holds(pilot: &Pilot, source: &Shared) -> bool {
 
 pub(crate) fn is_local(urn: &str) -> bool {
     urn.starts_with(LOCAL_PREFIX)
-}
-
-async fn continue_from(weak: &PlayerWeak, seed: &Arc<Track>, session: u64) -> Option<EndReason> {
-    let player = weak.upgrade()?;
-    if player.inputs().director.is_some()
-        || player.play_context(seed, session).await
-        || player.stale(seed, session)
-    {
-        return None;
-    }
-    let prefs = prefs(&player.0.app_store);
-    if !prefs.autoplay {
-        return Some(EndReason::AutoplayOff);
-    }
-    if is_local(&seed.urn) {
-        return Some(EndReason::Local);
-    }
-    drop(player);
-    tracing::debug!(urn = %seed.urn, "[Player] autopilot continues with the wave");
-    let fresh = continuation(weak, seed).await;
-    let player = weak.upgrade()?;
-    if player.inputs().director.is_some() || player.stale(seed, session) {
-        return None;
-    }
-    if fresh.is_empty() {
-        return Some(EndReason::NoContinuation);
-    }
-    player.add(fresh, Some(QueueOrigin::Auto));
-    if player.step_on() {
-        None
-    } else {
-        Some(EndReason::NoContinuation)
-    }
-}
-
-pub(crate) async fn continuation(weak: &PlayerWeak, seed: &Track) -> Vec<Track> {
-    let ask = WaveAsk {
-        seed: WaveSeed::Track(seed.urn.clone()),
-        cursor: None,
-        limit: WAVE_LIMIT,
-        moments: false,
-    };
-    let batch = wave_weak(weak, ask).await;
-    let Some((fresh, api)) = weak
-        .upgrade()
-        .map(|player| (player.unqueued(batch.tracks), player.0.api.clone()))
-    else {
-        return Vec::new();
-    };
-    if !fresh.is_empty() {
-        return fresh;
-    }
-    tracing::debug!("[Player] wave is empty, related next");
-    let related = match fetch::related(&api, &seed.urn, RELATED_LIMIT).await {
-        Ok(related) => related,
-        Err(error) => {
-            tracing::debug!(%error, "[Player] related failed");
-            Vec::new()
-        }
-    };
-    let Some(player) = weak.upgrade() else {
-        return Vec::new();
-    };
-    let hide_liked = prefs(&player.0.app_store).soundwave_hide_liked;
-    player.unqueued(player.shown_wave(related, hide_liked))
 }

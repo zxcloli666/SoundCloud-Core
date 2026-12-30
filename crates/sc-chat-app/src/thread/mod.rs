@@ -1,4 +1,5 @@
 mod jump;
+mod lifecycle;
 mod live;
 mod load;
 mod publish;
@@ -33,7 +34,7 @@ pub(crate) struct Overlay {
 }
 
 pub(crate) struct Thread {
-    pub(crate) turn: u64,
+    pub(crate) members_rev: u64,
     pub(crate) opened: u64,
     pub(crate) load: ChatLoad,
     pub(crate) summary: Option<ConversationSummary>,
@@ -59,7 +60,7 @@ pub(crate) struct Thread {
 impl Thread {
     pub(crate) fn new(opened: u64) -> Self {
         Self {
-            turn: 0,
+            members_rev: 0,
             opened,
             load: ChatLoad::Loading,
             summary: None,

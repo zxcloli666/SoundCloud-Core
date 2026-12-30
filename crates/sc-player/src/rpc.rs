@@ -201,8 +201,17 @@ fn register_queue(app: &mut Builder) {
     .method(
         "player.queue_move",
         |app: App, args: PlayerMove| async move {
-            app.state::<Player>().move_track(args.from, args.to);
-            Done::Ok(())
+            let moved = app
+                .state::<Player>()
+                .move_with_origin(args.from, args.to, args.moved);
+            if moved {
+                Done::Ok(())
+            } else {
+                Err(RpcError::new(
+                    "queue_changed",
+                    "queue changed before the move",
+                ))
+            }
         },
     )
     .method("player.queue_clear", |app: App, _: ()| async move {

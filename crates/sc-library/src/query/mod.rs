@@ -30,6 +30,8 @@ pub(crate) enum Load {
     First,
     More,
     Refresh,
+    RefreshWave,
+    RefreshStation(crate::pages::ClusterId),
 }
 
 pub(crate) struct Run {

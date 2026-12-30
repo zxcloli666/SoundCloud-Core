@@ -94,8 +94,13 @@ impl Library {
             }
             return started;
         }
+        let keep = self.feed_filter(key);
         let tracks: Vec<Track> = urns
             .iter()
+            .filter(|urn| {
+                keep.as_ref()
+                    .is_none_or(|filter| filter.keeps(urn, &self.0.entities))
+            })
             .filter_map(|urn| self.0.entities.track(urn))
             .collect();
         let Some(first) = tracks.iter().find(|track| track.urn == start).cloned() else {
@@ -108,7 +113,7 @@ impl Library {
         if context.is_some() {
             self.latch_session(key);
         }
-        self.0.player.play(first, Some(tracks), context);
+        self.0.player.play_shelf(first, tracks, context);
         true
     }
 
@@ -134,6 +139,7 @@ impl Library {
                 return false;
             }
         }
+        let keep = self.feed_filter(&ListKey::HomeWave);
         let first_urn = {
             let queries = self.queries();
             let Some(PageData::Clusters { clusters, .. }) = queries
@@ -150,7 +156,12 @@ impl Library {
                     known
                         .tracks
                         .iter()
-                        .find(|urn| self.0.entities.track(urn).is_some())
+                        .find(|urn| {
+                            self.0.entities.track(urn).is_some()
+                                && keep
+                                    .as_ref()
+                                    .is_none_or(|filter| filter.keeps(urn, &self.0.entities))
+                        })
                         .cloned()
                 })
         };
