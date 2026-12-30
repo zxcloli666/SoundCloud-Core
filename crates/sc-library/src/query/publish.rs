@@ -68,7 +68,7 @@ fn view_of(query: &Query, anchors: &mut HashMap<String, u64>, now: u64) -> ListV
     ListView {
         kind: query.kind,
         items: query.items.clone(),
-        loading: !loaded && running.is_some(),
+        loading: !loaded && running.is_some() && query.items.is_empty(),
         fetching: running.is_some(),
         loading_more: running == Some(Load::More),
         more: query.next.is_some(),

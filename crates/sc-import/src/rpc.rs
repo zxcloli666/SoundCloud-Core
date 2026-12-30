@@ -1,8 +1,9 @@
 use sc_app::{App, Builder, PickText};
 
 use crate::args::{
-    ImportDetectArg, ImportFindTracksArg, ImportIdArg, ImportSetMatchArg, ImportSyncEnableArg,
-    ImportSyncReconnectArg, ImportTextArg, ImportYmLibraryArg,
+    ImportDetectArg, ImportFindTracksArg, ImportIdArg, ImportSetMatchArg, ImportSpotifyLibraryArg,
+    ImportSyncEnableArg, ImportSyncReconnectArg, ImportTextArg, ImportVkLibraryArg,
+    ImportYmLibraryArg,
 };
 use crate::engine::Import;
 use crate::types::{ImportDestinationPatch, ImportPrefill, ImportRequest};
@@ -30,6 +31,20 @@ pub(crate) fn register_methods(app: &mut Builder) {
         |app: App, arg: Option<ImportYmLibraryArg>| async move {
             let arg = arg.unwrap_or_default();
             app.state::<Import>().ym_library(arg.token).await
+        },
+    );
+    app.method(
+        "import.spotify_library",
+        |app: App, arg: Option<ImportSpotifyLibraryArg>| async move {
+            let arg = arg.unwrap_or_default();
+            app.state::<Import>().spotify_library(arg.token).await
+        },
+    );
+    app.method(
+        "import.vk_library",
+        |app: App, arg: Option<ImportVkLibraryArg>| async move {
+            let arg = arg.unwrap_or_default();
+            app.state::<Import>().vk_library(arg.token).await
         },
     );
     app.method(

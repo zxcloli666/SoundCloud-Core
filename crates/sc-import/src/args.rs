@@ -32,6 +32,38 @@ impl fmt::Debug for ImportYmLibraryArg {
     }
 }
 
+#[derive(Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct ImportSpotifyLibraryArg {
+    #[serde(default)]
+    #[ts(optional)]
+    pub token: Option<String>,
+}
+
+impl fmt::Debug for ImportSpotifyLibraryArg {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ImportSpotifyLibraryArg")
+            .field("has_token", &self.token.is_some())
+            .finish()
+    }
+}
+
+#[derive(Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub struct ImportVkLibraryArg {
+    #[serde(default)]
+    #[ts(optional)]
+    pub token: Option<String>,
+}
+
+impl fmt::Debug for ImportVkLibraryArg {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ImportVkLibraryArg")
+            .field("has_token", &self.token.is_some())
+            .finish()
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, TS)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct ImportFindTracksArg {

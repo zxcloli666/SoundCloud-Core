@@ -5,7 +5,7 @@ use crate::eq::{
     clean_preset_name, is_valid_preset_id,
 };
 use crate::limits::{normalize_audio_cache_limit, normalize_image_cache_limit};
-use crate::types::{CROSSFADE_MAX_SEC, EqCustomPreset, Settings, TrackSort, VideoKind};
+use crate::types::{CROSSFADE_MAX_SEC, EqCustomPreset, Settings, TrackSort, TrackTrim, VideoKind};
 
 const MAX_KEYWORD_LENGTH: usize = 60;
 
@@ -35,6 +35,8 @@ pub(crate) fn normalize(settings: &mut Settings) {
     };
     settings.video_off = dedup_video_kinds(&settings.video_off);
     settings.playlist_sorts = clean_playlist_sorts(std::mem::take(&mut settings.playlist_sorts));
+    settings.track_trims = clean_track_trims(std::mem::take(&mut settings.track_trims));
+    settings.liked_catalog_albums = clean_tags(&settings.liked_catalog_albums);
 }
 
 fn clamp_gains(gains: &mut [f64; 10]) {
@@ -139,6 +141,19 @@ fn clean_playlist_sorts(sorts: BTreeMap<String, TrackSort>) -> BTreeMap<String, 
         let trimmed = urn.trim();
         if !trimmed.is_empty() && sort != TrackSort::Default {
             out.insert(trimmed.to_owned(), sort);
+        }
+    }
+    out
+}
+
+fn clean_track_trims(trims: BTreeMap<String, TrackTrim>) -> BTreeMap<String, TrackTrim> {
+    let mut out = BTreeMap::new();
+    for (urn, trim) in trims {
+        let trimmed = urn.trim();
+        if !trimmed.is_empty()
+            && let Some(clean) = trim.normalized()
+        {
+            out.insert(trimmed.to_owned(), clean);
         }
     }
     out

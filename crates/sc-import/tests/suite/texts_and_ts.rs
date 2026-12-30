@@ -128,6 +128,10 @@ async fn all_import_i18n_keys_exist_in_7_languages_and_ts_exports_without_duplic
         "import.missed_text",
         "import.sync_enable",
         "import.sync_reconnect",
+        "import.spotify_library",
+        "import.vk_library",
+        "SpotifyLibrary",
+        "VkLibrary",
     ] {
         assert!(ts.contains(expected), "{expected} missing in generated TS");
     }
@@ -145,6 +149,7 @@ fn plural_forms_follow_cldr() {
         (Lang::Pt, [(0, "one"), (1, "one"), (2, "other")]),
         (Lang::Tr, [(0, "other"), (1, "one"), (2, "other")]),
         (Lang::Ko, [(0, "other"), (1, "other"), (2, "other")]),
+        (Lang::Zh, [(0, "other"), (1, "other"), (2, "other")]),
         (Lang::Ru, [(0, "many"), (1, "one"), (2, "few")]),
     ];
     for (lang, expected) in cases {

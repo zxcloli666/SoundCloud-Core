@@ -72,6 +72,6 @@ pub use rpc_args::{
 };
 pub use types::{
     BulkPhase, BulkProgress, BulkStatus, BulkView, CacheInventoryEntry, DownloadProgress,
-    ExportFormat, ExportOutcome, ExportTags, Saved, Stage, TrackCacheEntry, TranscodeStatus,
-    TranscoderState,
+    ExportEffects, ExportFormat, ExportOptions, ExportOutcome, ExportTags, Saved, Stage,
+    TrackCacheEntry, TranscodeStatus, TranscoderState,
 };

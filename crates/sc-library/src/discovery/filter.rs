@@ -8,25 +8,87 @@ use crate::library::Library;
 
 impl Library {
     pub fn filter(&self, key: &ListKey, query: &str) -> Vec<String> {
+        self.filter_genres(key, query, &[])
+    }
+
+    pub fn filter_genres(&self, key: &ListKey, query: &str, genres: &[String]) -> Vec<String> {
         let terms = query_terms(query);
         let kind = key.plan().kind;
+        let active_genres: Vec<&str> = genres
+            .iter()
+            .map(|g| g.trim())
+            .filter(|g| !g.is_empty())
+            .collect();
         let mut items: Vec<String> = {
             let queries = self.queries();
             let Some(list) = queries.map.get(key) else {
                 return Vec::new();
             };
-            if terms.is_empty() {
+            if terms.is_empty() && active_genres.is_empty() {
                 list.items.clone()
             } else {
                 list.items
                     .iter()
-                    .filter(|id| self.item_matches(kind, id, &terms))
+                    .filter(|id| {
+                        (terms.is_empty() || self.item_matches(kind, id, &terms))
+                            && (active_genres.is_empty()
+                                || self.item_matches_genres(kind, id, &active_genres))
+                    })
                     .cloned()
                     .collect()
             }
         };
         crate::sort::sort_urns(&mut items, self.sort_for(key), &self.0.entities);
         items
+    }
+
+    pub fn list_genres(&self, key: &ListKey) -> Vec<(String, usize)> {
+        let kind = key.plan().kind;
+        let ids: Vec<String> = self
+            .queries()
+            .map
+            .get(key)
+            .map(|query| query.items.clone())
+            .unwrap_or_default();
+        let mut counts: std::collections::HashMap<String, (String, usize)> =
+            std::collections::HashMap::new();
+        for id in ids {
+            let raw = match kind {
+                ItemKind::Track => self.0.entities.track(&id).and_then(|t| t.genre),
+                ItemKind::Playlist => self.0.entities.playlist(&id).and_then(|p| p.genre),
+                _ => None,
+            };
+            let Some(genre) = raw.map(|g| g.trim().to_owned()).filter(|g| !g.is_empty()) else {
+                continue;
+            };
+            let lower = genre.to_lowercase();
+            counts
+                .entry(lower)
+                .and_modify(|(_, count)| *count += 1)
+                .or_insert((genre, 1));
+        }
+        let mut ranked: Vec<(String, usize)> = counts.into_values().collect();
+        ranked.sort_by(|a, b| {
+            b.1.cmp(&a.1)
+                .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+        });
+        ranked
+    }
+
+    fn item_matches_genres(&self, kind: ItemKind, id: &str, genres: &[&str]) -> bool {
+        match kind {
+            ItemKind::Track => self
+                .0
+                .entities
+                .track(id)
+                .is_some_and(|track| genres_match_refs(track.genre.as_deref(), genres)),
+            ItemKind::Playlist => self
+                .0
+                .entities
+                .playlist(id)
+                .is_some_and(|playlist| genres_match_refs(playlist.genre.as_deref(), genres)),
+            _ => true,
+        }
     }
 
     fn item_matches(&self, kind: ItemKind, id: &str, terms: &[String]) -> bool {
@@ -142,7 +204,25 @@ pub fn genre_matches(value: Option<&str>, genre: &str) -> bool {
     if want.is_empty() {
         return true;
     }
-    value.map(str::trim).is_some_and(|v| v == want)
+    value
+        .map(str::trim)
+        .is_some_and(|v| v.eq_ignore_ascii_case(want) || v.to_lowercase() == want.to_lowercase())
+}
+
+pub fn genres_match(value: Option<&str>, genres: &[String]) -> bool {
+    let refs: Vec<&str> = genres
+        .iter()
+        .map(|g| g.trim())
+        .filter(|g| !g.is_empty())
+        .collect();
+    genres_match_refs(value, &refs)
+}
+
+fn genres_match_refs(value: Option<&str>, genres: &[&str]) -> bool {
+    if genres.is_empty() {
+        return true;
+    }
+    genres.iter().any(|want| genre_matches(value, want))
 }
 
 pub fn track_matches(track: &Track, terms: &[String]) -> bool {

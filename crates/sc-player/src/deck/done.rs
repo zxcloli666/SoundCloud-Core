@@ -108,6 +108,7 @@ impl Deck {
         } = loading;
         let track = plan.track.clone();
         tracing::warn!(urn = %track.urn, file = %file.urn, "[Deck] load failed: {error}");
+        self.kit.engine.cancel_crossfade_prepare();
         self.kit.player.set_transport(None, None);
         self.show(PlayerDeck::default());
         let copy = file.urn != track.urn;

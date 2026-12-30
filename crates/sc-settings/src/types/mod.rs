@@ -16,6 +16,34 @@ pub use enums::{
 };
 
 pub const CROSSFADE_MAX_SEC: u8 = 12;
+pub const TRACK_TRIM_MIN_MS: u32 = 100;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub struct TrackTrim {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub start_ms: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub end_ms: Option<u32>,
+}
+
+impl TrackTrim {
+    pub fn normalized(self) -> Option<Self> {
+        let start_ms = self.start_ms.filter(|ms| *ms > 0);
+        let end_ms = self.end_ms.filter(|ms| *ms > 0);
+        if let Some(end) = end_ms
+            && end <= start_ms.unwrap_or(0).saturating_add(TRACK_TRIM_MIN_MS)
+        {
+            return None;
+        }
+        if start_ms.is_none() && end_ms.is_none() {
+            return None;
+        }
+        Some(Self { start_ms, end_ms })
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case", default)]
@@ -92,6 +120,8 @@ pub struct Settings {
     pub soundwave_hide_liked: bool,
     #[serde(alias = "soundwaveHideListened")]
     pub soundwave_hide_listened: bool,
+    #[serde(alias = "soundwaveNoRemixes")]
+    pub soundwave_no_remixes: bool,
     #[serde(alias = "blockedKeywords")]
     pub blocked_keywords: Vec<String>,
     #[serde(alias = "lyricsVisualizer")]
@@ -121,6 +151,10 @@ pub struct Settings {
     pub playlist_sorts: BTreeMap<String, TrackSort>,
     #[serde(alias = "playlistPlace")]
     pub playlist_place: PlaylistPlace,
+    #[serde(alias = "trackTrims")]
+    pub track_trims: BTreeMap<String, TrackTrim>,
+    #[serde(alias = "likedCatalogAlbums")]
+    pub liked_catalog_albums: Vec<String>,
     #[serde(alias = "showErrorToasts")]
     pub show_error_toasts: bool,
     #[serde(alias = "releaseNotifications")]
@@ -161,6 +195,7 @@ impl Default for Settings {
             soundwave_genres: Vec::new(),
             soundwave_hide_liked: false,
             soundwave_hide_listened: true,
+            soundwave_no_remixes: false,
             blocked_keywords: Vec::new(),
             lyrics_visualizer: false,
             lyrics_highlight: LyricsHighlight::Word,
@@ -175,6 +210,8 @@ impl Default for Settings {
             likes_sort: TrackSort::Default,
             playlist_sorts: BTreeMap::new(),
             playlist_place: PlaylistPlace::End,
+            track_trims: BTreeMap::new(),
+            liked_catalog_albums: Vec::new(),
             show_error_toasts: true,
             release_notifications: true,
         }

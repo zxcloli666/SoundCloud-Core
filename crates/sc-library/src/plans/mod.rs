@@ -21,7 +21,6 @@ pub(crate) enum Paging {
     First(usize),
     Cursor(usize),
     Offset(usize),
-    Collection,
     Single,
     Idle,
     Catalog(usize, usize),
@@ -61,12 +60,12 @@ impl ListKey {
 
     fn route(&self) -> Plan {
         use ItemKind::{Comment, History, Page, Playlist, Track, Urn, User, UserExtra};
-        use Paging::{Collection, Cursor, First, Offset, Pages, Single};
+        use Paging::{Cursor, First, Offset, Pages, Single};
         let zero = Some(Duration::ZERO);
         match self {
             Self::Likes => of("/me/likes/tracks".into(), Pages(200), Track, None),
             Self::LikedPlaylists => of("/me/likes/playlists".into(), Pages(30), Playlist, None),
-            Self::MyPlaylists => of("/me/playlists".into(), Pages(30), Playlist, None),
+            Self::MyPlaylists => of("/me/playlists".into(), Pages(30), Playlist, Some(MEDIUM)),
             Self::Followings => of("/me/followings".into(), Pages(30), User, None),
             Self::FollowingTracks => of(
                 "/me/followings/tracks".into(),
@@ -81,7 +80,7 @@ impl ListKey {
             Self::Track { urn } => of(at("/tracks", urn, ""), Single, Track, Some(TRACK)),
             Self::User { urn } => of(at("/users", urn, ""), Single, User, None),
             Self::UserExtra { urn } => of(at("/users", urn, ""), Single, UserExtra, Some(MEDIUM)),
-            Self::Playlist { urn } => of(at("/playlists", urn, ""), Single, Playlist, None),
+            Self::Playlist { urn } => of(at("/playlists", urn, ""), Single, Playlist, Some(MEDIUM)),
             Self::PlaylistTracks { urn } => {
                 of(at("/playlists", urn, "/tracks"), Pages(200), Track, None)
             }
@@ -136,12 +135,15 @@ impl ListKey {
                     crate::keys::TracksSort::Recent => ARTIST_RECENT_LIMIT,
                     crate::keys::TracksSort::Popular => ARTIST_LIMIT,
                 };
-                let rest = format!(
-                    "/tracks?role={}&sort={}&limit={limit}",
-                    word(role),
-                    word(sort)
+                let mut plan = of(
+                    at("/artists", id, "/tracks"),
+                    Pages(limit),
+                    Track,
+                    Some(TRACK),
                 );
-                of(at("/artists", id, &rest), Collection, Track, Some(TRACK))
+                plan.query.push(("role", word(role)));
+                plan.query.push(("sort", word(sort)));
+                plan
             }
             Self::ArtistSnippets { id, sort } => {
                 let mut plan = of(
@@ -153,10 +155,12 @@ impl ListKey {
                 plan.query.push(("sort", word(sort)));
                 plan
             }
-            Self::ArtistCovers { id } => {
-                let rest = format!("/covers?limit={ARTIST_LIMIT}");
-                of(at("/artists", id, &rest), Collection, Track, Some(TRACK))
-            }
+            Self::ArtistCovers { id } => of(
+                at("/artists", id, "/covers"),
+                Pages(ARTIST_LIMIT),
+                Track,
+                Some(TRACK),
+            ),
             Self::ArtistAlbums { id } => {
                 of(at("/artists", id, "/albums"), Single, Page, Some(SHORT))
             }

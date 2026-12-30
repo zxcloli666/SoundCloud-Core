@@ -106,7 +106,20 @@ impl Deck {
             return;
         };
         let ended = self.current.as_ref().is_some_and(|current| current.ended);
-        let start = if ended { 0.0 } else { player.position() };
+        let start = if ended {
+            let duration = self
+                .current
+                .as_ref()
+                .map_or_else(|| f64::from(length(&track)) / 1000.0, |c| c.duration);
+            super::trim::trim_start_for(
+                &self.settings,
+                player.has_start_gate(),
+                &track.urn,
+                duration,
+            )
+        } else {
+            player.position()
+        };
         self.begin_load(
             Plan {
                 track,

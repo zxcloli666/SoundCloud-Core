@@ -47,7 +47,11 @@ pub struct LibraryResolve {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct LibraryFilter {
     pub key: ListKey,
+    #[serde(default)]
     pub q: String,
+    #[serde(default)]
+    #[ts(optional)]
+    pub genres: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]

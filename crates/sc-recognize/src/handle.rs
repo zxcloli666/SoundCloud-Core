@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use sc_api::Api;
@@ -11,6 +13,7 @@ use tokio::runtime::Handle as RuntimeHandle;
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 
+use crate::file::run_file_session;
 use crate::history::{clear_items, remove_item};
 use crate::model::{
     RecognizeHistory, RecognizeNotice, RecognizeNoticeKind, RecognizePhase, RecognizeState,
@@ -29,6 +32,7 @@ pub(crate) struct ActiveSession {
     pub generation: u64,
     pub task: Option<AbortHandle>,
     pub push_tx: Option<mpsc::Sender<PcmChunk>>,
+    pub cancel: Option<Arc<AtomicBool>>,
     pub paused_player: bool,
 }
 
@@ -51,6 +55,9 @@ pub(crate) struct Inner {
 impl Drop for Inner {
     fn drop(&mut self) {
         let mut active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(cancel) = active.cancel.take() {
+            cancel.store(true, Ordering::Relaxed);
+        }
         if let Some(task) = active.task.take() {
             task.abort();
         }
@@ -118,6 +125,34 @@ impl Recognize {
         self.launch_session(source, caps, stream, Some(tx), paused_player);
     }
 
+    pub fn start_file(&self, path: PathBuf) {
+        let caps = self.0.capture.capabilities();
+        let paused_player = self.prepare_start();
+        self.0.state.set(RecognizeState {
+            phase: RecognizePhase::Listening,
+            source: CaptureSource::File,
+            elapsed_ms: 0,
+            attempt: 0,
+            caps,
+            result: None,
+            error_code: None,
+            error_message: None,
+        });
+
+        let cancel = Arc::new(AtomicBool::new(false));
+        let mut active = self.active_guard();
+        let generation = active.generation;
+        active.cancel = Some(cancel.clone());
+        active.paused_player = paused_player;
+        let recognize = self.clone();
+        let handle = self
+            .0
+            .runtime
+            .spawn(run_file_session(recognize, generation, path, cancel))
+            .abort_handle();
+        active.task = Some(handle);
+    }
+
     pub fn push_pcm_f32(&self, samples: &[f32], sample_rate: u32, channels: u16) {
         if samples.is_empty() || sample_rate == 0 {
             return;
@@ -145,6 +180,9 @@ impl Recognize {
         let resume_player = {
             let mut active = self.active_guard();
             active.generation = active.generation.wrapping_add(1);
+            if let Some(cancel) = active.cancel.take() {
+                cancel.store(true, Ordering::Relaxed);
+            }
             if let Some(task) = active.task.take() {
                 task.abort();
             }
@@ -228,6 +266,9 @@ impl Recognize {
     fn prepare_start(&self) -> bool {
         let mut active = self.active_guard();
         active.generation = active.generation.wrapping_add(1);
+        if let Some(cancel) = active.cancel.take() {
+            cancel.store(true, Ordering::Relaxed);
+        }
         if let Some(task) = active.task.take() {
             task.abort();
         }

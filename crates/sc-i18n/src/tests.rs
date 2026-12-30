@@ -20,6 +20,9 @@ fn plural_suffix_follows_cldr() {
     assert_eq!(plural_suffix(Lang::Ar, 15), "many");
     assert_eq!(plural_suffix(Lang::Ar, 100), "other");
     assert_eq!(plural_suffix(Lang::Ko, 1), "other");
+    assert_eq!(plural_suffix(Lang::Zh, 0), "other");
+    assert_eq!(plural_suffix(Lang::Zh, 1), "other");
+    assert_eq!(plural_suffix(Lang::Zh, 5), "other");
 }
 
 const EXTRA_FORMS: [&str; 4] = ["_zero", "_two", "_few", "_many"];
@@ -58,12 +61,16 @@ fn parses_known_codes_and_falls_back_to_en() {
     assert_eq!(Lang::parse("uk"), Lang::Uk);
     assert_eq!(Lang::parse("de"), Lang::De);
     assert_eq!(Lang::parse("ar"), Lang::Ar);
+    assert_eq!(Lang::parse("zh"), Lang::Zh);
     assert_eq!(Lang::parse("ru-RU"), Lang::Ru);
     assert_eq!(Lang::parse("pt-BR"), Lang::Pt);
     assert_eq!(Lang::parse("KO_kr"), Lang::Ko);
     assert_eq!(Lang::parse("uk-UA"), Lang::Uk);
     assert_eq!(Lang::parse("de-DE"), Lang::De);
     assert_eq!(Lang::parse("ar_SA"), Lang::Ar);
+    assert_eq!(Lang::parse("zh-CN"), Lang::Zh);
+    assert_eq!(Lang::parse("zh-Hans"), Lang::Zh);
+    assert_eq!(Lang::parse("zh_CN"), Lang::Zh);
     assert_eq!(Lang::parse("ja"), Lang::En);
     assert_eq!(Lang::parse(""), Lang::En);
 }
@@ -76,6 +83,12 @@ fn looks_up_strings_across_namespaces() {
     assert_eq!(text(Lang::Fr, "tray.like"), "J'aime");
     assert_eq!(text(Lang::Ru, "discord.paused"), "На паузе");
     assert_eq!(text(Lang::Ko, "obs.now_playing"), "지금 재생 중");
+    assert_eq!(text(Lang::Zh, "obs.now_playing"), "正在播放");
+    assert_eq!(text(Lang::Zh, "chat.new_message"), "新消息");
+    assert_eq!(
+        text(Lang::Zh, "dialog.open_in_browser"),
+        "要在浏览器中打开此链接吗？"
+    );
     assert_eq!(
         text(Lang::Ko, "dialog.open_in_browser"),
         "이 링크를 브라우저에서 열까요?"
@@ -134,6 +147,8 @@ fn formats_release_plurals_and_news_across_languages() {
         (Lang::Pt, 2, "2 novos lançamentos: A"),
         (Lang::Es, 1, "1 lanzamiento nuevo: A"),
         (Lang::Es, 2, "2 lanzamientos nuevos: A"),
+        (Lang::Zh, 1, "1 首新发布：A"),
+        (Lang::Zh, 3, "3 首新发布：A"),
     ];
     for (lang, count, expected) in cases {
         let key = format!(

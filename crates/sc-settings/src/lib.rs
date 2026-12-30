@@ -21,7 +21,7 @@ pub use patch::{merge_patch, reset_keys, to_map};
 pub use types::{
     CROSSFADE_MAX_SEC, CrossfadeCurve, EqCustomPreset, Language, LyricsHighlight, PlaylistPlace,
     RoomAccess, RoomCrossfade, SearchPlayback, Settings, SkipStuckAfterSec, StreamQuality,
-    TrackSort, VideoKind, VideoPlace, YmImportOrder,
+    TRACK_TRIM_MIN_MS, TrackSort, TrackTrim, VideoKind, VideoPlace, YmImportOrder,
 };
 
 pub const SLICE_KEY: &str = "settings.core";

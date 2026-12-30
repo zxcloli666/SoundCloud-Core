@@ -120,6 +120,38 @@ impl Library {
         self.marks().flags.get(urn).copied().unwrap_or_default()
     }
 
+    pub fn like_catalog_album(&self, album_id: &str, on: bool) -> bool {
+        let id = album_id.trim();
+        if id.is_empty() {
+            return false;
+        }
+        self.0
+            .settings
+            .update(|settings| {
+                settings.liked_catalog_albums.retain(|item| item != id);
+                if on {
+                    settings.liked_catalog_albums.insert(0, id.to_owned());
+                }
+                Ok(())
+            })
+            .is_ok()
+    }
+
+    pub fn is_catalog_album_liked(&self, album_id: &str) -> bool {
+        let id = album_id.trim();
+        !id.is_empty()
+            && self
+                .0
+                .settings
+                .read(|settings| settings.liked_catalog_albums.iter().any(|item| item == id))
+    }
+
+    pub fn liked_catalog_albums(&self) -> Vec<String> {
+        self.0
+            .settings
+            .read(|settings| settings.liked_catalog_albums.clone())
+    }
+
     pub(crate) fn set_flags(
         &self,
         marks: &mut Marks,

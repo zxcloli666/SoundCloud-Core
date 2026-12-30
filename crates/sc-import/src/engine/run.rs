@@ -2,7 +2,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 
 use super::state::{RuntimeState, eta_ms, reading_progress};
-use crate::engine::{Import, Inner, LIKES_TITLE, MAX_TITLE_LENGTH};
+use crate::engine::{
+    Import, Inner, LIKES_TITLE, MAX_TITLE_LENGTH, SPOTIFY_LIKES_TITLE, VK_LIKES_TITLE,
+};
 use crate::failure::{Failure, ImportFailureCode};
 use crate::matcher::match_list;
 use crate::source::{Source, detect, read};
@@ -269,6 +271,10 @@ fn kind_of(request: &ImportRequest) -> ImportKind {
     match request {
         ImportRequest::YmLikes { .. } => ImportKind::YmLikes,
         ImportRequest::YmPlaylist { .. } => ImportKind::YmPlaylist,
+        ImportRequest::SpotifyLikes { .. } => ImportKind::SpotifyLikes,
+        ImportRequest::SpotifyPlaylist { .. } => ImportKind::SpotifyPlaylist,
+        ImportRequest::VkLikes { .. } => ImportKind::VkLikes,
+        ImportRequest::VkPlaylist { .. } => ImportKind::VkPlaylist,
         ImportRequest::Text { .. } => ImportKind::Text,
         ImportRequest::Link { url, .. } => detect(url)
             .as_ref()
@@ -279,8 +285,11 @@ fn kind_of(request: &ImportRequest) -> ImportKind {
 }
 
 pub(crate) fn default_name(kind: Option<ImportKind>, title: &str, lang: sc_i18n::Lang) -> String {
-    if kind == Some(ImportKind::YmLikes) {
-        return LIKES_TITLE.to_string();
+    match kind {
+        Some(ImportKind::YmLikes) => return LIKES_TITLE.to_string(),
+        Some(ImportKind::SpotifyLikes) => return SPOTIFY_LIKES_TITLE.to_string(),
+        Some(ImportKind::VkLikes) => return VK_LIKES_TITLE.to_string(),
+        _ => {}
     }
     let trimmed = title.trim();
     let raw = if trimmed.is_empty() {

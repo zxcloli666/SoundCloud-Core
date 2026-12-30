@@ -49,11 +49,17 @@ fn register_lists(app: &mut Builder) {
     )
     .method("library.play", |app: App, args: LibraryPlay| async move {
         let shuffle = args.shuffle.unwrap_or(false);
-        Answer::Ok(
-            app.state::<Library>()
-                .play(&args.key.normal(), args.start.as_deref(), shuffle)
-                .await,
-        )
+        let key = args.key.normal();
+        let library = app.state::<Library>();
+        let ok = if args.query.is_some() || args.genres.as_ref().is_some_and(|g| !g.is_empty()) {
+            let genres = args.genres.unwrap_or_default();
+            library
+                .play_filtered_genres(&key, args.query.as_deref(), &genres, args.start.as_deref(), shuffle)
+                .await
+        } else {
+            library.play(&key, args.start.as_deref(), shuffle).await
+        };
+        Answer::Ok(ok)
     })
     .method("library.queue", |app: App, args: LibraryList| async move {
         Answer::Ok(app.state::<Library>().queue(&args.key.normal()).await)
@@ -161,6 +167,15 @@ fn register_reactions(app: &mut Builder) {
                 app.state::<Library>()
                     .like_playlist(&args.urn, args.on)
                     .await,
+            )
+        },
+    )
+    .method(
+        "library.like_catalog_album",
+        |app: App, args: LibraryToggle| async move {
+            Answer::Ok(
+                app.state::<Library>()
+                    .like_catalog_album(&args.urn, args.on),
             )
         },
     )

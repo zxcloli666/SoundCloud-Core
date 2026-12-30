@@ -1,0 +1,13 @@
+{
+  "flat": "平直",
+  "bassBoost": "低音增强",
+  "bassDestroyer": "超重低音",
+  "trebleBoost": "高音增强",
+  "vocal": "人声",
+  "rock": "摇滚",
+  "electronic": "电子",
+  "classical": "古典",
+  "loudness": "响度",
+  "vShape": "V 形",
+  "nightMode": "夜间"
+}

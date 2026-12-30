@@ -3,9 +3,16 @@ use crate::types::{CoverPalette, Rgb};
 pub const COVER_SAMPLE_SIZE: u32 = 32;
 const HUE_BINS: usize = 12;
 
+const COVER_MIN_CHROMA: f64 = 0.10;
+const COVER_MIN_SAT: f64 = 0.18;
+const COVER_MIN_PIXEL_WEIGHT: f64 = 0.035;
+const COVER_MIN_TOP_WEIGHT_RATIO: f64 = 0.04;
+const COVER_MIN_TOP_COUNT_RATIO: f64 = 0.05;
+
 #[derive(Clone, Copy, Default)]
 struct Bin {
     weight: f64,
+    count: usize,
     r: f64,
     g: f64,
     b: f64,
@@ -104,13 +111,17 @@ pub fn palette_from_pixels(rgba: &[u8]) -> CoverPalette {
         r += f64::from(px[0]);
         g += f64::from(px[1]);
         b += f64::from(px[2]);
+        let max = px[0].max(px[1]).max(px[2]);
+        let min = px[0].min(px[1]).min(px[2]);
+        let chroma = f64::from(max - min) / 255.0;
         let (h, s, l) = rgb_to_hsl(px);
         let weight = s * s * (1.0 - (2.0 * l - 1.0).abs());
-        if weight < 0.02 {
+        if chroma < COVER_MIN_CHROMA || s < COVER_MIN_SAT || weight < COVER_MIN_PIXEL_WEIGHT {
             continue;
         }
         let idx = ((h / (360.0 / HUE_BINS as f64)).floor() as usize) % HUE_BINS;
         bins[idx].weight += weight;
+        bins[idx].count += 1;
         bins[idx].r += f64::from(px[0]) * weight;
         bins[idx].g += f64::from(px[1]) * weight;
         bins[idx].b += f64::from(px[2]) * weight;
@@ -134,7 +145,9 @@ pub fn palette_from_pixels(rgba: &[u8]) -> CoverPalette {
             accent: None,
         };
     };
-    if top.weight < n * 0.015 {
+    if top.weight < n * COVER_MIN_TOP_WEIGHT_RATIO
+        || (top.count as f64) < n * COVER_MIN_TOP_COUNT_RATIO
+    {
         let tint = tint_from_rgb(average);
         return CoverPalette {
             average,

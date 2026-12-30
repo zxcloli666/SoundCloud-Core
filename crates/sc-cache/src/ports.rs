@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use futures_util::future::BoxFuture;
 use tokio::sync::watch;
 
-use crate::types::{ExportFormat, ExportTags, TranscoderState};
+use crate::types::{ExportEffects, ExportFormat, ExportTags, TranscoderState};
 
 pub struct ExportJob {
     pub audio: PathBuf,
@@ -11,6 +11,7 @@ pub struct ExportJob {
     pub dest: PathBuf,
     pub format: ExportFormat,
     pub tags: ExportTags,
+    pub effects: Option<ExportEffects>,
 }
 
 pub trait Transcoder: Send + Sync {

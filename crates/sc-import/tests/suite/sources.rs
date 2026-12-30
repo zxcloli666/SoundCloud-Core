@@ -208,6 +208,7 @@ async fn reads_ym_library_spotify_youtube_and_ym_likes_with_order() {
             spotify: spotify.base.clone(),
             yandex: ym.base.clone(),
             youtube: youtube.base.clone(),
+            ..Endpoints::default()
         },
     ))
     .await;

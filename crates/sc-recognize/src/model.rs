@@ -146,3 +146,10 @@ pub struct RecognizeHistoryRemoveArgs {
 pub struct RecognizeOpenSettingsArgs {
     pub source: CaptureSource,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub struct RecognizeFileArgs {
+    pub path: String,
+}

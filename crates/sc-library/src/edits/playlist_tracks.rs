@@ -90,6 +90,116 @@ impl Library {
         Ok(())
     }
 
+    pub async fn add_tracks_to_playlist(
+        &self,
+        playlist: &str,
+        tracks: &[String],
+        place: PlaylistPlace,
+    ) -> Result<usize, RpcError> {
+        let tracks_key = ListKey::PlaylistTracks {
+            urn: playlist.to_string(),
+        };
+        let existing: Vec<String> = self.list_items(&tracks_key).unwrap_or_default();
+        let existing_set: std::collections::HashSet<&str> =
+            existing.iter().map(String::as_str).collect();
+        let mut seen = std::collections::HashSet::new();
+        let added: Vec<String> = tracks
+            .iter()
+            .map(|urn| urn.trim())
+            .filter(|urn| {
+                !urn.is_empty()
+                    && !urn.starts_with("local:")
+                    && !existing_set.contains(*urn)
+                    && seen.insert(*urn)
+            })
+            .map(str::to_owned)
+            .collect();
+        if added.is_empty() {
+            return Ok(0);
+        }
+        let body = match place {
+            PlaylistPlace::Start => json!({ "order": added }),
+            PlaylistPlace::End if added.len() == 1 => json!({ "add": added[0] }),
+            PlaylistPlace::End => {
+                let tail = match self.complete_list_items(&tracks_key) {
+                    Some(items) => items.last().cloned(),
+                    None => self
+                        .collect_tracks(&tracks_key)
+                        .await
+                        .ok()
+                        .and_then(|list| list.last().map(|t| t.urn.clone())),
+                };
+                match tail {
+                    Some(anchor) => {
+                        let mut seq = Vec::with_capacity(added.len() + 1);
+                        seq.push(anchor);
+                        seq.extend(added.iter().cloned());
+                        json!({ "order": seq })
+                    }
+                    None => json!({ "order": added }),
+                }
+            }
+        };
+        let mut placed = false;
+        self.patch_list(&tracks_key, |query| {
+            match place {
+                PlaylistPlace::Start => {
+                    for (idx, urn) in added.iter().enumerate() {
+                        query.items.insert(idx, urn.clone());
+                    }
+                }
+                PlaylistPlace::End if query.next.is_none() => {
+                    query.items.extend(added.iter().cloned());
+                }
+                PlaylistPlace::End => return false,
+            }
+            placed = true;
+            true
+        });
+        for urn in &added {
+            self.mark_holder(urn, playlist, true);
+        }
+        let count_delta = added.len() as u32;
+        let mut next_count = None;
+        self.0.entities.update_playlist(playlist, |entity| {
+            entity.track_count = entity.track_count.saturating_add(count_delta);
+            next_count = Some(entity.track_count);
+        });
+        if let Err(error) = self.edit_tracks(playlist, &body).await {
+            if placed {
+                self.patch_list(&tracks_key, |query| {
+                    let mut changed = false;
+                    for urn in &added {
+                        let at = match place {
+                            PlaylistPlace::Start => query.items.iter().position(|item| item == urn),
+                            PlaylistPlace::End => query.items.iter().rposition(|item| item == urn),
+                        };
+                        if let Some(at) = at {
+                            query.items.remove(at);
+                            changed = true;
+                        }
+                    }
+                    changed
+                });
+            }
+            for urn in &added {
+                self.mark_holder(urn, playlist, false);
+            }
+            self.0.entities.update_playlist(playlist, |entity| {
+                entity.track_count = entity.track_count.saturating_sub(count_delta)
+            });
+            return Err(playlist_error(&error));
+        }
+        if let Some(count) = next_count {
+            self.guard_playlist_track_count(playlist, count);
+        }
+        if placed && let Some(items) = self.complete_list_items(&tracks_key) {
+            self.guard_playlist_tracks(playlist, items);
+        }
+        self.playlist_changed(playlist, true);
+        Ok(added.len())
+    }
+
     pub async fn remove_from_playlist(&self, playlist: &str, track: &str) -> Result<(), RpcError> {
         let tracks = ListKey::PlaylistTracks {
             urn: playlist.to_string(),

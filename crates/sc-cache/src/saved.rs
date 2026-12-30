@@ -32,6 +32,22 @@ impl Cache {
         urns.into_iter().collect()
     }
 
+    pub fn cached_urns(&self) -> Vec<String> {
+        let mut urns = BTreeSet::new();
+        urns_in(&self.roots.liked, false, &mut urns);
+        urns_in(&self.roots.audio, false, &mut urns);
+        urns_in(&self.roots.incoming, false, &mut urns);
+        let order = self.offline_view().cache_order;
+        let mut ordered = Vec::with_capacity(urns.len());
+        for urn in order {
+            if urns.remove(&urn) {
+                ordered.push(urn);
+            }
+        }
+        ordered.extend(urns);
+        ordered
+    }
+
     pub fn refresh_saved(&self) {
         let urns = self.saved_urns();
         self.saved.set_if_changed(Saved { urns });

@@ -155,7 +155,7 @@ async fn artist_years_play_orders_by_year_and_skips_wanted() {
     })
     .to_string();
     let rig = rig(Script::default().on(
-        "/artists/11/tracks?role=primary&sort=recent&limit=200",
+        "/artists/11/tracks?limit=200&page=0&role=primary&sort=recent",
         [ok(&page)],
     ))
     .await;

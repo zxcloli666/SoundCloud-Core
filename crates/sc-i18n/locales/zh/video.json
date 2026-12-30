@@ -1,0 +1,23 @@
+{
+  "title": "视频",
+  "loading": "视频加载中",
+  "failed": "视频加载失败",
+  "none": "此曲目暂无视频",
+  "order": "优先级",
+  "place": "播放位置",
+  "place_cover": "封面",
+  "place_background": "背景",
+  "cover_opacity": "视频上的封面透明度",
+  "clip": "MV",
+  "loop": "循环片段",
+  "generated": "AI 生成",
+  "generated_hint": "由 AI 生成",
+  "no_codec": "缺少 H.264 解码器",
+  "cache_size": "视频",
+  "cache_limit": "视频缓存上限",
+  "cache_limit_desc": "优先清理最久未观看的视频",
+  "badge": "含视频：{kind}",
+  "badge_clip": "MV",
+  "badge_loop": "循环",
+  "badge_generated": "AI"
+}

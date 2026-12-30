@@ -1,7 +1,10 @@
 use sc_app::{App, Builder};
 use sc_rpc::RpcError;
 
-use crate::args::{LibraryExportPick, LibraryId, LibraryPick, LibrarySavePick};
+use crate::args::{
+    LibraryExportCachedPick, LibraryExportPick, LibraryExportTracksPick, LibraryId, LibraryPick,
+    LibrarySavePick,
+};
 use crate::library::Library;
 use crate::upload::UploadFields;
 
@@ -16,6 +19,36 @@ pub(super) fn register_files(app: &mut Builder) {
                     args.key,
                     &args.title,
                     args.format,
+                    args.effects,
+                    args.dialog.unwrap_or_default(),
+                )
+                .await
+        },
+    )
+    .method(
+        "library.export_tracks_pick",
+        |app: App, args: LibraryExportTracksPick| async move {
+            let scope = args.scope.as_deref().unwrap_or("selection");
+            app.state::<Library>()
+                .export_tracks_pick(
+                    scope,
+                    &args.title,
+                    args.urns,
+                    args.format,
+                    args.effects,
+                    args.dialog.unwrap_or_default(),
+                )
+                .await
+        },
+    )
+    .method(
+        "library.export_cached_pick",
+        |app: App, args: LibraryExportCachedPick| async move {
+            app.state::<Library>()
+                .export_cached_pick(
+                    &args.title,
+                    args.format,
+                    args.effects,
                     args.dialog.unwrap_or_default(),
                 )
                 .await
@@ -32,7 +65,7 @@ pub(super) fn register_files(app: &mut Builder) {
         "library.save_track_pick",
         |app: App, args: LibrarySavePick| async move {
             app.state::<Library>()
-                .save_track_pick(&args.urn, args.dialog.unwrap_or_default())
+                .save_track_pick(&args.urn, args.effects, args.dialog.unwrap_or_default())
                 .await
         },
     )

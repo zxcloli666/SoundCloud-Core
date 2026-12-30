@@ -74,10 +74,20 @@ impl Deck {
                         curve: super::crossfade::curve_of(self.settings.crossfade_curve),
                     })
             });
+        let mut start_pos = start.start;
+        if start_pos <= 0.0 {
+            let duration = f64::from(length(&start.track)) / 1000.0;
+            start_pos = super::trim::trim_start_for(
+                &self.settings,
+                self.kit.player.has_start_gate(),
+                &start.track.urn,
+                duration,
+            );
+        }
         let plan = Plan {
             track: start.track,
             file: None,
-            start: start.start,
+            start: start_pos,
             seq: start.play_seq,
             fresh: start.fresh,
         };
@@ -156,7 +166,9 @@ impl Deck {
             self.seek_seq,
         );
         self.pos = plan.start;
-        let paused = plan.start > 0.0 || !player.read(|state| state.playing) || has_gate;
+        let paused = (plan.start > 0.0 && crossfade.is_none())
+            || !player.read(|state| state.playing)
+            || has_gate;
         self.show(PlayerDeck {
             file: Some(file.urn.clone()),
             copy,

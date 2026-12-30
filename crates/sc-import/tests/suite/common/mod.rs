@@ -81,6 +81,7 @@ pub fn fast_timing() -> Timing {
         match_retry_max: Duration::from_millis(50),
         spotify_retry_pause: Duration::ZERO,
         ym_retry_pause: Duration::ZERO,
+        vk_retry_pause: Duration::ZERO,
         conflict_retry_pause: Duration::ZERO,
         session_persist_delay: Duration::ZERO,
         pending_ttl: Duration::from_secs(24 * 60 * 60),

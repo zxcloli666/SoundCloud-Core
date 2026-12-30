@@ -1,0 +1,19 @@
+{
+  "updated": "{name} 已更新",
+  "revoked": "此版本的 {name} 已被撤回",
+  "download_failed": "无法下载 {name}",
+  "check_failed": "{name} 未通过安全检查",
+  "breaks_ui": "{name} 破坏了界面布局，已自动恢复",
+  "crash_off": "{name} 导致崩溃，已自动关闭",
+  "safe_mode_off": "自定义 CSS 和主题已关闭。再按一次相同快捷键即可恢复",
+  "safe_mode_on": "样式已恢复",
+  "safe_mode_relaunch": "使用了 --no-custom-css 启动：自定义 CSS 和主题已关闭",
+  "css_asset_type": "仅支持图片：PNG、JPG、WebP、GIF、SVG 或 AVIF",
+  "css_asset_size": "文件太大，上限为 {mb} MB",
+  "css_asset_failed": "无法保存文件",
+  "font_upload_failed": "无法读取该字体，请使用 TTF、OTF、WOFF 或 WOFF2 文件。",
+  "pick_asset_title": "添加图片",
+  "pick_asset_label": "图片",
+  "pick_font_title": "上传字体文件",
+  "pick_font_label": "字体"
+}

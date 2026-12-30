@@ -108,3 +108,22 @@ async fn overrides_survive_a_restart() {
     settle("the baseline", || rig.rate() == 1.0).await;
     assert_eq!(rig.slice("sound.eq")["gains"][0], 0.0);
 }
+
+#[tokio::test]
+async fn transport_updates_during_track_switch_do_not_clobber_saved_speed() {
+    let (_dir, rig) = rig(true).await;
+    rig.play(&[1, 2]);
+    rig.on_track(1).await;
+    rig.call("sound.remember", json!(null)).await;
+    rig.player.set_rate(1.4);
+    rig.heard(1.4).await;
+
+    rig.player.next();
+    settle("baseline on track 2", || rig.rate() == 1.0).await;
+
+    rig.player.play_index(0);
+    rig.player.set_transport(None, None);
+    settle("saved rate restored on track 1", || rig.rate() == 1.4).await;
+    rig.player.set_transport(None, None);
+    assert_eq!(rig.rate(), 1.4);
+}

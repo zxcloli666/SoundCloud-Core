@@ -58,6 +58,9 @@ pub(crate) async fn wave(api: &Api, ask: &WaveAsk, prefs: &Prefs) -> Result<Wave
     call = call
         .query("hide_listened", hide_listened)
         .query("hide_liked", hide_liked);
+    if prefs.soundwave_no_remixes {
+        call = call.query("no_remixes", "true");
+    }
     let mut retries = 0;
     let wave: Wave = loop {
         match api.call(call.clone()).await {

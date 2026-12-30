@@ -199,6 +199,7 @@ pub(crate) struct TastePrefs {
     pub genres: Vec<String>,
     pub hide_listened: bool,
     pub hide_liked: bool,
+    pub no_remixes: bool,
 }
 
 #[derive(Clone)]
@@ -283,6 +284,7 @@ impl Library {
             Language::Uk => Lang::Uk,
             Language::De => Lang::De,
             Language::Ar => Lang::Ar,
+            Language::Zh => Lang::Zh,
         }
     }
 

@@ -10,10 +10,13 @@ pub use discovery::{
 pub use edits::{
     LibraryAura, LibraryComment, LibraryCommentDelete, LibraryCommentUndo, LibraryCover,
     LibraryDropCopies, LibraryPlaylistArrange, LibraryPlaylistCreate, LibraryPlaylistDetails,
-    LibraryPlaylistMove, LibraryPlaylistOrder, LibraryPlaylistTrack, LibrarySharing, LibraryText,
-    LibraryTrackDetails,
+    LibraryPlaylistMove, LibraryPlaylistOrder, LibraryPlaylistTrack, LibraryPlaylistTracks,
+    LibrarySharing, LibraryText, LibraryTrackDetails,
 };
-pub use files::{LibraryExportPick, LibraryId, LibraryPick, LibrarySavePick};
+pub use files::{
+    LibraryExportCachedPick, LibraryExportPick, LibraryExportTracksPick, LibraryId, LibraryPick,
+    LibrarySavePick,
+};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -39,6 +42,12 @@ pub struct LibraryPlay {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub shuffle: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub query: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub genres: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]

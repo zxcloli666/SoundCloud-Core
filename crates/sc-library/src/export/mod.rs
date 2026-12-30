@@ -1,19 +1,20 @@
 pub(crate) mod names;
 mod pick;
+mod plan;
 mod save;
 mod types;
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use sc_api::ApiError;
-use sc_cache::{Ask, ExportFormat, ExportTags, PlaybackQuality, Priority, Request, renumber};
+use sc_cache::{
+    Ask, ExportEffects, ExportFormat, ExportOptions, PlaybackQuality, Priority, Request,
+};
 use sc_model::Track;
 use sc_rpc::RpcError;
 
-use crate::export::names::{numbered_file_names, sanitize_filename};
-use crate::items::Item;
+use crate::export::names::sanitize_filename;
+use crate::export::plan::{ExportSource, Plan};
 use crate::keys::ListKey;
 use crate::library::Library;
 use crate::notice::LibraryNotice;
@@ -26,14 +27,6 @@ pub const EXPORT_KEY: &str = "library.export";
 
 const PARALLEL_EXPORTS: usize = 2;
 
-struct Plan {
-    tracks: Vec<Track>,
-    tags: Vec<ExportTags>,
-    names: Vec<String>,
-    dir: PathBuf,
-    format: ExportFormat,
-}
-
 impl Library {
     pub fn export_collection(
         &self,
@@ -41,6 +34,73 @@ impl Library {
         title: &str,
         format: ExportFormat,
         root: &Path,
+    ) -> bool {
+        self.export_collection_with_effects(key, title, format, root, None)
+    }
+
+    pub fn export_collection_with_effects(
+        &self,
+        key: ListKey,
+        title: &str,
+        format: ExportFormat,
+        root: &Path,
+        effects: Option<ExportEffects>,
+    ) -> bool {
+        let scope = key.id();
+        self.start_export(
+            scope,
+            title,
+            format,
+            root,
+            ExportSource::Collection(key),
+            effects,
+        )
+    }
+
+    pub fn export_tracks(
+        &self,
+        scope: &str,
+        title: &str,
+        urns: Vec<String>,
+        format: ExportFormat,
+        root: &Path,
+        effects: Option<ExportEffects>,
+    ) -> bool {
+        self.start_export(
+            scope.to_string(),
+            title,
+            format,
+            root,
+            ExportSource::Tracks(urns),
+            effects,
+        )
+    }
+
+    pub fn export_cached(
+        &self,
+        title: &str,
+        format: ExportFormat,
+        root: &Path,
+        effects: Option<ExportEffects>,
+    ) -> bool {
+        self.start_export(
+            "cached".to_string(),
+            title,
+            format,
+            root,
+            ExportSource::Cached,
+            effects,
+        )
+    }
+
+    fn start_export(
+        &self,
+        scope: String,
+        title: &str,
+        format: ExportFormat,
+        root: &Path,
+        source: ExportSource,
+        effects: Option<ExportEffects>,
     ) -> bool {
         if self.export_running() {
             return false;
@@ -52,7 +112,7 @@ impl Library {
             .lock()
             .unwrap_or_else(|e| e.into_inner()) = None;
         self.0.export.set(Some(CollectionExport {
-            scope: key.id(),
+            scope: scope.clone(),
             title: title.to_string(),
             format,
             status: ExportStatus::Preparing,
@@ -65,9 +125,11 @@ impl Library {
         }));
         let library = self.clone();
         let dir = root.join(sanitize_filename(title));
-        self.0
-            .runtime
-            .spawn(async move { library.run_export(key, dir, format).await });
+        self.0.runtime.spawn(async move {
+            library
+                .run_export(scope, source, dir, format, effects)
+                .await
+        });
         true
     }
 
@@ -102,11 +164,18 @@ impl Library {
         })
     }
 
-    async fn run_export(self, key: ListKey, dir: PathBuf, format: ExportFormat) {
-        let plan = match self.export_plan(&key, dir, format).await {
+    async fn run_export(
+        self,
+        scope: String,
+        source: ExportSource,
+        dir: PathBuf,
+        format: ExportFormat,
+        effects: Option<ExportEffects>,
+    ) {
+        let plan = match self.build_export_plan(source, dir, format, effects).await {
             Ok(plan) => plan,
             Err(error) => {
-                tracing::warn!(list = %key.id(), "[Library] export aborted: {error}");
+                tracing::warn!(scope = %scope, "[Library] export aborted: {error}");
                 let status = if self.0.export_cancel.load(Ordering::SeqCst) {
                     ExportStatus::Cancelled
                 } else {
@@ -159,13 +228,16 @@ impl Library {
             let outcome = self
                 .0
                 .cache
-                .export_to_dir(
+                .export_to_dir_with_options(
                     self.cache_request(track),
                     &plan.dir,
                     &plan.names[index],
-                    cover_source(track),
-                    plan.format,
-                    &plan.tags[index],
+                    ExportOptions {
+                        cover_url: cover_source(track),
+                        format: plan.format,
+                        tags: plan.tags[index].clone(),
+                        effects: plan.effects,
+                    },
                 )
                 .await;
             if let Ok(outcome) = &outcome {
@@ -192,76 +264,6 @@ impl Library {
             });
             if let Err(error) = outcome {
                 tracing::warn!(urn = %track.urn, "[Library] export failed: {error}");
-            }
-        }
-    }
-
-    async fn export_plan(
-        &self,
-        key: &ListKey,
-        dir: PathBuf,
-        format: ExportFormat,
-    ) -> Result<Plan, String> {
-        let mut seen = HashSet::new();
-        let tracks: Vec<Track> = self
-            .collect_tracks(key)
-            .await
-            .map_err(|error| error.to_string())?
-            .into_iter()
-            .filter(|track| playable(track) && seen.insert(track.urn.clone()))
-            .collect();
-        let count = tracks.len();
-        let tags: Vec<ExportTags> = tracks
-            .iter()
-            .enumerate()
-            .map(|(index, track)| {
-                let (artist, title) = label_of(track);
-                ExportTags {
-                    title: Some(title),
-                    artist: Some(artist),
-                    track: Some(format!("{}/{count}", index + 1)),
-                }
-            })
-            .collect();
-        let stems: Vec<String> = tags
-            .iter()
-            .map(|tag| {
-                let artist = tag.artist.as_deref().unwrap_or_default();
-                let title = tag.title.as_deref().unwrap_or_default();
-                format!("{artist} - {title}")
-            })
-            .collect();
-        let names = numbered_file_names(&stems, format.extension());
-        let (target, files) = (dir.clone(), names.clone());
-        tokio::task::spawn_blocking(move || renumber(&target, &files))
-            .await
-            .map_err(|error| error.to_string())?;
-        Ok(Plan {
-            tracks,
-            tags,
-            names,
-            dir,
-            format,
-        })
-    }
-
-    pub async fn collect_tracks(&self, key: &ListKey) -> Result<Vec<Track>, ApiError> {
-        if *key == ListKey::Likes {
-            return Ok(self.all_liked().await?.tracks.to_vec());
-        }
-        let plan = key.plan();
-        let mut tracks = Vec::new();
-        let mut at = None;
-        loop {
-            let page = self.page(key, &plan, at.as_ref()).await?;
-            for item in &page.items {
-                if let Item::Track(track) = item {
-                    tracks.push(self.0.entities.put_track(track));
-                }
-            }
-            at = page.next;
-            if at.is_none() {
-                return Ok(tracks);
             }
         }
     }

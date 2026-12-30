@@ -1,5 +1,11 @@
+mod read;
 pub mod spotify;
+pub mod spotify_api;
+mod spotify_embed;
+mod spotify_parse;
 pub mod text;
+pub mod vk;
+mod vk_parse;
 pub mod vk_text;
 pub mod ym;
 pub mod ym_link;
@@ -10,11 +16,9 @@ pub mod youtube_title;
 
 use std::sync::atomic::AtomicBool;
 
-use sc_net::Net;
+use crate::types::ImportSourceKind;
 
-use crate::config::{Endpoints, Timing};
-use crate::failure::{Failure, ImportFailureCode};
-use crate::types::{ImportRequest, ImportSourceKind};
+pub(crate) use read::read;
 
 pub type OnRead<'a> = &'a (dyn Fn(usize, usize) + Send + Sync);
 pub type Cancel = AtomicBool;
@@ -78,97 +82,6 @@ pub fn detect(input: &str) -> Option<Source> {
         .map(Source::YouTube)
         .or_else(|| spotify::parse(input).map(Source::Spotify))
         .or_else(|| ym_link::parse(input).map(Source::Yandex))
-}
-
-pub(crate) async fn read(
-    net: &Net,
-    endpoints: &Endpoints,
-    timing: &Timing,
-    request: &ImportRequest,
-    cancel: &Cancel,
-    on_read: OnRead<'_>,
-) -> Result<ExtList, Failure> {
-    match request {
-        ImportRequest::YmLikes { token } => {
-            let cleaned = token.as_deref().map(ym::clean_token).unwrap_or_default();
-            if cleaned.is_empty() {
-                return Err(Failure::new(
-                    ImportFailureCode::YmTokenInvalid,
-                    "missing yandex music token",
-                ));
-            }
-            ym::Ym {
-                net,
-                base: &endpoints.yandex,
-                retry_pause: timing.ym_retry_pause,
-                token: Some(&cleaned),
-                cancel,
-            }
-            .likes(on_read)
-            .await
-        }
-        ImportRequest::YmPlaylist {
-            token,
-            owner,
-            playlist,
-        } => {
-            let cleaned = token.as_deref().map(ym::clean_token).unwrap_or_default();
-            if cleaned.is_empty() {
-                return Err(Failure::new(
-                    ImportFailureCode::YmTokenInvalid,
-                    "missing yandex music token",
-                ));
-            }
-            let source = ym_link::YmRef::UserPlaylist {
-                owner: owner.clone(),
-                kind: playlist.clone(),
-            };
-            ym::Ym {
-                net,
-                base: &endpoints.yandex,
-                retry_pause: timing.ym_retry_pause,
-                token: Some(&cleaned),
-                cancel,
-            }
-            .fetch(&source, on_read)
-            .await
-        }
-        ImportRequest::Text { text } => text::parse(text),
-        ImportRequest::Link { url, token } => {
-            let source =
-                detect(url).ok_or_else(|| Failure::new(ImportFailureCode::BadLink, url.clone()))?;
-            match source {
-                Source::Spotify(source) => {
-                    spotify::fetch(
-                        net,
-                        &endpoints.spotify,
-                        timing.spotify_retry_pause,
-                        &source,
-                        cancel,
-                    )
-                    .await
-                }
-                Source::YouTube(source) => {
-                    youtube::fetch(net, &endpoints.youtube, &source, cancel, on_read).await
-                }
-                Source::Yandex(source) => {
-                    let cleaned = token
-                        .as_deref()
-                        .map(ym::clean_token)
-                        .filter(|token| !token.is_empty());
-                    ym::Ym {
-                        net,
-                        base: &endpoints.yandex,
-                        retry_pause: timing.ym_retry_pause,
-                        token: cleaned.as_deref(),
-                        cancel,
-                    }
-                    .fetch(&source, on_read)
-                    .await
-                }
-            }
-        }
-    }
 }
 
 #[cfg(test)]

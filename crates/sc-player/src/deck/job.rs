@@ -145,14 +145,28 @@ impl Loader {
         hit: bool,
         allow_retry: bool,
     ) -> Result<(LoadedMeta, sc_audio::Loaded), String> {
+        let crossfade = job.crossfade.filter(|_| hit);
         let options = LoadOptions {
             start_paused: job.paused,
             cache_key: Some(file.urn.clone()),
-            crossfade: job.crossfade.filter(|_| hit),
+            crossfade,
         };
-        match self.engine.load(path_of(&entry), options).await {
+        let load_res = if job.start > 0.0 && crossfade.is_some() {
+            self.engine
+                .load_at(
+                    path_of(&entry),
+                    options,
+                    sc_audio::StartAt::BestEffort(std::time::Duration::from_secs_f64(job.start)),
+                )
+                .await
+        } else {
+            self.engine.load(path_of(&entry), options).await
+        };
+        match load_res {
             Ok(loaded) => {
-                self.start_at(job);
+                if crossfade.is_none() {
+                    self.start_at(job);
+                }
                 let meta = LoadedMeta {
                     file,
                     quality: entry.quality,

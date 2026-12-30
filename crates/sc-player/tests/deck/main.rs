@@ -14,3 +14,4 @@ mod sleep;
 mod sound;
 mod spectrum;
 mod telemetry;
+mod trim;

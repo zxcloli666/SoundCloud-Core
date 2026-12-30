@@ -12,5 +12,6 @@ mod races;
 mod review_helpers;
 mod save;
 mod sources;
+mod spotify_and_vk;
 mod sync;
 mod texts_and_ts;

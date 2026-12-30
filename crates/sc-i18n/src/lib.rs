@@ -20,10 +20,11 @@ pub enum Lang {
     Uk,
     De,
     Ar,
+    Zh,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 10] = [
+    pub const ALL: [Lang; 11] = [
         Lang::En,
         Lang::Ru,
         Lang::Tr,
@@ -34,6 +35,7 @@ impl Lang {
         Lang::Uk,
         Lang::De,
         Lang::Ar,
+        Lang::Zh,
     ];
 
     pub fn parse(raw: &str) -> Self {
@@ -49,6 +51,7 @@ impl Lang {
             "uk" => Self::Uk,
             "de" => Self::De,
             "ar" => Self::Ar,
+            "zh" => Self::Zh,
             _ => Self::En,
         }
     }
@@ -65,6 +68,7 @@ impl Lang {
             Self::Uk => "uk",
             Self::De => "de",
             Self::Ar => "ar",
+            Self::Zh => "zh",
         }
     }
 }
@@ -104,7 +108,7 @@ pub fn plural_suffix(lang: Lang, count: u64) -> &'static str {
                 "other"
             }
         }
-        Lang::Ko | Lang::Tr => "other",
+        Lang::Ko | Lang::Tr | Lang::Zh => "other",
         Lang::Fr | Lang::Pt => {
             if count <= 1 {
                 "one"

@@ -18,6 +18,7 @@ mod stream;
 pub(crate) mod taste;
 mod text;
 mod transport;
+mod trim;
 mod watchdog;
 
 #[cfg(test)]

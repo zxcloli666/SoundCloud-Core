@@ -10,6 +10,7 @@ pub enum CaptureSource {
     #[default]
     System,
     Mic,
+    File,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]

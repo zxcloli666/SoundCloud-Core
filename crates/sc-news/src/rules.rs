@@ -29,7 +29,7 @@ pub const BADGE_MAX_CHARS: usize = 24;
 pub const ALT_MAX_CHARS: usize = 160;
 pub const LABEL_MAX_CHARS: usize = 32;
 
-pub const NEWS_LANGS: [Lang; 10] = Lang::ALL;
+pub const NEWS_LANGS: [Lang; 11] = Lang::ALL;
 pub const NEWS_OS: [&str; 5] = ["windows", "macos", "linux", "android", "ios"];
 pub const NEWS_ACCENTS: [&str; 6] = ["violet", "amber", "sky", "emerald", "rose", "neutral"];
 pub const NEWS_LIBRARY_SECTIONS: [&str; 6] = [
@@ -74,6 +74,7 @@ pub fn parse_lang_key(key: &str) -> Option<Lang> {
         "uk" => Some(Lang::Uk),
         "de" => Some(Lang::De),
         "ar" => Some(Lang::Ar),
+        "zh" => Some(Lang::Zh),
         _ => None,
     }
 }

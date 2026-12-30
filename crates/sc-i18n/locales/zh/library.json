@@ -1,0 +1,11 @@
+{
+  "arranged": "已重新排列曲目",
+  "dupes_removed": "已移除重复曲目",
+  "reordered": "曲目顺序已保存",
+  "comment_deleted": "已删除",
+  "undo": "撤销",
+  "releases_title": "新发布",
+  "releases_open": "打开",
+  "releases_notify_body_one": "{count} 首新发布：{artists}",
+  "releases_notify_body_other": "{count} 首新发布：{artists}"
+}

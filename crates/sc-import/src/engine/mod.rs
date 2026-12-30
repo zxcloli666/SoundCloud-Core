@@ -1,6 +1,7 @@
 mod account;
 mod actions;
 mod drops;
+mod libraries;
 mod pending_watch;
 mod publish;
 mod run;
@@ -44,6 +45,8 @@ pub const CHUNK_FAMILY: &str = "import_chunk:";
 pub const NOTICE_EVENT: &str = "import.notice";
 
 pub(crate) const LIKES_TITLE: &str = "Yandex Music";
+pub(crate) const SPOTIFY_LIKES_TITLE: &str = "Spotify";
+pub(crate) const VK_LIKES_TITLE: &str = "VK Music";
 pub(crate) const MAX_TITLE_LENGTH: usize = 100;
 
 pub(crate) struct Inner {

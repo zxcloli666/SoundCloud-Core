@@ -112,6 +112,7 @@ impl ImportFailureCode {
 #[derive(Debug)]
 pub(crate) struct Failure {
     pub code: ImportFailureCode,
+    pub action: Option<ImportFailureAction>,
     pub status: Option<u16>,
     pub detail: String,
 }
@@ -120,7 +121,26 @@ impl Failure {
     pub fn new(code: ImportFailureCode, detail: impl Into<String>) -> Self {
         Self {
             code,
+            action: None,
             status: None,
+            detail: detail.into(),
+        }
+    }
+
+    pub fn with_status(code: ImportFailureCode, status: u16, detail: impl Into<String>) -> Self {
+        Self {
+            code,
+            action: None,
+            status: Some(status),
+            detail: detail.into(),
+        }
+    }
+
+    pub fn token_invalid(status: u16, detail: impl Into<String>) -> Self {
+        Self {
+            code: ImportFailureCode::SourceUnavailable,
+            action: Some(ImportFailureAction::Reconnect),
+            status: Some(status),
             detail: detail.into(),
         }
     }
@@ -133,12 +153,17 @@ impl Failure {
         let failure = ImportFailure::from_api(error);
         Self {
             code: failure.code,
+            action: Some(failure.action),
             status: failure.status,
             detail: error.to_string(),
         }
     }
 
     pub fn into_public(self) -> ImportFailure {
-        ImportFailure::with_status(self.code, self.status)
+        ImportFailure {
+            code: self.code,
+            action: self.action.unwrap_or_else(|| self.code.action()),
+            status: self.status,
+        }
     }
 }

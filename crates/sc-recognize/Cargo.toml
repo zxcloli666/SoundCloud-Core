@@ -11,6 +11,7 @@ async-trait = "0.1"
 bytes = "1.12.1"
 sc-api = { version = "0.1.0", path = "../sc-api" }
 sc-app = { version = "0.1.0", path = "../sc-app" }
+sc-audio = { version = "0.1.0", path = "../sc-audio" }
 sc-audio-fp = { version = "0.1.0", path = "../sc-audio-fp" }
 sc-auth = { version = "0.1.0", path = "../sc-auth" }
 sc-i18n = { version = "0.1.0", path = "../sc-i18n" }

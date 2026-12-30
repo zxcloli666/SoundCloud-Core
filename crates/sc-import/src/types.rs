@@ -1,10 +1,13 @@
-use std::fmt;
-
 use sc_library::CreateState;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::failure::ImportFailure;
+
+pub use crate::library_types::{
+    SpotifyLibrary, SpotifyPlaylistInfo, VkLibrary, VkPlaylistInfo, YmLibrary, YmPlaylistInfo,
+};
+pub use crate::request_types::ImportRequest;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -42,6 +45,10 @@ pub enum ImportSourceKind {
 pub enum ImportKind {
     YmLikes,
     YmPlaylist,
+    SpotifyLikes,
+    SpotifyPlaylist,
+    VkLikes,
+    VkPlaylist,
     Spotify,
     Youtube,
     Yandex,
@@ -228,22 +235,6 @@ pub struct ImportState {
     pub dropping: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-pub struct YmPlaylistInfo {
-    pub kind: String,
-    pub title: String,
-    #[serde(alias = "trackCount")]
-    pub track_count: usize,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-pub struct YmLibrary {
-    pub owner: String,
-    pub playlists: Vec<YmPlaylistInfo>,
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub struct TextPreview {
@@ -256,57 +247,4 @@ pub struct TextPreview {
 pub struct ImportFilePreview {
     pub text: String,
     pub preview: TextPreview,
-}
-
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum ImportRequest {
-    YmLikes {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        token: Option<String>,
-    },
-    YmPlaylist {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        token: Option<String>,
-        owner: String,
-        playlist: String,
-    },
-    Link {
-        url: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        token: Option<String>,
-    },
-    Text {
-        text: String,
-    },
-}
-
-impl fmt::Debug for ImportRequest {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::YmLikes { token } => f
-                .debug_struct("YmLikes")
-                .field("has_token", &token.is_some())
-                .finish(),
-            Self::YmPlaylist {
-                token,
-                owner,
-                playlist,
-            } => f
-                .debug_struct("YmPlaylist")
-                .field("has_token", &token.is_some())
-                .field("owner", owner)
-                .field("playlist", playlist)
-                .finish(),
-            Self::Link { url, token } => f
-                .debug_struct("Link")
-                .field("url", url)
-                .field("has_token", &token.is_some())
-                .finish(),
-            Self::Text { text } => f.debug_struct("Text").field("len", &text.len()).finish(),
-        }
-    }
 }

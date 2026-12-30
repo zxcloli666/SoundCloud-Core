@@ -2,9 +2,9 @@ use sc_app::{App, Builder};
 use sc_rpc::RpcError;
 
 use crate::args::{
-    LibraryFilter, LibraryGenreAura, LibraryMomentLeave, LibraryMomentListenFull, LibraryPlayAlbum,
-    LibraryPlayCluster, LibraryPlayGenreShelf, LibraryRandom, LibraryResolve, LibrarySearchFrom,
-    LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibraryType,
+    LibraryFilter, LibraryGenreAura, LibraryList, LibraryMomentLeave, LibraryMomentListenFull,
+    LibraryPlayAlbum, LibraryPlayCluster, LibraryPlayGenreShelf, LibraryRandom, LibraryResolve,
+    LibrarySearchFrom, LibrarySearchPrefs, LibrarySearchQuery, LibraryStation, LibraryType,
 };
 use crate::discovery::genre::{GENRES, GenreAura, GenreChip};
 use crate::library::Library;
@@ -62,8 +62,19 @@ pub(crate) fn register_search(app: &mut Builder) {
     .method(
         "library.filter",
         |app: App, args: LibraryFilter| async move {
-            Result::<Vec<String>, RpcError>::Ok(
-                app.state::<Library>().filter(&args.key.normal(), &args.q),
+            let genres = args.genres.unwrap_or_default();
+            Result::<Vec<String>, RpcError>::Ok(app.state::<Library>().filter_genres(
+                &args.key.normal(),
+                &args.q,
+                &genres,
+            ))
+        },
+    )
+    .method(
+        "library.list_genres",
+        |app: App, args: LibraryList| async move {
+            Result::<Vec<(String, usize)>, RpcError>::Ok(
+                app.state::<Library>().list_genres(&args.key.normal()),
             )
         },
     );

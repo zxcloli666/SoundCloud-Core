@@ -95,12 +95,53 @@ impl ExportFormat {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case", default)]
+pub struct ExportEffects {
+    pub rate: f64,
+    pub pitch: f64,
+}
+
+impl Default for ExportEffects {
+    fn default() -> Self {
+        Self {
+            rate: 1.0,
+            pitch: 0.0,
+        }
+    }
+}
+
+impl ExportEffects {
+    pub fn normalized(self) -> Option<Self> {
+        let rate = if self.rate.is_finite() {
+            self.rate.clamp(0.5, 2.0)
+        } else {
+            1.0
+        };
+        let pitch = if self.pitch.is_finite() {
+            self.pitch.clamp(-12.0, 12.0)
+        } else {
+            0.0
+        };
+        let active = (rate - 1.0).abs() > 0.001 || pitch.abs() > 0.01;
+        active.then_some(Self { rate, pitch })
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case", default)]
 pub struct ExportTags {
     pub title: Option<String>,
     pub artist: Option<String>,
     pub track: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExportOptions {
+    pub cover_url: Option<String>,
+    pub format: ExportFormat,
+    pub tags: ExportTags,
+    pub effects: Option<ExportEffects>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]

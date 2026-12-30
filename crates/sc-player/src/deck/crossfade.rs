@@ -15,7 +15,17 @@ impl Deck {
         if length <= 0.0 || current.ended || self.crossfade_checked == current.epoch {
             return;
         }
-        if current.duration <= length * 2.0 || self.pos < current.duration - length - LEAD_SEC {
+        let trim = super::trim::resolve_trim(
+            &self.settings,
+            self.kit.player.has_start_gate(),
+            &current.track.urn,
+            current.duration,
+        );
+        let effective_start = trim.map_or(0.0, |trim| trim.start);
+        let effective_end = trim.and_then(|trim| trim.end).unwrap_or(current.duration);
+        if effective_end - effective_start <= length * 2.0
+            || self.pos < effective_end - length - LEAD_SEC
+        {
             return;
         }
         let urn = current.track.urn.clone();
@@ -40,10 +50,12 @@ impl Deck {
         self.record_full_play(true);
         self.ended = Some(urn);
         self.crossfade = Some((seq + 1, crossfade));
+        self.kit.engine.prepare_crossfade();
         player.advance();
         if player.read(|state| state.play_seq) == seq {
             self.crossfade = None;
             self.ended = None;
+            self.kit.engine.cancel_crossfade_prepare();
         }
     }
 

@@ -1,3 +1,4 @@
+mod file;
 mod finish;
 mod handle;
 mod history;
@@ -24,9 +25,9 @@ use crate::handle::{ActiveSession, Inner};
 pub use handle::Recognize;
 pub use history::{DEDUP_WINDOW_MS, HISTORY_LIMIT};
 pub use model::{
-    RecognizeHistory, RecognizeHistoryItem, RecognizeHistoryRemoveArgs, RecognizeMatch,
-    RecognizeNotice, RecognizeNoticeKind, RecognizeOpenSettingsArgs, RecognizePhase,
-    RecognizeSource, RecognizeStartArgs, RecognizeState,
+    RecognizeFileArgs, RecognizeHistory, RecognizeHistoryItem, RecognizeHistoryRemoveArgs,
+    RecognizeMatch, RecognizeNotice, RecognizeNoticeKind, RecognizeOpenSettingsArgs,
+    RecognizePhase, RecognizeSource, RecognizeStartArgs, RecognizeState,
 };
 pub use ports::{
     AudioCapturePort, CaptureCaps, CaptureError, CaptureSource, CaptureStream,
