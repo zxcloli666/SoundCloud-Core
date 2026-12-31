@@ -6,9 +6,10 @@ use sc_model::{Track, canonical_track_urn};
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::wave_params::{WaveParams, apply_wave_params};
 use super::{by_urns, segment};
 use crate::prefs::Prefs;
-use crate::recommend::{WaveAsk, WaveBatch, WaveSeed};
+use crate::recommend::{WaveAsk, WaveBatch, WavePreviewAsk, WaveSeed};
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -43,24 +44,7 @@ pub(crate) async fn wave(api: &Api, ask: &WaveAsk, prefs: &Prefs) -> Result<Wave
     if let Some(cursor) = ask.cursor.as_deref().filter(|cursor| !cursor.is_empty()) {
         call = call.query("cursor", cursor);
     }
-    if let Some(languages) = joined(&prefs.soundwave_languages) {
-        call = call.query("languages", languages);
-    }
-    if let Some(genres) = joined(&prefs.soundwave_genres) {
-        call = call.query("genres", genres);
-    }
-    let hide_listened = if prefs.soundwave_hide_listened {
-        "1"
-    } else {
-        "0"
-    };
-    let hide_liked = if prefs.soundwave_hide_liked { "1" } else { "0" };
-    call = call
-        .query("hide_listened", hide_listened)
-        .query("hide_liked", hide_liked);
-    if prefs.soundwave_no_remixes {
-        call = call.query("no_remixes", "true");
-    }
+    call = apply_wave_params(call, &WaveParams::from_prefs(prefs));
     let mut retries = 0;
     let wave: Wave = loop {
         match api.call(call.clone()).await {
@@ -90,6 +74,19 @@ pub(crate) async fn wave(api: &Api, ask: &WaveAsk, prefs: &Prefs) -> Result<Wave
         tracks: resolve(api, wave.tracks).await,
         cursor: wave.cursor.unwrap_or_default(),
     })
+}
+
+pub(crate) async fn wave_preview(
+    api: &Api,
+    ask: &WavePreviewAsk,
+    prefs: &Prefs,
+) -> Result<Value, ApiError> {
+    let mut call = Call::get("/recommendations/wave/preview");
+    if let Some(limit) = ask.limit {
+        call = call.query("limit", limit);
+    }
+    call = apply_wave_params(call, &WaveParams::with_preview(ask, prefs));
+    api.call(call).await
 }
 
 async fn resolve(api: &Api, results: Vec<Recommended>) -> Vec<Track> {
@@ -142,13 +139,4 @@ fn urn_of(id: &Value) -> Option<String> {
         Value::Number(number) => canonical_track_urn(&number.to_string()),
         _ => None,
     }
-}
-
-fn joined(list: &[String]) -> Option<String> {
-    if list.is_empty() {
-        return None;
-    }
-    let mut sorted = list.to_vec();
-    sorted.sort();
-    Some(sorted.join(","))
 }

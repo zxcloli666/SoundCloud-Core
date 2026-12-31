@@ -5,6 +5,7 @@ mod normalize;
 mod patch;
 mod rpc;
 mod types;
+mod wave;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -21,8 +22,10 @@ pub use patch::{merge_patch, reset_keys, to_map};
 pub use types::{
     CROSSFADE_MAX_SEC, CrossfadeCurve, EqCustomPreset, Language, LyricsHighlight, PlaylistPlace,
     RoomAccess, RoomCrossfade, SearchPlayback, Settings, SkipStuckAfterSec, StreamQuality,
-    TRACK_TRIM_MIN_MS, TrackSort, TrackTrim, VideoKind, VideoPlace, YmImportOrder,
+    TRACK_TRIM_MIN_MS, TrackSort, TrackTrim, VideoKind, VideoPlace, WavePreset, WaveSeedItem,
+    YmImportOrder,
 };
+pub use wave::{WAVE_PRESET_LIMIT, WAVE_PRESET_NAME_MAX, WAVE_SEED_LIMIT};
 
 pub const SLICE_KEY: &str = "settings.core";
 

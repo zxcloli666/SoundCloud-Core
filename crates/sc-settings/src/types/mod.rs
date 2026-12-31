@@ -8,6 +8,9 @@ use ts_rs::TS;
 
 use crate::eq::DEFAULT_EQ_GAINS;
 use crate::limits::DEFAULT_CACHE_LIMIT_MB;
+use crate::wave::{default_anchor, default_half, default_versions};
+
+pub use crate::wave::{WavePreset, WaveSeedItem};
 
 pub use enums::{
     CrossfadeCurve, EqCustomPreset, Language, LyricsHighlight, PlaylistPlace, RoomAccess,
@@ -122,6 +125,22 @@ pub struct Settings {
     pub soundwave_hide_listened: bool,
     #[serde(alias = "soundwaveNoRemixes")]
     pub soundwave_no_remixes: bool,
+    #[serde(default = "default_half", alias = "soundwaveDiscovery")]
+    pub soundwave_discovery: f32,
+    #[serde(default = "default_half", alias = "soundwavePopularity")]
+    pub soundwave_popularity: f32,
+    #[serde(default = "default_versions", alias = "soundwaveVersions")]
+    pub soundwave_versions: String,
+    #[serde(default = "default_anchor", alias = "soundwaveAnchor")]
+    pub soundwave_anchor: String,
+    #[serde(default, alias = "soundwaveSeedTracks")]
+    pub soundwave_seed_tracks: Vec<WaveSeedItem>,
+    #[serde(default, alias = "soundwaveSeedArtists")]
+    pub soundwave_seed_artists: Vec<WaveSeedItem>,
+    #[serde(default, alias = "soundwaveActivePreset")]
+    pub soundwave_active_preset: Option<String>,
+    #[serde(default, alias = "soundwavePresets")]
+    pub soundwave_presets: Vec<WavePreset>,
     #[serde(alias = "blockedKeywords")]
     pub blocked_keywords: Vec<String>,
     #[serde(alias = "lyricsVisualizer")]
@@ -196,6 +215,14 @@ impl Default for Settings {
             soundwave_hide_liked: false,
             soundwave_hide_listened: true,
             soundwave_no_remixes: false,
+            soundwave_discovery: default_half(),
+            soundwave_popularity: default_half(),
+            soundwave_versions: default_versions(),
+            soundwave_anchor: default_anchor(),
+            soundwave_seed_tracks: Vec::new(),
+            soundwave_seed_artists: Vec::new(),
+            soundwave_active_preset: None,
+            soundwave_presets: Vec::new(),
             blocked_keywords: Vec::new(),
             lyrics_visualizer: false,
             lyrics_highlight: LyricsHighlight::Word,

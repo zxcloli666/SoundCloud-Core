@@ -8,6 +8,7 @@ use crate::args::{
     PlayerVolume,
 };
 use crate::player::Player;
+use crate::recommend::WavePreviewAsk;
 use crate::sleep::SLEEP_MOST;
 
 type Done = Result<(), RpcError>;
@@ -17,6 +18,19 @@ pub(crate) fn register_methods(app: &mut Builder) {
     register_sound(app);
     register_queue(app);
     register_sleep(app);
+    register_wave(app);
+}
+
+fn register_wave(app: &mut Builder) {
+    app.method(
+        "player.wave_preview",
+        |app: App, args: Option<WavePreviewAsk>| async move {
+            app.state::<Player>()
+                .wave_preview(args.unwrap_or_default())
+                .await
+                .map_err(|err| RpcError::internal(err.to_string()))
+        },
+    );
 }
 
 fn register_sleep(app: &mut Builder) {

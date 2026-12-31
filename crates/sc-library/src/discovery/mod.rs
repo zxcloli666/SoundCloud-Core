@@ -14,6 +14,7 @@ pub(crate) mod releases_notify;
 pub(crate) mod resolved;
 pub(crate) mod search;
 pub(crate) mod session;
+mod taste;
 pub(crate) mod typing;
 mod wave_steer;
 

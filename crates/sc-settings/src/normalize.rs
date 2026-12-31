@@ -6,6 +6,10 @@ use crate::eq::{
 };
 use crate::limits::{normalize_audio_cache_limit, normalize_image_cache_limit};
 use crate::types::{CROSSFADE_MAX_SEC, EqCustomPreset, Settings, TrackSort, TrackTrim, VideoKind};
+use crate::wave::{
+    clamp_unit, clean_active_preset, clean_presets, clean_seeds, normalize_anchor,
+    normalize_versions,
+};
 
 const MAX_KEYWORD_LENGTH: usize = 60;
 
@@ -26,6 +30,23 @@ pub(crate) fn normalize(settings: &mut Settings) {
     settings.crossfade_sec = settings.crossfade_sec.min(CROSSFADE_MAX_SEC);
     settings.soundwave_languages = clean_tags(&settings.soundwave_languages);
     settings.soundwave_genres = clean_tags(&settings.soundwave_genres);
+    settings.soundwave_discovery = clamp_unit(settings.soundwave_discovery);
+    settings.soundwave_popularity = clamp_unit(settings.soundwave_popularity);
+    settings.soundwave_versions = normalize_versions(&settings.soundwave_versions);
+    if settings.soundwave_versions != "all" {
+        settings.soundwave_no_remixes = true;
+    } else if settings.soundwave_no_remixes {
+        settings.soundwave_versions = "no_remixes".to_owned();
+    }
+    settings.soundwave_anchor = normalize_anchor(&settings.soundwave_anchor);
+    let (seed_tracks, seed_artists) = clean_seeds(
+        std::mem::take(&mut settings.soundwave_seed_tracks),
+        std::mem::take(&mut settings.soundwave_seed_artists),
+    );
+    settings.soundwave_seed_tracks = seed_tracks;
+    settings.soundwave_seed_artists = seed_artists;
+    settings.soundwave_active_preset = clean_active_preset(settings.soundwave_active_preset.take());
+    settings.soundwave_presets = clean_presets(std::mem::take(&mut settings.soundwave_presets));
     settings.blocked_keywords = clean_keywords(&settings.blocked_keywords);
     settings.video_order = normalize_video_order(&settings.video_order);
     settings.video_cover_opacity = if settings.video_cover_opacity.is_finite() {
@@ -106,7 +127,7 @@ fn dedup_video_kinds(kinds: &[VideoKind]) -> Vec<VideoKind> {
     out
 }
 
-fn clean_tags(items: &[String]) -> Vec<String> {
+pub(crate) fn clean_tags(items: &[String]) -> Vec<String> {
     let mut seen = HashSet::with_capacity(items.len());
     let mut out = Vec::with_capacity(items.len());
     for item in items {
