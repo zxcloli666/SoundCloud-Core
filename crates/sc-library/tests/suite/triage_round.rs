@@ -371,6 +371,63 @@ async fn wave_constructor_settings_refetch_home_wave_with_query_params() {
 }
 
 #[tokio::test]
+async fn wave_v2_settings_refetch_home_wave_with_extended_query_params() {
+    let wave1: Vec<Value> = [1, 2].into_iter().map(track_json).collect();
+    let wave2: Vec<Value> = [3, 4].into_iter().map(track_json).collect();
+    let c1 = json!({ "clusters": [{ "id": "wave", "track_ids": ["1", "2"], "tracks": wave1, "cursor": "w1" }] });
+    let c2 = json!({ "clusters": [{ "id": "wave", "track_ids": ["3", "4"], "tracks": wave2, "cursor": "w2" }] });
+    let script = Script::default().on(
+        "/recommendations",
+        [ok(&c1.to_string()), ok(&c2.to_string())],
+    );
+    let rig = rig(script).await;
+    rig.sign_in().await;
+
+    open(&rig, json!({ "list": "home_wave" })).await;
+    loaded(&rig, "home_wave", 2).await;
+
+    rig.call(
+        "settings.patch",
+        json!({
+            "soundwave_vibe": "midnight synth",
+            "soundwave_energy": 0.85,
+            "soundwave_mood": 0.3,
+            "soundwave_focus": 0.9,
+            "soundwave_source_balance": 0.2,
+            "soundwave_era": "classic",
+            "soundwave_duration": "long",
+            "soundwave_vocals": "vocal",
+            "soundwave_exclude_genres": ["metal"],
+            "soundwave_exclude_languages": ["de"],
+            "soundwave_avoid_tracks": [{ "id": "t9", "title": "Avoid Track" }],
+            "soundwave_avoid_artists": [{ "id": "a9", "title": "Avoid Artist" }],
+            "soundwave_cluster": 1
+        }),
+    )
+    .await;
+
+    let server = &rig.server;
+    settle("v2 constructor refetch", || {
+        server.hits().iter().any(|hit| {
+            hit.path.contains("vibe=midnight+synth")
+                && hit.path.contains("energy=0.85")
+                && hit.path.contains("mood=0.30")
+                && hit.path.contains("focus=0.90")
+                && hit.path.contains("source_balance=0.20")
+                && hit.path.contains("era=classic")
+                && hit.path.contains("duration=long")
+                && hit.path.contains("vocals=vocal")
+                && hit.path.contains("exclude_genres=metal")
+                && hit.path.contains("exclude_languages=de")
+                && hit.path.contains("avoid_tracks=t9")
+                && hit.path.contains("avoid_artists=a9")
+                && hit.path.contains("cluster=1")
+        })
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn cover_send_applies_immediate_artwork_url_when_returned() {
     let pl_urn = playlist_urn(9);
     let artwork_path = format!("/playlists/{}/artwork", encoded(&pl_urn));

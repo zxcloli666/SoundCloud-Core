@@ -1,4 +1,5 @@
 mod codec;
+mod defaults;
 mod enums;
 
 use std::collections::BTreeMap;
@@ -6,9 +7,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::eq::DEFAULT_EQ_GAINS;
-use crate::limits::DEFAULT_CACHE_LIMIT_MB;
-use crate::wave::{default_anchor, default_half, default_versions};
+use crate::wave::{default_all, default_anchor, default_half, default_versions};
 
 pub use crate::wave::{WavePreset, WaveSeedItem};
 
@@ -137,6 +136,32 @@ pub struct Settings {
     pub soundwave_seed_tracks: Vec<WaveSeedItem>,
     #[serde(default, alias = "soundwaveSeedArtists")]
     pub soundwave_seed_artists: Vec<WaveSeedItem>,
+    #[serde(default, alias = "soundwaveVibe")]
+    pub soundwave_vibe: String,
+    #[serde(default = "default_half", alias = "soundwaveEnergy")]
+    pub soundwave_energy: f32,
+    #[serde(default = "default_half", alias = "soundwaveMood")]
+    pub soundwave_mood: f32,
+    #[serde(default = "default_half", alias = "soundwaveFocus")]
+    pub soundwave_focus: f32,
+    #[serde(default = "default_half", alias = "soundwaveSourceBalance")]
+    pub soundwave_source_balance: f32,
+    #[serde(default = "default_all", alias = "soundwaveEra")]
+    pub soundwave_era: String,
+    #[serde(default = "default_all", alias = "soundwaveDuration")]
+    pub soundwave_duration: String,
+    #[serde(default = "default_all", alias = "soundwaveVocals")]
+    pub soundwave_vocals: String,
+    #[serde(default, alias = "soundwaveExcludeGenres")]
+    pub soundwave_exclude_genres: Vec<String>,
+    #[serde(default, alias = "soundwaveExcludeLanguages")]
+    pub soundwave_exclude_languages: Vec<String>,
+    #[serde(default, alias = "soundwaveAvoidTracks")]
+    pub soundwave_avoid_tracks: Vec<WaveSeedItem>,
+    #[serde(default, alias = "soundwaveAvoidArtists")]
+    pub soundwave_avoid_artists: Vec<WaveSeedItem>,
+    #[serde(default, alias = "soundwaveCluster")]
+    pub soundwave_cluster: Option<u8>,
     #[serde(default, alias = "soundwaveActivePreset")]
     pub soundwave_active_preset: Option<String>,
     #[serde(default, alias = "soundwavePresets")]
@@ -178,69 +203,4 @@ pub struct Settings {
     pub show_error_toasts: bool,
     #[serde(alias = "releaseNotifications")]
     pub release_notifications: bool,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            audio_cache_limit_mb: DEFAULT_CACHE_LIMIT_MB,
-            image_cache_limit_mb: DEFAULT_CACHE_LIMIT_MB,
-            video_cache_limit_mb: DEFAULT_CACHE_LIMIT_MB,
-            hover_preload: true,
-            hover_preview_during_playback: false,
-            language: Language::En,
-            app_icon: "ember".to_owned(),
-            eq_enabled: false,
-            eq_gains: DEFAULT_EQ_GAINS,
-            eq_preset: "flat".to_owned(),
-            eq_preamp: None,
-            eq_custom_presets: Vec::new(),
-            normalize_volume: true,
-            skip_silence: false,
-            stream_quality: StreamQuality::Auto,
-            skip_stuck_after_sec: SkipStuckAfterSec::Off,
-            crossfade_sec: 0,
-            crossfade_curve: CrossfadeCurve::EqualPower,
-            room_crossfade: RoomCrossfade::Room,
-            room_access: RoomAccess::Private,
-            autoplay: true,
-            play_alt_uploads: true,
-            search_playback: SearchPlayback::Results,
-            floating_comments: true,
-            scrobble_enabled: true,
-            scrobble_now_playing: true,
-            send_error_reports: true,
-            soundwave_languages: Vec::new(),
-            soundwave_genres: Vec::new(),
-            soundwave_hide_liked: false,
-            soundwave_hide_listened: true,
-            soundwave_no_remixes: false,
-            soundwave_discovery: default_half(),
-            soundwave_popularity: default_half(),
-            soundwave_versions: default_versions(),
-            soundwave_anchor: default_anchor(),
-            soundwave_seed_tracks: Vec::new(),
-            soundwave_seed_artists: Vec::new(),
-            soundwave_active_preset: None,
-            soundwave_presets: Vec::new(),
-            blocked_keywords: Vec::new(),
-            lyrics_visualizer: false,
-            lyrics_highlight: LyricsHighlight::Word,
-            video_enabled: true,
-            video_app_background: true,
-            video_user_set: false,
-            video_order: VideoKind::ALL.to_vec(),
-            video_place: VideoPlace::Background,
-            video_cover_opacity: 1.0,
-            video_off: Vec::new(),
-            ym_import_order: YmImportOrder::Newest,
-            likes_sort: TrackSort::Default,
-            playlist_sorts: BTreeMap::new(),
-            playlist_place: PlaylistPlace::End,
-            track_trims: BTreeMap::new(),
-            liked_catalog_albums: Vec::new(),
-            show_error_toasts: true,
-            release_notifications: true,
-        }
-    }
 }
