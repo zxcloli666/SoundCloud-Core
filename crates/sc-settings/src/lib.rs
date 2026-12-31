@@ -5,7 +5,7 @@ mod normalize;
 mod patch;
 mod rpc;
 mod types;
-mod wave;
+pub mod wave;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -25,7 +25,9 @@ pub use types::{
     TRACK_TRIM_MIN_MS, TrackSort, TrackTrim, VideoKind, VideoPlace, WavePreset, WaveSeedItem,
     YmImportOrder,
 };
-pub use wave::{WAVE_PRESET_LIMIT, WAVE_PRESET_NAME_MAX, WAVE_SEED_LIMIT};
+pub use wave::{
+    WAVE_CLUSTER_MAX, WAVE_PRESET_LIMIT, WAVE_PRESET_NAME_MAX, WAVE_SEED_LIMIT, WAVE_VIBE_MAX,
+};
 
 pub const SLICE_KEY: &str = "settings.core";
 

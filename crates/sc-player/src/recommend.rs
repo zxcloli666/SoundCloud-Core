@@ -57,6 +57,36 @@ pub struct WavePreviewAsk {
     #[ts(optional)]
     pub no_remixes: Option<bool>,
     #[ts(optional)]
+    pub vibe: Option<String>,
+    #[ts(optional)]
+    pub energy: Option<f32>,
+    #[ts(optional)]
+    pub mood: Option<f32>,
+    #[ts(optional)]
+    pub focus: Option<f32>,
+    #[ts(optional)]
+    pub source_balance: Option<f32>,
+    #[ts(optional)]
+    pub era: Option<String>,
+    #[ts(optional)]
+    pub duration: Option<String>,
+    #[ts(optional)]
+    pub vocals: Option<String>,
+    #[ts(optional)]
+    pub exclude_genres: Option<Vec<String>>,
+    #[ts(optional)]
+    pub exclude_languages: Option<Vec<String>>,
+    #[serde(deserialize_with = "de_opt_seed_ids")]
+    #[ts(optional)]
+    pub avoid_tracks: Option<Vec<String>>,
+    #[serde(deserialize_with = "de_opt_seed_ids")]
+    #[ts(optional)]
+    pub avoid_artists: Option<Vec<String>>,
+    #[ts(optional)]
+    pub cluster: Option<u8>,
+    #[ts(optional)]
+    pub clear_cluster: Option<bool>,
+    #[ts(optional)]
     pub limit: Option<usize>,
 }
 

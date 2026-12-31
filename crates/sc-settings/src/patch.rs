@@ -86,7 +86,7 @@ pub(crate) fn apply_patch(
         next.video_user_set = true;
     }
     if patch.contains_key("soundwave_versions") {
-        next.soundwave_versions = normalize_versions(&next.soundwave_versions);
+        next.soundwave_versions = normalize_versions(&next.soundwave_versions).to_owned();
         next.soundwave_no_remixes = next.soundwave_versions != "all";
     } else if patch.contains_key("soundwave_no_remixes") {
         next.soundwave_versions = if next.soundwave_no_remixes {

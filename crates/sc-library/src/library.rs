@@ -206,6 +206,66 @@ pub(crate) struct TastePrefs {
     pub anchor: String,
     pub seed_tracks: Vec<String>,
     pub seed_artists: Vec<String>,
+    pub vibe: String,
+    pub energy: i32,
+    pub mood: i32,
+    pub focus: i32,
+    pub source_balance: i32,
+    pub era: String,
+    pub duration: String,
+    pub vocals: String,
+    pub exclude_genres: Vec<String>,
+    pub exclude_languages: Vec<String>,
+    pub avoid_tracks: Vec<String>,
+    pub avoid_artists: Vec<String>,
+    pub cluster: Option<u8>,
+}
+
+impl TastePrefs {
+    pub(crate) fn from_settings(settings: &sc_settings::Settings) -> Self {
+        Self {
+            languages: settings.soundwave_languages.clone(),
+            genres: settings.soundwave_genres.clone(),
+            hide_listened: settings.soundwave_hide_listened,
+            hide_liked: settings.soundwave_hide_liked,
+            no_remixes: settings.soundwave_no_remixes,
+            discovery: (settings.soundwave_discovery * 100.0).round() as i32,
+            popularity: (settings.soundwave_popularity * 100.0).round() as i32,
+            versions: settings.soundwave_versions.clone(),
+            anchor: settings.soundwave_anchor.clone(),
+            seed_tracks: settings
+                .soundwave_seed_tracks
+                .iter()
+                .map(|item| item.id.clone())
+                .collect(),
+            seed_artists: settings
+                .soundwave_seed_artists
+                .iter()
+                .map(|item| item.id.clone())
+                .collect(),
+            vibe: settings.soundwave_vibe.clone(),
+            energy: (settings.soundwave_energy * 100.0).round() as i32,
+            mood: (settings.soundwave_mood * 100.0).round() as i32,
+            focus: (settings.soundwave_focus * 100.0).round() as i32,
+            source_balance: (settings.soundwave_source_balance * 100.0).round() as i32,
+            era: settings.soundwave_era.clone(),
+            duration: settings.soundwave_duration.clone(),
+            vocals: settings.soundwave_vocals.clone(),
+            exclude_genres: settings.soundwave_exclude_genres.clone(),
+            exclude_languages: settings.soundwave_exclude_languages.clone(),
+            avoid_tracks: settings
+                .soundwave_avoid_tracks
+                .iter()
+                .map(|item| item.id.clone())
+                .collect(),
+            avoid_artists: settings
+                .soundwave_avoid_artists
+                .iter()
+                .map(|item| item.id.clone())
+                .collect(),
+            cluster: settings.soundwave_cluster,
+        }
+    }
 }
 
 #[derive(Clone)]

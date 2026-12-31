@@ -160,3 +160,90 @@ async fn wave_preview_rpc_merges_draft_overrides_with_prefs() {
     assert!(!second.contains("popularity="), "{second}");
     assert!(!second.contains("anchor="), "{second}");
 }
+
+#[tokio::test]
+async fn wave_and_preview_send_extended_v2_params_and_clear_cluster() {
+    let preview_body = serde_json::json!({ "tracks": [], "pool_size": 12 }).to_string();
+    let script = Script::default()
+        .on("/recommendations/wave", [wave([10])])
+        .on(
+            "/recommendations/wave/preview",
+            [
+                Reply::json(200, &preview_body),
+                Reply::json(200, &preview_body),
+            ],
+        );
+    let rig = rig_with(script, timing()).await;
+    rig.settings(serde_json::json!({
+        "soundwave_vibe": "late night",
+        "soundwave_energy": 0.9,
+        "soundwave_mood": 0.2,
+        "soundwave_focus": 0.8,
+        "soundwave_source_balance": 0.1,
+        "soundwave_era": "fresh",
+        "soundwave_duration": "short",
+        "soundwave_vocals": "instrumental",
+        "soundwave_exclude_genres": ["metal"],
+        "soundwave_exclude_languages": ["de"],
+        "soundwave_avoid_tracks": [{ "id": "t9", "title": "T9" }],
+        "soundwave_avoid_artists": [{ "id": "a9", "title": "A9" }],
+        "soundwave_cluster": 2
+    }))
+    .await;
+
+    rig.player
+        .wave(WaveAsk {
+            seed: WaveSeed::User,
+            cursor: None,
+            limit: 10,
+            moments: false,
+        })
+        .await;
+    let wave_hit = &rig.server.hits()[0].path;
+    assert!(wave_hit.contains("vibe=late+night"), "{wave_hit}");
+    assert!(wave_hit.contains("energy=0.90"), "{wave_hit}");
+    assert!(wave_hit.contains("mood=0.20"), "{wave_hit}");
+    assert!(wave_hit.contains("focus=0.80"), "{wave_hit}");
+    assert!(wave_hit.contains("source_balance=0.10"), "{wave_hit}");
+    assert!(wave_hit.contains("era=fresh"), "{wave_hit}");
+    assert!(wave_hit.contains("duration=short"), "{wave_hit}");
+    assert!(wave_hit.contains("vocals=instrumental"), "{wave_hit}");
+    assert!(wave_hit.contains("exclude_genres=metal"), "{wave_hit}");
+    assert!(wave_hit.contains("exclude_languages=de"), "{wave_hit}");
+    assert!(wave_hit.contains("avoid_tracks=t9"), "{wave_hit}");
+    assert!(wave_hit.contains("avoid_artists=a9"), "{wave_hit}");
+    assert!(wave_hit.contains("cluster=2"), "{wave_hit}");
+
+    rig.app
+        .dispatch(
+            "player.wave_preview",
+            serde_json::json!({
+                "vibe": "deep focus",
+                "cluster": 1,
+                "avoid_tracks": ["t11", { "id": "t12", "title": "T12" }]
+            }),
+        )
+        .await
+        .unwrap();
+    let preview_hit = &rig.server.hits()[1].path;
+    assert!(preview_hit.contains("vibe=deep+focus"), "{preview_hit}");
+    assert!(preview_hit.contains("cluster=1"), "{preview_hit}");
+    assert!(
+        preview_hit.contains("avoid_tracks=t11%2Ct12"),
+        "{preview_hit}"
+    );
+
+    rig.app
+        .dispatch(
+            "player.wave_preview",
+            serde_json::json!({ "clear_cluster": true }),
+        )
+        .await
+        .unwrap();
+    let cleared_hit = &rig.server.hits()[2].path;
+    assert!(!cleared_hit.contains("cluster="), "{cleared_hit}");
+
+    let ts = rig.app.typescript();
+    assert!(ts.contains("cluster?: number"), "{ts}");
+    assert!(ts.contains("clear_cluster?: boolean"), "{ts}");
+}
