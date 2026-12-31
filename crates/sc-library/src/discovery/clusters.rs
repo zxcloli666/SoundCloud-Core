@@ -180,33 +180,6 @@ impl Library {
         shown.retain(|c| !c.tracks.is_empty());
         Ok(Page::of(tracks_of(tracks), None, clusters_doc(shown)))
     }
-
-    pub(crate) fn taste_query(&self, call: Call, home: bool) -> Call {
-        let (languages, genres, hide_listened, hide_liked, no_remixes) =
-            self.0.settings.read(|settings| {
-                (
-                    joined(&settings.soundwave_languages),
-                    joined(&settings.soundwave_genres),
-                    settings.soundwave_hide_listened,
-                    settings.soundwave_hide_liked,
-                    settings.soundwave_no_remixes,
-                )
-            });
-        let mut call = call;
-        if home && !languages.is_empty() {
-            call = call.query("languages", languages);
-        }
-        if home && !genres.is_empty() {
-            call = call.query("genres", genres);
-        }
-        call = call
-            .query("hide_listened", if hide_listened { "1" } else { "0" })
-            .query("hide_liked", if hide_liked { "1" } else { "0" });
-        if no_remixes {
-            call = call.query("no_remixes", "true");
-        }
-        call
-    }
 }
 
 fn clusters_doc(clusters: Vec<Cluster>) -> Option<PageData> {
@@ -222,12 +195,6 @@ fn order_of(key: &ListKey) -> Option<&'static [ClusterId]> {
         ListKey::ArtistWave { .. } => Some(&ARTIST_ORDER),
         _ => None,
     }
-}
-
-fn joined(values: &[String]) -> String {
-    let mut sorted = values.to_vec();
-    sorted.sort();
-    sorted.join(",")
 }
 
 fn urns_of(wire: &Wire) -> Vec<String> {

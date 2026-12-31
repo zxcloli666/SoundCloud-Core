@@ -327,6 +327,50 @@ async fn toggling_no_remixes_refetches_home_wave_with_query_param() {
 }
 
 #[tokio::test]
+async fn wave_constructor_settings_refetch_home_wave_with_query_params() {
+    let wave1: Vec<Value> = [1, 2].into_iter().map(track_json).collect();
+    let wave2: Vec<Value> = [3, 4].into_iter().map(track_json).collect();
+    let c1 = json!({ "clusters": [{ "id": "wave", "track_ids": ["1", "2"], "tracks": wave1, "cursor": "w1" }] });
+    let c2 = json!({ "clusters": [{ "id": "wave", "track_ids": ["3", "4"], "tracks": wave2, "cursor": "w2" }] });
+    let script = Script::default().on(
+        "/recommendations",
+        [ok(&c1.to_string()), ok(&c2.to_string())],
+    );
+    let rig = rig(script).await;
+    rig.sign_in().await;
+
+    open(&rig, json!({ "list": "home_wave" })).await;
+    loaded(&rig, "home_wave", 2).await;
+
+    rig.call(
+        "settings.patch",
+        json!({
+            "soundwave_discovery": 0.8,
+            "soundwave_popularity": 0.25,
+            "soundwave_versions": "originals",
+            "soundwave_anchor": "custom",
+            "soundwave_seed_tracks": [{ "id": "t1", "title": "Track 1" }],
+            "soundwave_seed_artists": [{ "id": "a1", "title": "Artist 1" }]
+        }),
+    )
+    .await;
+
+    let server = &rig.server;
+    settle("constructor refetch", || {
+        server.hits().iter().any(|hit| {
+            hit.path.contains("discovery=0.80")
+                && hit.path.contains("popularity=0.25")
+                && hit.path.contains("versions=originals")
+                && hit.path.contains("no_remixes=true")
+                && hit.path.contains("anchor=custom")
+                && hit.path.contains("seed_tracks=t1")
+                && hit.path.contains("seed_artists=a1")
+        })
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn cover_send_applies_immediate_artwork_url_when_returned() {
     let pl_urn = playlist_urn(9);
     let artwork_path = format!("/playlists/{}/artwork", encoded(&pl_urn));

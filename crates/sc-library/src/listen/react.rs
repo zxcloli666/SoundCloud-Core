@@ -35,6 +35,20 @@ impl Library {
             hide_listened: settings.soundwave_hide_listened,
             hide_liked: settings.soundwave_hide_liked,
             no_remixes: settings.soundwave_no_remixes,
+            discovery: (settings.soundwave_discovery * 100.0).round() as i32,
+            popularity: (settings.soundwave_popularity * 100.0).round() as i32,
+            versions: settings.soundwave_versions.clone(),
+            anchor: settings.soundwave_anchor.clone(),
+            seed_tracks: settings
+                .soundwave_seed_tracks
+                .iter()
+                .map(|item| item.id.clone())
+                .collect(),
+            seed_artists: settings
+                .soundwave_seed_artists
+                .iter()
+                .map(|item| item.id.clone())
+                .collect(),
         });
         let before = lock(&self.0.taste_prefs).replace(prefs.clone());
         let Some(before) = before.filter(|before| *before != prefs) else {
@@ -44,7 +58,13 @@ impl Library {
             || before.genres != prefs.genres
             || before.hide_listened != prefs.hide_listened
             || before.hide_liked != prefs.hide_liked
-            || before.no_remixes != prefs.no_remixes;
+            || before.no_remixes != prefs.no_remixes
+            || before.discovery != prefs.discovery
+            || before.popularity != prefs.popularity
+            || before.versions != prefs.versions
+            || before.anchor != prefs.anchor
+            || before.seed_tracks != prefs.seed_tracks
+            || before.seed_artists != prefs.seed_artists;
         if refetch {
             self.invalidate_wave();
             let keys: Vec<ListKey> = self

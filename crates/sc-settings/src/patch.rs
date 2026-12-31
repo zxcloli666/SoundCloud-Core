@@ -5,6 +5,7 @@ use ts_rs::TS;
 
 use crate::normalize::normalize;
 use crate::types::Settings;
+use crate::wave::normalize_versions;
 
 const SOUND_KEYS: [&str; 5] = [
     "eq_enabled",
@@ -84,6 +85,16 @@ pub(crate) fn apply_patch(
     if patch.contains_key("video_enabled") && !patch.contains_key("video_user_set") {
         next.video_user_set = true;
     }
+    if patch.contains_key("soundwave_versions") {
+        next.soundwave_versions = normalize_versions(&next.soundwave_versions);
+        next.soundwave_no_remixes = next.soundwave_versions != "all";
+    } else if patch.contains_key("soundwave_no_remixes") {
+        next.soundwave_versions = if next.soundwave_no_remixes {
+            "no_remixes".to_owned()
+        } else {
+            "all".to_owned()
+        };
+    }
     normalize(&mut next);
     *settings = next;
     Ok(())
@@ -104,6 +115,17 @@ pub(crate) fn apply_reset(settings: &mut Settings, keys: Option<&[String]>) -> R
     };
     refuse_sound_keys(keys)?;
     let mut next = reset_keys(settings, keys)?;
+    let resets_versions = keys.iter().any(|k| k == "soundwave_versions");
+    let resets_no_remixes = keys.iter().any(|k| k == "soundwave_no_remixes");
+    if resets_versions && !resets_no_remixes {
+        next.soundwave_no_remixes = next.soundwave_versions != "all";
+    } else if resets_no_remixes && !resets_versions {
+        next.soundwave_versions = if next.soundwave_no_remixes {
+            "no_remixes".to_owned()
+        } else {
+            "all".to_owned()
+        };
+    }
     normalize(&mut next);
     *settings = next;
     Ok(())

@@ -3,6 +3,9 @@ use std::time::Duration;
 
 use sc_api::ApiError;
 use sc_model::Track;
+use serde::{Deserialize, Deserializer};
+use serde_json::Value;
+use ts_rs::TS;
 
 use crate::autopilot::fetch;
 use crate::player::{Player, PlayerWeak};
@@ -26,6 +29,57 @@ pub struct WaveAsk {
     pub moments: bool,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, TS)]
+#[serde(rename_all = "snake_case", default)]
+pub struct WavePreviewAsk {
+    #[ts(optional)]
+    pub discovery: Option<f32>,
+    #[ts(optional)]
+    pub popularity: Option<f32>,
+    #[ts(optional)]
+    pub versions: Option<String>,
+    #[ts(optional)]
+    pub anchor: Option<String>,
+    #[serde(deserialize_with = "de_opt_seed_ids")]
+    #[ts(optional)]
+    pub seed_tracks: Option<Vec<String>>,
+    #[serde(deserialize_with = "de_opt_seed_ids")]
+    #[ts(optional)]
+    pub seed_artists: Option<Vec<String>>,
+    #[ts(optional)]
+    pub languages: Option<Vec<String>>,
+    #[ts(optional)]
+    pub genres: Option<Vec<String>>,
+    #[ts(optional)]
+    pub hide_listened: Option<bool>,
+    #[ts(optional)]
+    pub hide_liked: Option<bool>,
+    #[ts(optional)]
+    pub no_remixes: Option<bool>,
+    #[ts(optional)]
+    pub limit: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SeedRef {
+    Id(String),
+    Item { id: String },
+}
+
+fn de_opt_seed_ids<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<String>>, D::Error> {
+    let items = Option::<Vec<SeedRef>>::deserialize(deserializer)?;
+    Ok(items.map(|list| {
+        list.into_iter()
+            .map(|entry| match entry {
+                SeedRef::Id(id) | SeedRef::Item { id } => id,
+            })
+            .collect()
+    }))
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct WaveBatch {
     pub tracks: Vec<Track>,
@@ -47,6 +101,11 @@ impl Player {
 
     pub async fn try_wave(&self, ask: WaveAsk) -> Result<WaveBatch, ApiError> {
         request(&self.downgrade(), ask).await
+    }
+
+    pub async fn wave_preview(&self, ask: WavePreviewAsk) -> Result<Value, ApiError> {
+        let pref_snapshot = prefs(&self.0.app_store);
+        fetch::wave_preview(&self.0.api, &ask, &pref_snapshot).await
     }
 
     pub async fn related(&self, urn: &str, limit: usize) -> Result<Vec<Track>, ApiError> {

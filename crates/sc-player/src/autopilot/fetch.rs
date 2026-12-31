@@ -1,4 +1,5 @@
 mod wave;
+mod wave_params;
 
 use std::collections::HashSet;
 
@@ -8,7 +9,7 @@ use sc_model::Track;
 use serde::Deserialize;
 use serde_json::Value;
 
-pub(crate) use wave::wave;
+pub(crate) use wave::{wave, wave_preview};
 
 pub(crate) const LIKES_PATH: &str = "/me/likes/tracks";
 const SUPERLIKES_PATH: &str = "/superlikes";

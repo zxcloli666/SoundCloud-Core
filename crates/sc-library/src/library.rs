@@ -200,6 +200,12 @@ pub(crate) struct TastePrefs {
     pub hide_listened: bool,
     pub hide_liked: bool,
     pub no_remixes: bool,
+    pub discovery: i32,
+    pub popularity: i32,
+    pub versions: String,
+    pub anchor: String,
+    pub seed_tracks: Vec<String>,
+    pub seed_artists: Vec<String>,
 }
 
 #[derive(Clone)]

@@ -73,7 +73,7 @@ pub use preview::{
     PlayerPreviewPause, PlayerPreviewPhase, PlayerPreviewPlay, PlayerPreviewStarted,
     PlayerPreviewStop, PlayerPreviewVolume,
 };
-pub use recommend::{WaveAsk, WaveBatch, WaveSeed, WaveSnapshot};
+pub use recommend::{WaveAsk, WaveBatch, WavePreviewAsk, WaveSeed, WaveSnapshot};
 pub use room::SavedQueue;
 pub use sleep::SLEEP_MOST;
 pub use sound::{
