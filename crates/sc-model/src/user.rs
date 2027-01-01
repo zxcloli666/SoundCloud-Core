@@ -41,6 +41,11 @@ pub struct UserProfile {
     pub website: Option<String>,
     pub comments_count: Option<u32>,
     pub online: Option<bool>,
+    #[serde(default)]
+    pub is_artist: bool,
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub public_tracks_count: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

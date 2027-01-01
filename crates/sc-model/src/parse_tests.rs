@@ -232,6 +232,29 @@ fn profile_flattens_the_user_fields() {
 }
 
 #[test]
+fn profile_parses_artist_status_with_backward_compatible_defaults() {
+    let without: UserProfile = serde_json::from_value(user_json()).unwrap();
+    assert!(!without.is_artist);
+    assert_eq!(without.public_tracks_count, 0);
+
+    let mut with_json = user_json();
+    with_json["is_artist"] = json!(true);
+    with_json["public_tracks_count"] = json!(4);
+    let with: UserProfile = serde_json::from_value(with_json).unwrap();
+    assert!(with.is_artist);
+    assert_eq!(with.public_tracks_count, 4);
+
+    let back = serde_json::to_value(&with).unwrap();
+    assert_eq!(back["is_artist"], true);
+    assert_eq!(back["public_tracks_count"], 4);
+
+    use ts_rs::{Config, TS};
+    let decl = UserProfile::decl(&Config::default());
+    assert!(decl.contains("is_artist: boolean"), "{decl}");
+    assert!(decl.contains("public_tracks_count: number"), "{decl}");
+}
+
+#[test]
 fn missing_required_fields_fail() {
     assert!(serde_json::from_value::<Track>(json!({ "id": 1 })).is_err());
     assert!(serde_json::from_value::<User>(json!({ "id": 1 })).is_err());
