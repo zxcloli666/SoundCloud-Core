@@ -156,3 +156,13 @@ fn shop_order_and_bodies_round_trip() {
     assert_eq!(opening.reward_kind, TagCaseRewardKind::CustomTagSlot);
     assert_eq!(opening.rolled_rarity, Some(TagRarity::Legendary));
 }
+
+#[test]
+fn product_kind_parses_ad_topup_and_unknown_variants() {
+    let ad: ShopProductKind = serde_json::from_value(json!("ad_topup")).unwrap();
+    assert_eq!(ad, ShopProductKind::AdTopup);
+    assert_eq!(serde_json::to_value(ad).unwrap(), json!("ad_topup"));
+
+    let unknown: ShopProductKind = serde_json::from_value(json!("future_kind")).unwrap();
+    assert_eq!(unknown, ShopProductKind::Unknown);
+}
