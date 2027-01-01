@@ -278,6 +278,10 @@ pub struct PayContinuePlan {
     #[ts(type = "number")]
     pub amount_minor: i64,
     pub currency: PayCurrency,
+    #[serde(default)]
+    pub tier: PayTierId,
+    #[serde(default)]
+    pub plan_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -293,8 +297,23 @@ pub struct PayRenewal {
     pub trial: bool,
     pub relink: bool,
     pub needs_confirm: bool,
+    #[serde(default)]
+    pub tier: PayTierId,
+    #[serde(default)]
+    pub plan_id: Option<String>,
     #[serde(default, rename = "continue")]
     pub continue_plan: Option<PayContinuePlan>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PayPausedRenewal {
+    #[serde(default)]
+    pub tier: PayTierId,
+    #[serde(default)]
+    pub plan_id: Option<String>,
+    pub method: String,
+    pub period_days: u32,
+    pub remaining_days: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

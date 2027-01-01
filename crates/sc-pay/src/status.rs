@@ -4,7 +4,9 @@ use ts_rs::TS;
 use crate::error::{PayTrialRefusal, trial_refusal_of_code};
 use crate::format::{charge_amount, days_until};
 use crate::shared_types::{PayTrialActive, PayTrialGrant, PayTrialMethodTerms};
-use crate::types::{PayContinueMode, PayMethodId, PayRenewal, PaySource, PaySourceCategory};
+use crate::types::{
+    PayContinueMode, PayMethodId, PayRenewal, PaySource, PaySourceCategory, PayTierId,
+};
 use crate::wire::TrialPayload;
 
 pub const SOON_DAYS: u32 = 7;
@@ -27,6 +29,10 @@ pub struct PayContinueView {
     #[ts(type = "number")]
     pub preserve_until: i64,
     pub amount_text: Option<String>,
+    #[serde(default)]
+    pub tier: PayTierId,
+    #[serde(default)]
+    pub plan_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -145,6 +151,8 @@ pub fn compute_star_status(
                 preserve_until: plan.preserve_until,
                 amount_text: (plan.amount_minor > 0)
                     .then(|| charge_amount(plan.amount_minor, plan.currency)),
+                tier: plan.tier,
+                plan_id: plan.plan_id.clone(),
             });
             return Some(PayStarStatus::Relink {
                 at: renewal.at,

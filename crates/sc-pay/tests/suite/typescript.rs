@@ -61,6 +61,7 @@ async fn typescript_exports_pay_without_duplicate_type_names() {
         "PayContinueMode",
         "PayContinuePlan",
         "PayContinueView",
+        "PayPausedRenewal",
         "PayOrderView",
         "PayTrialMode",
         "PayOrderFailure",

@@ -165,9 +165,9 @@ pub fn derive_chooser(state: &ChooserState, env: &ChooserEnv<'_>) -> PayChooserV
     let needs_link = via_bind && bind_state != Some(PayBindState::Linked);
     let can_once = picked.is_some_and(methods::has_once) && !forced_renew;
     let renew_available = picked.is_some_and(|m| methods::renewable(m, &ctx)) && !forced_renew;
-    let period_days = picked
-        .and_then(|m| m.period_days)
-        .or_else(|| selected_plan.map(|p| p.period_days))
+    let period_days = selected_plan
+        .map(|p| p.period_days)
+        .or_else(|| picked.and_then(|m| m.period_days))
         .unwrap_or(30);
     let can_pay = !env.is_shared_member
         && picked.is_some()

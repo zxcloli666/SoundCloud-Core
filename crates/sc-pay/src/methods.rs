@@ -45,10 +45,10 @@ pub fn renewable(method: &PayMethod, ctx: &RouteContext<'_>) -> bool {
     let Some(plan_id) = ctx.plan_id else {
         return false;
     };
-    if ctx.gift || !method.renew_plans.iter().any(|p| p == plan_id) {
+    if ctx.gift || (ctx.shared && !method.shared) {
         return false;
     }
-    !(ctx.shared && method.bind.is_some())
+    method.renew_plans.iter().any(|p| p == plan_id)
 }
 
 pub fn usable(method: &PayMethod, ctx: &RouteContext<'_>) -> bool {

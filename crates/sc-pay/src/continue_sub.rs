@@ -6,15 +6,24 @@ use crate::wire::ContinueRequest;
 
 impl Pay {
     pub async fn continue_subscription(&self, method_override: Option<PayMethodId>) {
-        let (blocked, plan, fallback_method, own) = {
+        let (blocked, plan, fallback_method, renewal_tier, renewal_plan_id, own) = {
             let st = self.lock();
             let blocked =
                 st.chooser.paying || st.shared.role == PaySharedRole::Member || link_in_flight(&st);
             let renewal = st.subscription.renewal.as_ref();
             let plan = renewal.and_then(|r| r.continue_plan.clone());
             let fallback_method = renewal.map(|r| r.method);
+            let renewal_tier = renewal.map_or(PayTierId::Solo, |r| r.tier);
+            let renewal_plan_id = renewal.and_then(|r| r.plan_id.clone());
             let own = st.chooser.step != PayStep::Manage;
-            (blocked, plan, fallback_method, own)
+            (
+                blocked,
+                plan,
+                fallback_method,
+                renewal_tier,
+                renewal_plan_id,
+                own,
+            )
         };
         if blocked {
             return;
@@ -60,14 +69,24 @@ impl Pay {
                 }
             }
             PayContinueMode::ChooseMethod => {
+                let tier = if plan.tier.is_shared() || plan.plan_id.is_some() {
+                    plan.tier
+                } else {
+                    renewal_tier
+                };
+                let plan_id = plan
+                    .plan_id
+                    .clone()
+                    .or(renewal_plan_id)
+                    .unwrap_or_else(|| "m1".to_string());
                 {
                     let mut st = self.lock();
                     st.chooser.continue_until = Some(plan.preserve_until);
                     st.chooser.step = PayStep::Overview;
-                    st.chooser.tier = PayTierId::Solo;
+                    st.chooser.tier = tier;
                     st.chooser.recipient = PayRecipient::SelfPass;
                     st.chooser.renew_pref = Some(true);
-                    st.chooser.plan_id = Some("m1".to_string());
+                    st.chooser.plan_id = Some(plan_id);
                     st.chooser.pay_error = None;
                 }
                 self.publish_chooser();

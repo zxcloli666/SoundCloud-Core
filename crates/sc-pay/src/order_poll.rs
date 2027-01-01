@@ -2,7 +2,8 @@ use std::sync::{Arc, Weak};
 
 use crate::error::PayOrderFailure;
 use crate::order_apply::refreshes_qr;
-use crate::state::{ActiveOrderRequest, Inner, Pay, stop};
+use crate::shared_types::PaySharedRole;
+use crate::state::{ActiveOrderRequest, Inner, Pay, PayState, stop};
 use crate::types::{PayOrderStatus, PayStep, PayTierId};
 use crate::views::{PayOrderActionView, PayOrderPhase};
 use crate::wire::OrderPayload;
@@ -100,12 +101,12 @@ impl Pay {
         qr_refreshes: u8,
         is_shop: bool,
     ) {
-        let granted = {
+        let (granted, refresh_shared) = {
             let Some(inner) = weak.upgrade() else {
                 return;
             };
             let pay = Pay(inner, None);
-            {
+            let refresh_shared = {
                 let mut st = pay.lock();
                 if st.tasks.order_gen != generation {
                     return;
@@ -115,7 +116,8 @@ impl Pay {
                 st.tasks.confirm_target = None;
                 st.tasks.script_order_id = None;
                 st.tasks.script_fallback_url = None;
-            }
+                should_refresh_shared(&st, order)
+            };
             pay.0.runner.close();
 
             if order.status == PayOrderStatus::Granted {
@@ -130,9 +132,9 @@ impl Pay {
                     }
                     pay.publish_chooser();
                 }
-                true
+                (true, refresh_shared)
             } else {
-                false
+                (false, refresh_shared)
             }
         };
 
@@ -145,11 +147,7 @@ impl Pay {
                     Pay(inner, None).refresh_gifts().await;
                 }
             } else {
-                Pay::sync_after_entitlement_change_weak(
-                    weak,
-                    PayTierId::parse(&order.tier).is_shared(),
-                )
-                .await;
+                Pay::sync_after_entitlement_change_weak(weak, refresh_shared).await;
             }
             return;
         }
@@ -169,7 +167,7 @@ impl Pay {
         qr_refreshes: u8,
         is_shop: bool,
     ) {
-        {
+        let refresh_shared = {
             let mut st = self.lock();
             if st.tasks.order_gen != generation {
                 return;
@@ -179,7 +177,8 @@ impl Pay {
             st.tasks.confirm_target = None;
             st.tasks.script_order_id = None;
             st.tasks.script_fallback_url = None;
-        }
+            should_refresh_shared(&st, order)
+        };
         self.0.runner.close();
 
         if order.status == PayOrderStatus::Granted {
@@ -198,8 +197,7 @@ impl Pay {
             if order.gift {
                 self.refresh_gifts().await;
             } else {
-                self.sync_after_entitlement_change(PayTierId::parse(&order.tier).is_shared())
-                    .await;
+                self.sync_after_entitlement_change(refresh_shared).await;
             }
             return;
         }
@@ -268,4 +266,13 @@ impl Pay {
         Box::pin(self.place_order_request(req, qr_refreshes + 1)).await;
         true
     }
+}
+
+fn should_refresh_shared(st: &PayState, order: &OrderPayload) -> bool {
+    PayTierId::parse(&order.tier).is_shared()
+        || st.shared.role != PaySharedRole::None
+        || st.shared.owner.is_some()
+        || st.shared.member_of.is_some()
+        || st.subscription.renewal.is_some()
+        || st.subscription.paused_renewal.is_some()
 }

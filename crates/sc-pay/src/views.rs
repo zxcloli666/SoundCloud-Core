@@ -10,8 +10,8 @@ use crate::tenure::PayTenure;
 use crate::text::PayText;
 use crate::types::{
     PayAltLink, PayBindFlow, PayCurrency, PayDiscordLink, PayMethod, PayMethodId, PayOnceFlow,
-    PayOrderStatus, PayPlan, PayRecipient, PayRegionTag, PayRenewal, PaySharedTier, PaySource,
-    PayStep, PayTierId,
+    PayOrderStatus, PayPausedRenewal, PayPlan, PayRecipient, PayRegionTag, PayRenewal,
+    PaySharedTier, PaySource, PayStep, PayTierId,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -240,6 +240,7 @@ pub struct PaySubscriptionView {
     pub primary_source: Option<PaySource>,
     pub days_left: u32,
     pub renewal: Option<PayRenewal>,
+    pub paused_renewal: Option<PayPausedRenewal>,
     pub trial: Option<PayTrialOffer>,
     pub discord: Option<PayDiscordLink>,
     pub status: Option<PayStarStatus>,
