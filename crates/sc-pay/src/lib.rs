@@ -151,8 +151,8 @@ pub use text::PayText;
 pub use types::{
     PayAltKind, PayAltLink, PayBindFlow, PayContinueMode, PayContinuePlan, PayCurrency,
     PayDiscordLink, PayIntent, PayMethod, PayMethodBind, PayMethodId, PayOnceFlow, PayOrderStatus,
-    PayPlan, PayPrice, PayRecipient, PayRegionTag, PayRenewal, PaySharedTier, PaySource,
-    PaySourceCategory, PayStep, PayTierId,
+    PayPausedRenewal, PayPlan, PayPrice, PayRecipient, PayRegionTag, PayRenewal, PaySharedTier,
+    PaySource, PaySourceCategory, PayStep, PayTierId,
 };
 pub use views::{
     PayChooserView, PayConfirmState, PayMethodOption, PayOrderActionView, PayOrderPhase,

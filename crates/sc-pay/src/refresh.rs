@@ -138,6 +138,7 @@ impl Pay {
                     st.subscription.last_ended_at = data.last_ended_at;
                     st.subscription.sources = data.sources;
                     st.subscription.renewal = data.renewal;
+                    st.subscription.paused_renewal = data.paused_renewal;
                     st.subscription.trial = Some(normalize_trial(data.trial));
                     st.subscription.discord = data.discord;
                     st.sub_at_ms = Some(self.0.clock.now_ms());

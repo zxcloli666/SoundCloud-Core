@@ -168,11 +168,14 @@ impl Pay {
             let Some(renewal) = st.subscription.renewal.clone() else {
                 return;
             };
-            let tier = st
-                .shared
-                .owner
-                .as_ref()
-                .map_or(PayTierId::Solo, |owner| owner.tier);
+            let tier = if renewal.tier.is_shared() || renewal.plan_id.is_some() {
+                renewal.tier
+            } else {
+                st.shared
+                    .owner
+                    .as_ref()
+                    .map_or(PayTierId::Solo, |owner| owner.tier)
+            };
             let pool = if tier.is_shared() {
                 st.plans
                     .shared
@@ -182,9 +185,11 @@ impl Pay {
             } else {
                 st.plans.plans.as_slice()
             };
-            let plan = pool
-                .iter()
-                .find(|p| p.period_days == renewal.period_days)
+            let plan = renewal
+                .plan_id
+                .as_deref()
+                .and_then(|id| pool.iter().find(|p| p.id == id))
+                .or_else(|| pool.iter().find(|p| p.period_days == renewal.period_days))
                 .or_else(|| pool.iter().find(|p| p.months == 1))
                 .cloned();
             let Some(plan) = plan else {
@@ -250,7 +255,7 @@ impl Pay {
                     recurring: purchase.recurring,
                     idempotency_key: Uuid::new_v4().to_string(),
                     gift: (purchase.own && purchase.gift).then_some(true),
-                    tier: (purchase.own && purchase.tier.is_shared()).then_some(purchase.tier),
+                    tier: purchase.tier.is_shared().then_some(purchase.tier),
                     ref_code: purchase.own.then_some(purchase.ref_code).flatten(),
                     offer_id: purchase.own.then_some(purchase.offer_id).flatten(),
                     trial: purchase.trial.then_some(true),

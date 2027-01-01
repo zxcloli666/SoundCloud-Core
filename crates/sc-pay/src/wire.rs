@@ -11,7 +11,7 @@ use crate::shared_types::{
 use crate::shop::{ShopOrderResult, ShopProductKind};
 use crate::types::{
     PayAltLink, PayBindFlow, PayCurrency, PayDiscordLink, PayMethod, PayMethodId, PayOrderStatus,
-    PayPlan, PayRenewal, PaySharedTier, PaySource, PayTierId,
+    PayPausedRenewal, PayPlan, PayRenewal, PaySharedTier, PaySource, PayTierId,
 };
 
 #[derive(Clone, Debug, Deserialize)]
@@ -104,6 +104,8 @@ pub struct SubscriptionPayload {
     pub sources: Vec<PaySource>,
     #[serde(default, deserialize_with = "lossy::single")]
     pub renewal: Option<PayRenewal>,
+    #[serde(default, deserialize_with = "lossy::single")]
+    pub paused_renewal: Option<PayPausedRenewal>,
     pub trial: TrialPayload,
     pub discord: Option<PayDiscordLink>,
 }
