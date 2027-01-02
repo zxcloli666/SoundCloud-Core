@@ -15,12 +15,17 @@ pub fn media_plan_in(inner: &Inner, url: &str, now: Instant) -> Vec<Hop> {
     let Key::Service(label) = name::key_of(url) else {
         return Vec::new();
     };
+    let level = inner.level(label, now);
     let relays = relay_hops(inner, url, label, now);
     let pros = staged_hops(inner, label);
-    if inner.level(label, now) == Tier::Pro {
-        [pros, relays].concat()
+    let vpn = vpn_hop(inner, url, label, now);
+    if level == Tier::Vpn && !vpn.is_empty() {
+        return [vpn, relays].concat();
+    }
+    if level == Tier::Pro {
+        [pros, relays, vpn].concat()
     } else {
-        [relays, pros].concat()
+        [relays, pros, vpn].concat()
     }
 }
 
@@ -37,31 +42,37 @@ pub fn plan_in(inner: &Inner, url: &str, pro: Pro, now: Instant) -> Vec<Hop> {
 
 fn hops_in(inner: &Inner, url: &str, label: &'static str, pro: Pro, now: Instant) -> Vec<Hop> {
     let mut level = inner.level(label, now);
-    if pro == Pro::Never {
-        level = level.min(Tier::Relay);
+    if pro == Pro::Never && level == Tier::Pro {
+        level = Tier::Relay;
     }
+    let relays = relay_hops(inner, url, label, now);
+    let vpn = vpn_hop(inner, url, label, now);
+
+    if level == Tier::Vpn && !vpn.is_empty() {
+        return [vpn, relays].concat();
+    }
+
     let pros = match pro {
         Pro::Never => Vec::new(),
         Pro::WhenPinned if level != Tier::Pro => Vec::new(),
         Pro::WhenPinned | Pro::Last => pro_hops(inner, url, label),
     };
-    let relays = relay_hops(inner, url, label, now);
 
     if !name::has_direct(label) {
         return if level == Tier::Pro {
-            [pros, relays].concat()
+            [pros, relays, vpn].concat()
         } else {
-            [relays, pros].concat()
+            [relays, pros, vpn].concat()
         };
     }
     if level == Tier::Pro && !pros.is_empty() {
-        return pros;
+        return [pros, vpn].concat();
     }
     let direct = direct_hop(url, label);
     if level == Tier::Direct {
-        [direct, relays].concat()
+        [direct, relays, vpn].concat()
     } else {
-        [relays, direct].concat()
+        [relays, direct, vpn].concat()
     }
 }
 
@@ -110,6 +121,27 @@ fn direct_hop(url: &str, label: &str) -> Vec<Hop> {
         .map(|url| Hop {
             url,
             tier: Tier::Direct,
+            origin: label.to_string(),
+        })
+        .into_iter()
+        .collect()
+}
+
+fn vpn_hop(inner: &Inner, url: &str, label: &str, now: Instant) -> Vec<Hop> {
+    if !inner.vpn_available() {
+        return Vec::new();
+    }
+    let host = if name::has_direct(label) {
+        name::plain_host(label)
+    } else {
+        let nodes = inner.relay_nodes(now);
+        let first = nodes.first().map_or("r1", String::as_str);
+        name::relay_host(label, first)
+    };
+    name::on_host(url, &host)
+        .map(|url| Hop {
+            url,
+            tier: Tier::Vpn,
             origin: label.to_string(),
         })
         .into_iter()

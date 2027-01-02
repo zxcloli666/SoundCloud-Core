@@ -179,7 +179,7 @@ pub(crate) fn seconds_to_ms(value: &str) -> Option<u64> {
 fn chat_tier(tier: sc_net::Tier) -> Tier {
     match tier {
         sc_net::Tier::Direct => Tier::Direct,
-        sc_net::Tier::Relay => Tier::Relay,
+        sc_net::Tier::Relay | sc_net::Tier::Vpn => Tier::Relay,
         sc_net::Tier::Pro => Tier::Pro,
     }
 }

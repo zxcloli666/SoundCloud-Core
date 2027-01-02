@@ -75,7 +75,7 @@ pub async fn through_pro(net: &Net, host: &str) -> RelayRoute {
 
 async fn carried_probe(net: &Net, url: String) -> AppProbe {
     let started = Instant::now();
-    let sent = net.pro().send(net.client().get(&url), FOLLOW);
+    let sent = net.pro().send(net.direct_client().get(&url), FOLLOW);
     match tokio::time::timeout(ROUTE_TIMEOUT, sent).await {
         Ok(sent) => probed(started, sent),
         Err(_) => AppProbe {

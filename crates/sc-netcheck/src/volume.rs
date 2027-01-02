@@ -3,7 +3,7 @@ use std::time::Duration;
 use sc_net::dns;
 use sc_net::edge;
 use sc_net::health::link::{self, Measured, Shape};
-use sc_net::{Net, sc_fingerprint, wreq};
+use sc_net::{Net, VpnLayer, sc_fingerprint, wreq};
 
 use crate::model::{TargetCheck, TargetId, Trigger, VolumeProbe};
 use crate::targets::Target;
@@ -35,6 +35,14 @@ pub async fn of(net: &Net, target: &Target, size: u64) -> Option<VolumeProbe> {
             let storage = net.edge().primary_relay_host(CARRIER_SERVICE);
             let probe = format!("https://{storage}{PROBE_PATH}");
             Some(measure_through(&client(net)?, &probe, size, Some(&carrier)).await)
+        }
+        TargetId::Vpn => {
+            if !net.vpn_active() {
+                return None;
+            }
+            let storage = net.edge().primary_relay_host(CARRIER_SERVICE);
+            let url = format!("https://{storage}{PROBE_PATH}");
+            Some(measure(&vpn_client(net)?, &url, size).await)
         }
         TargetId::Call | TargetId::SoundCloud => None,
     }
@@ -81,6 +89,16 @@ fn client(net: &Net) -> Option<wreq::Client> {
         .no_proxy()
         .pool_max_idle_per_host(0)
         .connect_timeout(CONNECT_TIMEOUT)
+        .build()
+        .ok()
+}
+
+fn vpn_client(net: &Net) -> Option<wreq::Client> {
+    dns::install(sc_fingerprint::builder(net.fingerprint()), net.dns())
+        .no_proxy()
+        .pool_max_idle_per_host(0)
+        .connect_timeout(CONNECT_TIMEOUT)
+        .layer(VpnLayer::new(net.vpn().clone(), None, true))
         .build()
         .ok()
 }

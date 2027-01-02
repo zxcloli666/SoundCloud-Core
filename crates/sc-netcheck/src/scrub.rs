@@ -35,8 +35,25 @@ fn secret_auth_header() -> &'static Regex {
     })
 }
 
+fn secret_vless_uri() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)vless://[^\s\x22'<>)\]]+").expect("valid vless redaction regex")
+    })
+}
+
+fn secret_vpn_param() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)(\b(?:pbk|sid)=)[^&\s\x22'<>)\],;]+")
+            .expect("valid vpn param redaction regex")
+    })
+}
+
 pub fn redact(message: &str) -> String {
-    let message = secret_query_param().replace_all(message, "${1}***");
+    let message = secret_vless_uri().replace_all(message, "vless://***");
+    let message = secret_vpn_param().replace_all(&message, "${1}***");
+    let message = secret_query_param().replace_all(&message, "${1}***");
     secret_auth_header()
         .replace_all(&message, "${1} ***")
         .into_owned()

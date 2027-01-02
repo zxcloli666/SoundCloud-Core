@@ -58,7 +58,9 @@ impl Uploads {
             round.tried_on(&hop);
             let tried = match hop.tier {
                 Tier::Pro => self.staged(&mut object, &hop, &mut resume).await,
-                Tier::Relay | Tier::Direct => self.relayed(&object, &hop, resume.as_ref()).await,
+                Tier::Relay | Tier::Direct | Tier::Vpn => {
+                    self.relayed(&object, &hop, resume.as_ref()).await
+                }
             };
             match tried {
                 Tried::Answered(status) if (200..300).contains(&status) => {

@@ -26,6 +26,12 @@ pub(super) fn target_line(target: &TargetCheck, lang: Lang) -> String {
 
 pub(super) fn target_parts(target: &TargetCheck, sep: &str) -> Vec<String> {
     let mut parts = Vec::new();
+    if let Some(vpn) = &target.vpn {
+        parts.push(format!(
+            "vpn{sep}{}/{} ({}/{})",
+            vpn.profile_name, vpn.server_name, vpn.transport, vpn.security
+        ));
+    }
     if target.proxied {
         parts.push("via proxy".to_string());
     }

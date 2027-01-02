@@ -47,7 +47,7 @@ pub use crate::manual::{
 pub use crate::model::{
     AppProbe, DnsAnswer, DnsState, DohProbe, DpiTool, EnvInfo, PhaseProbe, RelayRoute, ServiceInfo,
     ServiceRoute, ServiceState, TargetCheck, Tone, Upstream, UpstreamState, VolumeProbe,
-    ZapretConfig,
+    VpnProbeInfo, ZapretConfig,
 };
 pub use crate::probe::TcpStats;
 pub use crate::rpc::{AutoCheckArgs, ReportTextArgs};

@@ -88,6 +88,7 @@ fn reset_target(id: TargetId, node: Option<&str>, host: &str) -> TargetCheck {
         total_ms: None,
         volume: None,
         route: None,
+        vpn: None,
     }
 }
 
@@ -140,6 +141,7 @@ pub fn troubled() -> NetReport {
         pins: vec![("images".to_string(), 480_000)],
         pool: vec!["r1".to_string(), "r2".to_string()],
         pro: Vec::new(),
+        vpn: Vec::new(),
     };
     report.call = Some("active".to_string());
     report.recent = (0..40)

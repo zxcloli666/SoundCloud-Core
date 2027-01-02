@@ -73,7 +73,8 @@ impl Net {
             if let Some(body) = request.body.clone() {
                 builder = builder.body(body);
             }
-            let sent = self.pro().send(builder, true);
+            let tier = (request.route.is_some() || !hop.origin.is_empty()).then_some(hop.tier);
+            let sent = self.pro().send_routed(builder, true, tier);
             let sent = match deadline {
                 Some(until) => tokio::time::timeout_at(until, sent).await.ok(),
                 None => Some(sent.await),

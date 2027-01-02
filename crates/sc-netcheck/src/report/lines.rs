@@ -169,7 +169,9 @@ pub(super) fn edge_line(edge: &EdgeSnapshot) -> String {
         edge.pins
             .iter()
             .map(|(origin, left_ms)| {
-                let tier = if edge.pro.contains(origin) {
+                let tier = if edge.vpn.contains(origin) {
+                    "vpn"
+                } else if edge.pro.contains(origin) {
                     "pro"
                 } else {
                     "relay"
@@ -187,6 +189,7 @@ pub(super) fn event_line(event: &PathEvent) -> String {
         Tier::Direct => "direct",
         Tier::Relay => "relay",
         Tier::Pro => "pro",
+        Tier::Vpn => "vpn",
     };
     let result = match (event.ok, event.fail, event.status) {
         (true, _, Some(status)) => format!("ok {status}"),

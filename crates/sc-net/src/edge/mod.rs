@@ -20,8 +20,11 @@ mod name_tests;
 mod plan_tests;
 #[cfg(test)]
 mod state_tests;
+#[cfg(test)]
+mod vpn_state_tests;
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -52,6 +55,7 @@ pub enum Tier {
     Direct,
     Relay,
     Pro,
+    Vpn,
 }
 
 #[derive(Clone, Debug)]
@@ -75,6 +79,7 @@ impl Hop {
             Tier::Direct => "direct",
             Tier::Relay => "relay",
             Tier::Pro => "pro",
+            Tier::Vpn => "vpn",
         }
     }
 }
@@ -309,6 +314,42 @@ impl Edge {
         pro
     }
 
+    pub fn vpn_pins(&self) -> Vec<String> {
+        let inner = self.lock();
+        let now = Instant::now();
+        let mut vpn: Vec<String> = inner
+            .origins
+            .iter()
+            .filter(|(_, s)| s.level(now) == Tier::Vpn)
+            .map(|(label, _)| label.clone())
+            .collect();
+        vpn.sort();
+        vpn
+    }
+
+    pub(crate) fn attach_vpn_flags(
+        &self,
+        available: Arc<AtomicBool>,
+        active: Arc<AtomicBool>,
+    ) {
+        let mut inner = self.lock();
+        inner.vpn_available = available;
+        inner.vpn_active = active;
+        inner.sync_vpn_active(Instant::now());
+    }
+
+    pub fn set_vpn_available(&self, available: bool) {
+        let inner = self.lock();
+        inner.vpn_available.store(available, Ordering::Release);
+        if !available {
+            inner.vpn_active.store(false, Ordering::Release);
+        }
+    }
+
+    pub fn vpn_active(&self) -> bool {
+        self.lock().vpn_active.load(Ordering::Acquire)
+    }
+
     pub fn config(&self) -> EdgeConfig {
         config::of(&self.lock(), Instant::now())
     }
@@ -340,7 +381,7 @@ pub fn transport_failure(tier: Tier, status: u16, content_type: &str) -> bool {
     let gateway_page = gateway && content_type.to_ascii_lowercase().contains("text/html");
     match tier {
         Tier::Direct => gateway_page,
-        Tier::Relay | Tier::Pro => {
+        Tier::Relay | Tier::Pro | Tier::Vpn => {
             status == 421 || gateway_page || (gateway && content_type.trim().is_empty())
         }
     }

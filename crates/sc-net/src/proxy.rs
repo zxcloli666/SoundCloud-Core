@@ -117,7 +117,7 @@ impl AssetProxy {
                 self.tracer
                     .begin(&self.client, Method::GET, &hop, role, SOURCE);
             let builder = builder.header("X-Target", &encoded_for_header);
-            let resp = match self.pro.send(builder, FOLLOW).await {
+            let resp = match self.pro.send_for_tier(builder, FOLLOW, hop.tier).await {
                 Ok(r) => r,
                 Err(error) => {
                     flight.broke(&error);

@@ -43,7 +43,7 @@ impl Edge {
         let event = match tier {
             Tier::Direct => Event::DirectDelivered(bytes),
             Tier::Pro => Event::ProDelivered(bytes),
-            Tier::Relay => return,
+            Tier::Relay | Tier::Vpn => return,
         };
         self.record(origin, false, |inner, now| inner.apply(origin, event, now));
     }
@@ -124,6 +124,9 @@ impl Edge {
             Change::Escalated => {
                 tracing::info!("[Edge] {origin} -> pro for {minutes} min{why}");
             }
+            Change::EscalatedVpn => {
+                tracing::info!("[Edge] {origin} -> vpn for {minutes} min{why}");
+            }
             Change::Unpinned => {
                 let back = if has_direct(origin) {
                     "direct"
@@ -156,8 +159,25 @@ impl Edge {
         }
     }
 
+    pub fn escalate_vpn(&self, origin: &str, why: &str) {
+        self.record(origin, false, |inner, now| {
+            inner.conclude_why(origin, Tier::Vpn, why, now)
+        });
+    }
+
+    pub fn unpin_vpn(&self, why: &str) {
+        let changed = {
+            let mut inner = self.lock();
+            inner.unpin_all_vpn(why, Instant::now())
+        };
+        if changed {
+            tracing::info!("[Edge] unpinned all vpn origins: {why}");
+            self.announce();
+        }
+    }
+
     pub fn edge_note(&self, origin: &str, tier: Tier, ok: bool) {
-        if ok && tier != Tier::Pro {
+        if ok && !matches!(tier, Tier::Pro | Tier::Vpn) {
             self.settle(origin, tier);
         } else {
             self.note(origin, tier, ok);

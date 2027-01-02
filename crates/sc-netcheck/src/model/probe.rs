@@ -101,3 +101,13 @@ pub struct DohProbe {
     pub ms: Option<u32>,
     pub fail: Option<Fail>,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub struct VpnProbeInfo {
+    pub profile_name: String,
+    pub server_name: String,
+    pub transport: String,
+    pub security: String,
+}

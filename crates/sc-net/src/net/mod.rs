@@ -5,7 +5,7 @@ mod media;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
 
 use tokio::runtime::Handle;
@@ -29,6 +29,10 @@ use crate::relay_speed::RelaySpeed;
 use crate::system_proxy::SystemProxy;
 use crate::trace::TraceState;
 use crate::traced::Tracer;
+use crate::vpn::{
+    FallbackFileKeyProvider, FileVpnStorage, VpnAccountSnapshot, VpnInit, VpnKeyProvider,
+    VpnLayer, VpnManager, VpnProbeOutcome, VpnServerMeta, VpnStatus, VpnStorage,
+};
 
 const EVENT_CAPACITY: usize = 64;
 
@@ -46,6 +50,7 @@ struct NetInner {
     trace: TraceState,
     tracer: Tracer,
     pro: ProClient,
+    vpn: VpnManager,
     relay_speed: RelaySpeed,
     proxy: AssetProxy,
     images: ImageCache,
@@ -54,6 +59,7 @@ struct NetInner {
     quick: wreq::Client,
     patient: wreq::Client,
     one_shot: wreq::Client,
+    direct: wreq::Client,
     media: wreq::Client,
     health_delivery: wreq::Client,
     health_probe: wreq::Client,
@@ -99,15 +105,50 @@ impl Net {
             config.app_version.clone(),
         );
 
+        let vpn_available = Arc::new(AtomicBool::new(false));
+        let vpn_active = Arc::new(AtomicBool::new(false));
+        edge.attach_vpn_flags(vpn_available.clone(), vpn_active.clone());
+
+        let vpn_storage: Arc<dyn VpnStorage> = config
+            .vpn_storage
+            .unwrap_or_else(|| Arc::new(FileVpnStorage::in_dir(&config.data_dir)));
+        let vpn_key_provider: Arc<dyn VpnKeyProvider> = config
+            .vpn_key_provider
+            .unwrap_or_else(|| Arc::new(FallbackFileKeyProvider::in_dir(&config.data_dir)));
+        let vpn = VpnManager::new(VpnInit {
+            edge: edge.clone(),
+            storage: vpn_storage,
+            key_provider: vpn_key_provider,
+            verify_keys: config.vpn_verify_keys,
+            config_url: config.vpn_config_url,
+            allow_loopback: config.vpn_allow_loopback,
+            custom_roots: config.vpn_custom_roots,
+            active_flag: vpn_active,
+            available_flag: vpn_available,
+        });
+
         let fp = config.fingerprint.as_deref();
+        let ua = config.user_agent.as_str();
         let proxy_ref = config.system_proxy.as_ref();
-        let quick = build_fetch_client(fp, Pace::Quick, IDLE_PER_HOST, &dns, proxy_ref)?;
-        let patient = build_fetch_client(fp, Pace::Patient, IDLE_PER_HOST, &dns, proxy_ref)?;
-        let one_shot = build_fetch_client(fp, Pace::Patient, 0, &dns, proxy_ref)?;
-        let media = build_media_client(fp, &dns, proxy_ref)?;
+        let quick =
+            build_fetch_client(fp, ua, Pace::Quick, IDLE_PER_HOST, &dns, proxy_ref, Some(&vpn))?;
+        let patient = build_fetch_client(
+            fp,
+            ua,
+            Pace::Patient,
+            IDLE_PER_HOST,
+            &dns,
+            proxy_ref,
+            Some(&vpn),
+        )?;
+        let one_shot = build_fetch_client(fp, ua, Pace::Patient, 0, &dns, proxy_ref, Some(&vpn))?;
+        let direct = build_fetch_client(fp, ua, Pace::Patient, 0, &dns, proxy_ref, None)?;
+        let media = build_media_client(fp, ua, &dns, proxy_ref, &vpn)?;
         let pro = ProClient::build(edge.clone(), &dns, proxy_ref, fp)?;
-        let health_delivery = health::builder(&dns, &config.user_agent).build()?;
-        let health_probe = health::probe_builder(&dns, &config.user_agent).build()?;
+        let health_delivery = health::builder(&dns, ua)
+            .layer(VpnLayer::new(vpn.clone(), Some(ua), true))
+            .build()?;
+        let health_probe = health::probe_builder(&dns, ua).build()?;
         let relay_speed = RelaySpeed::new(edge.clone(), Some(health_probe.clone()));
         let asset_proxy = AssetProxy::new(
             config.assets_dir,
@@ -139,6 +180,7 @@ impl Net {
             trace,
             tracer,
             pro,
+            vpn,
             relay_speed,
             proxy: asset_proxy,
             images,
@@ -147,6 +189,7 @@ impl Net {
             quick,
             patient,
             one_shot,
+            direct,
             media,
             health_delivery,
             health_probe,
@@ -170,6 +213,7 @@ impl Net {
                 edge: self.0.edge.clone(),
                 dns: self.0.dns.clone(),
                 pro: self.0.pro.clone(),
+                vpn: Some(self.0.vpn.clone()),
                 system_proxy: self.0.system_proxy.clone(),
                 events: self.0.events.clone(),
                 delivery_client: self.0.health_delivery.clone(),
@@ -240,6 +284,14 @@ impl Net {
         }
     }
 
+    pub fn direct_client(&self) -> &wreq::Client {
+        &self.0.direct
+    }
+
+    pub fn probe_client(&self) -> &wreq::Client {
+        &self.0.health_probe
+    }
+
     pub fn media_client(&self) -> &wreq::Client {
         &self.0.media
     }
@@ -269,6 +321,51 @@ impl Net {
 
     pub fn fingerprint(&self) -> Option<&str> {
         self.0.fingerprint.as_deref()
+    }
+
+    pub fn vpn(&self) -> &VpnManager {
+        &self.0.vpn
+    }
+
+    pub fn vpn_active(&self) -> bool {
+        self.0.vpn.is_active()
+    }
+
+    pub fn vpn_status(&self) -> VpnStatus {
+        self.0.vpn.status()
+    }
+
+    pub fn vpn_server_meta(&self) -> Option<VpnServerMeta> {
+        self.0.vpn.active_server_meta()
+    }
+
+    pub async fn on_vpn_account_change(
+        &self,
+        snapshot: Option<VpnAccountSnapshot>,
+    ) -> Result<VpnStatus, String> {
+        self.0
+            .vpn
+            .on_account_change(snapshot, self.client(), &self.0.edge, &self.0.pro)
+            .await
+    }
+
+    pub async fn dial_active_vpn(
+        &self,
+        host: &str,
+        port: u16,
+    ) -> Result<sc_vless::VlessStream, sc_vless::VlessError> {
+        let (stream, _, _) = self.0.vpn.dial_with_failover(host, port).await?;
+        Ok(stream)
+    }
+
+    pub async fn probe_active_vpn(
+        &self,
+        host: &str,
+        port: u16,
+        path: &str,
+        use_tls: bool,
+    ) -> Option<VpnProbeOutcome> {
+        self.0.vpn.probe_active(host, port, path, use_tls).await
     }
 }
 

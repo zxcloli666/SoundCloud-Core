@@ -57,6 +57,7 @@ fn named(attempt: &Attempt) -> String {
         Tier::Direct => "direct".to_string(),
         Tier::Relay => format!("relay:{}", attempt.hop),
         Tier::Pro => format!("pro:{}", attempt.hop),
+        Tier::Vpn => format!("vpn:{}", attempt.hop),
     }
 }
 

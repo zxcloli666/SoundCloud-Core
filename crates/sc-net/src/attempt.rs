@@ -173,6 +173,7 @@ pub fn hop_label(host: &str, tier: Tier) -> String {
         Tier::Direct => "direct".to_string(),
         Tier::Relay => node_label(host, 'r').unwrap_or("relay").to_string(),
         Tier::Pro => node_label(host, 'p').unwrap_or("pro").to_string(),
+        Tier::Vpn => "vpn".to_string(),
     }
 }
 

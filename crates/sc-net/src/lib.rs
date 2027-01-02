@@ -21,6 +21,7 @@ pub mod rpc;
 pub mod system_proxy;
 pub mod trace;
 pub mod traced;
+pub mod vpn;
 
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_server;
@@ -46,4 +47,9 @@ pub use sc_fingerprint;
 pub use system_proxy::{ProxyLayer, SystemProxy};
 pub use trace::TraceState;
 pub use traced::{Flight, Tracer};
+pub use vpn::{
+    FallbackFileKeyProvider, FileVpnStorage, VpnAccountSnapshot, VpnBypass, VpnKeyProvider,
+    VpnLayer, VpnManager, VpnProbeOutcome, VpnServerMeta, VpnStatus, VpnStorage,
+};
+pub use sc_vless;
 pub use wreq;

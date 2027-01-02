@@ -101,7 +101,8 @@ pub(super) async fn exchange_with_stall(
         if let Some(body) = request.body.clone() {
             builder = builder.body(body);
         }
-        match within(deadline, pro.send(builder, FOLLOW)).await {
+        let tier = request.route.as_ref().map(|_| hop.tier);
+        match within(deadline, pro.send_routed(builder, FOLLOW, tier)).await {
             None => {
                 suspect(dns, request);
                 flight.failed(FailKind::Timeout, "no answer in time");

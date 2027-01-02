@@ -30,6 +30,7 @@ sound = ["dep:sc-sound", "dsp-eq"]
 diag = ["sc-dsp/diag", "dep:sc-audio-diag"]
 cenc = ["dep:sc-cenc"]
 stream = ["dep:sc-stream", "dep:bytes", "dep:futures-util", "dep:tokio"]
+vpn = ["dep:sc-net", "dep:sha2", "dep:tokio"]
 
 [dependencies]
 bytes = { version = "1.12.1", optional = true }
@@ -37,11 +38,13 @@ futures-util = { version = "0.3.34", optional = true }
 sc-audio-diag = { version = "0.1.0", path = "../sc-audio-diag", optional = true }
 sc-cenc = { version = "0.1.0", path = "../sc-cenc", optional = true }
 sc-dsp = { version = "0.1.0", path = "../sc-dsp", default-features = false }
+sc-net = { version = "0.1.0", path = "../sc-net", optional = true }
 sc-sound = { version = "0.1.0", path = "../sc-sound", default-features = false, optional = true }
 sc-stream = { version = "0.1.0", path = "../sc-stream", optional = true }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+sha2 = { version = "0.10.9", optional = true }
 thiserror = "2"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "sync", "time"], optional = true }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "sync", "time"], optional = true }
 tracing = "0.1.44"
 uniffi = "0.32"

@@ -12,6 +12,7 @@ impl TargetId {
             Self::Images => "images",
             Self::Call => "call",
             Self::SoundCloud => "soundcloud",
+            Self::Vpn => "vpn",
         }
     }
 }
@@ -122,6 +123,7 @@ impl TargetCheck {
             total_ms: None,
             volume: None,
             route: None,
+            vpn: None,
         }
     }
 

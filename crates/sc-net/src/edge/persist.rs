@@ -28,7 +28,12 @@ pub fn now_ms() -> u64 {
 }
 
 pub fn snapshot(inner: &Inner, now: Instant, now_ms: u64) -> Persisted {
-    let pinned = || inner.origins.iter().filter(|(_, s)| s.pinned(now));
+    let pinned = || {
+        inner
+            .origins
+            .iter()
+            .filter(|(_, s)| s.pinned(now) && s.level(now) != Tier::Vpn)
+    };
     let pins = pinned()
         .map(|(label, s)| {
             let left = s.until.saturating_duration_since(now).as_millis() as u64;

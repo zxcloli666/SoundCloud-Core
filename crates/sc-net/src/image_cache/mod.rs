@@ -15,7 +15,7 @@ pub(crate) use self::disk::spawn_mark_used;
 use self::disk::{cache_key, cache_path, write_atomic};
 use crate::attempt::Role;
 use crate::constants::{is_domain_whitelisted, is_image_upstream};
-use crate::edge::{self, Edge, Hop};
+use crate::edge::{self, Edge, Hop, Tier};
 use crate::pro::ProClient;
 use crate::proxy::{extract_host, sniff_content_type};
 use crate::traced::Tracer;
@@ -192,12 +192,13 @@ impl ImageCache {
                 attempts.push(self.fetch_hop(&hops[next], Role::of_index(next), target, headers));
                 next += 1;
             }
+            let can_hedge = next < hops.len() && hops[next].tier != Tier::Vpn;
             tokio::select! {
                 Some(result) = attempts.next() => match result {
                     Ok(delivered) => return delivered,
                     Err(failed) => status = failed,
                 },
-                () = tokio::time::sleep(HEDGE_DELAY), if next < hops.len() => {
+                () = tokio::time::sleep(HEDGE_DELAY), if can_hedge => {
                     attempts.push(self.fetch_hop(&hops[next], Role::Hedge, target, headers));
                     next += 1;
                 }
@@ -221,7 +222,7 @@ impl ImageCache {
             Some(encoded) => request.header("X-Target", encoded),
             None => request,
         };
-        let response = match self.pro.send(request, FOLLOW).await {
+        let response = match self.pro.send_for_tier(request, FOLLOW, hop.tier).await {
             Ok(response) => response,
             Err(error) => {
                 flight.broke(&error);

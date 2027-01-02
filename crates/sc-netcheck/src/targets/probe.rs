@@ -7,6 +7,7 @@ use sc_net::fail::{Fail, FailKind, Phase};
 use sc_net::{Net, wreq};
 
 use super::Target;
+use super::vpn::check_vpn;
 use crate::model::{AppProbe, DnsAnswer, PhaseProbe, TargetCheck, TargetId, Tone, Trigger};
 use crate::phases::{self, Budget, Tls};
 use crate::probe::NetProbe;
@@ -26,7 +27,21 @@ pub async fn check(
     os_probe: Option<&dyn NetProbe>,
     trigger: Trigger,
 ) -> TargetCheck {
-    let client = net.client();
+    if target.id == TargetId::Vpn {
+        return match tokio::time::timeout(TARGET_CAP, check_vpn(net, target)).await {
+            Ok(check) => check,
+            Err(_) => {
+                let mut check = target.pending();
+                check.app = Some(AppProbe {
+                    fail: Some(Fail::timeout_after(millis(TARGET_CAP))),
+                    ..AppProbe::default()
+                });
+                check.cells = verdict::cells(&check);
+                check
+            }
+        };
+    }
+    let client = net.direct_client();
     let routed = async {
         match (target.id, &target.node) {
             (TargetId::Relay, Some(node)) => route::of(node, client).await,
@@ -64,7 +79,7 @@ async fn inspect(
     let path = target.path();
     let url = format!("https://{host}{path}");
     let proxied = net.is_proxied(&url);
-    let client = net.client();
+    let client = net.direct_client();
     if proxied && trigger == Trigger::Auto {
         return through_proxy(target, client, &url).await;
     }
@@ -124,6 +139,7 @@ async fn inspect(
         total_ms,
         volume: None,
         route: None,
+        vpn: None,
     };
     check.cells = verdict::cells(&check);
     check

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use futures_util::future::join_all;
 use sc_net::fail::{self, FailKind};
-use sc_net::{Asked, Net, wreq};
+use sc_net::{Asked, Net, VpnBypass, wreq};
 
 use crate::model::{Internet, Remote};
 
@@ -36,7 +36,11 @@ pub async fn internet(client: &wreq::Client) -> Internet {
 
 async fn reachable(client: &wreq::Client, url: &str, valid: fn(u16, &str) -> bool) -> bool {
     let attempt = async {
-        match client.get(url).send().await {
+        let Ok(mut req) = client.get(url).build() else {
+            return false;
+        };
+        req.extensions_mut().insert(VpnBypass);
+        match client.execute(req).await {
             Ok(response) => {
                 let status = response.status().as_u16();
                 let body = response.text().await.unwrap_or_default();

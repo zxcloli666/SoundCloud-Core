@@ -11,6 +11,8 @@ pub enum Event {
     ProFailed,
     ProSilent,
     ProDelivered(u64),
+    VpnWon,
+    VpnFailed,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -28,20 +30,29 @@ impl Event {
             (Tier::Relay, false) => Self::RelayFailed,
             (Tier::Pro, true) => Self::ProWon,
             (Tier::Pro, false) => Self::ProFailed,
+            (Tier::Vpn, true) => Self::VpnWon,
+            (Tier::Vpn, false) => Self::VpnFailed,
         }
     }
 
     pub(super) fn failure(self) -> bool {
         matches!(
             self,
-            Self::DirectFailed | Self::RelayFailed | Self::ProFailed | Self::ProSilent
+            Self::DirectFailed
+                | Self::RelayFailed
+                | Self::ProFailed
+                | Self::ProSilent
+                | Self::VpnFailed
         )
     }
 
     pub(super) fn counts(self, base: Tier) -> bool {
+        if matches!(self, Self::VpnWon) {
+            return true;
+        }
         match base {
             Tier::Direct => matches!(self, Self::DirectFailed | Self::RelayWon),
-            Tier::Relay | Tier::Pro => matches!(self, Self::RelayFailed),
+            Tier::Relay | Tier::Pro | Tier::Vpn => matches!(self, Self::RelayFailed),
         }
     }
 }
@@ -51,5 +62,6 @@ pub enum Change {
     None,
     Pinned,
     Escalated,
+    EscalatedVpn,
     Unpinned,
 }

@@ -30,6 +30,7 @@ impl NetCheck {
             pins: edge.pins(),
             pool: edge.relay_pool(),
             pro: edge.pro_pins(),
+            vpn: edge.vpn_pins(),
         }
     }
 
@@ -53,8 +54,8 @@ impl NetCheck {
             Some(fetch) => fetch().await,
             None => None,
         };
-        let list = targets::targets(
-            self.0.net.edge(),
+        let list = targets::targets_for(
+            &self.0.net,
             call.as_deref().is_some_and(|state| state != "off"),
         );
         let ours: Vec<bool> = list.iter().map(targets::Target::ours).collect();
@@ -147,7 +148,7 @@ impl NetCheck {
                 if online {
                     Internet::Online
                 } else {
-                    status::internet(net.client()).await
+                    status::internet(net.direct_client()).await
                 }
             },
             async {

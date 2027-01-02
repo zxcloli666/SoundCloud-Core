@@ -75,8 +75,25 @@ fn local_token_fragment() -> &'static Regex {
     })
 }
 
+fn vless_uri_secret() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)vless://[^\s\x22'<>)\]]+").expect("valid vless uri redaction regex")
+    })
+}
+
+fn vpn_param_secret() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)(\b(?:pbk|sid)=)[^&\s\x22'<>)\],;]+")
+            .expect("valid vpn param redaction regex")
+    })
+}
+
 pub fn redact(message: &str) -> String {
-    let out = query_secret().replace_all(message, "${1}***");
+    let out = vless_uri_secret().replace_all(message, "vless://***");
+    let out = vpn_param_secret().replace_all(&out, "${1}***");
+    let out = query_secret().replace_all(&out, "${1}***");
     let out = bare_key_secret().replace_all(&out, "${1}***");
     let out = auth_header_secret().replace_all(&out, "${1} ***");
     let out = session_header_secret().replace_all(&out, "${1}***");
@@ -143,6 +160,20 @@ mod tests {
             redact("call api_key=abc apikey=def sk=ghi"),
             "call api_key=*** apikey=*** sk=***"
         );
+    }
+
+    #[test]
+    fn redacts_vless_uris_and_reality_params() {
+        let uri = "dial vless://550e8400-e29b-41d4-a716-446655440000@1.2.3.4:443?security=reality&pbk=secretPubKey123&sid=deadbeef#eu";
+        let out = redact(uri);
+        assert_eq!(out, "dial vless://***");
+        assert!(!out.contains("550e8400"));
+        assert!(!out.contains("1.2.3.4"));
+        assert!(!out.contains("secretPubKey123"));
+        assert!(!out.contains("deadbeef"));
+
+        let params = redact("config pbk=AbCdEf123456&sid=0123456789abcdef done");
+        assert_eq!(params, "config pbk=***&sid=*** done");
     }
 
     #[test]

@@ -40,13 +40,14 @@ impl Calm {
             | Event::DirectDelivered(_)
             | Event::RelayWon
             | Event::ProWon
-            | Event::ProDelivered(_) => {
+            | Event::ProDelivered(_)
+            | Event::VpnWon => {
                 self.ok_at = Some(now);
                 self.route_down = false;
             }
             Event::RelayFailed => self.relay_failed_at = Some(now),
             Event::ProFailed | Event::ProSilent => self.pro_failed_at = Some(now),
-            Event::DirectFailed => {}
+            Event::DirectFailed | Event::VpnFailed => {}
         }
     }
 
@@ -54,8 +55,19 @@ impl Calm {
         self.route_down || self.until.is_some_and(|until| now < until)
     }
 
-    pub fn quiet(&self, now: Instant) -> bool {
-        self.settling(now) || self.offline(now)
+    pub fn quiet_for(&self, event: Event, vpn_available: bool, now: Instant) -> bool {
+        if self.settling(now) {
+            return true;
+        }
+        if vpn_available
+            && matches!(
+                event,
+                Event::RelayFailed | Event::ProFailed | Event::ProSilent
+            )
+        {
+            return false;
+        }
+        self.offline(now)
     }
 
     fn offline(&self, now: Instant) -> bool {

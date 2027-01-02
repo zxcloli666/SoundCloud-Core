@@ -1,10 +1,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use rustls::RootCertStore;
 use thiserror::Error;
 
 use crate::image_cache::DEFAULT_UPSTREAM;
 use crate::system_proxy::SystemProxy;
+use crate::vpn::{VpnKeyProvider, VpnStorage};
 
 #[derive(Debug, Error)]
 pub enum NetError {
@@ -32,6 +34,12 @@ pub struct NetConfig {
     pub edge: EdgeInit,
     pub system_proxy: Option<Arc<dyn SystemProxy>>,
     pub dns_not_found_texts: Vec<String>,
+    pub vpn_storage: Option<Arc<dyn VpnStorage>>,
+    pub vpn_key_provider: Option<Arc<dyn VpnKeyProvider>>,
+    pub vpn_verify_keys: Option<String>,
+    pub vpn_config_url: Option<String>,
+    pub vpn_allow_loopback: bool,
+    pub vpn_custom_roots: Option<RootCertStore>,
 }
 
 impl NetConfig {
@@ -50,6 +58,12 @@ impl NetConfig {
             edge: EdgeInit::default(),
             system_proxy: None,
             dns_not_found_texts: Vec::new(),
+            vpn_storage: None,
+            vpn_key_provider: None,
+            vpn_verify_keys: None,
+            vpn_config_url: None,
+            vpn_allow_loopback: false,
+            vpn_custom_roots: None,
         }
     }
 }

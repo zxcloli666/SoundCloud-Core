@@ -9,7 +9,8 @@ use tower_http::decompression::Decompression;
 use wreq::{Body, RequestBuilder, ResponseBuilderExt};
 
 use super::{Answer, Asked, MOST_BODY, ProClient};
-use crate::edge::{self, Carried};
+use crate::edge::{self, Carried, Tier};
+use crate::vpn::{VpnBypass, VpnForce, VpnNoRedirect};
 
 const FOLLOWED: usize = 10;
 const NOT_CARRIED: [&str; 5] = [
@@ -28,11 +29,50 @@ impl ProClient {
         follow: bool,
     ) -> wreq::Result<wreq::Response> {
         let (client, request) = request.build_split();
-        let request = request?;
+        let mut request = request?;
+        if !follow {
+            request.extensions_mut().insert(VpnNoRedirect);
+        }
         match edge::carried(&request.uri().to_string()) {
             Some(carried) => Ok(self.carry(carried, request, follow).await),
             None => client.execute(request).await,
         }
+    }
+
+    pub async fn send_routed(
+        &self,
+        request: RequestBuilder,
+        follow: bool,
+        tier: Option<Tier>,
+    ) -> wreq::Result<wreq::Response> {
+        let (client, request) = request.build_split();
+        let mut request = request?;
+        if !follow {
+            request.extensions_mut().insert(VpnNoRedirect);
+        }
+        if let Some(tier) = tier {
+            match tier {
+                Tier::Vpn => {
+                    request.extensions_mut().insert(VpnForce);
+                }
+                Tier::Direct | Tier::Relay | Tier::Pro => {
+                    request.extensions_mut().insert(VpnBypass);
+                }
+            }
+        }
+        match edge::carried(&request.uri().to_string()) {
+            Some(carried) => Ok(self.carry(carried, request, follow).await),
+            None => client.execute(request).await,
+        }
+    }
+
+    pub async fn send_for_tier(
+        &self,
+        request: RequestBuilder,
+        follow: bool,
+        tier: Tier,
+    ) -> wreq::Result<wreq::Response> {
+        self.send_routed(request, follow, Some(tier)).await
     }
 
     async fn carry(

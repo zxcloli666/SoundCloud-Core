@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::env::EnvInfo;
-use super::probe::{AppProbe, DnsAnswer, DohProbe, PhaseProbe, RelayRoute, VolumeProbe};
+use super::probe::{
+    AppProbe, DnsAnswer, DohProbe, PhaseProbe, RelayRoute, VolumeProbe, VpnProbeInfo,
+};
 
 pub const REPORT_VERSION: u8 = 2;
 
@@ -119,6 +121,7 @@ pub enum TargetId {
     Images,
     Call,
     SoundCloud,
+    Vpn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -164,6 +167,8 @@ pub struct TargetCheck {
     pub volume: Option<VolumeProbe>,
     #[serde(default)]
     pub route: Option<RelayRoute>,
+    #[serde(default)]
+    pub vpn: Option<VpnProbeInfo>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
@@ -175,6 +180,8 @@ pub struct EdgeSnapshot {
     pub pool: Vec<String>,
     #[serde(default)]
     pub pro: Vec<String>,
+    #[serde(default)]
+    pub vpn: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]

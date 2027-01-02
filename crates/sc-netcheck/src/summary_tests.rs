@@ -192,6 +192,7 @@ fn the_summary_says_what_works_what_fails_and_what_the_app_uses() {
         pins: vec![("images".to_string(), 300_000)],
         pool: vec!["r1".to_string(), "r2".to_string(), "r3".to_string()],
         pro: vec!["api".to_string()],
+        vpn: Vec::new(),
     };
     report.call = Some("active".to_string());
     let summary = lines(&report);

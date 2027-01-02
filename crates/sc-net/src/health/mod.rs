@@ -38,6 +38,7 @@ struct Identity {
 pub struct HealthHandle {
     agent: AbortHandle,
     watcher: AbortHandle,
+    reval: Option<AbortHandle>,
     nudge: Arc<Notify>,
 }
 
@@ -49,6 +50,9 @@ impl HealthHandle {
     pub fn stop(&self) {
         self.watcher.abort();
         self.agent.abort();
+        if let Some(reval) = &self.reval {
+            reval.abort();
+        }
     }
 }
 
@@ -60,6 +64,7 @@ pub struct HealthParams {
     pub edge: Edge,
     pub dns: Fallback,
     pub pro: ProClient,
+    pub vpn: Option<crate::vpn::VpnManager>,
     pub system_proxy: Option<Arc<dyn SystemProxy>>,
     pub events: broadcast::Sender<NetEvent>,
     pub delivery_client: wreq::Client,
@@ -91,6 +96,14 @@ pub fn start(params: HealthParams, runtime: &Handle) -> HealthHandle {
         params.edge.clone(),
         params.pro.clone(),
     );
+    let reval = params.vpn.map(|vpn| {
+        crate::vpn::reval::spawn_revalidator(
+            runtime,
+            vpn,
+            params.edge.clone(),
+            params.probe_client.clone(),
+        )
+    });
     let agent = Agent {
         app_version: params.app_version,
         client_id,
@@ -107,6 +120,7 @@ pub fn start(params: HealthParams, runtime: &Handle) -> HealthHandle {
     HealthHandle {
         agent: handle,
         watcher,
+        reval,
         nudge,
     }
 }

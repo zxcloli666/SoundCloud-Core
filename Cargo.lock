@@ -3599,10 +3599,12 @@ dependencies = [
  "sc-audio-diag",
  "sc-cenc",
  "sc-dsp",
+ "sc-net",
  "sc-sound",
  "sc-stream",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -3628,18 +3630,23 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "bytes",
+ "ed25519-dalek",
  "futures-util",
+ "getrandom 0.3.4",
  "hex",
  "http",
+ "http-body",
  "http-body-util",
  "if-addrs",
  "libc",
  "percent-encoding",
  "rustls",
+ "rustls-pki-types",
  "sc-app",
  "sc-diag",
  "sc-fingerprint",
  "sc-rpc",
+ "sc-vless",
  "serde",
  "serde_json",
  "sha2",
@@ -3653,7 +3660,10 @@ dependencies = [
  "ts-rs",
  "url",
  "uuid",
+ "webpki-root-certs",
  "wreq",
+ "wreq-proto",
+ "x25519-dalek",
 ]
 
 [[package]]
@@ -3669,8 +3679,10 @@ dependencies = [
  "sc-i18n",
  "sc-net",
  "sc-rpc",
+ "sc-vless",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "tokio-rustls",
  "tracing",
@@ -4040,6 +4052,39 @@ dependencies = [
  "tracing",
  "ts-rs",
  "url",
+]
+
+[[package]]
+name = "sc-vless"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm",
+ "base64",
+ "bytes",
+ "chacha20poly1305",
+ "ed25519-dalek",
+ "futures-util",
+ "getrandom 0.3.4",
+ "hex",
+ "hkdf",
+ "hmac",
+ "http",
+ "httparse",
+ "percent-encoding",
+ "rustls",
+ "rustls-pki-types",
+ "serde",
+ "sha2",
+ "subtle",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+ "url",
+ "uuid",
+ "webpki-root-certs",
+ "x25519-dalek",
+ "zeroize",
 ]
 
 [[package]]
@@ -5732,6 +5777,7 @@ checksum = "c7e468321c81fb07fa7f4c636c3972b9100f0346e5b6a9f2bd0603a52f7ed277"
 dependencies = [
  "curve25519-dalek",
  "rand_core 0.6.4",
+ "zeroize",
 ]
 
 [[package]]

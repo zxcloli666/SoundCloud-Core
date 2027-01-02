@@ -1,4 +1,5 @@
 mod probe;
+mod vpn;
 
 pub use probe::check;
 pub(crate) use probe::{app_probe, probed};
@@ -33,7 +34,7 @@ impl Target {
     }
 
     pub fn ours(&self) -> bool {
-        self.id != TargetId::SoundCloud
+        !matches!(self.id, TargetId::SoundCloud | TargetId::Vpn)
     }
 
     pub(super) fn path(&self) -> &'static str {
@@ -48,6 +49,26 @@ impl Target {
 pub fn targets(edge: &Edge, call: bool) -> Vec<Target> {
     let calls = if call { edge.call_pool() } else { Vec::new() };
     listed(edge.relay_pool(), edge.pro_hosts(), calls)
+}
+
+pub fn targets_for(net: &Net, call: bool) -> Vec<Target> {
+    let mut list = targets(net.edge(), call);
+    if net.vpn_active() {
+        let host = net
+            .edge()
+            .relay_pool()
+            .into_iter()
+            .next()
+            .map(|node| format!("{node}.{}", edge::relay_zone()))
+            .unwrap_or_else(|| net.edge().primary_relay_host("health"));
+        let node = net.vpn_server_meta().map(|meta| meta.server_name);
+        list.push(Target {
+            id: TargetId::Vpn,
+            node,
+            host,
+        });
+    }
+    list
 }
 
 fn listed(relays: Vec<String>, pros: Vec<String>, calls: Vec<(String, f64)>) -> Vec<Target> {

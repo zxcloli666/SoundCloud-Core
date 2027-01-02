@@ -5,7 +5,7 @@ use wreq::redirect::Policy;
 use wreq::{Client, Method, Response, StatusCode};
 
 use crate::attempt::Role;
-use crate::edge::{Edge, Hop};
+use crate::edge::{Edge, Hop, Tier};
 use crate::pro::ProClient;
 use crate::relay_speed::RelaySpeed;
 use crate::traced::{Flight, Tracer};
@@ -97,8 +97,14 @@ async fn get_from_hops(
         if let Some(policy) = redirects.clone() {
             request = request.redirect(policy);
         }
+        let tier = hops[at].tier;
+        let has_origin = !hops[at].origin.is_empty();
         async move {
-            let result = pro.send(request, FOLLOW).await;
+            let result = if has_origin || tier == Tier::Vpn {
+                pro.send_for_tier(request, FOLLOW, tier).await
+            } else {
+                pro.send(request, FOLLOW).await
+            };
             (at, flight, result)
         }
     };
@@ -111,13 +117,14 @@ async fn get_from_hops(
             attempts.push(send(next, Role::of_index(next)));
             next += 1;
         }
+        let can_hedge = next < hops.len() && hops[next].tier != Tier::Vpn;
         tokio::select! {
             Some((at, flight, result)) = attempts.next() => {
                 if let Some(response) = settle(edge, speed, &hops[at], flight, result, session_id, &mut errors) {
                     return Ok((response, at));
                 }
             }
-            () = tokio::time::sleep(hedge_after), if next < hops.len() => {
+            () = tokio::time::sleep(hedge_after), if can_hedge => {
                 attempts.push(send(next, Role::Hedge));
                 next += 1;
             }
