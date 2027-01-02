@@ -134,6 +134,10 @@ impl Pay {
             st.tasks.opened_checkout_url = None;
             st.tasks.script_order_id = None;
             st.tasks.script_fallback_url = None;
+            st.tasks.tried_steps.clear();
+            st.tasks.current_step = None;
+            st.tasks.fallback_in_flight = false;
+            st.tasks.fallback_override_order_id = None;
             st.tasks.active_order = None;
             st.tasks.shop_paying = false;
             if !was_shop {
@@ -327,6 +331,10 @@ impl Pay {
             st.tasks.opened_checkout_url = None;
             st.tasks.script_order_id = None;
             st.tasks.script_fallback_url = None;
+            st.tasks.tried_steps.clear();
+            st.tasks.current_step = None;
+            st.tasks.fallback_in_flight = false;
+            st.tasks.fallback_override_order_id = None;
             st.tasks.active_order = request.clone();
             if is_shop {
                 st.tasks.shop_paying = true;

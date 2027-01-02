@@ -73,6 +73,10 @@ pub(crate) struct ActiveTasks {
     pub opened_checkout_url: Option<String>,
     pub script_order_id: Option<String>,
     pub script_fallback_url: Option<String>,
+    pub tried_steps: Vec<String>,
+    pub current_step: Option<String>,
+    pub fallback_in_flight: bool,
+    pub fallback_override_order_id: Option<String>,
     pub active_order: Option<ActiveOrderRequest>,
     pub shop_paying: bool,
 }

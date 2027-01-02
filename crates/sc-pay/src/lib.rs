@@ -38,6 +38,7 @@ mod order_apply;
 mod order_confirm;
 mod order_poll;
 mod order_script;
+mod order_script_fallback;
 mod partner;
 mod peaks;
 mod profile;

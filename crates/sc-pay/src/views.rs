@@ -222,6 +222,8 @@ pub struct PayOrderView {
     pub qr_refreshes: u8,
     pub can_pay_once: bool,
     pub shop: bool,
+    pub fallback_available: bool,
+    pub fallback_loading: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]

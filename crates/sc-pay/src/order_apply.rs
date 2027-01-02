@@ -35,87 +35,104 @@ impl Pay {
                 }
                 st.order = terminal_view(&order, summary, qr_refreshes, can_pay_once, is_shop);
             } else {
-                let (phase, action) = match order.action {
-                    Some(OrderActionPayload::Qr { qr, url }) => {
-                        let matrix = qr_matrix(&qr);
-                        (
-                            PayOrderPhase::Waiting,
-                            Some(PayOrderActionView::Qr {
-                                payload: qr,
-                                matrix,
-                                url: url.filter(|link| acceptable_page(link)),
-                                can_refresh: false,
-                                expires_at: None,
-                            }),
-                        )
+                let keep_fallback_override = st.tasks.fallback_override_order_id.as_deref()
+                    == Some(summary.order_id.as_str());
+                let (phase, action, fallback_available) = if keep_fallback_override {
+                    (
+                        st.order.phase,
+                        st.order.action.clone(),
+                        st.order.fallback_available,
+                    )
+                } else {
+                    if let Some(step) = order.step.clone() {
+                        st.tasks.current_step = Some(step);
                     }
-                    Some(OrderActionPayload::Run { bundle, params }) => {
-                        if st.tasks.script_order_id.as_deref() == Some(summary.order_id.as_str()) {
-                            (st.order.phase, st.order.action.clone())
-                        } else {
-                            st.tasks.script_order_id = Some(summary.order_id.clone());
-                            launch_script = Some((summary.order_id.clone(), bundle, params));
+                    let (phase, action) = match order.action {
+                        Some(OrderActionPayload::Qr { qr, url }) => {
+                            let matrix = qr_matrix(&qr);
                             (
                                 PayOrderPhase::Waiting,
-                                Some(PayOrderActionView::Wait { charging: false }),
+                                Some(PayOrderActionView::Qr {
+                                    payload: qr,
+                                    matrix,
+                                    url: url.filter(|link| acceptable_page(link)),
+                                    can_refresh: false,
+                                    expires_at: None,
+                                }),
                             )
                         }
-                    }
-                    Some(OrderActionPayload::Open { url, alt }) if acceptable_page(&url) => {
-                        let mut alt = if alt.is_empty() {
-                            match &st.order.action {
-                                Some(PayOrderActionView::Open { alt: kept, .. })
-                                    if st.order.order.as_ref().map(|o| &o.order_id)
-                                        == Some(&summary.order_id) =>
-                                {
-                                    kept.clone()
-                                }
-                                _ => alt,
-                            }
-                        } else {
-                            alt
-                        };
-                        alt.retain(|link| acceptable_page(&link.url));
-                        if st.tasks.opened_checkout_url.as_deref() != Some(url.as_str()) {
-                            st.tasks.opened_checkout_url = Some(url.clone());
-                            auto_open_url = Some(url.clone());
-                        }
-                        (
-                            PayOrderPhase::Waiting,
-                            Some(PayOrderActionView::Open { url, alt }),
-                        )
-                    }
-                    Some(OrderActionPayload::Wait) => (
-                        PayOrderPhase::Waiting,
-                        Some(PayOrderActionView::Wait { charging: true }),
-                    ),
-                    Some(OrderActionPayload::Confirm { url, bundle }) => {
-                        let state = match (&st.order.action, st.tasks.confirm_opened_url.as_deref())
-                        {
-                            (Some(PayOrderActionView::Confirm { state }), Some(seen))
-                                if seen == url =>
+                        Some(OrderActionPayload::Run { bundle, params }) => {
+                            if st.tasks.script_order_id.as_deref()
+                                == Some(summary.order_id.as_str())
                             {
-                                *state
+                                (st.order.phase, st.order.action.clone())
+                            } else {
+                                st.tasks.script_order_id = Some(summary.order_id.clone());
+                                launch_script = Some((summary.order_id.clone(), bundle, params));
+                                (
+                                    PayOrderPhase::Waiting,
+                                    Some(PayOrderActionView::Wait { charging: false }),
+                                )
                             }
-                            _ => PayConfirmState::Opening,
-                        };
-                        if st.tasks.confirm_opened_url.as_deref() != Some(url.as_str()) {
-                            st.tasks.confirm_opened_url = Some(url.clone());
-                            st.tasks.confirm_target = Some(ConfirmTarget {
-                                url: url.clone(),
-                                bundle: bundle.clone(),
-                            });
-                            launch_confirm = Some((url, bundle));
                         }
-                        (
-                            PayOrderPhase::Confirming,
-                            Some(PayOrderActionView::Confirm { state }),
-                        )
-                    }
-                    Some(OrderActionPayload::Open { .. } | OrderActionPayload::Unknown) | None => (
-                        PayOrderPhase::Waiting,
-                        Some(PayOrderActionView::Wait { charging: false }),
-                    ),
+                        Some(OrderActionPayload::Open { url, alt }) if acceptable_page(&url) => {
+                            let mut alt = if alt.is_empty() {
+                                match &st.order.action {
+                                    Some(PayOrderActionView::Open { alt: kept, .. })
+                                        if st.order.order.as_ref().map(|o| &o.order_id)
+                                            == Some(&summary.order_id) =>
+                                    {
+                                        kept.clone()
+                                    }
+                                    _ => alt,
+                                }
+                            } else {
+                                alt
+                            };
+                            alt.retain(|link| acceptable_page(&link.url));
+                            if st.tasks.opened_checkout_url.as_deref() != Some(url.as_str()) {
+                                st.tasks.opened_checkout_url = Some(url.clone());
+                                auto_open_url = Some(url.clone());
+                            }
+                            (
+                                PayOrderPhase::Waiting,
+                                Some(PayOrderActionView::Open { url, alt }),
+                            )
+                        }
+                        Some(OrderActionPayload::Wait) => (
+                            PayOrderPhase::Waiting,
+                            Some(PayOrderActionView::Wait { charging: true }),
+                        ),
+                        Some(OrderActionPayload::Confirm { url, bundle }) => {
+                            let state =
+                                match (&st.order.action, st.tasks.confirm_opened_url.as_deref()) {
+                                    (Some(PayOrderActionView::Confirm { state }), Some(seen))
+                                        if seen == url =>
+                                    {
+                                        *state
+                                    }
+                                    _ => PayConfirmState::Opening,
+                                };
+                            if st.tasks.confirm_opened_url.as_deref() != Some(url.as_str()) {
+                                st.tasks.confirm_opened_url = Some(url.clone());
+                                st.tasks.confirm_target = Some(ConfirmTarget {
+                                    url: url.clone(),
+                                    bundle: bundle.clone(),
+                                });
+                                launch_confirm = Some((url, bundle));
+                            }
+                            (
+                                PayOrderPhase::Confirming,
+                                Some(PayOrderActionView::Confirm { state }),
+                            )
+                        }
+                        Some(OrderActionPayload::Open { .. } | OrderActionPayload::Unknown)
+                        | None => (
+                            PayOrderPhase::Waiting,
+                            Some(PayOrderActionView::Wait { charging: false }),
+                        ),
+                    };
+                    (phase, action, order.fallback_available)
                 };
                 st.order = PayOrderView {
                     phase,
@@ -126,6 +143,8 @@ impl Pay {
                     qr_refreshes,
                     can_pay_once,
                     shop: is_shop,
+                    fallback_available,
+                    fallback_loading: false,
                 };
             }
         }

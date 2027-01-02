@@ -15,6 +15,7 @@ struct ScriptStep {
     keep_polling: bool,
     poll_ms: u64,
     check_order_now: bool,
+    need_fallback: bool,
 }
 
 impl Pay {
@@ -53,17 +54,21 @@ impl Pay {
                 return;
             }
             if !matches!(opened, Ok(Flow::Order)) {
-                pay.fallback_order_script(generation);
+                pay.try_script_fallback(generation, &order_id).await;
                 return;
             }
             let first = match runner.call("start").await {
                 Ok(outcome) => outcome,
                 Err(_) => {
-                    pay.fallback_order_script(generation);
+                    pay.try_script_fallback(generation, &order_id).await;
                     return;
                 }
             };
             let mut step = pay.apply_script_outcome(generation, first, true);
+            if step.need_fallback {
+                pay.try_script_fallback(generation, &order_id).await;
+                return;
+            }
             if step.check_order_now {
                 pay.check_order_once(generation, &order_id).await;
             }
@@ -148,6 +153,7 @@ impl Pay {
                     keep_polling: false,
                     poll_ms: DEFAULT_SCRIPT_POLL_MS,
                     check_order_now: false,
+                    need_fallback: false,
                 };
             }
             match outcome {
@@ -172,6 +178,7 @@ impl Pay {
                         keep_polling: true,
                         poll_ms: poll_ms.unwrap_or(DEFAULT_SCRIPT_POLL_MS),
                         check_order_now: false,
+                        need_fallback: false,
                     }
                 }
                 Outcome::Open { url, alt } if acceptable_page(&url) => {
@@ -186,68 +193,49 @@ impl Pay {
                         keep_polling: false,
                         poll_ms: DEFAULT_SCRIPT_POLL_MS,
                         check_order_now: false,
+                        need_fallback: false,
                     }
                 }
                 Outcome::Pending { .. } => ScriptStep {
                     keep_polling: true,
                     poll_ms: DEFAULT_SCRIPT_POLL_MS,
                     check_order_now: false,
+                    need_fallback: false,
                 },
                 Outcome::Succeeded { .. } => ScriptStep {
                     keep_polling: false,
                     poll_ms: DEFAULT_SCRIPT_POLL_MS,
                     check_order_now: true,
+                    need_fallback: false,
                 },
                 Outcome::Failed { reason } => {
                     let terminal_hint =
                         matches!(reason.as_str(), "expired" | "declined" | "blocked");
-                    if !terminal_hint
-                        && allow_fallback
-                        && let Some(url) = st.tasks.script_fallback_url.clone()
-                    {
-                        if st.tasks.opened_checkout_url.as_deref() != Some(url.as_str()) {
-                            st.tasks.opened_checkout_url = Some(url.clone());
-                            auto_open = Some(url.clone());
-                        }
-                        st.order.phase = PayOrderPhase::Waiting;
-                        st.order.action = Some(PayOrderActionView::Open {
-                            url,
-                            alt: Vec::new(),
-                        });
+                    if !terminal_hint && allow_fallback {
                         ScriptStep {
                             keep_polling: false,
                             poll_ms: DEFAULT_SCRIPT_POLL_MS,
                             check_order_now: false,
+                            need_fallback: true,
                         }
                     } else {
                         ScriptStep {
                             keep_polling: false,
                             poll_ms: DEFAULT_SCRIPT_POLL_MS,
                             check_order_now: true,
+                            need_fallback: false,
                         }
                     }
                 }
                 Outcome::Open { .. }
                 | Outcome::Invalid { .. }
                 | Outcome::Page { .. }
-                | Outcome::Token { .. } => {
-                    if allow_fallback && let Some(url) = st.tasks.script_fallback_url.clone() {
-                        if st.tasks.opened_checkout_url.as_deref() != Some(url.as_str()) {
-                            st.tasks.opened_checkout_url = Some(url.clone());
-                            auto_open = Some(url.clone());
-                        }
-                        st.order.phase = PayOrderPhase::Waiting;
-                        st.order.action = Some(PayOrderActionView::Open {
-                            url,
-                            alt: Vec::new(),
-                        });
-                    }
-                    ScriptStep {
-                        keep_polling: false,
-                        poll_ms: DEFAULT_SCRIPT_POLL_MS,
-                        check_order_now: false,
-                    }
-                }
+                | Outcome::Token { .. } => ScriptStep {
+                    keep_polling: false,
+                    poll_ms: DEFAULT_SCRIPT_POLL_MS,
+                    check_order_now: false,
+                    need_fallback: allow_fallback,
+                },
             }
         };
         self.publish_order();
@@ -257,7 +245,7 @@ impl Pay {
         step
     }
 
-    fn fallback_order_script(&self, generation: u64) {
+    pub(crate) fn fallback_order_script(&self, generation: u64) {
         let auto_open = {
             let mut st = self.lock();
             if st.tasks.order_gen != generation {

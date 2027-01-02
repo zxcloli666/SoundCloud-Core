@@ -13,6 +13,7 @@ mod lifecycle;
 mod manage_redeem;
 mod order_flows;
 mod order_script;
+mod order_script_fallback;
 mod partner_bonus;
 mod partner_pending;
 mod plans_chooser;

@@ -138,6 +138,10 @@ pub(crate) fn register(app: &mut Builder) {
         app.state::<Pay>().refresh_order_qr().await;
         Ok(())
     })
+    .method("pay.fallback", |app: App, _: ()| async move {
+        app.state::<Pay>().fallback_order().await;
+        Ok(())
+    })
     .method("pay.confirm_renewal", |app: App, _: ()| async move {
         app.state::<Pay>().confirm_renewal().await;
         Ok(())

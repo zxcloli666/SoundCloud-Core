@@ -79,6 +79,10 @@ pub struct OrderPayload {
     pub promo_discount_pct: Option<u32>,
     #[serde(default)]
     pub promo_bonus: Option<PayOrderPromoBonus>,
+    #[serde(default)]
+    pub fallback_available: bool,
+    #[serde(default)]
+    pub step: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

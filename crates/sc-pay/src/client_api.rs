@@ -47,6 +47,16 @@ impl PayClient {
         self.get(&path, true, POLL_TIMEOUT_MS).await
     }
 
+    pub async fn fallback_order(
+        &self,
+        id: &str,
+        tried: &[String],
+    ) -> Result<OrderPayload, ClientError> {
+        let path = format!("/api/orders/{}/fallback", encode_segment(id));
+        self.post_json(&path, &json!({ "tried": tried }), true, DEFAULT_TIMEOUT_MS)
+            .await
+    }
+
     pub async fn subscription(&self) -> Result<SubscriptionPayload, ClientError> {
         let path = with_device("/api/me/subscription", self.device_id.as_deref());
         self.get(&path, true, DEFAULT_TIMEOUT_MS).await

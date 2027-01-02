@@ -131,5 +131,7 @@ pub(crate) fn terminal_view(
         qr_refreshes,
         can_pay_once,
         shop,
+        fallback_available: false,
+        fallback_loading: false,
     }
 }

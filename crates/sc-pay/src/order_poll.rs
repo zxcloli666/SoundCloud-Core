@@ -116,6 +116,10 @@ impl Pay {
                 st.tasks.confirm_target = None;
                 st.tasks.script_order_id = None;
                 st.tasks.script_fallback_url = None;
+                st.tasks.tried_steps.clear();
+                st.tasks.current_step = None;
+                st.tasks.fallback_in_flight = false;
+                st.tasks.fallback_override_order_id = None;
                 should_refresh_shared(&st, order)
             };
             pay.0.runner.close();
@@ -177,6 +181,10 @@ impl Pay {
             st.tasks.confirm_target = None;
             st.tasks.script_order_id = None;
             st.tasks.script_fallback_url = None;
+            st.tasks.tried_steps.clear();
+            st.tasks.current_step = None;
+            st.tasks.fallback_in_flight = false;
+            st.tasks.fallback_override_order_id = None;
             should_refresh_shared(&st, order)
         };
         self.0.runner.close();
